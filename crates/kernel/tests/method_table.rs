@@ -1,0 +1,165 @@
+//! Step 3: one declaration makes a method callable, documented and a command.
+
+use kernel::methods::{Caller, MethodTable, Transport, method};
+use kernel::rpc::RpcError;
+use kernel::{CoreInfo, Kernel, cli, schema};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SayParams {
+    /// What to say back.
+    text: String,
+    /// How many times.
+    times: Option<u32>,
+    /// Shout it.
+    #[serde(default)]
+    loud: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct Said {
+    said: String,
+}
+
+fn kernel() -> Kernel {
+    let mut table = MethodTable::new();
+    table.add(
+        method(
+            "echo.say",
+            "Say something back.\n\nRepeats `text`.",
+            |_ctx, p: SayParams| {
+                if p.text.is_empty() {
+                    return Err(RpcError::invalid_params("text is empty"));
+                }
+                let mut said = p.text.repeat(p.times.unwrap_or(1) as usize);
+                if p.loud {
+                    said = said.to_uppercase();
+                }
+                Ok(Said { said })
+            },
+        )
+        .positional(&["text"]),
+    );
+    let info = CoreInfo {
+        name: "test".into(),
+        version: "0".into(),
+        session: "t".into(),
+    };
+    Kernel::new(info, table)
+}
+
+fn wire(kernel: &Kernel, text: &str) -> Value {
+    kernel
+        .handle(Caller::new(Transport::InProcess), text)
+        .expect("an answer")
+}
+
+#[test]
+fn a_declared_method_is_callable() {
+    let k = kernel();
+    let out = wire(
+        &k,
+        r#"{"jsonrpc":"2.0","id":1,"method":"echo.say","params":{"text":"hi","times":2}}"#,
+    );
+    assert_eq!(
+        out,
+        json!({"jsonrpc":"2.0","id":1,"result":{"said":"hihi"}})
+    );
+}
+
+#[test]
+fn a_declared_method_is_in_the_schema() {
+    let doc = schema::openrpc("test", kernel().table());
+    let m = &doc["methods"][0];
+    assert_eq!(m["name"], "echo.say");
+    assert_eq!(m["summary"], "Say something back.");
+    let params = m["params"].as_array().unwrap();
+    let names: Vec<_> = params.iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["text", "times", "loud"]);
+    assert_eq!(params[0]["required"], true);
+    assert_eq!(params[1]["required"], false);
+    assert_eq!(params[0]["schema"]["description"], "What to say back.");
+    assert_eq!(
+        m["result"]["schema"]["properties"]["said"]["type"],
+        "string"
+    );
+}
+
+#[test]
+fn a_declared_method_is_a_cli_command() {
+    let k = kernel();
+    let words = ["echo", "say", "hi", "--times", "3", "--loud"];
+    let (def, used) = cli::find(k.table(), &words).expect("found");
+    assert_eq!((def.name, used), ("echo.say", 2));
+    let params = cli::parse_args(def, &words[used..]).unwrap();
+    assert_eq!(params, json!({"text":"hi","times":3,"loud":true}));
+    let out = k
+        .call(Caller::new(Transport::InProcess), def.name, params)
+        .unwrap();
+    assert_eq!(out, json!({"said":"HIHIHI"}));
+    assert_eq!(
+        cli::usage(def, "dispatch-core"),
+        "dispatch-core echo say <text> [--times <integer>] [--loud]"
+    );
+    assert!(
+        cli::help(def, "dispatch-core").contains("<text>           required. What to say back.")
+    );
+    assert!(cli::list(k.table(), "dispatch-core").contains("echo say  Say something back."));
+}
+
+#[test]
+fn the_cli_refuses_what_the_schema_refuses() {
+    let k = kernel();
+    let def = k.table().get("echo.say").unwrap();
+    let err = cli::parse_args(def, &["--times", "3"]).unwrap_err();
+    assert!(err.message.contains("missing <text>"), "{}", err.message);
+    let err = cli::parse_args(def, &["hi", "--nope"]).unwrap_err();
+    assert!(err.message.contains("unknown option --nope"));
+    let err = cli::parse_args(def, &["hi", "--times", "x"]).unwrap_err();
+    assert!(err.message.contains("whole number"));
+}
+
+#[test]
+fn unknown_method_and_bad_params_give_the_documented_errors() {
+    let k = kernel();
+    let out = wire(
+        &k,
+        r#"{"jsonrpc":"2.0","id":2,"method":"echo.nope","params":{}}"#,
+    );
+    assert_eq!(out["id"], 2);
+    assert_eq!(out["error"]["code"], -32601);
+    assert_eq!(out["error"]["data"]["kind"], "method_not_found");
+
+    let out = wire(
+        &k,
+        r#"{"jsonrpc":"2.0","id":3,"method":"echo.say","params":{"text":1}}"#,
+    );
+    assert_eq!(out["error"]["code"], -32602);
+    assert_eq!(out["error"]["data"]["kind"], "invalid_params");
+
+    let out = wire(
+        &k,
+        r#"{"jsonrpc":"2.0","id":4,"method":"echo.say","params":{"text":"a","x":1}}"#,
+    );
+    assert_eq!(
+        out["error"]["data"]["kind"], "invalid_params",
+        "unknown fields are refused"
+    );
+
+    let out = wire(&k, "{oops");
+    assert_eq!(out["error"]["data"]["kind"], "parse");
+    assert_eq!(out["id"], Value::Null);
+}
+
+#[test]
+fn a_notification_gets_no_answer() {
+    let k = kernel();
+    let none = k.handle(
+        Caller::new(Transport::InProcess),
+        r#"{"jsonrpc":"2.0","method":"echo.say","params":{"text":"hi"}}"#,
+    );
+    assert_eq!(none, None);
+}

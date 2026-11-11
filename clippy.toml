@@ -1,0 +1,2 @@
+# Proper names that are not code, so docs need no backticks around them.
+doc-valid-idents = ["OpenRPC", "WebSocket", "WebSockets", "SQLite", ".."]
