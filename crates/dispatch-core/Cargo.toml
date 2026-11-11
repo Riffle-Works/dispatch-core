@@ -1,0 +1,15 @@
+[package]
+name = "dispatch-core"
+description = "The Dispatch core: one background process per machine, one API."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kernel.workspace = true
+
+[lints]
+workspace = true
