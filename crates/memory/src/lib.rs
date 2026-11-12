@@ -6,6 +6,7 @@
 //! (`files`). Everything here is pure.
 
 pub mod decay;
+mod decide;
 pub mod files;
 pub mod model;
 pub mod rank;
