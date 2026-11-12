@@ -15,6 +15,7 @@ mod cost;
 mod decide;
 mod grants;
 mod host_api;
+mod leads;
 pub mod live;
 mod reads;
 pub mod role;
@@ -37,7 +38,8 @@ use serde_json::{Value, json};
 
 use super::machine::machine_id;
 use super::task::board::{Board, applied, cid_or_new};
-use grants::{grant, grants, set_willing, willing};
+pub(crate) use grants::willing;
+use grants::{grant, grants, set_willing};
 use reads::{attention, collisions, stuck};
 
 const MIGRATIONS: &[Migration] = &[
@@ -284,6 +286,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     cost::register(table);
     care_api::register(table);
     act_api::register(table, board);
+    leads::register(table, board);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());
 }

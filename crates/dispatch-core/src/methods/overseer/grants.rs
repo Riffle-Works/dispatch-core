@@ -8,7 +8,7 @@ use super::{ACTIONS, GrantParams, Grants, Willing, WillingParams};
 
 /// Whether this core's Overseer is on and willing to lead; it is until
 /// its person says otherwise.
-pub(super) fn willing(conn: &rusqlite::Connection) -> Result<bool, RpcError> {
+pub(crate) fn willing(conn: &rusqlite::Connection) -> Result<bool, RpcError> {
     let row: Option<bool> = rusqlite::OptionalExtension::optional(conn.query_row(
         "SELECT willing FROM overseer_willing WHERE only = 1",
         [],

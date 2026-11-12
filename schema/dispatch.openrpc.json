@@ -12606,6 +12606,104 @@
       }
     },
     {
+      "name": "overseer.leads",
+      "summary": "Who leads each project, and whom a server last named for its team.",
+      "description": "Who leads each project, and whom a server last named for its team.\n\nA server's naming is advice: the core it names writes itself in as lead, and the line decides.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "team": {
+                    "description": "The keys team, for a sealed project.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lead": {
+                    "description": "The core whose Overseer acts for everyone, as the line says.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "core": {
+                        "type": "string"
+                      },
+                      "by": {
+                        "description": "Who named it (the server, or the project's home).",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "core",
+                      "by",
+                      "sinceMs"
+                    ]
+                  },
+                  "named": {
+                    "description": "The server's latest naming for the team, if one was read.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "device": {
+                        "description": "The key device named; none when no connected core was willing.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "me": {
+                        "description": "Whether that is this core's own key device.",
+                        "type": "boolean"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "me",
+                      "atMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "title": "Leads"
+        }
+      }
+    },
+    {
       "name": "overseer.open",
       "summary": "Open a conversation with this machine's Overseer.",
       "description": "Open a conversation with this machine's Overseer.\n\nIts agent (Claude Code or Codex) starts with the first thing you say.",

@@ -488,7 +488,7 @@ fn a_paused_team_shows_the_reason_and_syncs_once_paid() {
 }
 
 /// Add a fact to the fake server's clear line.
-fn line_fact(server: &FakeServer, at_ms: i64, fact: &Value) {
+pub fn line_fact(server: &FakeServer, at_ms: i64, fact: &Value) {
     server.with(|s| {
         let n = s.line.len() + 1;
         s.line.push(

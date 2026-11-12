@@ -81,6 +81,7 @@ Commands:
   dispatch-core overseer grants         The grants in force.
   dispatch-core overseer hello          What a turn's host starts: the agent, what to say, and what is left of the cap.
   dispatch-core overseer lead           Name the core whose Overseer acts for everyone on a project.
+  dispatch-core overseer leads          Who leads each project, and whom a server last named for its team.
   dispatch-core overseer open           Open a conversation with this machine's Overseer.
   dispatch-core overseer report         Report what the Overseer's agent said and spent.
   dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
@@ -1353,6 +1354,18 @@ Inputs:
   --previous       optional. The core leading now, which this replaces (none when none leads).
 
 Calls `overseer.lead`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer leads`
+
+```text
+Usage: dispatch-core overseer leads
+
+Who leads each project, and whom a server last named for its team.
+
+A server's naming is advice: the core it names writes itself in as lead, and the line decides.
+
+Calls `overseer.leads`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer open`

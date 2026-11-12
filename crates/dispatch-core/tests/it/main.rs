@@ -6,6 +6,7 @@ mod common;
 mod docs;
 mod fake_server;
 mod gates;
+mod lead;
 mod lifecycle;
 mod link;
 mod login;
