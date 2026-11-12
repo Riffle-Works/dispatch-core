@@ -1,6 +1,7 @@
 //! The person talking to a run's agent (`run.message`). A message waits,
 //! `queued`, until the agent can hear it: at once when the agent is between
-//! turns (the run waits on its person, or is ready), by resuming its
+//! turns (the run waits on its person, its checks failed, it is ready, or
+//! its pull request is open), by resuming its
 //! session with the message as the next turn; mid-turn, at its next tool
 //! call, through Claude Code's hook (`run.heard`); otherwise when its turn
 //! ends. The run's log records `sending` and `delivered`, kind `person`.
@@ -51,7 +52,7 @@ pub fn refusal(run: &Run) -> Option<String> {
         RunState::Landed => "landed",
         RunState::Failed => "failed",
         RunState::Stopped => "was stopped",
-        RunState::NeedsPerson => "was handed to you",
+        RunState::Closed => "had its pull request closed",
         _ => return None,
     };
     Some(format!(
@@ -63,7 +64,10 @@ pub fn refusal(run: &Run) -> Option<String> {
 
 /// Whether the agent is between turns, so a message resumes it now.
 pub fn between_turns(run: &Run) -> bool {
-    matches!(run.state, RunState::Waiting | RunState::Ready) && run.pending.is_none()
+    matches!(
+        run.state,
+        RunState::Waiting | RunState::Ready | RunState::ChecksFailed | RunState::PrOpen
+    ) && run.pending.is_none()
 }
 
 /// Whether the agent is mid-turn on the task, so its next tool call hears
@@ -136,12 +140,8 @@ fn resume(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError> {
         spec.current = prompt;
         store::save_spec(w.conn(), &run.id, &spec)
     })?;
-    let policy = crate::model::Policy {
-        fix_cap: 0,
-        auto_merge: false,
-    };
     runner.update(kernel, &run.id, |r| {
-        let (state, action) = crate::model::advance(r, &Step::PersonSaid, policy);
+        let (state, action) = crate::model::advance(r, &Step::PersonSaid);
         r.state = state;
         r.pending = Some(action);
         r.asked.clear();
@@ -263,8 +263,9 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "run.message",
             "Say something to a run's agent, as its person.\n\nBetween turns (the run \
-             waits on you, or is ready) it resumes the agent with it as the next turn; a \
-             ready run then goes back through review and verify. Mid-turn the agent hears \
+             waits on you, its checks failed, it is ready, or its pull request is open) it \
+             resumes the agent with it as the next turn; what it commits then goes through \
+             the checks again and updates its pull request. Mid-turn the agent hears \
              it at its next tool call, or when its turn ends. The run's log shows it \
              (`person`: sending, then delivered). Refused for a run that has ended.",
             move |ctx, p: MessageParams| send(&r, ctx.kernel, &p.run, &p.text),

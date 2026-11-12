@@ -1,7 +1,9 @@
-//! What the runner reads from a project's `.dispatch/config.yml`: verify
-//! steps, the fix loop's cap, the autonomy rung, agent programs and the
+//! What the runner reads from a project's `.dispatch/config.yml`: the
+//! checks (`verifySteps`), when a review runs (`review`), how runs land
+//! (`landing`, `milestone.prs`), the autonomy rung, agent programs and the
 //! worktree budget. People write and review that file, so it is read, never
-//! written, and a missing key takes today's default.
+//! written, and a missing key takes its default. `fixLoop` is no longer
+//! read: nothing loops on its own.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -18,12 +20,43 @@ pub struct VerifyStep {
     pub command: String,
 }
 
+/// When a reviewer agent reads a run's diff before its pull request opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewWhen {
+    /// Only when a person asks (`run.review`). The default.
+    Asked,
+    /// Every run, once.
+    Always,
+    /// Runs whose diff touches `review.paths`, once.
+    Risky,
+}
+
+/// Where a milestone's tasks' pull requests go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MilestonePrs {
+    /// Into the milestone's branch, and the milestone gets one pull request
+    /// into the default branch once its tasks are in. The default.
+    Branch,
+    /// Each straight into the default branch.
+    Main,
+}
+
 /// The runner's settings for one project.
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
+    /// The checks: the only step that runs on its own after the agent.
     pub verify_steps: Vec<VerifyStep>,
-    /// Fix rounds before the task goes to a person.
-    pub fix_cap: u32,
+    pub review: ReviewWhen,
+    /// For `review: risky`: the paths (globs) whose change asks for one.
+    pub review_paths: Vec<String>,
+    pub milestone_prs: MilestonePrs,
+    /// With no GitHub connection, let `run.merge` merge a run into its base
+    /// here (`landing.local`). Off by default.
+    pub land_local: bool,
+    /// The git remote run branches are pushed to (`landing.remote`).
+    pub remote: String,
+    /// How often an open pull request is looked at (`landing.pollSeconds`).
+    pub poll_ms: u64,
     /// The autonomy rung, 1 to 4 (`docs/design/autonomy-ladder.md`).
     pub rung: u8,
     /// Agent programs by agent name, replacing `claude`, `codex` or a
@@ -33,8 +66,41 @@ pub struct RunnerConfig {
     pub statuses: StatusModel,
 }
 
-/// The fix loop's default cap: today's `DEFAULT_FIX_LOOP.cap`.
-pub const DEFAULT_FIX_CAP: u32 = 5;
+/// How often open pull requests are looked at by default, in seconds.
+pub const DEFAULT_POLL_SECONDS: u64 = 30;
+
+/// `review`: `true`, `false` or `risky`, or `{when, paths}`.
+fn review(raw: &Value) -> Result<(ReviewWhen, Vec<String>), String> {
+    let word = |v: &Value| match v {
+        Value::Null | Value::Bool(false) => Ok(ReviewWhen::Asked),
+        Value::Bool(true) => Ok(ReviewWhen::Always),
+        Value::String(w) => match w.as_str() {
+            "false" | "asked" => Ok(ReviewWhen::Asked),
+            "true" | "always" => Ok(ReviewWhen::Always),
+            "risky" => Ok(ReviewWhen::Risky),
+            other => Err(format!("`review` is true, false or risky, not `{other}`")),
+        },
+        _ => Err("`review` is true, false or risky".to_owned()),
+    };
+    match raw.get("review") {
+        Some(Value::Object(o)) => {
+            let paths: Vec<String> = match o.get("paths") {
+                Some(p) => {
+                    serde_json::from_value(p.clone()).map_err(|e| format!("`review.paths`: {e}"))?
+                }
+                None => Vec::new(),
+            };
+            let when = match o.get("when") {
+                Some(w) => word(w)?,
+                None if paths.is_empty() => ReviewWhen::Asked,
+                None => ReviewWhen::Risky,
+            };
+            Ok((when, paths))
+        }
+        Some(v) => Ok((word(v)?, Vec::new())),
+        None => Ok((ReviewWhen::Asked, Vec::new())),
+    }
+}
 
 impl RunnerConfig {
     /// Read `<project>/.dispatch/config.yml`; defaults when there is none.
@@ -57,10 +123,30 @@ impl RunnerConfig {
             }
             _ => Vec::new(),
         };
-        let fix_cap = raw
-            .pointer("/fixLoop/cap")
+        let (review, review_paths) = review(raw)?;
+        let milestone_prs = match raw.pointer("/milestone/prs").and_then(Value::as_str) {
+            None | Some("branch") => MilestonePrs::Branch,
+            Some("main") => MilestonePrs::Main,
+            Some(other) => {
+                return Err(format!("`milestone.prs` is branch or main, not `{other}`"));
+            }
+        };
+        let land_local = raw
+            .pointer("/landing/local")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let remote = raw
+            .pointer("/landing/remote")
+            .and_then(Value::as_str)
+            .filter(|r| !r.is_empty() && !r.starts_with('-'))
+            .unwrap_or("origin")
+            .to_owned();
+        let poll_ms = raw
+            .pointer("/landing/pollSeconds")
             .and_then(Value::as_u64)
-            .map_or(DEFAULT_FIX_CAP, |c| u32::try_from(c.min(50)).unwrap_or(50));
+            .unwrap_or(DEFAULT_POLL_SECONDS)
+            .clamp(1, 3600)
+            * 1000;
         let rung = raw
             .pointer("/policy/rung")
             .and_then(Value::as_u64)
@@ -82,7 +168,12 @@ impl RunnerConfig {
         let statuses = StatusModel::from_config(raw)?;
         Ok(RunnerConfig {
             verify_steps,
-            fix_cap,
+            review,
+            review_paths,
+            milestone_prs,
+            land_local,
+            remote,
+            poll_ms,
             rung,
             programs,
             worktree_budget,
@@ -98,16 +189,41 @@ mod tests {
     #[test]
     fn defaults_and_overrides() {
         let none = RunnerConfig::from_value(&Value::Null).unwrap();
-        assert_eq!((none.fix_cap, none.rung), (DEFAULT_FIX_CAP, 1));
+        assert_eq!((none.review, none.rung), (ReviewWhen::Asked, 1));
+        assert_eq!(none.milestone_prs, MilestonePrs::Branch);
+        assert!(!none.land_local);
+        assert_eq!((none.remote.as_str(), none.poll_ms), ("origin", 30_000));
         let raw = serde_json::json!({
             "verifySteps": [{ "name": "test", "command": "true" }],
             "fixLoop": { "cap": 2 },
             "policy": { "rung": 9 },
             "runner": { "agents": { "claude": { "program": "/bin/fake" } } },
+            "review": { "paths": ["src/auth/**"] },
+            "milestone": { "prs": "main" },
+            "landing": { "local": true, "remote": "upstream", "pollSeconds": 0 },
         });
         let c = RunnerConfig::from_value(&raw).unwrap();
         assert_eq!(c.verify_steps.len(), 1);
-        assert_eq!((c.fix_cap, c.rung), (2, 4));
+        assert_eq!(c.rung, 4);
         assert_eq!(c.programs["claude"], "/bin/fake");
+        assert_eq!(
+            (c.review, c.review_paths.as_slice()),
+            (ReviewWhen::Risky, &["src/auth/**".to_owned()][..])
+        );
+        assert_eq!(c.milestone_prs, MilestonePrs::Main);
+        assert!(c.land_local);
+        assert_eq!((c.remote.as_str(), c.poll_ms), ("upstream", 1000));
+        for (v, want) in [
+            (serde_json::json!(true), ReviewWhen::Always),
+            (serde_json::json!("risky"), ReviewWhen::Risky),
+            (serde_json::json!(false), ReviewWhen::Asked),
+        ] {
+            let c = RunnerConfig::from_value(&serde_json::json!({ "review": v })).unwrap();
+            assert_eq!(c.review, want);
+        }
+        assert!(RunnerConfig::from_value(&serde_json::json!({ "review": "sometimes" })).is_err());
+        assert!(
+            RunnerConfig::from_value(&serde_json::json!({ "milestone": { "prs": "x" } })).is_err()
+        );
     }
 }

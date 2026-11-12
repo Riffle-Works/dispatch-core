@@ -256,6 +256,19 @@ pub fn last_text(
         .map(|e| e.text))
 }
 
+/// The agent's latest final message from any of `phases`.
+pub fn last_result(
+    conn: &Connection,
+    run: &str,
+    phases: &[Phase],
+) -> Result<Option<String>, RpcError> {
+    Ok(entries(conn, run, 0)?
+        .into_iter()
+        .rev()
+        .find(|e| e.kind == "result" && e.phase.is_some_and(|p| phases.contains(&p)))
+        .map(|e| e.text))
+}
+
 /// For a JSON value carried in an entry's text.
 pub fn text_of(value: &Value) -> String {
     value

@@ -1,5 +1,7 @@
 //! Review: a separate agent reads the diff and reports findings, and the
-//! runner adds its own checks. Ported from today's `orchestrator/review.ts`:
+//! runner adds its own checks. It runs only when a person asks or the
+//! project wants one (`review`), and its verdict goes in the pull request's
+//! description: it never blocks. Ported from today's `orchestrator/review.ts`:
 //! the output format and its parser and the destructive-write markers, with
 //! today's fixtures as the tests. Writing outside the task's declared files
 //! is never a finding: declared files are advisory, and what a run wrote is
@@ -238,38 +240,4 @@ pub fn prompt(r: &ReviewInput<'_>) -> String {
             .to_owned(),
     ]
     .join("\n\n")
-}
-
-/// What a resumed agent is told to fix.
-pub fn fix_prompt(round: u32, why: &str, findings: &[Finding], evidence: Option<&str>) -> String {
-    let mut parts = vec![
-        format!("## Fix round {round}"),
-        format!(
-            "Your work is not ready to merge: {why}. Fix what is listed below in this same \
-             worktree, run the relevant checks again, and commit before finishing."
-        ),
-    ];
-    if !findings.is_empty() {
-        let list: Vec<String> = findings
-            .iter()
-            .map(|f| {
-                let place = f
-                    .file
-                    .as_deref()
-                    .map(|p| format!(" ({p})"))
-                    .unwrap_or_default();
-                format!(
-                    "- [{}] {}{place}: {}",
-                    f.severity,
-                    inline(&f.title),
-                    inline(&f.detail)
-                )
-            })
-            .collect();
-        parts.push(format!("## Findings to fix\n{}", list.join("\n")));
-    }
-    if let Some(e) = evidence {
-        parts.push(format!("## What failed\n\n{}", fenced("output", e)));
-    }
-    parts.join("\n\n")
 }

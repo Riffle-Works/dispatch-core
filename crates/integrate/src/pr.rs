@@ -1,5 +1,6 @@
 //! Pull requests: a review task made for each open one, retired when it
-//! closes or merges. Ported from the old daemon's `prReviewTask.ts`.
+//! closes or merges (ported from the old daemon's `prReviewTask.ts`), and
+//! the shapes landing a run through one needs.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,15 @@ pub struct PullRequest {
     pub author: String,
     /// The branch it merges from.
     pub head: String,
+    /// The branch it merges into.
+    #[serde(default)]
+    pub base: String,
+    /// The commit at the tip of `head`.
+    #[serde(default)]
+    pub head_sha: String,
+    /// Once merged: the commit GitHub made (or moved the base to).
+    #[serde(default)]
+    pub merge_sha: Option<String>,
 }
 
 impl PullRequest {
@@ -35,6 +45,12 @@ impl PullRequest {
             merged: !v["merged_at"].is_null(),
             author: text(&v["user"]["login"]),
             head: text(&v["head"]["ref"]),
+            base: text(&v["base"]["ref"]),
+            head_sha: text(&v["head"]["sha"]),
+            merge_sha: v["merge_commit_sha"]
+                .as_str()
+                .filter(|_| !v["merged_at"].is_null())
+                .map(str::to_owned),
         }
     }
 }
@@ -54,6 +70,58 @@ impl Review {
             Review::Approve => "APPROVE",
             Review::RequestChanges => "REQUEST_CHANGES",
             Review::Comment => "COMMENT",
+        }
+    }
+}
+
+/// A pull request to open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewPull {
+    pub title: String,
+    pub head: String,
+    pub base: String,
+    pub body: String,
+}
+
+/// Something someone said on a pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Feedback {
+    /// Stable across polls: `review:<id>`, `line:<id>` or `comment:<id>`.
+    pub id: String,
+    /// `changes-requested`, `review` (a review with words), `line` (a
+    /// comment on a line of the diff) or `comment` (the conversation).
+    pub kind: String,
+    pub author: String,
+    pub body: String,
+    pub path: Option<String>,
+    pub line: Option<u64>,
+}
+
+/// What came of asking GitHub to merge a pull request at a head.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merge {
+    /// It merged as this commit.
+    Merged { sha: String },
+    /// Its head is no longer the commit asked for: someone pushed since.
+    /// Nothing merged.
+    HeadMoved { head: String },
+}
+
+/// How a pull request merges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+impl MergeMethod {
+    pub fn word(self) -> &'static str {
+        match self {
+            MergeMethod::Merge => "merge",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "rebase",
         }
     }
 }
@@ -151,6 +219,9 @@ mod tests {
             merged: false,
             author: "octocat".into(),
             head: "fix".into(),
+            base: "main".into(),
+            head_sha: String::new(),
+            merge_sha: None,
         }
     }
 

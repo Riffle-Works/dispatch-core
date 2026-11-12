@@ -4,7 +4,8 @@
 //! (`sync.role`, `sync.take`, `sync.release`). Connections live in the
 //! machine database (`integrate.connect`, `integrate.status`); passes run
 //! on a timer while the core runs (`run_due`), or now (`integrate.sync`).
-//! Pull requests are read and reviewed through `pr.*`.
+//! Pull requests are read and reviewed through `pr.*`; runs open and
+//! watch theirs through [`GithubForge`].
 //!
 //! Linear beyond the pass: a person's own sign-in (`linear.signIn`), export,
 //! import, coverage and capacity (`linear.export` …), and the tools agents
@@ -13,6 +14,7 @@
 
 mod connect;
 mod extras;
+mod forge;
 mod local;
 mod person;
 mod role;
@@ -28,6 +30,7 @@ mod watch;
 use kernel::methods::MethodTable;
 
 use crate::methods::task::board::Board;
+pub use forge::GithubForge;
 pub use role::RoleEvent;
 pub(crate) use run::linear_clients;
 pub use run::run_due;

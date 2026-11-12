@@ -1,9 +1,12 @@
-//! Steps 4 to 6 and 9: each kind of agent runs a task to a reviewed diff,
-//! and caps stop a run.
+//! Steps 4 to 6 and 9: each kind of agent runs a task through its checks
+//! and a review (asked for by `review: true`), and caps only warn.
 
 use serde_json::json;
 
 use super::{Repo, git};
+
+/// A project that wants every run reviewed.
+const REVIEWED: &str = "review: true\n";
 
 fn work() -> serde_json::Value {
     json!({
@@ -28,14 +31,14 @@ fn check_worked(repo: &Repo, run: &serde_json::Value) {
     let log = repo.log_text(id);
     assert!(log.contains("[assistant] Adding the file."), "{log}");
     assert!(
-        log.contains("[review] review round 0: 0 finding(s), 0 blocking"),
+        log.contains("[review] review round 0: 0 finding(s)"),
         "{log}"
     );
 }
 
 #[test]
 fn a_fake_claude_completes_a_run_end_to_end() {
-    let repo = Repo::new("");
+    let repo = Repo::new(REVIEWED);
     let task = repo.task("Add a file", &["src/**"]);
     let id = repo.start(
         &task,
@@ -63,7 +66,7 @@ fn a_fake_claude_completes_a_run_end_to_end() {
 
 #[test]
 fn a_fake_codex_completes_a_run_end_to_end() {
-    let repo = Repo::new("");
+    let repo = Repo::new(REVIEWED);
     let task = repo.task("Add a file", &["src/**"]);
     let id = repo.start(
         &task,
@@ -80,7 +83,7 @@ fn a_fake_codex_completes_a_run_end_to_end() {
 
 #[test]
 fn a_one_shot_agent_runs_but_refuses_a_mode_that_needs_a_person() {
-    let repo = Repo::new("");
+    let repo = Repo::new(REVIEWED);
     let task = repo.task("Add a file", &["src/**"]);
     let err = repo.refused(
         "run.start",
@@ -95,7 +98,7 @@ fn a_one_shot_agent_runs_but_refuses_a_mode_that_needs_a_person() {
 
 #[test]
 fn a_run_past_its_spend_cap_keeps_going_and_the_task_is_told_once() {
-    let repo = Repo::new("");
+    let repo = Repo::new(REVIEWED);
     let task = repo.task("Add a file", &["src/**"]);
     let id = repo.start(
         &task,
@@ -106,7 +109,13 @@ fn a_run_past_its_spend_cap_keeps_going_and_the_task_is_told_once() {
     // Its work and its review both report spend past the cap.
     let run = repo.wait_state(&id, "ready");
     check_worked(&repo, &run);
-    assert!(run["reason"].is_null(), "{run}");
+    assert!(
+        run["reason"]
+            .as_str()
+            .unwrap()
+            .contains("no GitHub connection"),
+        "only that it has no pull request: {run}"
+    );
     let said: Vec<String> = repo.task_view(&task)["records"]
         .as_array()
         .unwrap()

@@ -2,9 +2,10 @@
 //! them about now. Values in, values out.
 //!
 //! What waits: a gate or a question blocking a run (or any session, the
-//! Overseer's own included), a run
-//! ready to merge, a run that failed or gave up, a teammate's device that
-//! left a team. Each is told once, as a `report` line in the open
+//! Overseer's own included); a run whose checks failed; a run's pull
+//! request opened, with review comments, changed under a merge, merged or
+//! closed; a run ready to merge with no pull request; a run that failed; a
+//! teammate's device that left a team. Each is told once, as a `report` line in the open
 //! conversation, in fixed words naming it by ids only: nothing an agent or
 //! a server wrote (a gate's body, a task's title) goes in, because the
 //! report reaches the Overseer's agent and must not speak to it.
@@ -74,8 +75,11 @@ pub struct Waiting {
     /// What `overseer.answer` takes: a gate's or question's message id, a
     /// run's id, or `departure:<team>:<device>`.
     pub item: String,
-    /// `gate`, `question`, `review` (a run ready to merge), `failed` (a run
-    /// that failed or gave up) or `departure`.
+    /// `gate`, `question`, `checks-failed`, `pr` (a pull request opened),
+    /// `pr-feedback` (it has review comments), `pr-moved` (it changed under
+    /// a merge), `landed` (it merged), `closed` (it closed unmerged),
+    /// `review` (ready to merge, with no pull request), `failed` or
+    /// `departure`.
     pub kind: String,
     pub project: Option<String>,
     pub task: Option<String>,
@@ -217,41 +221,129 @@ pub fn question(message: &str, who: Who<'_>, asked: Asked, at_ms: i64) -> Waitin
     }
 }
 
-/// A run in `state` (its state word), if that state waits on a person.
-pub fn run(run: &RunRef, state: &str, at_ms: i64) -> Option<Waiting> {
-    let (kind, todo, choices, method) = match state {
-        "ready" => (
-            "review",
-            format!(
-                "{} is ready to merge. Answer: merge, or dismiss.",
-                of_run(run)
-            ),
-            ["merge", "dismiss"],
-            "run.merge",
-        ),
-        "failed" => (
-            "failed",
-            format!("{} failed. Answer: retry, or dismiss.", of_run(run)),
-            ["retry", "dismiss"],
-            "run.start",
-        ),
-        "needs-person" => (
-            "failed",
-            format!(
-                "{} gave up and needs a person. Answer: retry, or dismiss.",
-                of_run(run)
-            ),
-            ["retry", "dismiss"],
-            "run.start",
-        ),
-        _ => return None,
-    };
-    Some(Waiting {
+/// What flagging reads of a run besides its ids.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunView {
+    /// Its state word.
+    pub state: String,
+    /// Its pull request's number, once opened.
+    pub pr: Option<u64>,
+    /// Whether that pull request is still open.
+    pub pr_open: bool,
+    pub opened_at_ms: i64,
+    /// When review comments last reached its agent.
+    pub feedback_at_ms: Option<i64>,
+    /// Whether a merge was refused because its head moved.
+    pub moved: bool,
+    pub updated_at_ms: i64,
+}
+
+fn item(
+    run: &RunRef,
+    kind: &str,
+    todo: String,
+    choices: &[&str],
+    method: &str,
+    at: i64,
+) -> Waiting {
+    Waiting {
         todo,
         choices: choices.iter().map(|c| (*c).to_owned()).collect(),
         method: method.into(),
-        ..with_run(blank(&run.id, kind, at_ms), Who::Run(run))
-    })
+        ..with_run(blank(&run.id, kind, at), Who::Run(run))
+    }
+}
+
+/// What about a run waits on its person: each in fixed words, by ids.
+pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
+    let who = of_run(run);
+    let at = v.updated_at_ms;
+    let n = v.pr.unwrap_or(0);
+    let over = matches!(v.state.as_str(), "landed" | "closed" | "failed" | "stopped");
+    let mut out = Vec::new();
+    match v.state.as_str() {
+        "checks-failed" => out.push(item(
+            run,
+            "checks-failed",
+            format!("{who} failed its checks. Answer: send-back, or dismiss."),
+            &["send-back", "dismiss"],
+            "run.sendBack",
+            at,
+        )),
+        "ready" => out.push(item(
+            run,
+            "review",
+            format!("{who} passed its checks and has no pull request. Answer: merge, or dismiss."),
+            &["merge", "dismiss"],
+            "run.merge",
+            at,
+        )),
+        "failed" => out.push(item(
+            run,
+            "failed",
+            format!("{who} failed. Answer: retry, or dismiss."),
+            &["retry", "dismiss"],
+            "run.start",
+            at,
+        )),
+        "landed" if v.pr.is_some() => out.push(item(
+            run,
+            "landed",
+            format!("{who}: pull request #{n} merged and the task landed. Answer: dismiss."),
+            &["dismiss"],
+            "overseer.answer",
+            at,
+        )),
+        "closed" => out.push(item(
+            run,
+            "closed",
+            format!(
+                "{who}: pull request #{n} was closed without merging; the task is ready \
+                 again. Answer: retry, or dismiss."
+            ),
+            &["retry", "dismiss"],
+            "run.start",
+            at,
+        )),
+        _ => {}
+    }
+    if v.pr_open && !over {
+        out.push(item(
+            run,
+            "pr",
+            format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
+            &["merge", "dismiss"],
+            "run.merge",
+            v.opened_at_ms,
+        ));
+        if let Some(fed) = v.feedback_at_ms {
+            out.push(item(
+                run,
+                "pr-feedback",
+                format!(
+                    "{who}: pull request #{n} has review comments; its agent is fixing them. \
+                     Answer: dismiss."
+                ),
+                &["dismiss"],
+                "overseer.answer",
+                fed,
+            ));
+        }
+        if v.moved {
+            out.push(item(
+                run,
+                "pr-moved",
+                format!(
+                    "{who}: pull request #{n} changed since it was looked at, so nothing \
+                     merged. Look at it on GitHub. Answer: dismiss."
+                ),
+                &["dismiss"],
+                "overseer.answer",
+                at,
+            ));
+        }
+    }
+    out
 }
 
 /// A device a server says left a team. `why` is its word for it.
@@ -325,14 +417,15 @@ mod tests {
 
     #[test]
     fn a_run_waiting_on_a_person_is_reported_once_in_fixed_words() {
-        let ready = run(&r(), "ready", 10).unwrap();
+        let ready = run(&r(), &view("ready", None)).remove(0);
         assert_eq!(
             ready.todo,
-            "Run r-1 on task t-1 (project p-1) is ready to merge. Answer: merge, or dismiss."
+            "Run r-1 on task t-1 (project p-1) passed its checks and has no pull request. \
+             Answer: merge, or dismiss."
         );
-        assert!(run(&r(), "working", 10).is_none());
+        assert_eq!(run(&r(), &view("working", None)), Vec::new());
         // A waiting run is flagged by its question, never as a failure.
-        assert!(run(&r(), "waiting", 10).is_none());
+        assert_eq!(run(&r(), &view("waiting", None)), Vec::new());
         let mut noticed = BTreeSet::new();
         let first = plan(std::slice::from_ref(&ready), &noticed, 0);
         assert_eq!(first.reports, vec![ready.clone()]);
@@ -342,9 +435,73 @@ mod tests {
         assert_eq!(gone.forget, vec!["review:r-1".to_owned()]);
     }
 
+    fn view(state: &str, pr: Option<u64>) -> RunView {
+        RunView {
+            state: state.into(),
+            pr,
+            pr_open: pr.is_some(),
+            updated_at_ms: 10,
+            ..RunView::default()
+        }
+    }
+
+    #[test]
+    fn each_pull_request_flag_names_the_run_and_its_number_only() {
+        let words = |v: &RunView| -> Vec<(String, String)> {
+            run(&r(), v).into_iter().map(|w| (w.kind, w.todo)).collect()
+        };
+        let checks = words(&view("checks-failed", None));
+        assert_eq!(
+            checks,
+            [("checks-failed".to_owned(), "Run r-1 on task t-1 (project p-1) failed its checks. Answer: send-back, or dismiss.".to_owned())]
+        );
+        let opened = words(&view("pr-open", Some(4)));
+        assert_eq!(
+            opened[0].1,
+            "Run r-1 on task t-1 (project p-1) opened pull request #4. Answer: merge, or dismiss."
+        );
+        let fed = RunView {
+            feedback_at_ms: Some(20),
+            moved: true,
+            ..view("fixing", Some(4))
+        };
+        let kinds: Vec<String> = words(&fed).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kinds, ["pr", "pr-feedback", "pr-moved"]);
+        assert!(
+            words(&fed)[1]
+                .1
+                .contains("pull request #4 has review comments")
+        );
+        let merged = RunView {
+            pr_open: false,
+            ..view("landed", Some(4))
+        };
+        assert_eq!(words(&merged), [("landed".to_owned(), "Run r-1 on task t-1 (project p-1): pull request #4 merged and the task landed. Answer: dismiss.".to_owned())]);
+        let closed = RunView {
+            pr_open: false,
+            ..view("closed", Some(4))
+        };
+        assert!(
+            words(&closed)[0]
+                .1
+                .contains("pull request #4 was closed without merging")
+        );
+        assert!(
+            words(&view("landed", None)).is_empty(),
+            "a local merge is no news"
+        );
+    }
+
     #[test]
     fn what_waited_before_flagging_began_is_kept_quiet() {
-        let old = run(&r(), "failed", 5).unwrap();
+        let old = run(
+            &r(),
+            &RunView {
+                updated_at_ms: 5,
+                ..view("failed", None)
+            },
+        )
+        .remove(0);
         let p = plan(&[old], &BTreeSet::new(), 10);
         assert_eq!(p.reports, Vec::new());
         assert_eq!(p.quiet, vec!["failed:r-1".to_owned()]);

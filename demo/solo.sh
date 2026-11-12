@@ -53,11 +53,12 @@ $(say "Solo demo is running")
        line in the conversation, a sound and a toast, and the request under
        "Needs you". Click approve. A tool approval is yours alone: the
        Overseer will not answer it for you, even if you tell it to.
-    3. The agent finishes and passes review, and the Overseer flags you
-       again: the run is ready to merge. Type   merge it   and it lands on
-       the milestone's branch (its tasks land there, then the milestone on
-       main):
-         git -C $REPO.origin.git log --oneline --branches
+    3. The agent finishes and its checks pass, and the Overseer flags you
+       again. With GitHub it would open a pull request; the demo has none,
+       so the run waits to merge here. Type   merge it   and it lands on
+       the milestone's branch in the demo's checkout (its tasks land there,
+       then the milestone on main):
+         git -C $REPO log --oneline --branches
 
     Free by default: the Overseer plays demo/overseer-script.json and the
     agents it sends are the stand-in. With DISPATCH_DEMO_REAL=1 both are real

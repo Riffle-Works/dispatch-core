@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Action, Run, RunState, Step, advance};
+use crate::model::{Action, Run, RunState};
 use crate::runtime::{EntryEvent, RunEvent, Runner};
 use crate::start::{StartParams, start};
 use crate::store::{self, Entry};
@@ -16,7 +16,7 @@ use crate::store::{self, Entry};
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListParams {
-    /// Include runs that are over (landed, failed, stopped, with a person).
+    /// Include runs that are over (landed, closed, failed, stopped).
     #[serde(default)]
     all: bool,
 }
@@ -56,7 +56,7 @@ Answers with the entries so far, then sends `run.entry` notifications \
 `{run, entry}` on this connection, in order, until you disconnect. Needs a \
 connection that can stream (the socket, `connect`, a WebSocket).";
 
-fn line(r: &Value) -> String {
+pub(crate) fn line(r: &Value) -> String {
     format!(
         "{}  {}  {}  {} on {}  ${:.2}, {} turns{}",
         r["id"].as_str().unwrap_or("?"),
@@ -97,6 +97,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
 fn register_events(table: &mut MethodTable) {
     table.add_migrations(store::MIGRATIONS);
     table.add_migrations(crate::person::MIGRATIONS);
+    table.add_migrations(crate::milestone::MIGRATIONS);
     table.add_event(event::<RunEvent>(
         "run.started",
         "A task was dispatched: a run started.",
@@ -121,8 +122,9 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "run.start",
             "Dispatch a task: start its agent in a worktree, in a held terminal.\n\n\
-             Claims the task for the run, then carries it through approval, review, \
-             verify and, once a person merges it (or at rung 4, on its own), landing.",
+             Claims the task for the run, then carries it through approval and the \
+             project's checks to a pull request on GitHub, which lands the task once it \
+             merges.",
             move |ctx, p: StartParams| start(&r, ctx.kernel, p),
         )
         .positional(&["task"])
@@ -162,43 +164,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
         .positional(&["run"])
         .render(line),
     );
-    let r = runner.clone();
-    table.add(
-        method(
-            "run.merge",
-            "Merge a reviewed, verified run: it joins the merge queue and lands.",
-            move |ctx, p: RunParams| {
-                let (run, ()) = r.update(ctx.kernel, &p.run, |run| {
-                    let policy = crate::model::Policy {
-                        fix_cap: 0,
-                        auto_merge: false,
-                    };
-                    let (state, action) = advance(run, &Step::Approved, policy);
-                    if state == run.state {
-                        return Err(RpcError::new(
-                            ErrorKind::Conflict,
-                            format!(
-                                "{} is {}, not ready to merge",
-                                run.id,
-                                store::text_of(
-                                    &serde_json::to_value(run.state).unwrap_or_default()
-                                )
-                            ),
-                        )
-                        .hint("A run is ready once review and verify pass."));
-                    }
-                    run.state = state;
-                    run.pending = Some(action);
-                    Ok(())
-                })?;
-                r.poke();
-                Ok(run)
-            },
-        )
-        .positional(&["run"])
-        .access(Access::Decide)
-        .render(line),
-    );
+    crate::land_api::register(table, runner);
 }
 
 /// `run.log`: the log so far, then each new entry.

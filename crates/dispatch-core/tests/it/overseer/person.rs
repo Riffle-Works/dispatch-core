@@ -270,3 +270,54 @@ fn mail_sent_as_the_person_carries_the_overseers_label_and_its_consent() {
         .unwrap_or_else(|| panic!("{got:?}"));
     assert_eq!(granted["data"]["overseer"]["consent"], "grant");
 }
+
+#[test]
+fn the_overseer_sends_a_run_back_on_its_persons_word_and_asks_on_its_own() {
+    let repo = Repo::new(&format!(
+        "runner:\n  agents:\n    claude:\n      program: {FAKE}\n\
+         verifySteps:\n  - name: has-a\n    command: test -f src/a.txt\n"
+    ));
+    let task = repo.task("Add b", &[]);
+    let back = json!({ "project": "p", "run": "RUN", "why": "src/a.txt is missing" });
+    let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
+    let work = json!({
+        "work": [{ "write": "src/b.txt", "content": "b\n" }, { "commit": "Add b" }],
+        "when": [{ "contains": "You are sent back", "steps": [
+            { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" },
+        ] }],
+    });
+    let run = repo.start(
+        &task,
+        "claude",
+        &work,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let back: Value = serde_json::from_str(&back.to_string().replace("RUN", &run)).unwrap();
+    rescript(
+        &repo,
+        &script("overseer_send_back", "send it back", &back, &back),
+    );
+    repo.wait_state(&run, "checks-failed");
+
+    // Woken by the flag, on its own: it asks, and nothing is resumed.
+    let asked = wait_action(&repo, |a| a["kind"] == "send-back" && a["queued"] == true);
+    assert!(
+        asked["summary"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("send run {run} back to its agent")),
+        "{asked}"
+    );
+    wait_quiet(&repo, &id);
+    assert_eq!(repo.run(&run)["state"], "checks-failed");
+
+    // The person's own words: taken at once.
+    let log = text(&say(&repo, &id, "send it back to add a"));
+    assert!(log.contains(r#""consent":"asked in line"#), "{log}");
+    let after = repo.wait_state(&run, "ready");
+    assert_eq!(after["round"], 1);
+    assert!(
+        repo.log_text(&run)
+            .contains("sent back: src/a.txt is missing")
+    );
+}

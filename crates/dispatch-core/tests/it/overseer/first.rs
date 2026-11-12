@@ -239,30 +239,35 @@ fn a_runs_gate_reaches_the_conversation_and_is_answered_through_the_overseer() {
 }
 
 #[test]
-fn a_run_ready_to_merge_flags_its_person_once_and_merges_on_their_word() {
-    let repo = repo();
+fn a_runs_pull_request_flags_its_person_once_and_merges_on_their_word() {
+    let repo = Repo::with_github(&format!(
+        "runner:\n  agents:\n    claude:\n      program: {FAKE}\n"
+    ));
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
     let task = repo.task("Add a", &["src/**"]);
     let script =
         json!({ "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
     let run = repo.start(&task, "claude", &script, &json!({}));
-    repo.wait_state(&run, "ready");
-    let line = wait_line(&repo, &id, "report", "is ready to merge");
-    assert!(
-        line.starts_with(&format!("Run {run} on task {task}")),
-        "{line}"
+    repo.wait_state(&run, "pr-open");
+    let line = wait_line(&repo, &id, "report", "opened pull request #1");
+    assert_eq!(
+        line,
+        format!(
+            "Run {run} on task {task} (project {}) opened pull request #1. Answer: merge, or dismiss.",
+            repo.run(&run)["project"].as_str().unwrap()
+        )
     );
     // Two more sweeps: still once.
     std::thread::sleep(Duration::from_secs(5));
     let t = wait_turns(&repo, &id, 1);
     let log = text(&t);
-    assert_eq!(log.matches("is ready to merge").count(), 1, "{log}");
+    assert_eq!(log.matches("opened pull request").count(), 1, "{log}");
     assert_eq!(t["conversation"]["turns"], 1, "one turn of its own: {log}");
     let item = items(&repo)
         .into_iter()
         .find(|i| i["item"] == run.as_str())
         .expect("it waits in attention");
-    assert_eq!(item["kind"], "review");
+    assert_eq!(item["kind"], "pr");
     assert_eq!(item["choices"], json!(["merge", "dismiss"]));
 
     rescript(
@@ -273,6 +278,13 @@ fn a_run_ready_to_merge_flags_its_person_once_and_merges_on_their_word() {
     );
     say(&repo, &id, "merge it");
     repo.wait_state(&run, "landed");
+    assert!(repo.gh().pull(1).unwrap().merged, "GitHub merged it");
+    wait_line(
+        &repo,
+        &id,
+        "report",
+        "pull request #1 merged and the task landed",
+    );
 }
 
 #[test]
@@ -301,7 +313,10 @@ fn an_unwilling_overseer_starts_no_turn_of_its_own() {
 
 #[test]
 fn the_demo_script_plans_dispatches_flags_and_merges_without_a_model() {
-    let repo = repo();
+    // The demo has no GitHub: its runs merge here (`landing.local`).
+    let repo = Repo::new(&format!(
+        "runner:\n  agents:\n    claude:\n      program: {FAKE}\nlanding:\n  local: true\n"
+    ));
     // Runs the Overseer dispatches play this script: the core's own
     // environment carries it to them.
     let run_script = repo.session.home.path().join("run-script.json");
@@ -337,7 +352,7 @@ fn the_demo_script_plans_dispatches_flags_and_merges_without_a_model() {
     assert_eq!(repo.run(&run)["task"], plan["tasks"][1], "the first task");
 
     repo.wait_state(&run, "ready");
-    wait_line(&repo, &id, "report", "is ready to merge");
+    wait_line(&repo, &id, "report", "has no pull request");
     wait_line(&repo, &id, "assistant", "Something needs you");
     wait_quiet(&repo, &id);
     let log = text(&say(&repo, &id, "merge it"));

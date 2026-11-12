@@ -4,6 +4,7 @@ mod attach;
 mod cli;
 mod common;
 mod docs;
+mod fake_github;
 mod fake_server;
 mod gates;
 mod lead;

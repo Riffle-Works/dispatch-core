@@ -127,11 +127,22 @@ pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
             .iter()
             .any(|later| later.project == r.project && later.task == r.task);
         let state = word(&r.state);
-        let old = state != "ready" && r.updated_at_ms < since;
+        let open = r.pr.as_ref().is_some_and(|p| p.state == "open");
+        let waits = state == "ready" || state == "checks-failed" || open;
+        let old = !waits && r.updated_at_ms < since;
         if superseded || old || dismissed.contains(&r.id) {
             continue;
         }
-        out.extend(flag::run(&refs[&r.id], &state, r.updated_at_ms));
+        let view = flag::RunView {
+            state,
+            pr: r.pr.as_ref().map(|p| p.number),
+            pr_open: open,
+            opened_at_ms: r.pr.as_ref().map_or(0, |p| p.opened_at_ms),
+            feedback_at_ms: r.pr.as_ref().and_then(|p| p.feedback_at_ms),
+            moved: r.pr.as_ref().is_some_and(|p| p.moved_to.is_some()),
+            updated_at_ms: r.updated_at_ms,
+        };
+        out.extend(flag::run(&refs[&r.id], &view));
     }
     let mut stmt = conn.prepare(
         "SELECT team, device, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",

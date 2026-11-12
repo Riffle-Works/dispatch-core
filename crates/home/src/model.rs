@@ -78,6 +78,8 @@ const FIELDS: &[(&str, Shape)] = &[
     ("color", Shape::TextOrNull),
     ("icon", Shape::TextOrNull),
     ("sortOrder", Shape::NumberOrNull),
+    // The pull request a run landed the task through: `{number, url}`.
+    ("pullRequest", Shape::Json),
 ];
 
 /// Every field name a task may carry, in a stable order.

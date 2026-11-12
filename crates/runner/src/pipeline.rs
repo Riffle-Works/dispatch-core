@@ -1,6 +1,10 @@
 //! The pipeline worker: carries each run's pending action out, one at a
-//! time, so landings never overlap. What is pending is stored on the run,
-//! so a core that restarts picks up where the last one stopped.
+//! time. What is pending is stored on the run, so a core that restarts
+//! picks up where the last one stopped.
+//!
+//! After the agent's turn the only automatic step is the checks. A pass
+//! opens (or updates) the run's pull request, after a review when one is
+//! wanted; a failure waits on the Overseer and its person.
 
 use std::path::Path;
 use std::sync::Weak;
@@ -11,8 +15,8 @@ use serde_json::{Value, json};
 
 use crate::config::RunnerConfig;
 use crate::merge;
-use crate::model::{Action, Phase, Policy, Run, RunState, Step, advance};
-use crate::review::{self, Finding};
+use crate::model::{Action, Check, Phase, Run, RunState, Step, advance};
+use crate::review;
 use crate::runtime::Runner;
 use crate::start::{project, task, text};
 use crate::store;
@@ -58,16 +62,22 @@ fn next(kernel: &Kernel) -> Option<Run> {
 pub(crate) struct Ctx<'a> {
     pub runner: &'a Runner,
     pub kernel: &'a Kernel,
+    /// The project's folder.
     pub project: String,
     pub config: RunnerConfig,
 }
 
-impl Ctx<'_> {
-    pub(crate) fn policy(&self) -> Policy {
-        Policy {
-            fix_cap: self.config.fix_cap,
-            auto_merge: self.config.rung >= 4,
-        }
+impl<'a> Ctx<'a> {
+    /// The context for work on a run of project `id`.
+    pub(crate) fn of(runner: &'a Runner, kernel: &'a Kernel, id: &str) -> Result<Self, RpcError> {
+        let project = project(runner, kernel, id)?;
+        let config = RunnerConfig::read(Path::new(&project.path))?;
+        Ok(Ctx {
+            runner,
+            kernel,
+            project: project.path,
+            config,
+        })
     }
 
     pub(crate) fn op(&self, method: &str, params: Value) -> Result<Value, RpcError> {
@@ -80,32 +90,25 @@ impl Ctx<'_> {
 
     /// Apply a step's outcome: the new state, and the next pending action.
     pub(crate) fn step(&self, id: &str, step: &Step) -> Result<Run, RpcError> {
-        let policy = self.policy();
         let (run, ()) = self.runner.update(self.kernel, id, |r| {
-            let (state, action) = advance(r, step, policy);
+            let (state, action) = advance(r, step);
             r.state = state;
             r.pending = (action != Action::Nothing).then_some(action);
-            if let Action::ToPerson { why } = r.pending.as_ref().unwrap_or(&Action::Nothing) {
-                r.reason = Some(why.clone());
-            }
             Ok(())
         })?;
         self.show(&run);
+        self.runner.poke();
         Ok(run)
     }
 
-    /// Move the task's status along with the run: in review once ready.
+    /// Move the task's status along with the run: in review once its pull
+    /// request is open, or once it waits to be merged here.
     pub(crate) fn show(&self, run: &Run) {
         let roles = &self.config.statuses.roles;
-        let status = match run.state {
-            RunState::Ready => Some(roles.review.clone()),
-            RunState::Merging => roles.landing.clone(),
-            _ => None,
-        };
-        if let Some(status) = status {
+        if matches!(run.state, RunState::PrOpen | RunState::Ready) {
             let _ = self.op(
                 "task.set",
-                json!({ "project": run.project, "id": run.task, "status": status }),
+                json!({ "project": run.project, "id": run.task, "status": roles.review }),
             );
         }
     }
@@ -126,14 +129,7 @@ impl Ctx<'_> {
 }
 
 fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError> {
-    let project = project(runner, kernel, &run.project)?;
-    let config = RunnerConfig::read(Path::new(&project.path))?;
-    let cx = Ctx {
-        runner,
-        kernel,
-        project: project.path,
-        config,
-    };
+    let cx = Ctx::of(runner, kernel, &run.project)?;
     let Some(action) = run.pending.clone() else {
         return Ok(());
     };
@@ -144,32 +140,34 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
     })?;
     match action {
         Action::Nothing => Ok(()),
+        Action::Retired => cx.log(
+            &run.id,
+            "system",
+            "an action from before runs landed through pull requests was dropped",
+        ),
+        Action::Check => check(&cx, run),
         Action::Review => start_review(&cx, run),
         Action::Judge => judge(&cx, run),
-        Action::Fix { round, why } => start_fix(&cx, run, round, &why),
-        Action::Verify => verify(&cx, run).map(|_| ()),
-        Action::Merge => crate::landing::land(&cx, run),
+        Action::Open => crate::landing::open(&cx, run),
+        Action::MergeLocal => crate::landing::merge_local(&cx, run),
         Action::Close => crate::landing::close(&cx, run),
+        Action::Reopen => crate::landing::reopen(&cx, run),
         Action::Resume => crate::asked::resume(&cx, run),
-        Action::ToPerson { why } => {
-            cx.comment(run, &format!("Run {} needs a person: {why}", run.id));
-            let _ = cx.op(
-                "task.set",
-                json!({ "project": run.project, "id": run.task,
-                        "assignee": format!("human:{}", runner.sessions.reader.operator) }),
-            );
-            cx.release(run);
-            cx.log(&run.id, "system", &format!("handed to a person: {why}"))
+        Action::Rework => {
+            cx.log(&run.id, "system", &format!("fix round {}", run.round))?;
+            cx.runner.start_phase(cx.kernel, &run.id, Phase::Fix)?;
+            Ok(())
         }
         Action::Release { why } => {
-            cx.comment(run, &format!("Run {} stopped: {why}", run.id));
+            cx.comment(run, &format!("Run {} ended: {why}", run.id));
             cx.release(run);
             Ok(())
         }
     }
 }
 
-fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+/// The agent finished its turn: run the checks on what it committed.
+fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     if merge::commit_leftovers(&run.worktree, &run.id)? {
         cx.log(
             &run.id,
@@ -177,136 +175,26 @@ fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             "committed what the agent left uncommitted",
         )?;
     }
+    let head = crate::worktree::head(&run.worktree)?;
+    if run.pr.as_ref().is_some_and(|p| p.pushed == head) {
+        cx.log(&run.id, "system", "nothing new for its pull request")?;
+        cx.step(&run.id, &Step::Unchanged)?;
+        return Ok(());
+    }
     let changed = changed_files(&run.worktree)?;
     if changed.is_empty() {
         let why = "the agent finished without changing anything".to_owned();
         cx.runner.update(cx.kernel, &run.id, |r| {
-            r.state = RunState::NeedsPerson;
+            r.state = RunState::Failed;
             r.reason = Some(why.clone());
-            r.pending = Some(Action::ToPerson { why: why.clone() });
+            r.pending = Some(Action::Release { why: why.clone() });
             Ok(())
         })?;
         cx.runner.poke();
-        return Ok(());
+        return cx.log(&run.id, "error", &why);
     }
     // The diff is known: what the run changed is what its task declares now.
     let run = &crate::scope::record(cx.runner, cx.kernel, run, &changed);
-    let t = task(cx.runner, cx.kernel, &run.project, &run.task)?;
-    let head = crate::worktree::head(&run.worktree)?;
-    let diff = merge::diff_text(&run.worktree, DIFF_CHARS)?;
-    let prompt = review::prompt(&review::ReviewInput {
-        task_id: &run.task,
-        title: text(&t, "title"),
-        body: text(&t, "body"),
-        round: run.round,
-        base: &run.worktree.base_sha,
-        head: &head,
-        diff: &diff,
-    });
-    set_prompt(cx, &run.id, prompt)?;
-    cx.runner.start_phase(cx.kernel, &run.id, Phase::Review)?;
-    Ok(())
-}
-
-fn set_prompt(cx: &Ctx<'_>, id: &str, prompt: String) -> Result<(), RpcError> {
-    cx.kernel.write(|w| {
-        let mut spec = store::spec(w.conn(), id)?;
-        spec.current = prompt;
-        store::save_spec(w.conn(), id, &spec)
-    })
-}
-
-/// Read the review's findings, add the runner's own checks, record them on
-/// the task, and move on.
-fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
-    let said = cx
-        .kernel
-        .read(|c| store::last_text(c, &run.id, "result", Phase::Review))?
-        .unwrap_or_default();
-    let mut findings = match review::parse_output(&said, &format!("review:{}", run.agent)) {
-        Ok(f) => f,
-        Err(why) => {
-            let why = format!("its review gave no findings the runner could read ({why})");
-            cx.runner.update(cx.kernel, &run.id, |r| {
-                r.state = RunState::Failed;
-                r.reason = Some(why.clone());
-                Ok(())
-            })?;
-            return cx.log(&run.id, "error", &why);
-        }
-    };
-    let changed = changed_files(&run.worktree)?;
-    findings.extend(review::scan_destructive(
-        Path::new(&run.worktree.path),
-        &changed,
-    ));
-    for f in &findings {
-        let mut entry = serde_json::to_value(f).unwrap_or_default();
-        entry["run"] = Value::from(run.id.clone());
-        entry["round"] = Value::from(run.round);
-        let _ = cx.op(
-            "task.append",
-            json!({ "project": run.project, "id": run.task, "kind": "finding", "entry": entry }),
-        );
-    }
-    let blocking = findings.iter().filter(|f| f.blocks()).count();
-    cx.log(
-        &run.id,
-        "review",
-        &format!(
-            "review round {}: {} finding(s), {blocking} blocking",
-            run.round,
-            findings.len()
-        ),
-    )?;
-    cx.step(&run.id, &Step::Reviewed { blocking })?;
-    cx.runner.poke();
-    Ok(())
-}
-
-/// The findings of the last review round that block the merge.
-fn open_findings(cx: &Ctx<'_>, run: &Run) -> Vec<Finding> {
-    let Ok(t) = task(cx.runner, cx.kernel, &run.project, &run.task) else {
-        return Vec::new();
-    };
-    t["records"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|r| r["kind"] == "finding" && r["entry"]["run"] == run.id.as_str())
-        .filter(|r| r["entry"]["round"] == run.round)
-        .filter_map(|r| serde_json::from_value::<Finding>(r["entry"].clone()).ok())
-        .filter(Finding::blocks)
-        .collect()
-}
-
-fn start_fix(cx: &Ctx<'_>, run: &Run, round: u32, why: &str) -> Result<(), RpcError> {
-    let findings = open_findings(cx, run);
-    let evidence = cx
-        .kernel
-        .read(|c| store::entries(c, &run.id, 0))?
-        .into_iter()
-        .rev()
-        .find(|e| e.kind == "verify" && e.text.starts_with("failed"))
-        .map(|e| e.text);
-    let mut prompt = review::fix_prompt(round, why, &findings, evidence.as_deref());
-    if !run.adapter.abilities().resume {
-        // A one-shot agent starts over: it needs the task again.
-        let spec = cx.kernel.read(|c| store::spec(c, &run.id))?;
-        prompt = format!("{}\n\n{prompt}", spec.prompt);
-    }
-    set_prompt(cx, &run.id, prompt)?;
-    cx.runner.update(cx.kernel, &run.id, |r| {
-        r.round = round;
-        Ok(())
-    })?;
-    cx.log(&run.id, "system", &format!("fix round {round}: {why}"))?;
-    cx.runner.start_phase(cx.kernel, &run.id, Phase::Fix)?;
-    Ok(())
-}
-
-/// Run the verify steps; true when they all passed.
-pub(crate) fn verify(cx: &Ctx<'_>, run: &Run) -> Result<bool, RpcError> {
     let outcomes = crate::verify::run_all(Path::new(&run.worktree.path), &cx.config.verify_steps);
     let failed = outcomes.iter().find(|o| !o.ok).cloned();
     for o in &outcomes {
@@ -328,14 +216,112 @@ pub(crate) fn verify(cx: &Ctx<'_>, run: &Run) -> Result<bool, RpcError> {
             json!({ "project": run.project, "id": run.task, "kind": "evidence", "entry": entry }),
         );
     }
-    let step = Step::Verified {
-        ok: failed.is_none(),
-        failed: failed.map(|o| o.name),
-    };
-    // Verify inside a landing is the landing's to decide.
-    if run.state == RunState::Verifying {
-        cx.step(&run.id, &step)?;
-        cx.runner.poke();
+    let checks: Vec<Check> = outcomes
+        .iter()
+        .map(|o| Check {
+            name: o.name.clone(),
+            command: o.command.clone(),
+            ok: o.ok,
+        })
+        .collect();
+    let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);
+    let (_, ()) = cx.runner.update(cx.kernel, &run.id, |r| {
+        r.checks = checks;
+        r.reason = failed
+            .as_ref()
+            .map(|o| format!("check `{}` failed", o.name));
+        Ok(())
+    })?;
+    cx.step(
+        &run.id,
+        &Step::Checked {
+            ok: failed.is_none(),
+            review,
+        },
+    )?;
+    Ok(())
+}
+
+/// Start a reviewer on the run's diff.
+pub(crate) fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    let t = task(cx.runner, cx.kernel, &run.project, &run.task)?;
+    let head = crate::worktree::head(&run.worktree)?;
+    let diff = merge::diff_text(&run.worktree, DIFF_CHARS)?;
+    let prompt = review::prompt(&review::ReviewInput {
+        task_id: &run.task,
+        title: text(&t, "title"),
+        body: text(&t, "body"),
+        round: run.round,
+        base: &run.worktree.base_sha,
+        head: &head,
+        diff: &diff,
+    });
+    set_prompt(cx.kernel, &run.id, prompt)?;
+    cx.log(&run.id, "review", "a reviewer is reading the diff")?;
+    cx.runner.start_phase(cx.kernel, &run.id, Phase::Review)?;
+    Ok(())
+}
+
+/// Make `prompt` the next phase's opening prompt.
+pub(crate) fn set_prompt(kernel: &Kernel, id: &str, prompt: String) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        let mut spec = store::spec(w.conn(), id)?;
+        spec.current = prompt;
+        store::save_spec(w.conn(), id, &spec)
+    })
+}
+
+/// Make `prompt` the next turn of a resumed agent; one that cannot be
+/// resumed starts over, so it is given the task again.
+pub(crate) fn set_resume_prompt(kernel: &Kernel, run: &Run, prompt: &str) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        let mut spec = store::spec(w.conn(), &run.id)?;
+        spec.current = if !run.adapter.abilities().resume || run.agent_session.is_none() {
+            format!("{}\n\n{prompt}", spec.prompt)
+        } else {
+            prompt.to_owned()
+        };
+        store::save_spec(w.conn(), &run.id, &spec)
+    })
+}
+
+/// Read the finished review into a verdict for the pull request, record
+/// its findings on the task, and go on to open it. A review never blocks.
+fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    let said = cx
+        .kernel
+        .read(|c| store::last_text(c, &run.id, "result", Phase::Review))?
+        .unwrap_or_default();
+    let parsed = review::parse_output(&said, &format!("review:{}", run.agent));
+    let mut findings = parsed.clone().unwrap_or_default();
+    let changed = changed_files(&run.worktree)?;
+    findings.extend(review::scan_destructive(
+        Path::new(&run.worktree.path),
+        &changed,
+    ));
+    for f in &findings {
+        let mut entry = serde_json::to_value(f).unwrap_or_default();
+        entry["run"] = Value::from(run.id.clone());
+        entry["round"] = Value::from(run.round);
+        let _ = cx.op(
+            "task.append",
+            json!({ "project": run.project, "id": run.task, "kind": "finding", "entry": entry }),
+        );
     }
-    Ok(matches!(step, Step::Verified { ok: true, .. }))
+    let verdict = match &parsed {
+        Ok(_) => crate::pull::verdict(&run.agent, Ok(&findings)),
+        Err(why) => crate::pull::verdict(&run.agent, Err(why)),
+    };
+    cx.log(
+        &run.id,
+        "review",
+        &format!("review round {}: {} finding(s)", run.round, findings.len()),
+    )?;
+    cx.runner.update(cx.kernel, &run.id, |r| {
+        r.verdict = Some(verdict);
+        r.review_asked = false;
+        Ok(())
+    })?;
+    cx.step(&run.id, &Step::Reviewed)?;
+    Ok(())
 }

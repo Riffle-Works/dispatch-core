@@ -47,6 +47,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_edit_task",
     "mcp__dispatch__overseer_message_run",
     "mcp__dispatch__overseer_send_as_person",
+    "mcp__dispatch__overseer_send_back",
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",

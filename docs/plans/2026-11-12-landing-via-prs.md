@@ -1,7 +1,9 @@
 # Landing through pull requests — plan
 
-2026-11-12. Status: **agreed with Wyat**, to build. Replaces phase 4's review,
-fix-loop, merge-queue and landing steps (11 to 15 and 17's landing).
+2026-11-12. Status: **built** on branch `landing-prs`, tested against a fake
+GitHub and a local bare remote only; awaiting a live check on a scratch
+repository (below). Replaces phase 4's review, fix-loop, merge-queue and
+landing steps (11 to 15 and 17's landing).
 
 Wyat on the old flow: "too slow and heavy, and want PRs".
 
@@ -67,3 +69,103 @@ a second agent unless the project asked for one.
   asked to work on. Test only against fakes and a scratch remote.
 - The Overseer flags "PR opened", "checks failed", "PR has review comments"
   and "PR merged" in fixed wording, ids only, as it does other flags.
+
+## What was built
+
+**Run states.** `starting` → `working` → `checking` → `pr-open` → `landed`,
+with `checks-failed` (waits on the Overseer and its person), `reviewing`
+(optional), `fixing` (resumed: sent back, or pull request feedback),
+`waiting` (asked its person), `ready` (checks passed, no pull request: no
+GitHub, or opening one failed; `reason` says which), `closed` (its pull
+request closed unmerged), `failed` and `stopped`. Old stored runs load as
+today's states: `verifying` as `checking`, `queued` and `merging` as
+`ready`, `needs-person` as `stopped`; an old pending action (`merge`,
+`fix`, `toPerson`, …) loads as `retired` and is dropped, `verify` as
+`check`. A run carries `pr` (number, url, base, state, the commit pushed,
+CI, feedback seen, when feedback came, `movedTo`), `checks`, `reviewAsked`
+and `verdict`; its task records `pullRequest: {number, url}` (a new task
+field).
+
+**Config** (`.dispatch/config.yml`): `verifySteps` (the checks);
+`review: false|true|risky`, or `review: {when, paths}` (`risky` reviews a
+run whose diff touches `paths`; a map with `paths` and no `when` means
+risky); `milestone.prs: branch|main`; `landing.local` (false: with no GitHub,
+let `run.merge` merge into the base here); `landing.remote` (the remote run
+branches are pushed to, `origin`); `landing.pollSeconds` (30). `fixLoop`
+is no longer read; rung 4 no longer merges on its own.
+
+**Methods.** `run.merge` (an open pull request merges through GitHub, the
+way the repository allows, pinned to the commit its checks ran on: branch
+protection and a moved head are refused and nothing merges; with none, it
+opens one, or merges here under `landing.local`); `run.sendBack {run,
+why}`; `run.review {run}`; `milestone.land` now opens the milestone's pull
+request (or merges here under `landing.local`). The Overseer gains the
+action `send-back` (`overseer.sendBack`, tool `overseer_send_back`), under
+the usual consent rule, and `overseer.answer` takes `merge` for a pull
+request and `send-back` for failed checks.
+
+**Flags** (fixed words, ids only): `checks-failed` ("… failed its checks"),
+`pr` ("… opened pull request #n"), `pr-feedback` ("pull request #n has
+review comments; its agent is fixing them"), `pr-moved` ("changed since it
+was looked at, so nothing merged"), `landed` ("pull request #n merged and
+the task landed"), `closed` ("… was closed without merging; the task is
+ready again"), and `review` for a `ready` run with no pull request.
+
+**Where.** `crates/runner`: `model.rs` (states, steps, `advance`),
+`pipeline.rs` (checks, optional review), `landing.rs` (push and open or
+update; close; reopen; local merge), `watch.rs` (polling on its own
+thread), `land_api.rs`, `pull.rs` (description, prompts), `forge.rs` (the
+trait), `merge.rs` (push, never forced; `merge_into`), `milestone.rs`.
+`crates/integrate`: the GitHub client's open, find, describe, feedback, CI
+(every page; short or capped reads as pending) and merge (pinned head; a
+409 answers the new head), and `FakeGithub`. `crates/dispatch-core`:
+`methods/sync/forge.rs` (the connection as the runner's forge;
+`DISPATCH_GITHUB_API` points it at another API root), the Overseer's flags,
+answers and `send-back`.
+
+**Differences from the plan.** Feedback reaches the agent only between
+turns; what arrives while it works waits for the next look, and comments
+split across one look go in two turns. A closed pull request's worktree is
+removed and its branch kept. A milestone pull request that closes unmerged
+is only commented on. The remote branch is never deleted (remote ref
+deletion is a floor act); set "Automatically delete head branches" on the
+repository.
+
+**Tests** (fakes only): `crates/integrate/tests/pulls.rs`;
+`crates/runner/tests/model.rs` (the flow; old stored runs load);
+`crates/dispatch-core/tests/it/runs/landing.rs` and `milestones.rs` (a
+local HTTP server over `FakeGithub` and a bare `origin`);
+`overseer/person.rs` (`send-back`) and `overseer/first.rs` (a pull request
+flags once and merges on the person's word).
+
+## What needs a live check by Wyat
+
+On a scratch GitHub repository you own (never a real one):
+
+1. Create it with a `main` branch, clone it, and add `.dispatch/config.yml`
+   with a `verifySteps` entry (say `test -f README.md`) and
+   `landing: {pollSeconds: 30}`; push.
+2. Make a fine-grained token for that repository only, with Contents and
+   Pull requests read and write, Commit statuses and Checks read.
+3. `dispatch-core project add <clone>`, then `dispatch-core integrate
+   connect --project <p> --provider github --token <token> --repo
+   <you>/<scratch>`.
+4. Create a task and `dispatch-core run start <task>` with a real Claude
+   Code. Check: the branch appears on GitHub, a pull request opens with the
+   task's title and the description (summary, task, checks, "Opened by
+   Dispatch"), and the task shows `review` with its `pullRequest`.
+5. On GitHub, request changes with a comment; within a poll the run goes to
+   `fixing`, the agent's new commit appears on the same pull request, and
+   the description is updated.
+6. Add a required status check in branch protection and run
+   `dispatch-core run merge <run>`: it is refused with GitHub's reason and a
+   link. Push a commit to the branch by hand and merge again: refused as
+   "changed since it was looked at". Remove the rule and merge: the task
+   lands and the local worktree and branch are gone.
+7. Open a second run and close its pull request on GitHub: the task is
+   `ready` again and the Overseer flags it.
+8. A plan with two tasks: their pull requests target `milestone/<id>`;
+   merge both on GitHub and the milestone's own pull request into `main`
+   opens; merge it and the milestone lands.
+9. Watch `x-ratelimit-remaining`: each open pull request costs about six
+   calls a poll (pull, two CI lists, three feedback lists).

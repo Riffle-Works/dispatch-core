@@ -250,6 +250,26 @@ pub fn carry_out(
         "message-run" | "send-as-person" => {
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
+        "send-back" => {
+            let id = p.run.clone().unwrap_or_default();
+            let run = kernel.read(|c| runner::store::find(c, &id))?;
+            if run.project != p.project {
+                return Err(RpcError::not_found(format!(
+                    "run {id} is not in project {}",
+                    p.project
+                )));
+            }
+            kernel.call(
+                Caller::new(Transport::InProcess),
+                "run.sendBack",
+                serde_json::json!({ "run": id, "why": p.why }),
+            )?;
+            return Ok(Outcome {
+                text: format!("run {id} is sent back to its agent"),
+                tasks: Vec::new(),
+                runs: vec![id],
+            });
+        }
         _ => {}
     }
     let mut doer = Doer {

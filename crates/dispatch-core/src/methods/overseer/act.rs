@@ -12,6 +12,9 @@ use super::make::{self, DispatchSpec, NewPlan, NewTask};
 use super::speak;
 use super::words::{one_line, plain};
 
+/// The longest `why` a run is sent back with.
+const SEND_BACK_WHY: usize = 4_000;
+
 /// One part of a task being split.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -28,8 +31,9 @@ pub struct Part {
 pub struct ActParams {
     /// `requeue` (release its claim and make it ready again), `reassign`,
     /// `split`, `dispatch` (start a run; `start-run` is its old name),
-    /// `create-task`, `create-plan`, `edit-task`, `message-run` or
-    /// `send-as-person`.
+    /// `create-task`, `create-plan`, `edit-task`, `message-run`,
+    /// `send-as-person` or `send-back` (resume a run's agent to fix what
+    /// `why` says).
     pub kind: String,
     /// The project: its id or name.
     pub project: String,
@@ -53,14 +57,15 @@ pub struct ActParams {
     pub dispatch: Option<DispatchSpec>,
     /// For `edit-task`: the fields it changes and the revs it read.
     pub edit: Option<TaskEdit>,
-    /// For `message-run`: the run whose agent it reaches.
+    /// For `message-run` and `send-back`: the run whose agent it reaches.
     pub run: Option<String>,
     /// For `send-as-person`: who it reaches, as `message.send` addresses
     /// them (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`).
     pub to: Option<Vec<String>>,
     /// For `message-run` and `send-as-person`: the message.
     pub body: Option<String>,
-    /// Why, for the person deciding.
+    /// Why, for the person deciding; for `send-back`, what to fix, which
+    /// its agent is given.
     pub why: Option<String>,
 }
 
@@ -131,6 +136,15 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     if p.kind == "edit-task" {
         return edit::check(p);
     }
+    if p.kind == "send-back" {
+        let run = p.run.as_deref().ok_or("`send-back` needs `run`")?;
+        plain("run", run)?;
+        let why = p
+            .why
+            .as_deref()
+            .ok_or("`send-back` needs `why`: what to fix")?;
+        return super::words::text("why", why, SEND_BACK_WHY);
+    }
     plain("task", &p.task)?;
     for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
         if let Some(v) = value {
@@ -185,6 +199,10 @@ pub fn summary(p: &ActParams) -> String {
         }
         "edit-task" => edit::what(p),
         "message-run" | "send-as-person" => speak::what(p),
+        "send-back" => format!(
+            "send run {} back to its agent to fix what it says",
+            short(p.run.as_deref().unwrap_or("?"))
+        ),
         _ => make::what(p),
     };
     let why = p.why.as_deref().map_or_else(String::new, |w| {

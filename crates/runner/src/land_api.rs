@@ -1,0 +1,244 @@
+//! `run.merge`, `run.sendBack` and `run.review`: what a person (or the
+//! Overseer on their word) does with a run whose checks ran.
+
+use std::sync::Arc;
+
+use kernel::Kernel;
+use kernel::methods::{Access, MethodTable, method};
+use kernel::rpc::{ErrorKind, RpcError};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::forge::Merged;
+use crate::model::{Action, Run, RunState, Step};
+use crate::pipeline::Ctx;
+use crate::runtime::Runner;
+use crate::store;
+
+/// The longest reason a run is sent back with.
+const MAX_WHY: usize = 4000;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RunParams {
+    /// The run's id.
+    run: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SendBackParams {
+    /// The run's id.
+    run: String,
+    /// What to fix, for its agent.
+    why: String,
+}
+
+fn word(run: &Run) -> String {
+    store::text_of(&serde_json::to_value(run.state).unwrap_or_default())
+}
+
+fn conflict(text: String) -> RpcError {
+    RpcError::new(ErrorKind::Conflict, text)
+}
+
+/// Merge a run: its pull request through GitHub, pinned to the head its
+/// checks ran on; with no pull request, open one, or merge it here when
+/// the project allows (`landing.local`).
+fn merge(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
+    let run = kernel.read(|c| store::find(c, id))?;
+    if !crate::landing::mergeable(&run) {
+        return Err(
+            conflict(format!("{} is {}, not ready to merge", run.id, word(&run)))
+                .hint("A run is ready to merge once its checks pass."),
+        );
+    }
+    let cx = Ctx::of(runner, kernel, &run.project)?;
+    let forge = runner.forge();
+    let connected = forge
+        .as_ref()
+        .and_then(|f| f.repo(kernel, &run.project))
+        .is_some();
+    let Some(pr) = run.pr.clone().filter(|p| p.state == "open") else {
+        let action = if connected {
+            Action::Open
+        } else if cx.config.land_local {
+            Action::MergeLocal
+        } else {
+            return Err(conflict(format!(
+                "{} has no pull request: {}",
+                run.id,
+                crate::landing::no_github(false)
+            )));
+        };
+        let (run, ()) = runner.update(kernel, id, |r| {
+            r.pending = Some(action.clone());
+            Ok(())
+        })?;
+        runner.poke();
+        return Ok(run);
+    };
+    let (Some(forge), true) = (forge, connected) else {
+        return Err(conflict(format!(
+            "this core has no GitHub connection for {}; merge #{} on GitHub: {}",
+            run.project, pr.number, pr.url
+        )));
+    };
+    match forge.merge(kernel, &run.project, pr.number, &pr.pushed) {
+        Ok(Merged::Done(sha)) => {
+            runner.update(kernel, id, |r| {
+                if let Some(p) = &mut r.pr {
+                    p.state = "merged".into();
+                    p.merged_as = Some(sha.clone());
+                }
+                r.landed = Some(pr.pushed.clone());
+                r.landed_base = Some(r.worktree.base_sha.clone());
+                Ok(())
+            })?;
+            cx.log(
+                id,
+                "merge",
+                &format!("merged pull request #{} as {sha}", pr.number),
+            )?;
+            cx.step(id, &Step::Merged)
+        }
+        Ok(Merged::HeadMoved(head)) => {
+            runner.update(kernel, id, |r| {
+                if let Some(p) = &mut r.pr {
+                    p.moved_to = Some(head.clone());
+                }
+                Ok(())
+            })?;
+            let said = format!(
+                "pull request #{} changed since it was looked at: its head is now {head}, not \
+                 {} that the checks ran on; nothing merged",
+                pr.number, pr.pushed
+            );
+            cx.log(id, "merge", &said)?;
+            cx.comment(&run, &format!("Run {}: {said}.", run.id));
+            Err(conflict(said).hint(format!("Look at it again on GitHub: {}", pr.url)))
+        }
+        Err(why) => Err(
+            conflict(format!("GitHub did not merge #{}: {why}", pr.number))
+                .hint(format!("Merge it on GitHub: {}", pr.url)),
+        ),
+    }
+}
+
+/// Send a run's agent back to fix something, with what failed when its
+/// checks did.
+fn send_back(runner: &Runner, kernel: &Kernel, p: &SendBackParams) -> Result<Run, RpcError> {
+    let why = p.why.trim();
+    if why.is_empty() || why.chars().count() > MAX_WHY {
+        return Err(RpcError::invalid_params(format!(
+            "`why` says what to fix, in 1 to {MAX_WHY} characters"
+        )));
+    }
+    let run = kernel.read(|c| store::find(c, &p.run))?;
+    let between = matches!(
+        run.state,
+        RunState::ChecksFailed | RunState::Ready | RunState::PrOpen
+    ) && run.pending.is_none();
+    if !between {
+        return Err(conflict(format!(
+            "{} is {}: only a run whose checks ran, between turns, is sent back",
+            run.id,
+            word(&run)
+        )));
+    }
+    let failed = if run.state == RunState::ChecksFailed {
+        kernel
+            .read(|c| store::entries(c, &run.id, 0))?
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == "verify" && e.text.starts_with("failed"))
+            .map(|e| e.text)
+    } else {
+        None
+    };
+    let round = run.round + 1;
+    let prompt = crate::pull::sent_back(round, why, failed.as_deref());
+    crate::pipeline::set_resume_prompt(kernel, &run, &prompt)?;
+    runner.update(kernel, &run.id, |r| {
+        r.round = round;
+        r.reason = None;
+        Ok(())
+    })?;
+    let cx = Ctx::of(runner, kernel, &run.project)?;
+    cx.log(
+        &run.id,
+        "system",
+        &format!("sent back: {}", crate::text::inline(why)),
+    )?;
+    cx.step(&run.id, &Step::SentBack)
+}
+
+/// Ask for a review of a run: now when it is between turns with its
+/// checks passed, else once they next pass.
+fn review(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
+    let run = kernel.read(|c| store::find(c, id))?;
+    if run.state.is_over() {
+        return Err(conflict(format!("{} is {}", run.id, word(&run))));
+    }
+    let now = matches!(run.state, RunState::Ready | RunState::PrOpen) && run.pending.is_none();
+    let (run, ()) = runner.update(kernel, id, |r| {
+        r.review_asked = true;
+        if now {
+            r.state = RunState::Reviewing;
+            r.pending = Some(Action::Review);
+        }
+        Ok(())
+    })?;
+    let when = if now { "now" } else { "once its checks pass" };
+    runner.log(
+        kernel,
+        id,
+        "review",
+        &format!("a review was asked for; it runs {when}"),
+    )?;
+    runner.poke();
+    Ok(run)
+}
+
+pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.merge",
+            "Merge a run.\n\nWith an open pull request, GitHub merges it the way the \
+             repository allows, pinned to the commit its checks ran on: branch protection \
+             and a head that moved since are refused, and nothing merges. With none, it \
+             opens one, or, with no GitHub and `landing.local: true`, merges the run into \
+             its base here.",
+            move |ctx, p: RunParams| merge(&r, ctx.kernel, &p.run),
+        )
+        .positional(&["run"])
+        .access(Access::Decide)
+        .render(crate::api::line),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.sendBack",
+            "Send a run's agent back to fix something: its session resumes with `why` (and \
+             what failed, when its checks did) as the next turn.\n\nFor a run whose checks \
+             failed, or that is ready or has its pull request open. Its new commits go \
+             through the checks again and update its pull request.",
+            move |ctx, p: SendBackParams| send_back(&r, ctx.kernel, &p),
+        )
+        .positional(&["run", "why"])
+        .render(crate::api::line),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.review",
+            "Ask a reviewer agent to read a run's diff. Its verdict goes in the pull \
+             request's description; it never blocks.\n\nRuns now when the run's checks \
+             passed and it waits between turns, else once its checks next pass.",
+            move |ctx, p: RunParams| review(&r, ctx.kernel, &p.run),
+        )
+        .positional(&["run"])
+        .render(crate::api::line),
+    );
+}
