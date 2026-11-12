@@ -430,3 +430,29 @@ fn overlapping_claims_are_both_granted_and_the_overlap_stays_visible() {
         "each Overseer sees the other task may conflict: {items}"
     );
 }
+
+#[test]
+fn an_array_flag_takes_a_json_array_or_one_value_per_flag() {
+    let session = Session::new();
+    let folder = project(&session, "flags");
+    let f = folder.path();
+    let writes = |args: &[&str]| {
+        let mut all = vec!["task", "create", "t"];
+        all.extend_from_slice(args);
+        in_folder(&session, f, &all)["task"]["fields"]["writes"].clone()
+    };
+    assert_eq!(
+        writes(&["--writes", r#"["NOTES.md","src/**"]"#]),
+        json!(["NOTES.md", "src/**"])
+    );
+    assert_eq!(writes(&[r#"--writes=["NOTES.md"]"#]), json!(["NOTES.md"]));
+    assert_eq!(
+        writes(&["--writes", "a.md", "--writes", "b.md"]),
+        json!(["a.md", "b.md"])
+    );
+    assert_eq!(
+        writes(&["--writes", "[id].md"]),
+        json!(["[id].md"]),
+        "a word that is not a JSON array is one path"
+    );
+}
