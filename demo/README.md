@@ -14,18 +14,23 @@ cents a run, through your own `claude` sign-in).
 demo/solo.sh
 ```
 
-- A sample project, `pocket-weather`, with a small board: a milestone with
-  two tasks, a few more tasks, and a doc.
-- One agent working live for about two minutes, so you can watch its session
-  and follow its log.
-- A second agent that finishes, passes review and waits for you to merge it.
-  `run merge` lands it on the sample repository's `main`.
-- The app, on the same core.
-- A conversation with the Overseer. Say `add offline mode` and it plans a
-  milestone with three tasks and dispatches an agent on the first; when that
-  run is ready it flags you down in the conversation, and `merge it` lands
-  it. Free by default: the Overseer plays `demo/overseer-script.json`, a
-  script for the fake agent, and the runs it dispatches use the fake too.
+You talk to your Overseer; it plans, makes tasks and sends agents, and it
+flags you down when something needs you.
+
+- The app opens on the Overseer: the conversation, a box to talk to it, and
+  "Needs you". Beside it, what is happening: the board over the sessions.
+- A sample project, `pocket-weather`, with a small board and a doc, and one
+  agent already working on its flaky test for about four minutes.
+- Type `add offline mode` in the Overseer box. It plans a milestone with
+  three tasks and sends an agent on the first. That agent asks to run the
+  tests: a tool approval the Overseer flags (a Flag line, a sound, a toast)
+  and lists under Needs you. Click approve; the Overseer cannot answer it
+  for you. When the run is ready it flags you again; type `merge it` and it
+  lands on the milestone's branch.
+- Free by default: the Overseer plays `demo/overseer-script.json`, a script
+  for the fake agent, and the runs it sends use the fake too.
+- The core's command line does the same under the hood (`overseer say`,
+  `overseer attention`, `overseer answer`); the printed tips list it.
 
 ## Team: two people sharing a project through a server
 
@@ -38,12 +43,12 @@ demo/team.sh
 - Ada makes a team on the website, signs her core in, founds the team's keys
   and shares `pocket-weather`. Bob takes her invite, signs his core in, joins
   the keys and links his own clone.
-- Ada's agent works; Bob sees its session (read-only) and reads its log
-  through the server. A task either of them makes reaches the other.
+- Each has a window open on their own Overseer. Ada types `add offline mode`
+  in hers; the plan reaches Bob's board, and her agents show in Bob's
+  Sessions under Teammates (read-only). Bob's Overseer is his own, and its
+  header says which core leads pocket-weather (the server names one; stop
+  Ada's core and, about twenty seconds later, Bob's leads).
 - The server stores only sealed bytes: no task title is in its files.
-- The server names one core to lead the Overseer. Stop Ada's core and,
-  about twenty seconds later, Bob's core leads.
-- The app for each person.
 
 ## Stopping
 

@@ -94,13 +94,16 @@ EOF
 }
 
 # A fake agent's script: says what it does, edits a file, commits, taking
-# about `seconds` (default 15). Free: no model is called.
-# `fake_script <file> <path> <content> <message> [seconds]`.
+# about `seconds` (default 15). With `ask` set to 1 it first asks to run the
+# tests, a tool approval the person answers in the app's Needs you list.
+# Free: no model is called.
+# `fake_script <file> <path> <content> <message> [seconds] [ask]`.
 fake_script() {
   python3 - "$@" <<'EOF'
 import json, sys
 out, path, content, message = sys.argv[1:5]
 seconds = int(sys.argv[5]) if len(sys.argv) > 5 else 15
+ask = len(sys.argv) > 6 and sys.argv[6] == "1"
 beat = max(1000, seconds * 1000 // 6)
 thoughts = [
     f"Reading the task and the code around {path}.",
@@ -114,8 +117,15 @@ steps += [
     {"say": f"Changing {path}."},
     {"write": path, "content": content},
     {"sleepMs": beat},
-    {"say": "Running the tests."},
-    {"sleepMs": beat},
+]
+if ask:
+    steps += [
+        {"say": "Running the tests; that needs your approval."},
+        {"tool": "Bash", "input": {"command": f"python3 -m py_compile {path}"}, "ask": True},
+    ]
+else:
+    steps += [{"say": "Running the tests."}, {"sleepMs": beat}]
+steps += [
     {"commit": message},
     {"say": "Done; ready for review."},
 ]
@@ -138,8 +148,8 @@ start_run() {
 }
 
 # Free runs for what the Overseer dispatches: the project names the fake as
-# its `claude`, and `script` is what each such run plays (edit a file,
-# commit). `free_overseer_runs <repo> <script>`.
+# its `claude`, and `script` is what each such run plays (edit a file, ask
+# to run the tests, commit). `free_overseer_runs <repo> <script>`.
 free_overseer_runs() {
   local repo=$1 script=$2
   mkdir -p "$repo/.dispatch"
@@ -148,7 +158,7 @@ free_overseer_runs() {
     git -c user.name=Demo -c user.email=demo@example.invalid commit -qm "Use the free agent" &&
     git push -q origin main)
   fake_script "$script" src/forecast.py "$(printf 'def today(city: str) -> str:\n    return f"{city}: sunny, 21C (cached)"\n')" \
-    "Cache the last forecast" 10
+    "Cache the last forecast" 8 1
 }
 
 # Open a conversation with the Overseer as `home`: the scripted fake
@@ -164,30 +174,43 @@ open_overseer() {
   fi
 }
 
-# The board everyone starts with: a milestone, its tasks, and a doc.
+# The board everyone starts with: a few tasks and a doc. Offline mode is
+# not on it: that is what the person asks their Overseer for.
 seed_board() {
   local home=$1 project=$2
-  local m
-  m=$(as_core "$home" task create "Offline mode" --project "$project" --kind milestone \
-    --body "Forecasts work on a plane." | json_get "d['task']['id']")
-  as_core "$home" task create "Cache the last forecast on disk" --project "$project" \
-    --parent "$m" --status ready --priority high --writes src/forecast.py \
-    --body "Keep the last answer per city in ~/.cache/pocket-weather." >/dev/null
-  as_core "$home" task create "Show when a forecast is stale" --project "$project" \
-    --parent "$m" --status ready --writes src/main.py \
-    --body "Print '(from 3h ago)' when the cached answer is used." >/dev/null
   as_core "$home" task create "Add a --units flag" --project "$project" --status ready \
     --priority medium --writes src/main.py --body "Celsius by default; --units f." >/dev/null
   as_core "$home" task create "Write a man page" --project "$project" --status backlog \
     --priority low >/dev/null
-  as_core "$home" task create "Fix the flaky test on CI" --project "$project" --status working \
+  as_core "$home" task create "Fix the flaky test on CI" --project "$project" --status ready \
     --priority urgent --writes tests/test_forecast.py >/dev/null
   as_core "$home" doc create "How forecasts are cached" --project "$project" --body \
     "# Caching
 
 One file per city under \`~/.cache/pocket-weather\`, replaced on every fetch.
 A cached answer older than six hours is shown with its age." >/dev/null
-  echo "$m"
+}
+
+# Start an agent on 'Fix the flaky test on CI' that works for about four
+# minutes, so the window shows something happening from the start.
+# `live_agent <home>`; prints the run's id.
+live_agent() {
+  local home=$1 task
+  task=$(as_core "$home" task list --project pocket-weather |
+    json_get "next(t['id'] for t in d['tasks'] if t['fields']['title'].startswith('Fix the flaky'))")
+  fake_script "$home/flaky.json" tests/test_forecast.py "$(cat <<'PY'
+from src.forecast import today
+
+
+def test_today_names_the_city():
+    assert "Porto" in today("Porto")
+
+
+def test_today_says_one_forecast():
+    assert today("Porto").count(":") == 1
+PY
+)" "Make the forecast test deterministic" 240
+  start_run "$home" pocket-weather "$task" "$home/flaky.json"
 }
 
 # The app for one person: its own app folder under $DEMO, on that person's
@@ -243,7 +266,7 @@ app_tips() {
 
       Rearrange the window by editing its layout file, or switch layouts:
         cp $dir/shipped/layouts/default.json $dir/layouts/default.json
-        demo/app.sh $name run layout.use '{"name": "wide"}'
+        demo/app.sh $name run layout.use '{"name": "wide"}'     (or "classic": the board first)
       cmd-escape always brings back the built-in default layout.
 
       The guide the app writes for people and agents: $dir/AGENTS.md
