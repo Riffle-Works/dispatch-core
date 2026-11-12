@@ -1,6 +1,6 @@
 # Dispatch core, phase 12: the Overseer agent — plan
 
-2026-11-12. Status: **in progress** — the core's side is built (steps 1 to 7, 10 and 11); steps 8 and 9 (the server names the lead, handover) wait on phase 7, and the agent needs a live check with real models. Phase 12 of
+2026-11-12. Status: **built** — every step, on the core's side and the server's (steps 8 and 9 with dispatch-server); the agent still needs a live check with real models. Phase 12 of
 [the design](../spec.md). Needs phase 7 for teams; the
 single-machine parts need only phase 4.
 
@@ -122,6 +122,29 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   stopped, the conversation is `capped` and says so, and nothing is said to
   the agent until the cap is raised. The agent is also started with what is
   left as `--max-budget-usd`. Test: `tests/it/overseer/talk.rs`.
+- **Steps 8 and 9, the server names the lead; handover**
+  (`links/lead.rs`, `links/line.rs`, `methods/overseer/leads.rs`; the
+  server's `lead.rs`). The server only advises: each core tells it, per key
+  team and in the clear, whether its Overseer is willing
+  (`presence.willing {team, willing}`, sent on each connection and whenever
+  it changes; the server holds it against the key device that connection
+  proved). The server names one connected, willing key device by the
+  team's order of preference (an admin's "Lead first" on the team page,
+  then the earliest signed in) and writes `lead.named {team, device,
+  previous}` in the clear line whenever the choice changes, including when
+  the lead goes silent. A core records each naming for a team it holds on
+  that server (`overseer.leads` shows it beside each project's lead); the
+  named core, when willing, submits `Lead { core: <its machine id>,
+  previous: <the lead its replica shows> }` into each of the team's sealed
+  projects. The rules decide, compare-and-set; a refusal is re-read and
+  tried once more, then it waits for the next naming. The fact itself never
+  changes a board. One person's machines without a server still use
+  `overseer.lead`. Tests: `tests/it/lead.rs` (a named core leads and others
+  see it; a new naming hands over with `previous` set; the old lead's
+  team-wide action is then refused; a core not named, or named but
+  unwilling, writes nothing; a naming for a team it does not hold is
+  ignored), and dispatch-server's `tests/it/leads.rs` and `e2e.rs` (two real
+  cores: one lead, and the other takes over after its core stops).
 - **Fixed on the way:** `overseer.stuck` asked `session.list` for a field it
   does not take, so it saw no sessions and called every holder unknown.
 
@@ -150,5 +173,8 @@ report (they wait for the person's next line).
 
 - How well an agent CLI serves as a long-lived Overseer, compared with today's
   in-process one. Step 1 will show it.
-- Whether "connected longest" is a good default when a team sets no order.
+- Whether "signed in earliest" is a good default when a team sets no order
+  (the server uses it; "connected longest" would churn on every reconnect).
+- Handover takes the server's silence limit plus one sweep tick: two
+  minutes and up to five seconds, not strictly within two minutes.
 - How noisy step 3 is in practice. Reporting too often will get it turned off.
