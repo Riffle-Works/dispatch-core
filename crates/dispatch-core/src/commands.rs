@@ -48,6 +48,26 @@ pub const BUILTINS: &[Builtin] = &[
         doc: "Call any method by name with JSON params, and print the raw result.",
     },
     Builtin {
+        words: &["mcp"],
+        usage: "mcp",
+        doc: "Serve MCP over stdin and stdout, for an agent.\n\n\
+              The agent becomes a session: the one its terminal's token names, or a new \
+              one named `<client>-<sid>` from its own session key (`DISPATCH_SESSION_ID`, \
+              `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `GEMINI_SESSION_ID`). Its tools \
+              are core calls made as that session. Configure it in an agent as \
+              `{\"command\": \"dispatch-core\", \"args\": [\"mcp\"]}`.",
+    },
+    Builtin {
+        words: &["mcp", "hook"],
+        usage: "mcp hook <client> <event>",
+        doc: "Print what an agent's hook should show about waiting mail.\n\n\
+              Reads the hook's JSON on stdin (`session_id`, `tool_name`, \
+              `stop_hook_active`). Prints nothing without unread mail. On `Stop` (or \
+              Gemini's `AfterAgent`) with direct mail it blocks the stop once; on other \
+              events it adds the unread line as context. `<client>` is the name the MCP \
+              joined with, such as `claude-code`.",
+    },
+    Builtin {
         words: &["schema"],
         usage: "schema",
         doc: "Print the API as an OpenRPC document.",

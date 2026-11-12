@@ -27,16 +27,84 @@ pub enum Transport {
     InProcess,
 }
 
-/// Who is calling. Phase 1 trusts the socket's file permissions, so every
-/// caller is the operator.
+/// Who a caller is. A connection to the core starts anonymous and proves
+/// who it is: the operator token (kept in the core's private state
+/// directory, never in a session's environment) makes it the operator, a
+/// session token makes it that session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    /// Nothing presented yet: only methods that let a caller prove itself.
+    Anonymous,
+    /// The person who runs this core: every method.
+    Operator,
+    /// One session, by its row number in the session registry: only what
+    /// a session may do, and only to its own things.
+    Session(i64),
+}
+
+/// The tier a method needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Access {
+    /// Anyone, before proving who they are: only the methods that do the
+    /// proving.
+    Public,
+    /// Sessions and the operator.
+    Session,
+    /// The operator only.
+    Operator,
+    /// A person deciding: answering a gate. The operator holds it.
+    Decide,
+}
+
+/// Who is calling, and over what.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Caller {
     pub transport: Transport,
+    pub tier: Tier,
 }
 
 impl Caller {
+    /// The operator, over `transport`. In-process callers and bindings that
+    /// check identity before the kernel (the server's sign-in) use it.
     pub fn new(transport: Transport) -> Self {
-        Caller { transport }
+        Caller {
+            transport,
+            tier: Tier::Operator,
+        }
+    }
+
+    /// A caller that has not proved who it is.
+    pub fn anonymous(transport: Transport) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Anonymous,
+        }
+    }
+
+    /// The session with row number `n`.
+    pub fn session(transport: Transport, n: i64) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Session(n),
+        }
+    }
+
+    /// The session's row number, when the caller is one.
+    pub fn session_row(self) -> Option<i64> {
+        match self.tier {
+            Tier::Session(n) => Some(n),
+            Tier::Operator | Tier::Anonymous => None,
+        }
+    }
+
+    /// Whether this caller may call a method that needs `access`.
+    pub fn may(self, access: Access) -> bool {
+        match self.tier {
+            Tier::Operator => true,
+            Tier::Session(_) => matches!(access, Access::Public | Access::Session),
+            Tier::Anonymous => access == Access::Public,
+        }
     }
 }
 
@@ -78,6 +146,8 @@ pub struct MethodDef {
     /// Required params the CLI fills in when left out (the working
     /// directory's project, say). Usage shows them as optional.
     pub cli_fills: &'static [&'static str],
+    /// The tier a caller needs. The operator's, unless declared otherwise.
+    pub access: Access,
     handler: Handler,
 }
 
@@ -110,6 +180,14 @@ impl MethodDef {
     #[must_use]
     pub fn cli_fills(mut self, names: &'static [&'static str]) -> Self {
         self.cli_fills = names;
+        self
+    }
+
+    /// Let callers of a lower tier call it. The handler still checks what
+    /// a session may touch.
+    #[must_use]
+    pub fn access(mut self, access: Access) -> Self {
+        self.access = access;
         self
     }
 
@@ -164,6 +242,7 @@ where
         render: None,
         paths: &[],
         cli_fills: &[],
+        access: Access::Operator,
         handler,
     }
 }
@@ -313,6 +392,22 @@ impl MethodTable {
         let def = self.methods.get(method).ok_or_else(|| {
             RpcError::new(ErrorKind::MethodNotFound, format!("no method `{method}`"))
         })?;
+        if !ctx.caller.may(def.access) {
+            return Err(match ctx.caller.tier {
+                Tier::Anonymous => RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("`{method}` needs a caller who proved who they are"),
+                )
+                .hint(
+                    "Present the operator token with `core.auth`, or a session token with \
+                     `session.auth`. The CLI does this for you.",
+                ),
+                _ => RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("a session may not call `{method}`; it needs the operator"),
+                ),
+            });
+        }
         (def.handler)(ctx, params)
     }
 }

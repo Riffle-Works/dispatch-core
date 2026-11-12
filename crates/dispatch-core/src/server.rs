@@ -8,7 +8,6 @@ use kernel::methods::{Caller, Transport};
 use kernel::rpc::RpcError;
 use kernel::{CoreInfo, Kernel};
 
-use crate::links::Links;
 use crate::paths::Paths;
 use crate::{lifecycle, methods, platform};
 
@@ -44,15 +43,14 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     };
     std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
-    let links = Links::new(&paths.dir);
-    let (table, homes) = methods::table(paths.dir.join("projects"), &links);
+    let modules = methods::Modules::for_paths(paths)?;
     let kernel = Arc::new(Kernel::open(
         info(paths),
-        table,
+        methods::table_for(&modules),
         &paths.db,
         EventConfig::default(),
     )?);
-    links.start(kernel.clone(), homes);
+    modules.start(&kernel, paths)?;
     let listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",
@@ -68,7 +66,8 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
                 Ok((stream, _)) => {
                     let (read, write) = stream.into_split();
                     let kernel = kernel.clone();
-                    tokio::spawn(serve_lines(kernel, Caller::new(Transport::Socket), read, write));
+                    // Nobody is trusted for reaching the socket: each connection proves who it is.
+                    tokio::spawn(serve_lines(kernel, Caller::anonymous(Transport::Socket), read, write));
                 }
                 Err(err) => log(&format!("accept failed: {err}")),
             },

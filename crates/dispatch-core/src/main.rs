@@ -3,6 +3,7 @@
 //! Every command but a few builtins is generated from the method table and
 //! is exactly one call. Any command that needs the core starts it.
 
+mod attach;
 mod client;
 mod commands;
 mod connect;
@@ -11,6 +12,7 @@ mod generated;
 mod homes;
 mod lifecycle;
 mod links;
+mod mcp;
 mod methods;
 mod output;
 mod paths;
@@ -71,6 +73,12 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
         ["help"] if wants_help => help(&api, &["help"]),
         ["help", rest @ ..] => help(&api, rest),
         rest if wants_help => help(&api, rest),
+        // Started by the core for each terminal; not a command for people.
+        ["holder", dir] => {
+            platform::close_inherited_fds();
+            terminals::holder::run(std::path::Path::new(dir))
+                .map_err(|err| RpcError::internal(format!("holder: {err}")))
+        }
         _ => {
             if let Some(builtin) = commands::builtin(&words) {
                 let rest = &words[builtin.words.len()..];
@@ -139,6 +147,7 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
             };
             out.text(text, &json!({ "stopped": stopped }));
         }
+        "terminal.attach" => attach::run(&paths, params)?,
         "events.subscribe" => {
             let mut client = lifecycle::connect_or_start(&paths)?;
             println!("{}", client.call(def.name, &params)?);
@@ -227,6 +236,11 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             };
             let mut client = lifecycle::connect_or_start(&Paths::from_env()?)?;
             println!("{}", client.call(method, &params)?);
+            Ok(())
+        }
+        (["mcp", "hook"], [client, event]) => mcp::hook(&Paths::from_env()?, client, event),
+        (["mcp"], []) => {
+            mcp::run(Paths::from_env()?);
             Ok(())
         }
         (["schema"], []) => {

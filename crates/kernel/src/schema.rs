@@ -49,6 +49,7 @@ fn method_doc(def: &MethodDef) -> Value {
         "summary": def.summary(),
         "description": def.doc,
         "paramStructure": "by-name",
+        "x-access": def.access,
         "params": params,
         "result": { "name": "result", "schema": def.result },
     })

@@ -1,0 +1,153 @@
+//! The MCP's tools. Each one is a thin call to the core: the MCP keeps no
+//! state of its own.
+//!
+//! **Where later tools go.** A tool that is exactly one core method is one
+//! line in [`all`] with [`method_tool`]: its input schema is the method's
+//! params, taken from the method table, so it cannot drift. Phase 2's task
+//! tools (`task_list`, `task_get`, `task_create`, …) register that way.
+//! Tools that reshape an answer (like `agent_list`) are written out here.
+
+use kernel::rpc::RpcError;
+use serde_json::{Value, json};
+
+use crate::client::Client;
+
+type Call = Box<dyn Fn(&mut Client, Value) -> Result<Value, RpcError>>;
+
+/// One tool as the MCP lists it, and how to run it.
+pub struct Tool {
+    pub name: &'static str,
+    pub description: String,
+    pub input_schema: Value,
+    pub call: Call,
+}
+
+impl std::fmt::Debug for Tool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tool")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A tool that is one core method, with the method's params as its input.
+pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
+    let api = crate::methods::api();
+    let def = api
+        .table()
+        .get(method)
+        .unwrap_or_else(|| panic!("tool `{name}` names no method `{method}`"));
+    Tool {
+        name,
+        description: def.doc.to_owned(),
+        input_schema: def.params.clone(),
+        call: Box::new(move |client, input| client.call(method, &input)),
+    }
+}
+
+fn object(properties: &Value, required: &[&str]) -> Value {
+    json!({ "type": "object", "properties": properties, "required": required })
+}
+
+/// Every tool, in the order `tools/list` shows them.
+pub fn all() -> Vec<Tool> {
+    vec![
+        Tool {
+            name: "whoami",
+            description: "Who you are in Dispatch: your session's address, label and state, \
+                          and how much unread mail you have."
+                .into(),
+            input_schema: object(&json!({}), &[]),
+            call: Box::new(|client, _| whoami(client)),
+        },
+        Tool {
+            name: "session_label",
+            description: "Say what you are working on, so other sessions and people can see it."
+                .into(),
+            input_schema: object(
+                &json!({ "label": { "type": "string", "description": "One line, 1 to 200 characters." } }),
+                &["label"],
+            ),
+            call: Box::new(|client, input| {
+                let s = client.call("session.label", &json!({ "label": input["label"] }))?;
+                Ok(json!({ "address": s["address"], "label": s["label"] }))
+            }),
+        },
+        Tool {
+            name: "agent_list",
+            description: "List the agents and sessions on this machine: who is online, where \
+                          they work and what they are doing."
+                .into(),
+            input_schema: object(&json!({}), &[]),
+            call: Box::new(|client, _| agent_list(client)),
+        },
+        method_tool("session_get", "session.get"),
+        method_tool("msg_send", "message.send"),
+        method_tool("msg_reply", "message.reply"),
+        method_tool("msg_thread", "message.thread"),
+        method_tool("gate_ask", "gate.ask"),
+        method_tool("gate_get", "gate.get"),
+        method_tool("channel_join", "channel.join"),
+        Tool {
+            name: "inbox_read",
+            description: "Read your unread mail, newest first, and mark it read.".into(),
+            input_schema: object(
+                &json!({ "limit": { "type": "integer", "minimum": 1, "description": "At most this many (default 50)." } }),
+                &[],
+            ),
+            call: Box::new(|client, input| {
+                client.call(
+                    "message.inbox",
+                    &json!({ "limit": input.get("limit").cloned().unwrap_or(json!(50)), "markRead": true }),
+                )
+            }),
+        },
+    ]
+}
+
+fn whoami(client: &mut Client) -> Result<Value, RpcError> {
+    let me = client.call("session.whoami", &json!({}))?;
+    let waiting = client.call("message.unread", &json!({}))?;
+    Ok(json!({
+        "unread": waiting["count"],
+        "unreadFrom": waiting["from"],
+        "address": me["address"],
+        "kind": "session",
+        "session": me["id"],
+        "label": me["label"],
+        "state": me["state"],
+        "team": null,
+    }))
+}
+
+fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
+    let me = client.call("session.whoami", &json!({}))?;
+    let listed = client.call("session.list", &json!({}))?;
+    let mut agents: Vec<Value> = listed["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            let online = !matches!(s["state"].as_str(), Some("stalled" | "ended"));
+            json!({
+                "address": s["address"],
+                "name": s["id"],
+                "client": s["client"],
+                "kind": s["kind"],
+                "state": s["state"],
+                "online": online,
+                "cwd": s["cwd"],
+                "label": s["label"],
+                "you": s["id"] == me["id"],
+            })
+        })
+        .collect();
+    // Online first, then grouped by folder.
+    agents.sort_by_key(|a| {
+        (
+            !a["online"].as_bool().unwrap_or(false),
+            a["cwd"].as_str().unwrap_or("").to_owned(),
+        )
+    });
+    Ok(json!({ "team": null, "agents": agents }))
+}

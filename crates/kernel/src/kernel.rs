@@ -243,6 +243,8 @@ impl Kernel {
             // A notification cannot receive a stream either.
             if let Some(slot) = stream {
                 slot.take();
+                slot.take_tasks();
+                slot.take_caller();
             }
             return None;
         };

@@ -24,11 +24,15 @@ impl Client {
     pub fn connect(paths: &Paths) -> Result<Client, RpcError> {
         let stream = platform::connect(&paths.socket)?;
         let writer = stream.try_clone().map_err(|e| lost(&e))?;
-        Ok(Client {
+        let mut client = Client {
             reader: BufReader::new(stream),
             writer,
             next_id: 0,
-        })
+        };
+        if let Some((method, token)) = credentials(paths) {
+            client.call(method, &json!({ "token": token }))?;
+        }
+        Ok(client)
     }
 
     /// Call a method and wait for its answer, skipping notifications.
@@ -62,4 +66,33 @@ impl Client {
         serde_json::from_str(&line)
             .map_err(|err| RpcError::internal(format!("the core sent bad JSON: {err}")))
     }
+}
+
+/// The token of the session this process runs in, when the core started it:
+/// every call is then that session's, never the operator's.
+pub fn session_token() -> Option<String> {
+    std::env::var(sessions::tokens::TOKEN_ENV)
+        .ok()
+        .filter(|t| !t.trim().is_empty())
+}
+
+/// How this process proves who it is: its session's token when the core
+/// started it, else the operator token from the core's state directory.
+/// `None` when it has neither; calls are then refused. Inside a session it
+/// never falls back to the operator token (an advisory guard: a program
+/// running as the operator's user can still read that file).
+pub fn credentials(paths: &Paths) -> Option<(&'static str, String)> {
+    if let Some(token) = session_token() {
+        return Some(("session.auth", token));
+    }
+    if in_session() {
+        return None;
+    }
+    let token = std::fs::read_to_string(&paths.operator_token).ok()?;
+    Some(("core.auth", token.trim().to_owned()))
+}
+
+/// Whether a holder started this process (or an ancestor of it).
+pub fn in_session() -> bool {
+    std::env::var(terminals::holder::IN_SESSION_ENV).is_ok_and(|v| v == "1")
 }

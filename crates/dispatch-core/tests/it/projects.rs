@@ -30,19 +30,15 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
     let path = folder.path().canonicalize().unwrap();
 
-    let stream = UnixStream::connect(session.socket()).unwrap();
-    let mut writer = stream.try_clone().unwrap();
-    let mut reader = BufReader::new(stream);
+    let (mut reader, mut writer) = session.operator_socket();
     writeln!(
         writer,
         r#"{{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}}"#
     )
     .unwrap();
     let snapshot = read(&mut reader)["result"].clone();
-    assert_eq!(
-        snapshot,
-        json!({ "seq": 0, "projects": [], "tasks": [], "claims": [] })
-    );
+    assert_eq!(snapshot["seq"], 0);
+    assert_eq!(snapshot["projects"], json!([]));
 
     let added = session.run_json(&["call", "project.add", &json!({ "path": path }).to_string()]);
     session.run_json(&[
@@ -72,10 +68,8 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
             break message["result"].clone();
         }
     };
-    assert_eq!(
-        again,
-        json!({ "seq": 2, "projects": [], "tasks": [], "claims": [] })
-    );
+    assert_eq!(again["seq"], 2);
+    assert_eq!(again["projects"], json!([]));
 }
 
 #[test]

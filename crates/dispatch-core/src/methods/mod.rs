@@ -1,45 +1,110 @@
 //! The core's own methods. Each module adds its methods, events, snapshot
 //! parts and migrations to the one table.
 
+pub mod auth;
 mod import;
 mod link;
 pub(crate) mod machine;
 pub mod project;
 pub(crate) mod task;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kernel::Kernel;
 use kernel::events::EventConfig;
 use kernel::methods::MethodTable;
+use kernel::rpc::RpcError;
 
 use crate::homes::Homes;
 use crate::links::Links;
+use crate::paths::Paths;
+use crate::team::blind::BlindLogs;
+
+/// The modules that keep live state beside the database. The method table's
+/// handlers share it; the serving core starts it once the kernel is open.
+#[derive(Debug)]
+pub struct Modules {
+    pub terminals: Arc<terminals::Terminals>,
+    pub sessions: Arc<sessions::Sessions>,
+    pub operator: Arc<auth::OperatorToken>,
+    /// Each project's log, opened on first use.
+    pub homes: Arc<Homes>,
+    /// Pipes to this person's other machines.
+    pub links: Arc<Links>,
+    /// Sealed projects this core hosts without their key.
+    pub blind: Arc<BlindLogs>,
+}
+
+impl Modules {
+    /// The modules of the core serving `paths`.
+    pub fn for_paths(paths: &Paths) -> Result<Modules, RpcError> {
+        let exe = std::env::current_exe()
+            .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
+        Ok(Modules {
+            terminals: terminals::Terminals::new(paths.terminals.clone(), exe),
+            sessions: sessions::Sessions::new(
+                sessions::operator_from_env(),
+                sessions::stall_after_from_env(),
+            ),
+            operator: Arc::default(),
+            homes: Arc::new(Homes::new(paths.dir.join("projects"))),
+            links: Links::new(&paths.dir),
+            blind: BlindLogs::new(paths.dir.join("sealed")),
+        })
+    }
+
+    /// Modules that are never started, for the schema and the CLI's help. No
+    /// method runs over them, so nothing under `scratch` is ever opened.
+    fn idle() -> Modules {
+        let scratch = std::env::temp_dir().join("dispatch-core-schema");
+        Modules {
+            terminals: terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core")),
+            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
+            operator: Arc::default(),
+            homes: Arc::new(Homes::new(scratch.join("projects"))),
+            links: Links::new(Path::new(&scratch)),
+            blind: BlindLogs::new(scratch.join("sealed")),
+        }
+    }
+
+    /// Start serving: reconnect to whatever outlived the last core, and
+    /// bring up the links to other machines.
+    pub fn start(&self, kernel: &Arc<Kernel>, paths: &Paths) -> Result<(), RpcError> {
+        self.operator.mint(paths)?;
+        self.sessions.start(kernel)?;
+        self.terminals.start(kernel)?;
+        self.links.start(kernel.clone(), self.homes.clone());
+        Ok(())
+    }
+}
+
+/// The core's whole method table over modules that never start, for the
+/// schema, the CLI's help and in-process tests.
+pub fn table() -> MethodTable {
+    table_for(&Modules::idle())
+}
 
 /// The core's whole method table (the kernel adds its own methods to it).
-/// Projects' boards live under `projects_dir`.
-pub fn table(projects_dir: PathBuf, links: &Arc<Links>) -> (MethodTable, Arc<Homes>) {
-    let state = projects_dir
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_default();
-    let homes = Arc::new(Homes::new(projects_dir));
+pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
-    project::register(&mut table, homes.clone());
-    machine::register(&mut table, links);
+    auth::register(&mut table, &modules.operator);
+    project::register(&mut table, modules.homes.clone());
+    terminals::register(&mut table, &modules.terminals);
+    sessions::register(&mut table, &modules.sessions, &modules.terminals);
+    messages::register(&mut table, &modules.sessions, &modules.terminals);
+    machine::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
-    let board = task::register(&mut table, homes.clone(), links.clone());
-    link::register(&mut table, &board, links);
-    let blind = crate::team::blind::BlindLogs::new(state.join("sealed"));
-    crate::team::blind::register(&mut table, &blind);
+    let board = task::register(&mut table, modules.homes.clone(), modules.links.clone());
+    link::register(&mut table, &board, &modules.links);
+    crate::team::blind::register(&mut table, &modules.blind);
     let member = crate::team::member::Member {
-        links: links.clone(),
-        secrets: links.secrets(),
-        homes: homes.clone(),
+        links: modules.links.clone(),
+        secrets: modules.links.secrets(),
+        homes: modules.homes.clone(),
     };
     crate::team::member::register(&mut table, &member);
-    (table, homes)
+    table
 }
 
 /// The whole API (the core's methods plus the kernel's own) over a scratch
@@ -51,14 +116,7 @@ pub fn api() -> Kernel {
         version: kernel::VERSION.into(),
         session: "none".into(),
     };
-    // No method runs here, so no project database is ever opened.
-    let unused = std::env::temp_dir().join("dispatch-core-schema");
-    Kernel::in_memory(
-        info,
-        table(unused.clone(), &Links::new(&unused)).0,
-        EventConfig::default(),
-    )
-    .expect("an in-memory store opens")
+    Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
 }
 
 /// The OpenRPC document for the whole API.

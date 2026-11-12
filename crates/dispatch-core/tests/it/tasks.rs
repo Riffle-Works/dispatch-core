@@ -189,9 +189,7 @@ fn a_subscriber_that_only_applies_events_ends_with_the_fresh_snapshots_board() {
     let session = Session::new();
     let folder = project(&session, "board");
     let f = folder.path();
-    let stream = UnixStream::connect(session.socket()).unwrap();
-    let mut writer = stream.try_clone().unwrap();
-    let mut reader = BufReader::new(stream);
+    let (mut reader, mut writer) = session.operator_socket();
     writeln!(
         writer,
         r#"{{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}}"#

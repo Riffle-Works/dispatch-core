@@ -44,6 +44,8 @@ impl Session {
         let mut cmd = Command::new(BIN);
         cmd.env("DISPATCH_CORE_HOME", self.home.path())
             .env("DISPATCH_SESSION", &self.name)
+            // Shells in terminals start without anyone's dotfiles.
+            .env("SHELL", "/bin/sh")
             .env_remove("NO_COLOR");
         cmd
     }
@@ -98,8 +100,14 @@ impl Session {
 
     /// Start `core run` in the foreground and wait until it listens.
     pub fn start_foreground(&self) -> Foreground {
+        self.start_foreground_with(&[])
+    }
+
+    /// The same, with extra environment for the core.
+    pub fn start_foreground_with(&self, env: &[(&str, &str)]) -> Foreground {
         let child = self
             .command()
+            .envs(env.iter().copied())
             .args(["core", "run"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -113,17 +121,102 @@ impl Session {
 
     /// Send one line over the socket and read one line back.
     pub fn socket_request(&self, line: &str) -> Value {
-        let stream = UnixStream::connect(self.socket()).unwrap();
-        let mut writer = stream.try_clone().unwrap();
+        let (mut reader, mut writer) = self.operator_socket();
         writeln!(writer, "{line}").unwrap();
         let mut answer = String::new();
-        BufReader::new(stream).read_line(&mut answer).unwrap();
+        reader.read_line(&mut answer).unwrap();
         serde_json::from_str(&answer).unwrap()
+    }
+
+    /// A socket connection that has proved it is the operator, as the CLI
+    /// and the app do.
+    pub fn operator_socket(&self) -> (BufReader<UnixStream>, UnixStream) {
+        let stream = UnixStream::connect(self.socket()).unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        let mut reader = BufReader::new(stream);
+        let token = std::fs::read_to_string(self.dir().join("operator.token")).unwrap();
+        let auth = serde_json::json!({ "jsonrpc": "2.0", "id": "auth",
+            "method": "core.auth", "params": { "token": token } });
+        writeln!(writer, "{auth}").unwrap();
+        let mut answer = String::new();
+        reader.read_line(&mut answer).unwrap();
+        assert!(answer.contains("operator"), "{answer}");
+        (reader, writer)
     }
 }
 
+impl Session {
+    /// Every holder and program pid this session's terminals recorded.
+    pub fn terminal_pids(&self) -> Vec<u32> {
+        let Ok(entries) = std::fs::read_dir(self.dir().join("terminals")) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| std::fs::read_to_string(e.ok()?.path().join("pids")).ok())
+            .flat_map(|text| {
+                text.split_whitespace()
+                    .filter_map(|p| p.parse().ok())
+                    .collect::<Vec<u32>>()
+            })
+            .collect()
+    }
+}
+
+impl Session {
+    /// Start `exec sleep 1000` in a terminal that first writes its session
+    /// token to a file. Returns the terminal's id and the token.
+    pub fn token_terminal(&self) -> (String, String) {
+        let file = self
+            .home
+            .path()
+            .join(format!("token-{}", self.terminal_pids().len()));
+        let script = format!(
+            "printf %s \"$DISPATCH_SESSION_TOKEN\" > {}.tmp && mv {0}.tmp {0}; exec sleep 1000",
+            file.display()
+        );
+        let t = self.run_json(&["terminal", "run", &script]);
+        wait_for(|| file.exists());
+        let token = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        (t["id"].as_str().unwrap().to_owned(), token)
+    }
+
+    /// Run a command as the session holding `token`.
+    pub fn run_as(&self, token: &str, args: &[&str]) -> Output {
+        self.command()
+            .env("DISPATCH_SESSION_TOKEN", token)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+}
+
+/// Whether a process with this pid exists.
+pub fn alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// SIGKILL one exact pid this test started.
+pub fn kill(pid: u32) {
+    signal(pid, "KILL");
+}
+
+/// Send a signal by name to one exact pid this test started.
+pub fn signal(pid: u32, name: &str) {
+    let _ = Command::new("kill")
+        .args([&format!("-{name}"), &pid.to_string()])
+        .stderr(Stdio::null())
+        .status();
+}
+
 impl Drop for Session {
-    /// Stop a background core this session may have started.
+    /// Stop a background core this session may have started, and every
+    /// holder and program its terminals left: they outlive cores on purpose.
     fn drop(&mut self) {
         if self.socket().exists() {
             let _ = self
@@ -131,6 +224,9 @@ impl Drop for Session {
                 .args(["core", "stop"])
                 .stdin(Stdio::null())
                 .output();
+        }
+        for pid in self.terminal_pids() {
+            kill(pid);
         }
     }
 }

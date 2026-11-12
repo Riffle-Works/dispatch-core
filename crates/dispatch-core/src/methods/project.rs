@@ -402,14 +402,7 @@ mod tests {
             version: "0".into(),
             session: "t".into(),
         };
-        let dir = std::env::temp_dir().join("dispatch-core-project-tests");
-        let links = crate::links::Links::new(&dir);
-        Kernel::in_memory(
-            info,
-            super::super::table(dir, &links).0,
-            EventConfig::default(),
-        )
-        .unwrap()
+        Kernel::in_memory(info, super::super::table(), EventConfig::default()).unwrap()
     }
 
     fn call(k: &Kernel, method: &str, params: Value) -> Result<Value, kernel::rpc::RpcError> {

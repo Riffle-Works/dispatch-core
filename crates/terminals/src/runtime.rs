@@ -1,0 +1,349 @@
+//! The live side of terminals: starting holders, following them, and finding
+//! them again after the core restarts.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
+use std::time::Duration;
+
+use kernel::Kernel;
+use kernel::rpc::{ErrorKind, RpcError};
+
+use crate::attach::Viewer;
+use crate::family::Identify;
+use crate::frame::Exit;
+use crate::link::{FromHolder, Link, Opening};
+use crate::observe::{Change, Observer};
+use crate::platform::Stream;
+use crate::screen::Screen;
+use crate::status::Report;
+use crate::store::{self, Reason, State, Terminal};
+use crate::viewer::Close;
+use crate::{blocking, events};
+
+pub const DEFAULT_COLS: u16 = 120;
+pub const DEFAULT_ROWS: u16 = 32;
+
+/// A terminal whose holder this core is connected to.
+#[derive(Debug)]
+pub struct Live {
+    pub id: String,
+    link: Link,
+    pub screen: Mutex<Screen>,
+    viewers: Mutex<Vec<Arc<Viewer>>>,
+    ended: Mutex<Option<Exit>>,
+    ended_cond: Condvar,
+    /// Set by `terminal.kill`, so the exit that follows reads `killed`.
+    killing: std::sync::atomic::AtomicBool,
+}
+
+impl Live {
+    pub fn link(&self) -> &Link {
+        &self.link
+    }
+
+    pub fn viewers(&self) -> MutexGuard<'_, Vec<Arc<Viewer>>> {
+        self.viewers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Program output: into the screen, then to every viewer, under the
+    /// screen's lock so a repaint never misses or repeats bytes.
+    fn output(&self, bytes: &[u8]) -> Vec<Report> {
+        let mut screen = self.screen();
+        screen.feed(bytes);
+        for viewer in self.viewers().iter() {
+            viewer.push(bytes);
+        }
+        screen.take_reports()
+    }
+
+    pub fn screen(&self) -> MutexGuard<'_, Screen> {
+        self.screen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Every terminal this core holds, plus where their holders live.
+#[derive(Debug)]
+pub struct Terminals {
+    /// `<state>/terminals`: one directory per terminal.
+    pub(crate) dir: PathBuf,
+    /// This program, which runs holders as `<exe> holder <dir>`.
+    pub(crate) exe: PathBuf,
+    pub(crate) kernel: OnceLock<Weak<Kernel>>,
+    live: Mutex<HashMap<String, Arc<Live>>>,
+    attachments: Mutex<HashMap<String, Arc<Viewer>>>,
+    observers: Mutex<Vec<Arc<dyn Observer>>>,
+    identify: OnceLock<Arc<dyn Identify>>,
+}
+
+fn unavailable() -> RpcError {
+    RpcError::new(
+        ErrorKind::Unavailable,
+        "terminals are not running in this process",
+    )
+    .hint("Terminals run inside the background core.")
+}
+
+impl Terminals {
+    pub fn new(dir: PathBuf, exe: PathBuf) -> Arc<Terminals> {
+        Arc::new(Terminals {
+            dir,
+            exe,
+            kernel: OnceLock::new(),
+            live: Mutex::new(HashMap::new()),
+            attachments: Mutex::new(HashMap::new()),
+            observers: Mutex::new(Vec::new()),
+            identify: OnceLock::new(),
+        })
+    }
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Live>>> {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Tell terminals which session a caller is.
+    pub fn set_identify(&self, identify: Arc<dyn Identify>) {
+        let _ = self.identify.set(identify);
+    }
+
+    pub(crate) fn identify(&self) -> Option<&Arc<dyn Identify>> {
+        self.identify.get()
+    }
+
+    /// Follow every terminal change from now on.
+    pub fn observe(&self, observer: Arc<dyn Observer>) {
+        self.observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(observer);
+    }
+
+    /// What every observer adds to a starting program's environment.
+    pub(crate) fn prepare(&self, id: &str) -> Vec<(String, String)> {
+        self.observers()
+            .iter()
+            .flat_map(|o| o.prepare(id))
+            .collect()
+    }
+
+    fn observers(&self) -> Vec<Arc<dyn Observer>> {
+        self.observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Emit a terminal event and tell every observer, inside `w`.
+    pub(crate) fn emit(
+        &self,
+        w: &mut kernel::Write<'_>,
+        change: Change,
+        t: &Terminal,
+    ) -> Result<(), RpcError> {
+        match change {
+            Change::Started => events::started(w, t)?,
+            Change::Changed => events::changed(w, t)?,
+            Change::Ended => events::ended(w, t)?,
+        }
+        for observer in self.observers() {
+            observer.terminal(w, change, t)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn attachments(&self) -> MutexGuard<'_, HashMap<String, Arc<Viewer>>> {
+        self.attachments
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn kernel(&self) -> Option<Arc<Kernel>> {
+        self.kernel.get().and_then(Weak::upgrade)
+    }
+
+    /// Whether `start` ran: only a serving core holds terminals.
+    pub fn running(&self) -> Result<(), RpcError> {
+        self.kernel().map(|_| ()).ok_or_else(unavailable)
+    }
+
+    pub fn terminal_dir(&self, id: &str) -> PathBuf {
+        self.dir.join(id)
+    }
+
+    pub fn get_live(&self, id: &str) -> Option<Arc<Live>> {
+        self.lock().get(id).cloned()
+    }
+
+    /// Follow a connected holder on its own thread.
+    pub(crate) fn follow(
+        self: &Arc<Self>,
+        id: &str,
+        link: Link,
+        opening: &Opening,
+        reader: Stream,
+    ) {
+        let mut screen = Screen::new(opening.hello.cols, opening.hello.rows);
+        screen.feed(&opening.tail);
+        let live = Arc::new(Live {
+            id: id.to_owned(),
+            link,
+            screen: Mutex::new(screen),
+            viewers: Mutex::new(Vec::new()),
+            ended: Mutex::new(None),
+            ended_cond: Condvar::new(),
+            killing: std::sync::atomic::AtomicBool::new(false),
+        });
+        self.lock().insert(id.to_owned(), live.clone());
+        let terminals = self.clone();
+        let exited = opening.hello.exit;
+        std::thread::spawn(move || {
+            // What the kept output said last is the status now.
+            let replayed = live.screen().take_reports();
+            terminals.reported(&live, replayed);
+            if let Some(exit) = exited {
+                terminals.ended(&live, Some(exit));
+                return;
+            }
+            let mut end = None;
+            Link::read_from(reader, |msg| match msg {
+                FromHolder::Output(bytes) => {
+                    for observer in terminals.observers() {
+                        observer.activity(&live.id);
+                    }
+                    let reports = live.output(&bytes);
+                    terminals.reported(&live, reports);
+                }
+                FromHolder::Exited(exit) => end = Some(Some(exit)),
+                FromHolder::Closed => {
+                    if end.is_none() {
+                        end = Some(None);
+                    }
+                }
+            });
+            terminals.ended(&live, end.flatten());
+        });
+    }
+
+    /// Keep what a program reported last, when it changes what is stored.
+    fn reported(&self, live: &Live, reports: Vec<Report>) {
+        let Some(last) = reports.into_iter().rfind(|r| *r != Report::Ignored) else {
+            return;
+        };
+        let status = match last {
+            Report::Set(status) => Some(status),
+            Report::Clear | Report::Ignored => None,
+        };
+        let Some(kernel) = self.kernel() else { return };
+        let result = kernel.write(|w| {
+            let Some(t) = store::get(w.conn(), &live.id)? else {
+                return Ok(());
+            };
+            if t.status == status || t.state == State::Ended {
+                return Ok(());
+            }
+            store::set_status(w.conn(), &live.id, status.as_ref())?;
+            let t = store::find(w.conn(), &live.id)?;
+            self.emit(w, Change::Changed, &t)
+        });
+        if let Err(err) = result {
+            eprintln!(
+                "terminals: record the status of {}: {}",
+                live.id, err.message
+            );
+        }
+    }
+
+    /// A followed program ended (`exit`), or its holder vanished (`None`).
+    fn ended(self: &Arc<Self>, live: &Arc<Live>, exit: Option<Exit>) {
+        self.lock().remove(&live.id);
+        let kernel = self.kernel();
+        if let Some(kernel) = &kernel {
+            let killed = live.killing.load(std::sync::atomic::Ordering::SeqCst);
+            let reason = match exit {
+                None => Reason::Lost,
+                Some(_) if killed => Reason::Killed,
+                Some(_) => Reason::Exited,
+            };
+            let code = exit.map(|e| e.code);
+            let result = kernel.write(|w| {
+                store::set_ended(w.conn(), &live.id, reason, code, kernel::now_ms())?;
+                if let Some(t) = store::get(w.conn(), &live.id)? {
+                    self.emit(w, Change::Ended, &t)?;
+                }
+                Ok(())
+            });
+            if let Err(err) = result {
+                eprintln!("terminals: record the end of {}: {}", live.id, err.message);
+            }
+            // A terminal's session is its id: its children end with it.
+            self.end_children(kernel, &live.id);
+        }
+        // Saved before the holder lets go of its own copy.
+        let saved = live.screen().tail();
+        let _ = std::fs::write(output_path(&self.terminal_dir(&live.id)), saved);
+        if exit.is_some() {
+            let _ = live.link.release();
+        }
+        *live
+            .ended
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(exit.unwrap_or(Exit {
+            code: 1,
+            signaled: false,
+        }));
+        live.ended_cond.notify_all();
+        for viewer in live.viewers().iter() {
+            viewer.close(Close::Ended(exit.map(|e| e.code)));
+        }
+        if exit.is_none()
+            && let Some(kernel) = &kernel
+            && let Ok(Some(t)) = kernel.read(|c| store::get(c, &live.id))
+            && t.keep
+        {
+            self.recover(kernel, &t);
+        }
+    }
+
+    /// A terminal whose holder is gone when the core starts.
+    pub(crate) fn lost(&self, kernel: &Kernel, t: &Terminal) -> Result<(), RpcError> {
+        kernel.write(|w| {
+            store::set_ended(w.conn(), &t.id, Reason::Lost, None, kernel::now_ms())?;
+            if let Some(t) = store::get(w.conn(), &t.id)? {
+                self.emit(w, Change::Ended, &t)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Wait up to `timeout` for a live terminal to end. Whether it did.
+    pub fn wait(&self, live: &Live, timeout: Duration) -> bool {
+        blocking(|| {
+            let guard = live
+                .ended
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let (guard, _) = live
+                .ended_cond
+                .wait_timeout_while(guard, timeout, |ended| ended.is_none())
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.is_some()
+        })
+    }
+
+    /// Mark a live terminal as being killed, so its exit reads `killed`.
+    pub fn mark_killing(&self, live: &Live) {
+        live.killing
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// A finished terminal's output, saved when its program ended.
+pub fn output_path(dir: &Path) -> PathBuf {
+    dir.join("output")
+}

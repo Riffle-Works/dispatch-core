@@ -1,6 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/sequence", "crates/home", "crates/link", "crates/keys", "crates/dispatch-core"]
+members = [
+    "crates/kernel",
+    "crates/sequence",
+    "crates/home",
+    "crates/link",
+    "crates/keys",
+    "crates/terminals",
+    "crates/sessions",
+    "crates/messages",
+    "crates/dispatch-core",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +27,9 @@ home = { path = "crates/home" }
 link = { path = "crates/link" }
 keys = { path = "crates/keys" }
 zeroize = "1"
+terminals = { path = "crates/terminals" }
+sessions = { path = "crates/sessions" }
+messages = { path = "crates/messages" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
@@ -28,6 +41,12 @@ tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "signal", "process"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+vt100 = "0.18"
+portable-pty = "0.9"
+base64 = "0.22"
+getrandom = "0.3"
+sha2 = "0.10"
+rustix = { version = "1", features = ["termios"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
