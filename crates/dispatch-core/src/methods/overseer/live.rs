@@ -112,21 +112,23 @@ fn roll_over(w: &mut Write<'_>, c: &mut Conversation) -> Result<(), RpcError> {
     )
 }
 
+/// Say once in the conversation that the Overseer is past its spend cap.
+pub fn warn_past_cap(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<(), RpcError> {
+    if let Some((key, why)) = super::cost::past_cap(super::cost::spent_all(w.conn())?, cap) {
+        say(w, id, Some(&key), "notice", &why, true)?;
+    }
+    Ok(())
+}
+
 /// Make the conversation ready for a turn, inside one write: `false` when
-/// there is nothing to say, a turn is already running, or the cap holds it.
+/// there is nothing to say or a turn is already running. Its spend cap
+/// never holds it: past the cap it says so once and goes on.
 fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if matches!(c.state, TalkState::Thinking | TalkState::Ended) {
         return Ok(false);
     }
-    if let Some(why) = super::cost::over_cap(super::cost::spent_all(w.conn())?, cap) {
-        if c.state != TalkState::Capped {
-            c.state = TalkState::Capped;
-            say(w, id, None, "notice", &why, true)?;
-            save(w, &mut c)?;
-        }
-        return Ok(false);
-    }
+    warn_past_cap(w, id, cap)?;
     let pending: Vec<Line> = store::lines(w.conn(), id)?
         .into_iter()
         .filter(|l| !l.delivered)

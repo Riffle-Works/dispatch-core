@@ -36,7 +36,8 @@ struct HostSpec {
     env: BTreeMap<String, String>,
     /// The agent session to pick up, for a fix round.
     resume: Option<String>,
-    /// What is left of the run's caps for this phase.
+    /// What is left of the run's caps for this phase. Information only:
+    /// no agent is started with a limit from it.
     caps: Caps,
 }
 
@@ -65,7 +66,8 @@ struct ReportParams {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReportResult {
-    /// Set when the run must stop now, saying why.
+    /// Set when the run must stop now, saying why. A cap never sets it:
+    /// reaching one posts a notice and the run keeps going.
     stop: Option<String>,
 }
 
@@ -125,7 +127,7 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
 
 fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
     let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
-    let stop = ctx.kernel.write(|w| {
+    let notices = ctx.kernel.write(|w| {
         for e in &p.entries {
             runner.log_in(w, &run.id, Some(&e.key), &e.kind, &e.text, Some(phase))?;
         }
@@ -152,32 +154,30 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
         run.cost_usd = total.cost_usd;
         run.turns = total.turns;
         run.tokens = total.tokens;
-        let stop = model::capped(total, run.caps);
-        if let Some(why) = &stop
-            && !run.state.is_over()
-        {
-            run.state = model::RunState::Stopped;
-            run.phase = None;
-            run.reason = Some(why.clone());
-            run.pending = Some(model::Action::Release { why: why.clone() });
-            runner.log_in(
-                w,
-                &run.id,
-                None,
-                "error",
-                &format!("stopped: {why}"),
-                Some(phase),
-            )?;
+        // A cap warns once, keyed in the run's log, and stops nothing.
+        let mut notices = Vec::new();
+        for (key, why) in model::reached(total, run.caps) {
+            if store::has_entry(w.conn(), &run.id, key)? {
+                continue;
+            }
+            let text = format!("{why}; it keeps going");
+            runner.log_in(w, &run.id, Some(key), "system", &text, Some(phase))?;
+            notices.push(text);
         }
         run.updated_at_ms = kernel::now_ms();
         store::save(w.conn(), &run)?;
         w.emit("run.changed", &crate::runtime::RunEvent { run })?;
-        Ok(stop)
+        Ok(notices)
     })?;
-    if stop.is_some() {
-        runner.poke();
+    for why in notices {
+        let _ = runner.op(
+            ctx.kernel,
+            "task.comment",
+            json!({ "project": run.project, "id": run.task,
+                    "text": format!("Run {} {why}.", run.id) }),
+        );
     }
-    Ok(ReportResult { stop })
+    Ok(ReportResult { stop: None })
 }
 
 fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcError> {

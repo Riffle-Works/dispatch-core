@@ -1,5 +1,6 @@
 //! What the Overseer spent, and the cap its person sets. The core has one
-//! person, so what every conversation spent is that person's.
+//! person, so what every conversation spent is that person's. The cap only
+//! warns: past it, the Overseer says so once and keeps thinking.
 
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
@@ -23,8 +24,8 @@ struct NoParams {}
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CapParams {
-    /// The most the Overseer may spend, in dollars, over every conversation;
-    /// left out, no cap.
+    /// Warn once the Overseer has spent this many dollars, over every
+    /// conversation; left out, no warning. It never stops the Overseer.
     usd: Option<f64>,
 }
 
@@ -42,7 +43,7 @@ struct Spent {
 struct Cost {
     /// What the Overseer has spent, over every conversation, in dollars.
     spent_usd: f64,
-    /// Its cap, when its person set one.
+    /// Its cap, when its person set one: a warning, never a stop.
     cap_usd: Option<f64>,
     conversations: Vec<Spent>,
 }
@@ -65,13 +66,17 @@ pub fn spent_all(conn: &Connection) -> Result<f64, RpcError> {
         .sum())
 }
 
-/// Why the Overseer may not think now, when `spent` has reached `cap`.
-pub fn over_cap(spent: f64, cap: Option<f64>) -> Option<String> {
+/// The notice for `spent` past `cap`, under a key naming the cap so each
+/// cap warns once per conversation. Nothing stops for it.
+pub fn past_cap(spent: f64, cap: Option<f64>) -> Option<(String, String)> {
     let cap = cap?;
     (spent >= cap).then(|| {
-        format!(
-            "The Overseer has spent ${spent:.2} of its ${cap:.2} cap, so it stops thinking \
-             until its person raises the cap (`overseer.cap`)."
+        (
+            format!("cap-{cap}"),
+            format!(
+                "The Overseer has spent ${spent:.2}, past its ${cap:.2} spend warning. It \
+                 keeps going; `overseer.cap` sets another."
+            ),
         )
     })
 }
@@ -95,7 +100,8 @@ fn cost(ctx: &Ctx<'_>) -> Result<Cost, RpcError> {
     })
 }
 
-/// Set the cap; conversations it held go back to waiting once under it.
+/// Set the cap. A conversation an older build held at its cap goes back to
+/// waiting: the cap only warns now.
 fn set_cap(ctx: &Ctx<'_>, p: &CapParams) -> Result<Cost, RpcError> {
     if p.usd.is_some_and(|u| !u.is_finite() || u < 0.0) {
         return Err(RpcError::invalid_params(
@@ -107,12 +113,10 @@ fn set_cap(ctx: &Ctx<'_>, p: &CapParams) -> Result<Cost, RpcError> {
             "INSERT OR REPLACE INTO overseer_cap (only, cap_usd) VALUES (1, ?1)",
             [p.usd],
         )?;
-        if over_cap(spent_all(w.conn())?, p.usd).is_none() {
-            for mut c in store::list(w.conn())? {
-                if c.state == TalkState::Capped {
-                    c.state = TalkState::Idle;
-                    live::save(w, &mut c)?;
-                }
+        for mut c in store::list(w.conn())? {
+            if c.state == TalkState::Capped {
+                c.state = TalkState::Idle;
+                live::save(w, &mut c)?;
             }
         }
         Ok(())
@@ -132,8 +136,8 @@ pub fn register(table: &mut MethodTable) {
     );
     table.add(method(
         "overseer.cap",
-        "Cap what the Overseer may spend. At its cap it stops thinking and says so; \
-         raising the cap lets it go on.",
+        "Warn once the Overseer has spent this much. Past it, it says so once in the \
+         conversation and keeps thinking; nothing stops it.",
         |ctx, p: CapParams| set_cap(ctx, &p),
     ));
 }
@@ -143,10 +147,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_cap_holds_once_spending_reaches_it() {
-        assert_eq!(over_cap(5.0, None), None);
-        assert_eq!(over_cap(0.99, Some(1.0)), None);
-        let why = over_cap(1.0, Some(1.0)).unwrap();
-        assert!(why.contains("$1.00 of its $1.00 cap"), "{why}");
+    fn the_cap_warns_once_spending_reaches_it() {
+        assert_eq!(past_cap(5.0, None), None);
+        assert_eq!(past_cap(0.99, Some(1.0)), None);
+        let (key, why) = past_cap(1.0, Some(1.0)).unwrap();
+        assert!(why.contains("$1.00, past its $1.00 spend warning"), "{why}");
+        assert_ne!(
+            key,
+            past_cap(3.0, Some(2.0)).unwrap().0,
+            "a new cap warns anew"
+        );
     }
 }

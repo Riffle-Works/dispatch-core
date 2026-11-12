@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use kernel::rpc::RpcError;
-use runner::model::{Caps, Mode};
+use runner::model::Mode;
 use runner::protocol::Out;
 use serde_json::Value;
 
@@ -17,10 +17,6 @@ const EXIT_GRACE: Duration = Duration::from_secs(5);
 
 fn mode(spec: &Value) -> Mode {
     serde_json::from_value(spec["mode"].clone()).unwrap_or(Mode::Manual)
-}
-
-fn caps(spec: &Value) -> Caps {
-    serde_json::from_value(spec["caps"].clone()).unwrap_or_default()
 }
 
 fn string(spec: &Value, key: &str) -> String {
@@ -112,7 +108,6 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         exe: &host.exe,
         mode: mode(&spec),
         resume: resume.as_deref(),
-        caps: caps(&spec),
         model: model.as_deref(),
         review: is_review(&spec),
     });

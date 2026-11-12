@@ -1,7 +1,7 @@
 //! The run's rules: the fix loop's limit, the path to landing, and caps.
 
 use runner::model::{
-    Action, Adapter, Caps, Mode, Policy, Run, RunState, Step, Usage, Usages, advance, capped,
+    Action, Adapter, Caps, Mode, Policy, Run, RunState, Step, Usage, Usages, advance, reached,
 };
 use runner::worktree::Worktree;
 
@@ -111,7 +111,7 @@ fn a_clean_run_goes_review_verify_ready_and_lands_once_approved() {
 }
 
 #[test]
-fn caps_say_which_one_was_reached() {
+fn caps_say_which_were_reached_each_under_its_own_key() {
     let used = Usage {
         cost_usd: 2.0,
         turns: 3,
@@ -121,11 +121,19 @@ fn caps_say_which_one_was_reached() {
         max_usd: Some(1.5),
         max_turns: None,
     };
-    assert!(capped(used, caps).unwrap().contains("$2.00 of $1.50"));
-    let turns = Caps {
-        max_usd: None,
+    let spend = reached(used, caps);
+    assert_eq!(spend.len(), 1);
+    assert_eq!(spend[0].0, "cap-usd");
+    assert!(
+        spend[0].1.contains("$2.00, past its $1.50"),
+        "{}",
+        spend[0].1
+    );
+    let both = Caps {
+        max_usd: Some(1.5),
         max_turns: Some(3),
     };
-    assert!(capped(used, turns).unwrap().contains("3 of 3 turns"));
-    assert_eq!(capped(used, Caps::default()), None);
+    let keys: Vec<&str> = reached(used, both).iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys, ["cap-usd", "cap-turns"]);
+    assert_eq!(reached(used, Caps::default()), Vec::new());
 }

@@ -175,6 +175,18 @@ pub fn run_of_session(
 
 /// Add an entry at the end of the log, numbering it. `None` when an entry
 /// with the same `key` was already added.
+/// Whether a run's log holds an entry under `key`.
+pub fn has_entry(conn: &Connection, run: &str, key: &str) -> Result<bool, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM run_entries WHERE run = ?1 AND key = ?2",
+            (run, key),
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
 pub fn add_entry(
     conn: &Connection,
     run: &str,

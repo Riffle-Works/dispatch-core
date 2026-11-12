@@ -35,9 +35,11 @@ pub struct StartParams {
     /// Who answers tool calls: `manual` (the default for agents that can
     /// ask), `acceptEdits` or `bypassPermissions`.
     pub mode: Option<Mode>,
-    /// Stop the run once it has spent this many dollars.
+    /// Warn once the run has spent this many dollars: a notice on the task,
+    /// once. The run keeps going.
     pub max_usd: Option<f64>,
-    /// Stop the run after this many agent turns.
+    /// Warn once the run has taken this many agent turns: a notice on the
+    /// task, once. The run keeps going.
     pub max_turns: Option<u32>,
     /// The model, for agents that take one.
     pub model: Option<String>,

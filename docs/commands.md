@@ -68,7 +68,7 @@ Commands:
   dispatch-core overseer act            Ask to requeue, reassign or split a task, or start a run on it.
   dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
   dispatch-core overseer attention      What needs a person: open gates and tasks in review.
-  dispatch-core overseer cap            Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
+  dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer collisions     Open tasks that declare paths a claim already writes.
   dispatch-core overseer conversation   A conversation with the Overseer, line by line.
@@ -1194,10 +1194,10 @@ Calls `overseer.attention`. Add --json for the raw result.
 ```text
 Usage: dispatch-core overseer cap [--usd <number>]
 
-Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
+Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
 
 Inputs:
-  --usd            optional. The most the Overseer may spend, in dollars, over every conversation; left out, no cap.
+  --usd            optional. Warn once the Overseer has spent this many dollars, over every conversation; left out, no warning. It never stops the Overseer.
 
 Calls `overseer.cap`. Add --json for the raw result.
 ```
@@ -1393,7 +1393,7 @@ Usage: dispatch-core overseer report [--entries <array>] [--agent-session <strin
 
 Report what the Overseer's agent said and spent.
 
-Called by the Overseer's own session. Answers `stop` at the spend cap.
+Called by the Overseer's own session. Never answers `stop` for spend: past the cap the Overseer says so once and goes on.
 
 Inputs:
   --entries        optional. 
@@ -1808,8 +1808,8 @@ Inputs:
   --agent          optional. `claude` (the default), `codex`, or a one-shot preset such as `gemini`.
   --program        optional. The agent's program, instead of the one on `PATH` or in the project's config.
   --mode           optional. Who answers tool calls: `manual` (the default for agents that can ask), `acceptEdits` or `bypassPermissions`.
-  --max-usd        optional. Stop the run once it has spent this many dollars.
-  --max-turns      optional. Stop the run after this many agent turns.
+  --max-usd        optional. Warn once the run has spent this many dollars: a notice on the task, once. The run keeps going.
+  --max-turns      optional. Warn once the run has taken this many agent turns: a notice on the task, once. The run keeps going.
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
 

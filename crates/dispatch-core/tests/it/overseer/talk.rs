@@ -181,18 +181,18 @@ fn only_the_overseers_session_reads_across_projects() {
 }
 
 #[test]
-fn an_overseer_at_its_cap_stops_thinking_and_says_so() {
+fn an_overseer_past_its_cap_says_so_once_and_keeps_thinking() {
     let repo = Repo::new("");
     repo.call("overseer.cap", &json!({ "usd": 0.05 }));
     let id = open(
         &repo,
         &json!({ "cost": 0.1, "work": [{ "say": "thinking hard" }] }),
     );
-    let capped = say(&repo, &id, "plan the week");
-    assert_eq!(capped["conversation"]["state"], "capped", "{capped}");
-    let log = text(&capped);
+    let first = say(&repo, &id, "plan the week");
+    assert_eq!(first["conversation"]["state"], "idle", "{first}");
+    let log = text(&first);
     assert!(
-        log.contains("[notice] The Overseer has spent $0.10 of its $0.05 cap"),
+        log.contains("[notice] The Overseer has spent $0.10, past its $0.05 spend warning"),
         "{log}"
     );
     let cost = repo.call("overseer.cost", &json!({}));
@@ -202,17 +202,13 @@ fn an_overseer_at_its_cap_stops_thinking_and_says_so() {
     );
     assert_eq!(cost["capUsd"], 0.05);
 
-    // Capped, it does not think again: what is said waits.
-    let held = say(&repo, &id, "still there?");
-    assert_eq!(held["conversation"]["state"], "capped");
-    assert_eq!(held["conversation"]["turns"], 1, "no new turn: {held}");
-
-    // Raising the cap lets it go on.
-    let raised = repo.call("overseer.cap", &json!({ "usd": 1.0 }));
-    assert_eq!(raised["capUsd"], 1.0);
-    let again = say(&repo, &id, "go on");
+    // Past its cap, it thinks again, and the notice is not repeated.
+    let again = say(&repo, &id, "still there?");
     assert_eq!(again["conversation"]["state"], "idle", "{again}");
-    assert_eq!(again["conversation"]["turns"], 2);
+    assert_eq!(again["conversation"]["turns"], 2, "a new turn: {again}");
+    let log = text(&again);
+    assert_eq!(log.matches("spend warning").count(), 1, "{log}");
+    assert_eq!(log.matches("thinking hard").count(), 2, "{log}");
 }
 
 #[test]
