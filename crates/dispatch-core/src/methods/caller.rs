@@ -1,22 +1,22 @@
 //! Who is calling, as the core decides it, never as params say.
 //!
-//! [`principal`] is the one place a call's identity is decided. Phase 1
-//! trusts the socket's file permissions, so every caller is the operator,
-//! a person. Phase 3 replaces the body of `principal` with the session
-//! token's tier (a run's MCP presents its own token) and every method that
-//! records an actor follows.
+//! [`principal`] is the one place a call's identity is decided, from the
+//! tier the connection proved (phase 3): the operator is a person; a
+//! session (a run's MCP, or an agent's terminal) is that session, never a
+//! person, whatever its params say.
 
-use kernel::methods::{Ctx, Transport};
+use kernel::methods::{Ctx, Tier};
 use kernel::rpc::RpcError;
 
 /// The identity the core gives this call.
 pub fn principal(ctx: &Ctx<'_>) -> String {
-    match ctx.caller.transport {
-        // Every binding reaches the operator until sessions carry tokens.
-        Transport::Socket | Transport::Stdio | Transport::WebSocket | Transport::InProcess => {
+    match ctx.caller.tier {
+        Tier::Operator => {
             let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
             format!("human:{user}")
         }
+        Tier::Session(row) => format!("session:{row}"),
+        Tier::Anonymous => "anonymous".into(),
     }
 }
 
@@ -43,7 +43,7 @@ pub fn acting_as(ctx: &Ctx<'_>, named: Option<String>) -> Result<String, RpcErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kernel::methods::Caller;
+    use kernel::methods::{Caller, Transport};
 
     fn with_ctx<T>(f: impl FnOnce(&Ctx<'_>) -> T) -> T {
         let kernel = crate::methods::api();
@@ -63,5 +63,20 @@ mod tests {
             assert_eq!(acting_as(ctx, Some("run:r-1".into())).unwrap(), "run:r-1");
             assert_eq!(acting_as(ctx, None).unwrap(), principal(ctx));
         });
+    }
+
+    #[test]
+    fn a_session_is_never_a_person() {
+        let kernel = crate::methods::api();
+        let ctx = Ctx {
+            caller: Caller {
+                transport: Transport::Socket,
+                tier: Tier::Session(7),
+            },
+            kernel: &kernel,
+            stream: None,
+        };
+        assert_eq!(principal(&ctx), "session:7");
+        assert!(!principal(&ctx).starts_with("human:"));
     }
 }

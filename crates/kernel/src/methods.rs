@@ -365,6 +365,16 @@ impl MethodTable {
         &self.migrations
     }
 
+    /// Open a declared method to another tier. Panics on an unknown name:
+    /// a policy that names a missing method is a programming error.
+    pub fn set_access(&mut self, name: &str, access: Access) {
+        let def = self
+            .methods
+            .get_mut(name)
+            .unwrap_or_else(|| panic!("no method `{name}`"));
+        def.access = access;
+    }
+
     pub fn get(&self, name: &str) -> Option<&MethodDef> {
         self.methods.get(name)
     }
