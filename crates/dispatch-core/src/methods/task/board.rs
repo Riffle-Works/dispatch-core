@@ -114,12 +114,15 @@ fn emit_role(w: &mut Write<'_>, project: &str, event: HomeEvent) -> Result<u64, 
     }
 }
 
-/// Re-emit a project's events into the kernel's log.
+/// Re-emit a project's events into the kernel's log. `device` is this
+/// core's key device, which tells its own published sessions from
+/// teammates'.
 pub fn emit(
     w: &mut Write<'_>,
     project: &str,
     events: Vec<HomeEvent>,
     state: &home::Board,
+    device: Option<&str>,
 ) -> Result<(), RpcError> {
     let p = project.to_owned();
     for event in events {
@@ -204,8 +207,9 @@ pub fn emit(
                 crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
                 0
             }
-            // Teammates' sessions are read through `session.list`.
-            HomeEvent::Session { .. } => 0,
+            HomeEvent::Session { key, .. } => {
+                crate::links::teammates::emit(w, &key, state.sessions.get(&key), device)?
+            }
         };
     }
     Ok(())
@@ -269,7 +273,7 @@ impl Board {
         ctx.kernel.write(|w| {
             self.homes.with(&project.id, |log| {
                 let out = log.submit(cid, actor, kernel::now_ms(), command)?;
-                emit(w, &project.id, out.events, log.state())?;
+                emit(w, &project.id, out.events, log.state(), self.homes.device())?;
                 Ok(out.ack)
             })
         })

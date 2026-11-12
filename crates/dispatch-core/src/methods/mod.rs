@@ -112,6 +112,7 @@ impl Modules {
     /// bring up the links to other machines.
     pub fn start(&self, kernel: &Arc<Kernel>, paths: &Paths) -> Result<(), RpcError> {
         self.operator.mint(paths)?;
+        self.homes.set_device(self.links.secrets().device()?.id());
         self.sessions.start(kernel)?;
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());

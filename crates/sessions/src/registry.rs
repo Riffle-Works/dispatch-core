@@ -55,6 +55,17 @@ pub struct SessionEvent {
     pub session: Session,
 }
 
+/// A teammate's session, as the board of a shared project changed it.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TeammateEvent {
+    /// The session's id, as `session.list` shows it.
+    pub id: String,
+    /// The session as it now stands; absent once it is no longer shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Session>,
+}
+
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Removed {

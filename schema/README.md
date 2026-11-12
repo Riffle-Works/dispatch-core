@@ -101,6 +101,7 @@ phases add rows, never a second mechanism.
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
 | `session.removed` | `id` | Remove the session whose `id` matches from `sessions`. |
 | `session.started` | `session` | Append `session` to `sessions`. |
+| `session.teammate` | `id`, `session` | Replace the session whose `id` matches with `session`, or append `session` when none does. Without `session`, remove the session whose `id` matches from `sessions`. |
 | `sync.role` | `project`, `syncer`, `rev` | Set the project's syncer to `syncer`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |
 | `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |

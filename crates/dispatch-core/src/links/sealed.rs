@@ -268,7 +268,9 @@ fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(
         let quiet = outbox::pending(w.conn(), local)?.is_empty();
         let events = homes.with(local, |log| Ok(log.append(entry)?.events))?;
         if quiet {
-            homes.with(local, |log| emit(w, local, events, log.state()))
+            homes.with(local, |log| {
+                emit(w, local, events, log.state(), homes.device())
+            })
         } else {
             w.emit(
                 "board.reset",

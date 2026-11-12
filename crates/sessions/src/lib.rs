@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
-pub use registry::{STALL_AFTER, SessionHook, Sessions, Teammates, may_stall};
+pub use registry::{STALL_AFTER, SessionHook, Sessions, TeammateEvent, Teammates, may_stall};
 
 /// Add the session methods, events, snapshot part and migrations, and
 /// follow `terminals`.

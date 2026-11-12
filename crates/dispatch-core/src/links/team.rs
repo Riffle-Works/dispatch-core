@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use home::Command;
-use home::session::{KEEP_ENDED_MS, Seen, SessionRecord};
+use home::session::{Seen, SessionRecord};
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 use keys::roster::{self, Roster, Stored};
@@ -16,7 +16,7 @@ use link::Queued;
 use runner::store::Entry;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
-use sessions::store::{Kind, Observed, Session, State};
+use sessions::store::Session;
 
 use super::pipe::Pipe;
 use super::sealed::{SealedProject, key, roster as team_roster};
@@ -243,7 +243,7 @@ impl Shared {
     }
 
     /// Every project's published sessions, by board key.
-    fn published(&self, conn: &Connection) -> Result<BTreeMap<String, Seen>, RpcError> {
+    pub(super) fn published(&self, conn: &Connection) -> Result<BTreeMap<String, Seen>, RpcError> {
         let projects: Vec<String> = {
             let mut stmt = conn.prepare("SELECT id FROM projects")?;
             let rows = stmt.query_map([], |r| r.get(0))?;
@@ -338,66 +338,6 @@ impl Shared {
         let plain = open(&team_key, &sealed, sender).ok()?;
         let body: Value = serde_json::from_slice(&plain).ok()?;
         serde_json::from_value(body["entries"].clone()).ok()
-    }
-}
-
-impl sessions::Teammates for Shared {
-    fn sessions(&self, conn: &Connection) -> Result<Vec<Session>, RpcError> {
-        let me = machine_id(conn)?;
-        let my_device = self.links.secrets().device()?.id();
-        let now = kernel::now_ms();
-        let mut out = Vec::new();
-        for (key, seen) in self.published(conn)? {
-            let mine = match &seen.device {
-                Some(device) => *device == my_device,
-                None => seen.record.machine == me,
-            };
-            let ended = seen.record.ended_ms.is_some();
-            if mine || (ended && now - seen.at_ms >= KEEP_ENDED_MS) {
-                continue;
-            }
-            out.push(teammate(key, seen));
-        }
-        Ok(out)
-    }
-}
-
-/// A teammate's published session as this core lists it.
-fn teammate(key: String, seen: Seen) -> Session {
-    let r = seen.record;
-    let word = |w: &str| serde_json::from_value::<State>(Value::from(w)).ok();
-    let state = if r.ended_ms.is_some() {
-        Some(State::Ended)
-    } else {
-        r.state.as_deref().and_then(word)
-    };
-    let observed = match state {
-        Some(State::Ended) => Some(Observed::Ended),
-        Some(State::Stalled) => Some(Observed::Stalled),
-        _ => None,
-    };
-    Session {
-        address: format!("agent:{key}"),
-        id: key,
-        kind: if r.kind == "agent" {
-            Kind::Agent
-        } else {
-            Kind::Terminal
-        },
-        client: r.client,
-        label: r.label,
-        terminal: None,
-        cwd: None,
-        state,
-        status: None,
-        observed,
-        started_at_ms: r.started_ms,
-        ended_at_ms: r.ended_ms,
-        waiting_on: None,
-        machine: Some(r.machine),
-        device: seen.device,
-        task: r.task,
-        run: r.run,
     }
 }
 

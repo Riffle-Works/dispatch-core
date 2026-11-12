@@ -326,3 +326,125 @@ fn a_run_claimed_by_two_devices_is_read_from_neither() {
         run_log(&t.bob, &run).is_empty()
     });
 }
+
+/// Read `reader`'s lines until `pick` takes one, for at most 25 seconds.
+fn read_until(
+    reader: &mut std::io::BufReader<std::os::unix::net::UnixStream>,
+    what: &str,
+    mut pick: impl FnMut(&Value) -> bool,
+) -> Value {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) => panic!("the core closed the stream waiting for {what}"),
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+            Err(e) => panic!("{what}: {e}"),
+        }
+        let msg: Value = serde_json::from_str(&line).unwrap();
+        if pick(&msg) {
+            return msg;
+        }
+    }
+}
+
+#[test]
+fn a_teammates_session_is_in_the_snapshot_and_its_changes_are_events() {
+    let t = team();
+    let alice_machine = machine_id(&t.alice);
+    let alice_device = t.alice.me(&t.id);
+
+    // Alice's agent joins and claims her task: a session working on the
+    // shared project, so her core publishes it.
+    let joined = call(
+        &t.alice,
+        "session.join",
+        &json!({ "client": "claude-code", "key": "ada-agent" }),
+    );
+    let mine = joined["session"]["id"].as_str().unwrap().to_owned();
+    let token = joined["token"].as_str().unwrap().to_owned();
+    let task = t.alice.run(&["task", "list"])["tasks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    t.alice.run(&["task", "claim", &task, "--holder", &mine]);
+    let id = format!("{alice_device}/{mine}");
+    wait_until("bob to list alice's agent", || {
+        sessions(&t.bob).iter().any(|s| s["id"] == id.as_str())
+    });
+
+    // Bob's snapshot holds it, as hers: her machine and device, no folder
+    // or terminal to open.
+    let (mut reader, mut writer) = t.bob.session.operator_socket();
+    reader
+        .get_ref()
+        .set_read_timeout(Some(std::time::Duration::from_millis(300)))
+        .unwrap();
+    let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "events.subscribe", "params": {} });
+    writeln!(writer, "{req}").unwrap();
+    let answer = read_until(&mut reader, "the snapshot", |m| m["id"] == 1);
+    let snapshot = &answer["result"];
+    let shown: Vec<&Value> = snapshot["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["id"] == id.as_str())
+        .collect();
+    assert_eq!(shown.len(), 1, "{snapshot}");
+    let s = shown[0];
+    assert_eq!(s["machine"], alice_machine.as_str(), "{s}");
+    assert_eq!(s["device"], alice_device.as_str(), "{s}");
+    assert_eq!(s["task"], task.as_str(), "{s}");
+    assert!(s["terminal"].is_null() && s["cwd"].is_null(), "{s}");
+    // Alice's own snapshot lists her agent once, as her own, never again
+    // as a teammate's from the board.
+    let hers = call(&t.alice, "events.subscribe", &json!({}));
+    let listed: Vec<&Value> = hers["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["id"] == mine.as_str() || s["id"] == id.as_str())
+        .collect();
+    assert_eq!(listed.len(), 1, "{hers}");
+    assert!(listed[0]["machine"].is_null(), "{hers}");
+
+    // Alice labels her agent; bob's stream carries the change.
+    call(
+        &t.alice,
+        "session.label",
+        &json!({ "session": mine, "label": "Drafting the launch plan" }),
+    );
+    let event = read_until(&mut reader, "the label to arrive", |m| {
+        m["method"] == "event"
+            && m["params"]["type"] == "session.teammate"
+            && m["params"]["id"] == id.as_str()
+            && m["params"]["session"]["label"] == "Drafting the launch plan"
+    });
+    assert_eq!(
+        event["params"]["session"]["machine"],
+        alice_machine.as_str()
+    );
+
+    // And when her agent leaves, the session she published ends on bob's
+    // stream too.
+    let left = t
+        .alice
+        .session
+        .run_as(&token, &["call", "session.leave", "{}"]);
+    assert!(
+        left.status.success(),
+        "{}",
+        String::from_utf8_lossy(&left.stderr)
+    );
+    read_until(&mut reader, "the session to end", |m| {
+        m["method"] == "event"
+            && m["params"]["type"] == "session.teammate"
+            && m["params"]["id"] == id.as_str()
+            && m["params"]["session"]["state"] == "ended"
+    });
+}

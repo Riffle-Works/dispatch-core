@@ -14,6 +14,7 @@ mod plain;
 mod sealed;
 pub mod server;
 pub mod team;
+pub mod teammates;
 pub mod worker;
 
 use std::collections::BTreeMap;

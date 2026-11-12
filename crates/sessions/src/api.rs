@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::registry::{Removed, SessionEvent, Sessions};
+use crate::registry::{Removed, SessionEvent, Sessions, TeammateEvent};
 use crate::store::{self, Observed, Session};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -65,8 +65,21 @@ pub(crate) fn register_events(table: &mut MethodTable, sessions: &Arc<Sessions>)
         "A session that ended a day ago was forgotten.",
         "Remove the session whose `id` matches from `sessions`.",
     ));
-    let reader = sessions.reader.clone();
-    table.add_snapshot(snapshot("sessions", move |conn| reader.list(conn)));
+    table.add_event(event::<TeammateEvent>(
+        "session.teammate",
+        "A teammate's session in a shared project started, changed, ended or was \
+         forgotten. It carries its `machine` and `device`; only its own core can act on it.",
+        "Replace the session whose `id` matches with `session`, or append `session` when \
+         none does. Without `session`, remove the session whose `id` matches from `sessions`.",
+    ));
+    // This machine's sessions, then teammates' in the projects it shares,
+    // as `session.list` with `ended` shows them.
+    let all = sessions.clone();
+    table.add_snapshot(snapshot("sessions", move |conn| {
+        let mut list = all.reader.list(conn)?;
+        list.extend(all.teammates(conn)?);
+        Ok(list)
+    }));
 }
 
 pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>) {

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use home::HomeRules;
 use home::model::StatusModel;
@@ -20,6 +20,9 @@ pub type Log = Sequencer<HomeRules>;
 pub struct Homes {
     dir: PathBuf,
     open: Mutex<HashMap<String, Log>>,
+    /// This core's key device, once started: which records on a shared
+    /// board it published itself.
+    device: OnceLock<String>,
 }
 
 impl Homes {
@@ -28,7 +31,18 @@ impl Homes {
         Homes {
             dir,
             open: Mutex::new(HashMap::new()),
+            device: OnceLock::new(),
         }
+    }
+
+    /// Say which key device is this core's.
+    pub fn set_device(&self, device: String) {
+        let _ = self.device.set(device);
+    }
+
+    /// This core's key device, when the core has started.
+    pub fn device(&self) -> Option<&str> {
+        self.device.get().map(String::as_str)
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Log>> {
