@@ -73,7 +73,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
         method(
             "task.get",
             "Show a task, with its records.",
-            move |ctx, p: GetParams| b.task(ctx, &Board::project(ctx, &p.project)?, &p.id),
+            move |ctx, p: GetParams| b.task(ctx, &Board::project_to_read(ctx, &p.project)?, &p.id),
         )
         .positional(&["id"])
         .render(render_full),
@@ -85,7 +85,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "task.list",
             "List tasks, open ones unless --all.\n\nFilters combine; each names one value.",
             move |ctx, p: ListParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let model = status_model(std::path::Path::new(&project.path))?;
                 let tasks = ctx.kernel.read(|conn| {
                     b.read(conn, &project, |state, pending| {
@@ -111,7 +111,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "What to work on next: ready, unblocked, unclaimed work, best first.\n\nThe score is \
              the weighted mean of urgency, unblocking value and age; each factor says why.",
             move |ctx, p: NextParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let model = status_model(std::path::Path::new(&project.path))?;
                 let mut tasks = ctx.kernel.read(|conn| {
                     b.read(conn, &project, |state, _| {

@@ -8,6 +8,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use kernel::rpc::RpcError;
 use runner::protocol::Out;
@@ -24,10 +25,34 @@ pub(super) enum Msg {
     Closed,
 }
 
+/// The methods a host reports through: a run's, or the Overseer's.
+pub(super) struct Methods {
+    pub hello: &'static str,
+    pub report: &'static str,
+    pub finish: &'static str,
+}
+
+const RUN: Methods = Methods {
+    hello: "run.hello",
+    report: "run.report",
+    finish: "run.finish",
+};
+
+const OVERSEER: Methods = Methods {
+    hello: "overseer.hello",
+    report: "overseer.report",
+    finish: "overseer.finish",
+};
+
+/// How long a turn's host keeps asking to be let in: its session is bound
+/// to the conversation just after its terminal starts.
+const BIND_WAIT: Duration = Duration::from_secs(10);
+
 /// The host's side of one phase.
 pub(super) struct Host {
     pub link: Link,
     pub spec: Value,
+    methods: &'static Methods,
     /// This terminal's id: entry keys are unique per phase with it.
     session: String,
     sent: u64,
@@ -51,7 +76,7 @@ impl Host {
     }
 
     pub fn report(&mut self, params: &Value) -> Result<Option<String>, RpcError> {
-        let answer = self.link.call("run.report", params)?;
+        let answer = self.link.call(self.methods.report, params)?;
         Ok(answer["stop"].as_str().map(str::to_owned))
     }
 
@@ -66,7 +91,7 @@ impl Host {
             println!("[error] {e}");
         }
         self.link.call(
-            "run.finish",
+            self.methods.finish,
             &json!({ "ok": ok, "result": result, "error": error }),
         )?;
         Ok(())
@@ -158,10 +183,61 @@ pub(super) fn spawn(
     Ok((child, stdin, tx, rx))
 }
 
+fn this_program() -> Result<String, RpcError> {
+    Ok(std::env::current_exe()
+        .map_err(|err| RpcError::internal(format!("find this program: {err}")))?
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// Drive the agent the spec names until the phase or turn is over.
+fn drive(link: Link, spec: Value, methods: &'static Methods) -> Result<(), RpcError> {
+    let mut host = Host {
+        link,
+        spec,
+        methods,
+        session: std::env::var("DISPATCH_TERMINAL").unwrap_or_else(|_| "host".into()),
+        sent: 0,
+        exe: this_program()?,
+    };
+    match host.spec["adapter"].as_str() {
+        Some("claude") => super::drive::claude(&mut host),
+        Some("codex") => super::drive::codex(&mut host),
+        _ => super::drive::one_shot(&mut host),
+    }
+}
+
+/// Run the host for one turn of the Overseer conversation `id`.
+pub fn overseer(paths: Paths, id: &str) -> Result<(), RpcError> {
+    let mut link = Link::new(paths);
+    let started = Instant::now();
+    let spec = loop {
+        match link.call(OVERSEER.hello, &json!({})) {
+            Err(_) if started.elapsed() < BIND_WAIT => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            other => break other?,
+        }
+    };
+    if spec["conversation"]["id"] != id {
+        return Err(RpcError::invalid_params(format!(
+            "this terminal hosts {}, not {id}",
+            spec["conversation"]["id"]
+        )));
+    }
+    status("working");
+    println!(
+        "Dispatch Overseer {id}: {} (session {})",
+        spec["conversation"]["agent"].as_str().unwrap_or("?"),
+        spec["conversation"]["generation"]
+    );
+    drive(link, spec, &OVERSEER)
+}
+
 /// Run the host for `run` until its phase is over.
 pub fn run(paths: Paths, run: &str) -> Result<(), RpcError> {
     let mut link = Link::new(paths);
-    let spec = link.call("run.hello", &json!({}))?;
+    let spec = link.call(RUN.hello, &json!({}))?;
     if spec["run"]["id"] != run {
         return Err(RpcError::invalid_params(format!(
             "this terminal hosts {}, not {run}",
@@ -175,20 +251,5 @@ pub fn run(paths: Paths, run: &str) -> Result<(), RpcError> {
         spec["run"]["task"].as_str().unwrap_or("?"),
         spec["phase"].as_str().unwrap_or("?")
     );
-    let exe = std::env::current_exe()
-        .map_err(|err| RpcError::internal(format!("find this program: {err}")))?
-        .to_string_lossy()
-        .into_owned();
-    let mut host = Host {
-        link,
-        spec,
-        session: std::env::var("DISPATCH_TERMINAL").unwrap_or_else(|_| "host".into()),
-        sent: 0,
-        exe,
-    };
-    match host.spec["adapter"].as_str() {
-        Some("claude") => super::drive::claude(&mut host),
-        Some("codex") => super::drive::codex(&mut host),
-        _ => super::drive::one_shot(&mut host),
-    }
+    drive(link, spec, &RUN)
 }

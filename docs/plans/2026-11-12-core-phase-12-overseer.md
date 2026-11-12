@@ -1,6 +1,6 @@
 # Dispatch core, phase 12: the Overseer agent — plan
 
-2026-11-12. Status: **in progress** — steps 2, 4, 6 (storage), 7 (the core's side) and 10 built; the rest wait on phase 4 (runs) and phase 7 (the server). Phase 12 of
+2026-11-12. Status: **in progress** — the core's side is built (steps 1 to 7, 10 and 11); steps 8 and 9 (the server names the lead, handover) wait on phase 7, and the agent needs a live check with real models. Phase 12 of
 [the design](../spec.md). Needs phase 7 for teams; the
 single-machine parts need only phase 4.
 
@@ -73,7 +73,62 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   step 1 gives the Overseer's session its own role. A run reaches only its own
   project's team docs and memory (`open_to_runs` in `methods/mod.rs`).
 - `overseer.lead` lets a person (or, later, the server) name the lead.
-  Test: `tests/it/overseer.rs`.
+  Test: `tests/it/overseer/mod.rs`.
+- **Step 1, conversation** (`methods/overseer/{live,talk,talk_api,host_api,
+  decide,role,store}.rs`, `run/host.rs`): `overseer.open` (Claude or Codex,
+  never one-shot), `overseer.say`, `.conversation`, `.conversations`,
+  `.end`. Each turn is a held terminal running `dispatch-core overseer-host
+  <id>`, which drives the agent through the runner's adapters (the run
+  host's driver, generalized) and reports through `overseer.hello`,
+  `.report`, `.finish`. A turn resumes the agent's session; past 150,000
+  tokens of context the next turn starts a fresh session from a recap of the
+  last 12 lines, and the grants made in that conversation end (a grant takes
+  an optional `conversation`; ending a conversation ends them too). Its own
+  tool calls go to `overseer.decide`: the runner's policy as a manual-mode
+  run with no declared files, except an exact list of read tools and
+  `overseer_act`, allowed outright. Tests: `tests/it/overseer/talk.rs`,
+  `reach.rs`.
+- **The Overseer's role.** The kernel gained `Access::Overseer`: the operator
+  and the one session a role check names, which is the terminal of a
+  conversation's running turn. The reads (`overseer.stuck`, `.collisions`,
+  `.attention`, `.status`, `.grants`) and the new ones use it; no other
+  session reaches them. `check_project` takes what the call does: the
+  Overseer's session reads every project (task, doc and memory reads) and
+  changes none directly; its changes are actions. Its tools reach it through
+  `dispatch-core mcp`, listed only in its terminal (`DISPATCH_OVERSEER`).
+- **Step 3, own-machine care** (`care.rs`, `care_api.rs`): a worker sweeps
+  every two seconds (and `overseer.care` on demand). A stall, a wait on a
+  person, or a finish (a session reporting done, or ending after care
+  began) is reported once per session and state; a new gate, or a stall
+  after recovering, is new. A report is kept (`overseer.reports`), added to
+  the open conversation as a `report` line, and sent as `overseer.reported`.
+  Its text names the session by id only; nothing a session sets goes in,
+  and the agent gets reports framed as data. A stalled agent gets a nudge by
+  mail. Runs (the runner reports them) and the Overseer's turns are left
+  out. Nothing is restarted: every session care sees is a program someone
+  started by hand. Care is off while the Overseer is off
+  (`overseer.willing`). Test: `tests/it/overseer/care.rs`.
+- **Step 5, actions** (`act.rs`, `act_api.rs`): `overseer.act` (requeue,
+  reassign, split, start-run) and `overseer.actions`. Taken at once when a
+  grant for the kind is in force or the operator asks; otherwise it asks
+  through an `overseer-action` gate and answers `queued`. The worker settles
+  answered gates: approved is taken, denied is not, and either way the
+  conversation gets a notice the agent reads on its next turn. Requeue,
+  reassign and split go into the line wrapped in `AsLead`, so a project with
+  no lead, or another lead, refuses them and the Overseer is told why.
+  Test: `tests/it/overseer/actions.rs`.
+- **Step 11, cost** (`cost.rs`): `overseer.cost` (per conversation and in
+  all; the core has one person) and `overseer.cap`. At the cap a turn is
+  stopped, the conversation is `capped` and says so, and nothing is said to
+  the agent until the cap is raised. The agent is also started with what is
+  left as `--max-budget-usd`. Test: `tests/it/overseer/talk.rs`.
+- **Fixed on the way:** `overseer.stuck` asked `session.list` for a field it
+  does not take, so it saw no sessions and called every holder unknown.
+
+**Not built:** refusals waiting on a person in `overseer.attention`;
+restarting sessions; a spend cap per period (the cap is over everything
+spent until raised); starting a turn on its own to deliver a decision or a
+report (they wait for the person's next line).
 
 ## Notes for whoever builds it
 

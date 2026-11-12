@@ -1,5 +1,10 @@
 //! Phase 12: who leads a project, what the Overseer reads, and grants.
 
+mod actions;
+mod care;
+mod reach;
+mod talk;
+
 use crate::common::Session;
 
 #[test]

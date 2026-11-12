@@ -89,6 +89,10 @@ phases add rows, never a second mechanism.
 | `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |
 | `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |
 | `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
+| `overseer.action` | `action` | Replace the action you hold with `action`. |
+| `overseer.changed` | `conversation` | Replace the conversation you hold with `conversation`. |
+| `overseer.line` | `conversation`, `line` | Append `line` to the conversation's lines. |
+| `overseer.reported` | `report` | Show `report` to the person; each is sent once. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `run.changed` | `run` | Replace the run whose `id` matches with `run`. |

@@ -1,0 +1,28 @@
+//! The Overseer's tools: its reads across every project, its spending, and
+//! its actions. Listed only to the Overseer's own agent,
+//! whose terminal says so (`DISPATCH_OVERSEER`); the core refuses them to
+//! every other session anyway.
+
+use super::tools::{Tool, method_tool};
+
+/// Whether this MCP serves the Overseer's agent.
+pub fn serving_overseer() -> bool {
+    std::env::var_os("DISPATCH_OVERSEER").is_some()
+}
+
+pub fn all() -> Vec<Tool> {
+    if !serving_overseer() {
+        return Vec::new();
+    }
+    vec![
+        method_tool("overseer_stuck", "overseer.stuck"),
+        method_tool("overseer_collisions", "overseer.collisions"),
+        method_tool("overseer_attention", "overseer.attention"),
+        method_tool("overseer_status", "overseer.status"),
+        method_tool("overseer_grants", "overseer.grants"),
+        method_tool("overseer_cost", "overseer.cost"),
+        method_tool("overseer_reports", "overseer.reports"),
+        method_tool("overseer_act", "overseer.act"),
+        method_tool("overseer_actions", "overseer.actions"),
+    ]
+}

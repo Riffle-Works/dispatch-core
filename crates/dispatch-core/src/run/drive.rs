@@ -27,6 +27,23 @@ fn string(spec: &Value, key: &str) -> String {
     spec[key].as_str().unwrap_or_default().to_owned()
 }
 
+/// The model: a conversation's own, or the run's.
+fn model(spec: &Value) -> Option<String> {
+    spec["model"]
+        .as_str()
+        .or_else(|| spec["run"]["model"].as_str())
+        .map(str::to_owned)
+}
+
+/// Where the agent works: a conversation's folder, or the run's worktree.
+fn cwd(spec: &Value) -> String {
+    spec["cwd"]
+        .as_str()
+        .or_else(|| spec["run"]["worktree"]["path"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 fn is_review(spec: &Value) -> bool {
     spec["phase"] == "review"
 }
@@ -89,7 +106,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let spec = host.spec.clone();
     let program = string(&spec, "program");
     let resume = spec["resume"].as_str().map(str::to_owned);
-    let model = spec["run"]["model"].as_str().map(str::to_owned);
+    let model = model(&spec);
     let argv = runner::claude::argv(&runner::claude::Start {
         program: &program,
         exe: &host.exe,
@@ -112,12 +129,12 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
     let spec = host.spec.clone();
     let program = string(&spec, "program");
     let mut codex = runner::codex::Codex::new(runner::codex::Start {
-        cwd: string(&spec["run"]["worktree"], "path"),
+        cwd: cwd(&spec),
         exe: host.exe.clone(),
         mode: mode(&spec),
         prompt: string(&spec, "prompt"),
         resume: spec["resume"].as_str().map(str::to_owned),
-        model: spec["run"]["model"].as_str().map(str::to_owned),
+        model: model(&spec),
         review: is_review(&spec),
     });
     let (child, stdin, tx, rx) = spawn(&runner::codex::argv(&program), &spec["env"])?;

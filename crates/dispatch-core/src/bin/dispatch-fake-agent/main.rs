@@ -9,9 +9,15 @@
 //! agent whose last argument is the prompt.
 //!
 //! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
-//! steps), `reviews` (the findings object per review round), `cost`,
-//! `turns`, `fail`. A step is `{"say"}`, `{"write", "content", "ask"}`,
-//! `{"tool", "input", "ask"}`, `{"commit"}` or `{"sleepMs"}`.
+//! steps), `reviews` (the findings object per review round), `when` (a
+//! list of `{"contains", "steps"}`: the first whose text is in the prompt
+//! picks the steps), `cost`, `turns`, `tokens` (the context size Claude
+//! reports), `echoPrompt` (say the prompt first), `fail`. A step is
+//! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
+//! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
+//! and say what it answered), `{"core", "params"}` (call a core method
+//! with `dispatch-core call` as this session and say what came of it),
+//! `{"commit"}` or `{"sleepMs"}`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -47,6 +53,14 @@ fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
             .unwrap_or_else(|| json!({ "findings": [] }));
         let text = format!("I checked the diff.\n\n```json\n{findings}\n```\n");
         return (vec![json!({ "say": text })], Some(text));
+    }
+    let picked = script["when"].as_array().into_iter().flatten().find(|c| {
+        c["contains"]
+            .as_str()
+            .is_some_and(|text| prompt.contains(text))
+    });
+    if let Some(case) = picked {
+        return (case["steps"].as_array().cloned().unwrap_or_default(), None);
     }
     let key = if prompt.contains("## Fix round") {
         "fix"
