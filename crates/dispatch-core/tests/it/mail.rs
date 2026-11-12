@@ -158,3 +158,70 @@ fn a_question_is_answered_once_with_one_of_its_choices() {
     );
     session.run_json(&["terminal", "kill", &t]);
 }
+
+#[test]
+fn a_session_with_unread_mail_sees_the_count_on_its_next_tool_result() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let repo = tempfile::tempdir().unwrap();
+    let mut agent = Mcp::start(
+        &session,
+        repo.path(),
+        &[("CLAUDE_CODE_SESSION_ID", "s-1")],
+        "claude-code",
+    );
+    let quiet = agent.tool("agent_list", &json!({}));
+    assert_eq!(
+        quiet["content"].as_array().unwrap().len(),
+        1,
+        "no mail, no footer"
+    );
+
+    let me = agent.tool("whoami", &json!({}))["structuredContent"].clone();
+    for body in ["one", "two"] {
+        call(
+            &session,
+            "message.send",
+            &json!({ "to": [me["address"]], "body": body }),
+        );
+    }
+    let result = agent.tool("agent_list", &json!({}));
+    let footer = result["content"][1]["text"].as_str().unwrap();
+    assert!(
+        footer.starts_with("[dispatch] 2 unread (from human:"),
+        "{footer}"
+    );
+    assert!(footer.ends_with("Call inbox_read."));
+    assert_eq!(result["_meta"]["dispatch/unread"], 2);
+    let whoami = agent.tool("whoami", &json!({}))["structuredContent"].clone();
+    assert_eq!(whoami["unread"], 2);
+
+    // A hook outside the MCP sees the same mail, for the same session.
+    let mut hook = session
+        .command()
+        .args(["mcp", "hook", "claude-code", "PostToolUse"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(
+        hook.stdin.as_mut().unwrap(),
+        br#"{"session_id":"s-1","tool_name":"Bash"}"#,
+    )
+    .unwrap();
+    drop(hook.stdin.take());
+    let out = hook.wait_with_output().unwrap();
+    let printed: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let context = printed["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(context.contains("2 unread"), "{context}");
+
+    agent.tool("inbox_read", &json!({}));
+    let after = agent.tool("agent_list", &json!({}));
+    assert_eq!(
+        after["content"].as_array().unwrap().len(),
+        1,
+        "read mail is not news"
+    );
+}

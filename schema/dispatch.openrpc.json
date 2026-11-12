@@ -2412,6 +2412,64 @@
       }
     },
     {
+      "name": "message.unread",
+      "summary": "Count unread mail, and say who it is from.",
+      "description": "Count unread mail, and say who it is from.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session to ask about. A session asks about itself and leaves\nthis out; the operator names one, or gets their own."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "recipient": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Unread deliveries."
+            },
+            "direct": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many of them were sent to it directly, not through a channel."
+            },
+            "from": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who sent them, newest first, each once."
+            }
+          },
+          "required": [
+            "recipient",
+            "count",
+            "direct",
+            "from"
+          ],
+          "description": "What is waiting in an inbox.",
+          "title": "Unread"
+        }
+      }
+    },
+    {
       "name": "project.add",
       "summary": "Register a folder as a project.",
       "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",

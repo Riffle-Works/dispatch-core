@@ -221,6 +221,7 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             println!("{}", client.call(method, &params)?);
             Ok(())
         }
+        (["mcp", "hook"], [client, event]) => mcp::hook(&Paths::from_env()?, client, event),
         (["mcp"], []) => {
             mcp::run(Paths::from_env()?);
             Ok(())

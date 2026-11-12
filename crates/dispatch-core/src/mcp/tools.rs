@@ -107,7 +107,10 @@ pub fn all() -> Vec<Tool> {
 
 fn whoami(client: &mut Client) -> Result<Value, RpcError> {
     let me = client.call("session.whoami", &json!({}))?;
+    let waiting = client.call("message.unread", &json!({}))?;
     Ok(json!({
+        "unread": waiting["count"],
+        "unreadFrom": waiting["from"],
         "address": me["address"],
         "kind": "session",
         "session": me["id"],

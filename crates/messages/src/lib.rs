@@ -8,6 +8,7 @@ mod channels;
 pub mod gates;
 mod mail;
 pub mod store;
+mod unread;
 pub mod validate;
 
 use std::sync::Arc;
@@ -27,6 +28,7 @@ pub fn register(table: &mut MethodTable, sessions: &Arc<sessions::Sessions>) -> 
     api::register(table, &mail);
     channels::register(table, &mail);
     gates::register(table, &mail);
+    unread::register(table, &mail);
     sessions.hook(mail.clone());
     mail
 }

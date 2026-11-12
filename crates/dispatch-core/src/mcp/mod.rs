@@ -7,6 +7,7 @@
 //! methods, and a library would bring its own schema types beside ours.
 
 mod tools;
+mod unread;
 
 use std::io::{BufRead, Write};
 use std::time::Duration;
@@ -195,10 +196,24 @@ impl Server {
             return error_result("call initialize first");
         };
         match (tool.call)(client, input) {
-            Ok(value) => json!({
-                "content": [{ "type": "text", "text": value.to_string() }],
-                "structuredContent": value,
-            }),
+            Ok(value) => {
+                let mut result = json!({
+                    "content": [{ "type": "text", "text": value.to_string() }],
+                    "structuredContent": value,
+                });
+                // Mail waiting is news on every result but the ones that read it.
+                if !matches!(name, "whoami" | "inbox_read")
+                    && let Ok(waiting) = client.call("message.unread", &json!({}))
+                    && let Some(line) = unread::line(&waiting)
+                {
+                    result["content"]
+                        .as_array_mut()
+                        .expect("content is a list")
+                        .push(json!({ "type": "text", "text": line }));
+                    result["_meta"] = json!({ "dispatch/unread": waiting["count"] });
+                }
+                result
+            }
             Err(err) => error_result(&format!("{} {}", err.message, err.hint)),
         }
     }
@@ -206,4 +221,31 @@ impl Server {
 
 fn error_result(text: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+}
+
+/// `dispatch-core mcp hook <client> <event>`: print what the agent's hook
+/// should show about waiting mail, or nothing.
+pub fn hook(paths: &Paths, client_name: &str, event: &str) -> Result<(), RpcError> {
+    let mut raw = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut raw);
+    let input: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
+    let mut client = lifecycle::connect_or_start(paths)?;
+    let params = if client::session_token().is_some() {
+        json!({})
+    } else {
+        let key = input["session_id"]
+            .as_str()
+            .map(str::to_owned)
+            .filter(|k| !k.trim().is_empty())
+            .or_else(session_key);
+        let Some(key) = key else { return Ok(()) };
+        json!({ "session": sessions::join::session_name(client_name, &key) })
+    };
+    let Ok(waiting) = client.call("message.unread", &params) else {
+        return Ok(());
+    };
+    if let Some(out) = unread::hook_output(client_name, event, &input, &waiting) {
+        println!("{out}");
+    }
+    Ok(())
 }

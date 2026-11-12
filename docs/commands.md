@@ -22,6 +22,7 @@ Commands:
   dispatch-core message reply     Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
   dispatch-core message send      Send a message to sessions, people or channels.
   dispatch-core message thread    Read a whole thread, oldest first. Only its participants may.
+  dispatch-core message unread    Count unread mail, and say who it is from.
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
@@ -54,6 +55,7 @@ Also:
   dispatch-core connect                        Carry the API over stdin and stdout, starting the core if needed.
   dispatch-core call <method> [<params-json>]  Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                            Serve MCP over stdin and stdout, for an agent.
+  dispatch-core mcp hook <client> <event>      Print what an agent's hook should show about waiting mail.
   dispatch-core schema                         Print the API as an OpenRPC document.
   dispatch-core help [<command>...]            List every command, or show one command's help.
 
@@ -263,6 +265,16 @@ Serve MCP over stdin and stdout, for an agent.
 The agent becomes a session: the one its terminal's token names, or a new one named `<client>-<sid>` from its own session key (`DISPATCH_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `GEMINI_SESSION_ID`). Its tools are core calls made as that session. Configure it in an agent as `{"command": "dispatch-core", "args": ["mcp"]}`.
 ```
 
+## `dispatch-core mcp hook`
+
+```text
+Usage: dispatch-core mcp hook <client> <event>
+
+Print what an agent's hook should show about waiting mail.
+
+Reads the hook's JSON on stdin (`session_id`, `tool_name`, `stop_hook_active`). Prints nothing without unread mail. On `Stop` (or Gemini's `AfterAgent`) with direct mail it blocks the stop once; on other events it adds the unread line as context. `<client>` is the name the MCP joined with, such as `claude-code`.
+```
+
 ## `dispatch-core message inbox`
 
 ```text
@@ -329,6 +341,19 @@ Inputs:
   <message>        required. Any message in the thread.
 
 Calls `message.thread`. Add --json for the raw result.
+```
+
+## `dispatch-core message unread`
+
+```text
+Usage: dispatch-core message unread [--session <string>]
+
+Count unread mail, and say who it is from.
+
+Inputs:
+  --session        optional. The session to ask about. A session asks about itself and leaves this out; the operator names one, or gets their own.
+
+Calls `message.unread`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project add`

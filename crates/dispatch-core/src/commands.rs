@@ -57,6 +57,16 @@ pub const BUILTINS: &[Builtin] = &[
               `{\"command\": \"dispatch-core\", \"args\": [\"mcp\"]}`.",
     },
     Builtin {
+        words: &["mcp", "hook"],
+        usage: "mcp hook <client> <event>",
+        doc: "Print what an agent's hook should show about waiting mail.\n\n\
+              Reads the hook's JSON on stdin (`session_id`, `tool_name`, \
+              `stop_hook_active`). Prints nothing without unread mail. On `Stop` (or \
+              Gemini's `AfterAgent`) with direct mail it blocks the stop once; on other \
+              events it adds the unread line as context. `<client>` is the name the MCP \
+              joined with, such as `claude-code`.",
+    },
+    Builtin {
         words: &["schema"],
         usage: "schema",
         doc: "Print the API as an OpenRPC document.",
