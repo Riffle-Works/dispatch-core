@@ -4,6 +4,7 @@ members = [
     "crates/kernel",
     "crates/sequence",
     "crates/docs",
+    "crates/memory",
     "crates/home",
     "crates/dispatch-core",
 ]
