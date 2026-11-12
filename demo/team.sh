@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Dispatch as a team: a local server, and two people (Ada and Bob), each
+# with their own core, sharing one project through the server. The server
+# stores only sealed bytes; each sees the other's agents; one core is named
+# the Overseer lead and hands over when it goes quiet. Run `demo/stop.sh`
+# when done.
+#
+#   demo/team.sh            free: a scripted stand-in agent, no model calls
+#   DISPATCH_DEMO_REAL=1 demo/team.sh   real Claude Code (Haiku, a few cents)
+
+source "$(dirname "$0")/lib.sh"
+
+ADA=$DEMO/alice
+BOB=$DEMO/bob
+REPO=$DEMO/repos/pocket-weather
+BOB_REPO=$DEMO/repos/pocket-weather-bob
+JARS=$DEMO/jars
+
+"$HERE/stop.sh" quiet
+build_core
+build_server
+rm -rf "$ADA" "$BOB" "$JARS" "$DEMO/server"
+mkdir -p "$ADA" "$BOB" "$JARS" "$DEMO/server" "$DEMO/repos"
+
+say "Starting the server on $URL (dev sign-in, no GitHub needed)"
+DATA_DIR=$DEMO/server/data BIND=127.0.0.1 PORT=$PORT DISPATCH_DEV_LOGIN=1 \
+  DISPATCH_SILENCE_MS=15000 DISPATCH_FREE_SEATS=10 PUBLIC_URL=$URL \
+  nohup "$SERVER" serve >"$DEMO/server/server.log" 2>&1 &
+echo $! >"$DEMO/server.pid"
+wait_for "the server" curl -sf "$URL/healthz"
+
+# A person's browser: `web <who> <curl args…>` keeps their cookies.
+web() {
+  local who=$1
+  shift
+  curl -s -c "$JARS/$who" -b "$JARS/$who" "$@"
+}
+
+# Sign a core in: run `server login`, approve its code as `who` on the site.
+sign_in() {
+  local home=$1 who=$2 team=$3
+  local out=$DEMO/login-$who.out
+  DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo "$CORE" server login "$URL" \
+    --client "$who-laptop" >"$out" 2>&1 &
+  local login=$!
+  wait_for "a sign-in code" grep -q "code" "$out"
+  local code
+  code=$(head -1 "$out" | sed 's/\.$//' | awk '{print $NF}')
+  web "$who" -o /dev/null -X POST "$URL/device" \
+    --data-urlencode "code=$code" --data-urlencode "team=$team" --data-urlencode "action=approve"
+  wait "$login"
+  as_core "$home" machine add team --server "$URL" >/dev/null
+  wait_for "$who's link to the server" bash -c \
+    "DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo '$CORE' machine list --json | grep -q '\"state\":\"up\"'"
+}
+
+say "Ada signs in on the website and makes a team"
+web ada -o /dev/null "$URL/auth/dev?login=ada&next=/"
+team_url=$(web ada -o /dev/null -w '%{redirect_url}' -X POST "$URL/teams" --data-urlencode "name=Pocket")
+TEAM=${team_url##*/teams/}
+TEAM=${TEAM%%[/?#]*}
+
+say "Ada signs her core in and founds the team's keys"
+sign_in "$ADA" ada "$TEAM"
+KEYS=$(as_core "$ADA" team found --machine team --name ada | json_get "d['team']")
+
+say "Ada shares pocket-weather with the team"
+make_repo "$REPO"
+as_core "$ADA" project add "$REPO" --name pocket-weather >/dev/null
+seed_board "$ADA" pocket-weather >/dev/null
+SEALED=$(as_core "$ADA" project share pocket-weather --team "$KEYS" | json_get "d['home']['project']")
+
+say "Bob takes Ada's invite, signs his core in, and joins the keys"
+join=$(web ada -X POST "$URL/teams/$TEAM/invites" | grep -o '/join/[^<"]*' | head -1)
+web bob -o /dev/null "$URL/auth/dev?login=bob&next=$join"
+web bob -o /dev/null -X POST "$URL$join"
+sign_in "$BOB" bob "$TEAM"
+link=$(as_core "$ADA" team invite "$KEYS" | json_get "d['link']")
+as_core "$BOB" team join "$link" --name bob >/dev/null
+rm -rf "$BOB_REPO" && git clone -q "$REPO.origin.git" "$BOB_REPO"
+as_core "$BOB" project link --machine team --project "$SEALED" --path "$BOB_REPO" \
+  --name pocket-weather --team "$KEYS" >/dev/null
+wait_for "Bob to see the board" bash -c \
+  "DISPATCH_CORE_HOME=$BOB DISPATCH_SESSION=demo '$CORE' task list --project pocket-weather --json | grep -q 'Offline mode'"
+
+say "Ada starts an agent; Bob will see it working"
+cache=$(as_core "$ADA" task list --project pocket-weather |
+  json_get "next(t['id'] for t in d['tasks'] if t['fields']['title'].startswith('Cache'))")
+fake_script "$ADA/cache.json" src/forecast.py 'def today(city: str) -> str:
+    return f"{city}: sunny, 21°C (cached)"
+' "Cache the last forecast per city" 120
+run=$(start_run "$ADA" pocket-weather "$cache" "$ADA/cache.json")
+
+open_app "$ADA" ada
+open_app "$BOB" bob
+
+cat <<EOF
+
+$(say "Team demo is running")
+    Server:     $URL   (the website: sign in as anyone at $URL/auth/dev?login=ada)
+    Ada's core: $ADA
+    Bob's core: $BOB
+
+    As Bob, in another terminal:
+      export DISPATCH_CORE_HOME=$BOB DISPATCH_SESSION=demo
+      $CORE task list --project pocket-weather      # Ada's board, synced
+      $CORE session list                            # Ada's agent, read-only
+      $CORE run log $run                       # Ada's run, read through the server
+      $CORE task create "Bob's idea" --project pocket-weather
+      $CORE call overseer.leads                     # which core leads the Overseer
+
+    Watch the lead hand over: stop Ada's core and wait ~20s, then ask again.
+      DISPATCH_CORE_HOME=$ADA DISPATCH_SESSION=demo $CORE core stop
+
+    What the server keeps (sealed; no task titles in it):
+      grep -r "Offline mode" $DEMO/server/data || echo "not readable by the server"
+
+    The modular GUI:
+$(app_tips "$BOB")
+
+    Stop everything: demo/stop.sh
+EOF
