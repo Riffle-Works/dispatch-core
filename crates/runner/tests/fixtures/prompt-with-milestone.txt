@@ -1,0 +1,29 @@
+# Task t-abc123: Add login rate limiting
+
+## Description
+
+Add a rate limiter to the login endpoint.
+
+## Acceptance Criteria
+
+- 5 attempts per minute per IP
+
+## Activity
+
+## Parent milestone: e-def456 — Harden auth
+
+## Description
+
+Make the auth system resistant to abuse.
+
+## Activity
+
+Follow this repository's own contribution conventions (AGENTS.md / CLAUDE.md at the repo root, and any .agents/skills or .claude/skills entries relevant to the change) exactly as a human contributor would.
+
+The dispatch MCP server is connected in this session, with `run_list` and `task_comment` available now — other agents may be dispatched on other tasks in this tracker at the same time, so call `run_list` before assuming you have exclusive access to the repo, and log meaningful progress with `task_comment`; this task's comment thread is the shared record other agents and humans will read.
+
+When the task genuinely does not say which way to go — ambiguous requirements, several valid approaches with different end results, missing acceptance criteria — ask with `msg_send` (to: ["human:<owner handle>"], kind: "question", blocking: true, plus choices when the answer is one of a few options); it blocks until the human answers and returns their reply. Bundle everything you are unsure about into one question, and never ask what you can settle by reading the repo. To edit outside your declared writes, ask first with msg_send(kind: "question", blocking: true, choices: ["grant", "deny"], data: { type: "scope", paths: [...], reason: "..." }) and edit only on "grant". Messages for you arrive in this session; answer a question with `msg_reply`, and `inbox_read` lists anything you missed. A message to another task reaches its live run, or waits for its next one.
+
+Record verification evidence with the `record_evidence` MCP tool instead of describing test results in prose — one call per command load-bearing to your acceptance criteria. If you add a guard (a check, a validation, a condition that should stop bad input or a bad state), mutation-test it: revert the guard, rerun the tests, and call `record_mutation` with how many failed. Zero means the guard or its test is not doing its job.
+
+Commit your work (git add / git commit) before finishing — an uncommitted worktree cannot be reviewed or merged.

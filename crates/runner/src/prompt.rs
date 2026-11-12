@@ -1,0 +1,186 @@
+//! The run's opening prompt: the task, its context, and how to work here.
+//!
+//! A port of today's `buildTaskPrompt` (`orchestrator/prompt.ts`), pure so
+//! its output is exact-text stable. Repo orientation and A2A-origin fencing
+//! are not ported: the core has neither yet.
+
+use crate::text::{block, get_section, inline, remove_section};
+
+/// The newest comments kept in a prompt, and the characters they may share.
+const COMMENT_LIMIT: usize = 20;
+const COMMENT_CHARS: usize = 8000;
+
+/// A task as the prompt reads it.
+#[derive(Debug, Clone, Default)]
+pub struct PromptTask {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub self_review: bool,
+}
+
+/// One comment on the task.
+#[derive(Debug, Clone)]
+pub struct PromptComment {
+    pub author: String,
+    pub created: String,
+    pub body: String,
+}
+
+/// Everything the opening prompt is built from.
+#[derive(Debug, Clone, Default)]
+pub struct PromptInput {
+    pub task: PromptTask,
+    pub milestone: Option<PromptTask>,
+    /// The rendered `## Memory` section, when there is one.
+    pub memory: Option<String>,
+    /// The rendered `## Docs` section, when there is one.
+    pub docs: Option<String>,
+    /// Oldest first.
+    pub comments: Vec<PromptComment>,
+    /// False for agents with no Dispatch MCP: their prompt must not name
+    /// tools they do not have.
+    pub dispatch_tools: bool,
+    /// The address the agent asks; a placeholder when unknown.
+    pub human: Option<String>,
+    /// Who decides scope, when not `human`.
+    pub scope_decider: Option<String>,
+}
+
+/// The task's comment thread, newest that fit, oldest first.
+pub fn comments_section(comments: &[PromptComment]) -> Option<String> {
+    if comments.is_empty() {
+        return None;
+    }
+    let mut kept: Vec<String> = Vec::new();
+    let mut used = 0;
+    for c in comments.iter().rev() {
+        if kept.len() == COMMENT_LIMIT {
+            break;
+        }
+        let entry = format!(
+            "**{}** · {}\n{}",
+            inline(&c.author),
+            c.created,
+            block(&c.body)
+        );
+        if !kept.is_empty() && used + entry.len() > COMMENT_CHARS {
+            break;
+        }
+        used += entry.len();
+        kept.push(entry);
+    }
+    let omitted = comments.len() - kept.len();
+    kept.reverse();
+    let mut parts = vec!["## Comments".to_owned()];
+    if omitted > 0 {
+        parts.push(format!("({omitted} earlier comments omitted.)"));
+    }
+    parts.extend(kept);
+    Some(parts.join("\n\n"))
+}
+
+fn scope_ask(human: &str, decider: Option<&str>) -> String {
+    let scope = "kind: \"question\", blocking: true, choices: [\"grant\", \"deny\"], \
+                 data: { type: \"scope\", paths: [...], reason: \"...\" }) ";
+    match decider {
+        Some(d) if d != human => format!(
+            "To edit outside your declared writes, ask {d} first ({human} cannot grant it) \
+             with msg_send(to: [\"{d}\"], {scope}"
+        ),
+        _ => format!("To edit outside your declared writes, ask first with msg_send({scope}"),
+    }
+}
+
+/// The prompt a run opens with.
+pub fn task_prompt(input: &PromptInput) -> String {
+    let task = &input.task;
+    let amendments = get_section(&task.body, "Amendments");
+    let body = if amendments.is_empty() {
+        task.body.clone()
+    } else {
+        remove_section(&task.body, "Amendments")
+    };
+    let mut sections = vec![
+        format!("# Task {}: {}", task.id, inline(&task.title)),
+        body.trim().to_owned(),
+    ];
+    if !amendments.is_empty() {
+        sections.push(format!(
+            "## Amendments\n\nThese amendments override the description where they conflict.\n\n{}",
+            block(&amendments)
+        ));
+    }
+    sections.extend(comments_section(&input.comments));
+    if let Some(m) = &input.milestone {
+        sections.push(format!(
+            "## Parent milestone: {} — {}\n\n{}",
+            m.id,
+            inline(&m.title),
+            m.body.trim()
+        ));
+    }
+    sections.extend(input.memory.clone());
+    sections.extend(input.docs.clone());
+    sections.push(
+        "Follow this repository's own contribution conventions (AGENTS.md / CLAUDE.md at the \
+         repo root, and any .agents/skills or .claude/skills entries relevant to the change) \
+         exactly as a human contributor would."
+            .into(),
+    );
+    if input.dispatch_tools {
+        sections.push(
+            "The dispatch MCP server is connected in this session, with `run_list` and \
+             `task_comment` available now — other agents may be dispatched on other tasks in \
+             this tracker at the same time, so call `run_list` before assuming you have \
+             exclusive access to the repo, and log meaningful progress with `task_comment`; \
+             this task's comment thread is the shared record other agents and humans will read."
+                .into(),
+        );
+        let ask = input.human.as_deref().unwrap_or("human:<owner handle>");
+        sections.push(format!(
+            "When the task genuinely does not say which way to go — ambiguous requirements, \
+             several valid approaches with different end results, missing acceptance criteria \
+             — ask with `msg_send` (to: [\"{ask}\"], kind: \"question\", blocking: true, plus \
+             choices when the answer is one of a few options); it blocks until the human \
+             answers and returns their reply. Bundle everything you are unsure about into one \
+             question, and never ask what you can settle by reading the repo. {}and edit only \
+             on \"grant\". Messages for you arrive in this session; answer a question with \
+             `msg_reply`, and `inbox_read` lists anything you missed. A message to another \
+             task reaches its live run, or waits for its next one.",
+            scope_ask(ask, input.scope_decider.as_deref())
+        ));
+        sections.push(
+            "Record verification evidence with the `record_evidence` MCP tool instead of \
+             describing test results in prose — one call per command load-bearing to your \
+             acceptance criteria. If you add a guard (a check, a validation, a condition that \
+             should stop bad input or a bad state), mutation-test it: revert the guard, rerun \
+             the tests, and call `record_mutation` with how many failed. Zero means the guard \
+             or its test is not doing its job."
+                .into(),
+        );
+    } else {
+        sections.push(
+            "List the verification commands you ran and what they showed in your final \
+             summary. If you add a guard (a check, a validation, a condition that should stop \
+             bad input or a bad state), mutation-test it: revert the guard, rerun the tests, \
+             and report how many failed. Zero means the guard or its test is not doing its job."
+                .into(),
+        );
+    }
+    sections.push(
+        "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
+         cannot be reviewed or merged."
+            .into(),
+    );
+    if task.self_review {
+        sections.push(
+            "Before finishing: self-review your work. Re-read the full diff of your changes, \
+             hunt for bugs, unhandled edge cases, and requirements from the acceptance criteria \
+             you missed, and fix what you find. Run the relevant tests/checks again after \
+             fixes. Only finish when the review comes back clean."
+                .into(),
+        );
+    }
+    sections.join("\n\n")
+}

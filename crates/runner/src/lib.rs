@@ -3,4 +3,6 @@
 //! through approval, review, verify and merge.
 
 pub mod git;
+pub mod prompt;
+pub mod text;
 pub mod worktree;
