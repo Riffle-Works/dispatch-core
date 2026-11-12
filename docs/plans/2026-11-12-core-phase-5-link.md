@@ -1,6 +1,6 @@
 # Dispatch core, phase 5: link — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 5 of
+2026-11-12. Status: **built except steps 2 and 3** (they need phase 3's sessions and terminals). Phase 5 of
 [the design](../spec.md). Needs phase 2.
 
 ## Goal
@@ -69,3 +69,30 @@ is phase 7; both reuse this phase's link.
   it in pieces.
 - Windows: SSH and pipes behave differently enough there that steps 1 and 11
   need their own check.
+
+## What was built, and where it differs
+
+- **Replication is of the command log, not of events.** A linked core
+  appends the home's entries verbatim and replays them through the same
+  pure rules, so its board is the home's by construction. A core too far
+  behind (more than 2,000 entries, or past what the log holds) restores a
+  snapshot instead.
+- **The local view** is `link::local_view(replica, outbox)`, rebuilt from
+  scratch on every read. A change the view already refuses is refused at
+  once and never queued.
+- **Events for linked projects.** While nothing is queued, the replica's
+  own events are re-emitted; otherwise a `board.reset` tells clients to take
+  a fresh snapshot of that project, because only a snapshot shows the view.
+- **Machine ids.** Each core makes a stable id once (`machine.whoami`), so
+  a move can name the new home the same way on every machine. A project's
+  home is `MoveHome` in its line (`home.moved` event); the new home pulls
+  the old home's log up to and including the move before it takes over, and
+  the old home serves its log until then.
+- **Step 9 without runs.** Runs are phase 4, so an offline claim is shown
+  held here, sent when the link returns, and a refusal warns
+  (`link.refused`, a note on the task) and changes nothing else.
+- **Step 11** checks the remote's `uname -sm` against this build first and
+  refuses a mismatch; it has not been run against a real SSH host.
+- **Steps 2 and 3** (remote sessions, terminals, `--on`) wait for phase 3.
+- **Tested with a pipe a test can cut**: the pipe runs only while a flag
+  file exists, so the link drops while both cores keep working.

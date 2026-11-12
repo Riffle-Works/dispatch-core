@@ -69,6 +69,18 @@ pub struct Claim {
 pub struct Board {
     pub tasks: BTreeMap<String, Task>,
     pub claims: BTreeMap<String, Claim>,
+    /// Where the project's home is, once it has moved; `None` while it is
+    /// still on the core that created it.
+    #[serde(default)]
+    pub home: Option<HomeAt>,
+}
+
+/// A project's home: a core, by its machine id, and the project's id there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeAt {
+    pub machine: String,
+    pub project: String,
 }
 
 impl Board {
@@ -112,6 +124,11 @@ pub enum Command {
     Release {
         task: String,
         holder: String,
+    },
+    /// The project's home moves to another core. Every later command comes
+    /// from there; it is in the line so every copy learns it in order.
+    MoveHome {
+        home: HomeAt,
     },
 }
 
@@ -199,6 +216,8 @@ pub enum HomeEvent {
         reason: ReleaseReason,
         rev: u64,
     },
+    #[serde(rename = "home.moved")]
+    HomeMoved { home: HomeAt, rev: u64 },
 }
 
 /// `home`'s rules for the sequencer.
@@ -286,6 +305,7 @@ impl Step<'_> {
                 writes,
             } => self.claim(task, holder, writes),
             Command::Release { task, holder } => self.release(task, holder),
+            Command::MoveHome { home } => self.move_home(home),
         }
     }
 
@@ -474,6 +494,18 @@ impl Step<'_> {
         };
         self.board.claims.insert(task.to_owned(), claim.clone());
         self.events.push(HomeEvent::ClaimGranted { claim });
+        applied(self.stamp.seq)
+    }
+
+    fn move_home(&mut self, home: &HomeAt) -> Ack {
+        if self.board.home.as_ref() == Some(home) {
+            return applied(head(self.stamp));
+        }
+        self.board.home = Some(home.clone());
+        self.events.push(HomeEvent::HomeMoved {
+            home: home.clone(),
+            rev: self.stamp.seq,
+        });
         applied(self.stamp.seq)
     }
 

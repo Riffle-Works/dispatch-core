@@ -284,6 +284,54 @@
       }
     },
     {
+      "name": "link.handover",
+      "summary": "For a core taking a project over: move the project's home there.",
+      "description": "For a core taking a project over: move the project's home there.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, by its id here."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine id of the core taking it over."
+          }
+        },
+        {
+          "name": "projectThere",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id on that core."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string",
+              "description": "What this core now calls the new home."
+            }
+          },
+          "required": [
+            "machine"
+          ],
+          "title": "HandedOver"
+        }
+      }
+    },
+    {
       "name": "link.hello",
       "summary": "For a linked core: the entries of a project's log after `after`, or a snapshot.",
       "description": "For a linked core: the entries of a project's log after `after`, or a snapshot.",
@@ -431,6 +479,15 @@
             },
             "description": "Any other program that carries stdin and stdout to the core there,\none word per item. Use instead of `target`."
           }
+        },
+        {
+          "name": "install",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Copy this program to the target first (to `~/.local/bin`), for a\nmachine that has no dispatch-core yet. Needs `--target`.",
+            "default": false
+          }
         }
       ],
       "result": {
@@ -476,6 +533,13 @@
                   "format": "uint32",
                   "minimum": 0,
                   "description": "Reconnect attempts since it was last up."
+                },
+                "machineId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The machine id its core reported when last up."
                 }
               },
               "required": [
@@ -553,6 +617,13 @@
                         "type": "integer",
                         "format": "uint32",
                         "minimum": 0
+                      },
+                      "machineId": {
+                        "description": "The machine id its core reported when last up.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -605,6 +676,29 @@
             "removed"
           ],
           "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "machine.whoami",
+      "summary": "This core's machine id.",
+      "description": "This core's machine id.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "This core's machine id, the same however other machines name it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "WhoAmI"
         }
       }
     },
@@ -686,6 +780,52 @@
           ],
           "description": "A registered project.",
           "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.home",
+      "summary": "Show which machine a project's home is on, or move it here with --here.",
+      "description": "Show which machine a project's home is on, or move it here with --here.\n\nThe move is a command in the project's line, so every copy learns it in order.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "here",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Make this machine the project's home.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the home is on, or absent when it is this one."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "title": "HomeShown"
         }
       }
     },
@@ -2301,6 +2441,47 @@
           "rev"
         ],
         "title": "ClaimReleasedEvent"
+      }
+    },
+    {
+      "name": "home.moved",
+      "summary": "A project's home moved to another core.",
+      "description": "A project's home moved to another core.",
+      "apply": "Nothing to apply to tasks; the project is now sequenced by `home.machine`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "home": {
+            "type": "object",
+            "properties": {
+              "machine": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "machine",
+              "project"
+            ],
+            "description": "The core that is now the project's home, by machine id, and the\nproject's id there."
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project",
+          "home",
+          "rev"
+        ],
+        "title": "HomeMovedEvent"
       }
     },
     {

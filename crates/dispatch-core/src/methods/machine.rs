@@ -11,14 +11,39 @@ use serde::{Deserialize, Serialize};
 
 use crate::links::{Links, Status};
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    id: "machine/0001-machines",
-    sql: "CREATE TABLE machines (
-              name TEXT PRIMARY KEY,
-              command TEXT NOT NULL,
-              added_at_ms INTEGER NOT NULL
-          );",
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "machine/0001-machines",
+        sql: "CREATE TABLE machines (
+                  name TEXT PRIMARY KEY,
+                  command TEXT NOT NULL,
+                  added_at_ms INTEGER NOT NULL
+              );",
+    },
+    // A core's own id, made once, so other cores can name it the same way
+    // whatever each calls it locally.
+    Migration {
+        id: "machine/0002-identity",
+        sql: "CREATE TABLE identity (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+              INSERT INTO identity VALUES ('machine_id', 'm-' || lower(hex(randomblob(6))));",
+    },
+];
+
+/// This core's machine id.
+pub fn machine_id(conn: &rusqlite::Connection) -> Result<String, RpcError> {
+    Ok(conn.query_row(
+        "SELECT value FROM identity WHERE key = 'machine_id'",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct WhoAmI {
+    /// This core's machine id, the same however other machines name it.
+    id: String,
+}
 
 /// A machine and how its pipe is doing.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -42,6 +67,10 @@ struct AddParams {
     /// Any other program that carries stdin and stdout to the core there,
     /// one word per item. Use instead of `target`.
     command: Option<Vec<String>>,
+    /// Copy this program to the target first (to `~/.local/bin`), for a
+    /// machine that has no dispatch-core yet. Needs `--target`.
+    #[serde(default)]
+    install: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -84,6 +113,82 @@ pub fn ssh_command(target: &str) -> Vec<String> {
         .to_vec()
 }
 
+/// Where `--install` puts the program, relative to the remote home.
+const INSTALLED: &str = ".local/bin/dispatch-core";
+
+/// The pipe to a machine where `--install` put the program.
+fn installed_command(target: &str) -> Vec<String> {
+    ["ssh", "-T", target, INSTALLED, "connect"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
+/// What `uname -sm` prints on a machine that can run this build.
+fn this_platform() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "Darwin",
+        "linux" => "Linux",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" if os == "Darwin" => "arm64",
+        other => other,
+    };
+    format!("{os} {arch}")
+}
+
+/// The commands that copy this program to `target`, in order.
+fn install_steps(target: &str, exe: &str) -> Vec<Vec<String>> {
+    vec![
+        ["ssh", "-T", target, "mkdir", "-p", ".local/bin"]
+            .map(str::to_owned)
+            .to_vec(),
+        vec![
+            "scp".into(),
+            "-q".into(),
+            exe.to_owned(),
+            format!("{target}:{INSTALLED}"),
+        ],
+    ]
+}
+
+fn run(argv: &[String]) -> Result<String, RpcError> {
+    let out = crate::links::blocking(|| {
+        std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .output()
+    })
+    .map_err(|e| RpcError::internal(format!("run `{}`: {e}", argv[0])))?;
+    if !out.status.success() {
+        return Err(RpcError::new(
+            kernel::rpc::ErrorKind::Unavailable,
+            format!(
+                "`{}` failed: {}",
+                argv.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// Copy this program to `target`, after checking it can run there.
+fn install(target: &str) -> Result<(), RpcError> {
+    let uname = run(&["ssh", "-T", target, "uname", "-sm"].map(str::to_owned))?;
+    if uname != this_platform() {
+        return Err(RpcError::conflict(format!(
+            "`{target}` is {uname}; this program is built for {}",
+            this_platform()
+        ))
+        .hint("Install a dispatch-core release for that machine there instead."));
+    }
+    let exe = std::env::current_exe().map_err(|e| RpcError::internal(e.to_string()))?;
+    for step in install_steps(target, &exe.to_string_lossy()) {
+        run(&step)?;
+    }
+    Ok(())
+}
+
 fn render_list(v: &serde_json::Value) -> String {
     let machines = v["machines"]
         .as_array()
@@ -121,6 +226,10 @@ struct Removed {
 fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> {
     check_name(&p.name)?;
     let command = match (p.target, p.command) {
+        (Some(target), None) if p.install => {
+            install(&target)?;
+            installed_command(&target)
+        }
         (Some(target), None) => ssh_command(&target),
         (None, Some(command)) if !command.is_empty() => command,
         _ => {
@@ -211,6 +320,15 @@ fn remove(ctx: &Ctx<'_>, p: RemoveParams, links: &Links) -> Result<Removed, RpcE
 
 pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
     table.add_migrations(MIGRATIONS);
+    table.add(method(
+        "machine.whoami",
+        "This core's machine id.",
+        |ctx, _: ListParams| {
+            Ok(WhoAmI {
+                id: ctx.kernel.read(machine_id)?,
+            })
+        },
+    ));
     let l = links.clone();
     table.add(
         method(
@@ -241,4 +359,37 @@ pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
         .positional(&["name"])
         .render(|v| format!("Removed {}.", v["removed"].as_str().unwrap_or(""))),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_copies_to_the_users_bin_and_the_pipe_runs_it_there() {
+        let steps = install_steps("me@box", "/opt/dispatch-core");
+        assert_eq!(
+            steps[0],
+            ["ssh", "-T", "me@box", "mkdir", "-p", ".local/bin"]
+        );
+        assert_eq!(
+            steps[1],
+            [
+                "scp",
+                "-q",
+                "/opt/dispatch-core",
+                "me@box:.local/bin/dispatch-core"
+            ]
+        );
+        assert_eq!(
+            installed_command("me@box"),
+            ["ssh", "-T", "me@box", ".local/bin/dispatch-core", "connect"]
+        );
+    }
+
+    #[test]
+    fn this_platform_reads_like_uname() {
+        let p = this_platform();
+        assert!(p.starts_with("Darwin ") || p.starts_with("Linux "), "{p}");
+    }
 }

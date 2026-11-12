@@ -3,7 +3,7 @@
 
 mod import;
 mod link;
-mod machine;
+pub(crate) mod machine;
 pub mod project;
 pub(crate) mod task;
 

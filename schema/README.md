@@ -79,6 +79,7 @@ phases add rows, never a second mechanism.
 | `board.reset` | `project` | Drop every task and claim of `project`, then subscribe again for a fresh snapshot. |
 | `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
+| `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |

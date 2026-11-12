@@ -18,8 +18,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::types::{
-    ClaimGrantedEvent, ClaimReleasedEvent, TaskAppendedEvent, TaskFieldsEvent, TaskRemovedEvent,
-    TaskView, view,
+    ClaimGrantedEvent, ClaimReleasedEvent, HomeMovedEvent, TaskAppendedEvent, TaskFieldsEvent,
+    TaskRemovedEvent, TaskView, view,
 };
 use crate::homes::Homes;
 use crate::links::Links;
@@ -153,6 +153,14 @@ pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<
                     task,
                     holder,
                     reason,
+                    rev,
+                },
+            )?,
+            HomeEvent::HomeMoved { home, rev } => w.emit(
+                "home.moved",
+                &HomeMovedEvent {
+                    project: p.clone(),
+                    home,
                     rev,
                 },
             )?,

@@ -283,3 +283,13 @@ pub struct ProjectClaim {
     #[serde(flatten)]
     pub claim: Claim,
 }
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeMovedEvent {
+    pub project: String,
+    /// The core that is now the project's home, by machine id, and the
+    /// project's id there.
+    pub home: home::HomeAt,
+    pub rev: u64,
+}

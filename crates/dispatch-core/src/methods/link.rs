@@ -7,14 +7,15 @@
 
 use std::sync::Arc;
 
-use home::Command;
+use home::{Command, HomeAt};
 use kernel::methods::{Ctx, MethodTable, event, method};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use link::{CatchUp, MAX_CATCH_UP, catch_up};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::machine::machine_id;
 use super::project::{self, Home, Project};
 use super::task::board::Board;
 use crate::links::Links;
@@ -90,8 +91,18 @@ fn json<T: Serialize>(value: &T) -> Result<Value, RpcError> {
 }
 
 fn hello(board: &Board, ctx: &Ctx<'_>, p: &HelloParams) -> Result<Hello, RpcError> {
-    let project = home_here(ctx, &p.project)?;
+    let project = ctx.kernel.read(|conn| project::resolve(conn, &p.project))?;
+    let me = ctx.kernel.read(machine_id)?;
     board.homes.with(&project.id, |log| {
+        // A home serves its log; so does a former home, until every copy
+        // has followed the move it sequenced.
+        let moved_away = log.state().home.as_ref().is_some_and(|h| h.machine != me);
+        if project.home.is_some() && !moved_away {
+            return Err(RpcError::conflict(format!(
+                "project `{}` is not at home here",
+                project.name
+            )));
+        }
         let last = log.last();
         match catch_up(p.after, log.oldest()?, last) {
             CatchUp::Snapshot => Ok(Hello {
@@ -112,6 +123,127 @@ fn hello(board: &Board, ctx: &Ctx<'_>, p: &HelloParams) -> Result<Hello, RpcErro
                     more,
                 })
             }
+        }
+    })
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct HandoverParams {
+    /// The project, by its id here.
+    project: String,
+    /// The machine id of the core taking it over.
+    to: String,
+    /// The project's id on that core.
+    project_there: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandedOver {
+    /// What this core now calls the new home.
+    machine: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct HomeParams {
+    project: String,
+    /// Make this machine the project's home.
+    #[serde(default)]
+    here: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct HomeShown {
+    project: String,
+    /// The machine the home is on, or absent when it is this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine: Option<String>,
+}
+
+/// On the current home: sequence the move, then link this project to the
+/// new home. The new home learns of it by pulling the move from here.
+fn handover(
+    board: &Board,
+    links: &Links,
+    ctx: &Ctx<'_>,
+    p: &HandoverParams,
+) -> Result<HandedOver, RpcError> {
+    let project = home_here(ctx, &p.project)?;
+    let name = links.machine_with_id(&p.to).ok_or_else(|| {
+        RpcError::conflict(format!("this machine cannot reach `{}`", p.to))
+            .hint("On the home, `machine add` the machine taking over first.")
+    })?;
+    let home = HomeAt {
+        machine: p.to.clone(),
+        project: p.project_there.clone(),
+    };
+    let cid = format!("move:{}:{}", p.to, kernel::now_ms());
+    board.submit_as(
+        ctx,
+        &project,
+        &cid,
+        "system:link",
+        &Command::MoveHome { home },
+    )?;
+    ctx.kernel.write(|w| {
+        w.conn().execute(
+            "UPDATE projects SET home_machine = ?1, home_project = ?2 WHERE id = ?3",
+            (&name, &p.project_there, &project.id),
+        )?;
+        Ok(())
+    })?;
+    links.poke(&name);
+    Ok(HandedOver { machine: name })
+}
+
+/// Show where a project's home is, or (with `here`) move it to this
+/// machine and wait until this machine has taken over.
+fn home(links: &Links, ctx: &Ctx<'_>, p: &HomeParams) -> Result<HomeShown, RpcError> {
+    let project = ctx.kernel.read(|conn| project::resolve(conn, &p.project))?;
+    let Some(current) = project.home.clone().filter(|_| p.here) else {
+        return Ok(HomeShown {
+            project: project.name,
+            machine: project.home.map(|h| h.machine),
+        });
+    };
+    if !ctx
+        .kernel
+        .read(|conn| crate::links::outbox::queued(conn, &project.id))?
+        .is_empty()
+    {
+        return Err(
+            RpcError::conflict("changes made here are still on their way to the home")
+                .hint("Wait until `task list` shows nothing pending, then try again."),
+        );
+    }
+    let me = ctx.kernel.read(machine_id)?;
+    let params =
+        serde_json::json!({ "project": current.project, "to": me, "projectThere": project.id });
+    links.call(&current.machine, "link.handover", params)?;
+    links.poke(&current.machine);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    crate::links::blocking(|| {
+        loop {
+            let now = ctx
+                .kernel
+                .read(|conn| project::resolve(conn, &project.id))?;
+            if now.home.is_none() {
+                return Ok(HomeShown {
+                    project: now.name,
+                    machine: None,
+                });
+            }
+            if std::time::Instant::now() > deadline {
+                return Err(RpcError::new(
+                    ErrorKind::Unavailable,
+                    "the old home agreed, but its log has not arrived yet",
+                )
+                .hint("It will finish by itself; check `project home` again."));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
     })
 }
@@ -145,6 +277,30 @@ pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
             Ok(Submitted { ack: json(&ack)? })
         },
     ));
+    let (b, l) = (board.clone(), links.clone());
+    table.add(method(
+        "link.handover",
+        "For a core taking a project over: move the project's home there.",
+        move |ctx, p: HandoverParams| handover(&b, &l, ctx, &p),
+    ));
+    let l = links.clone();
+    table.add(
+        method(
+            "project.home",
+            "Show which machine a project's home is on, or move it here with --here.\n\nThe \
+             move is a command in the project's line, so every copy learns it in order.",
+            move |ctx, p: HomeParams| home(&l, ctx, &p),
+        )
+        .positional(&["project"])
+        .cli_fills(&["project"])
+        .render(|v| match v["machine"].as_str() {
+            Some(machine) => format!(
+                "{}'s home is on {machine}.",
+                v["project"].as_str().unwrap_or("")
+            ),
+            None => format!("{}'s home is here.", v["project"].as_str().unwrap_or("")),
+        }),
+    );
     let l = links.clone();
     table.add(
         method(

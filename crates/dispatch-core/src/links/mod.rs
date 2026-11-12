@@ -36,6 +36,9 @@ pub struct Status {
     pub error: Option<String>,
     /// Reconnect attempts since it was last up.
     pub attempts: u32,
+    /// The machine id its core reported when last up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
 }
 
 impl Status {
@@ -45,6 +48,7 @@ impl Status {
             since_ms: kernel::now_ms(),
             error,
             attempts,
+            machine_id: None,
         }
     }
 }
@@ -73,6 +77,16 @@ impl std::fmt::Debug for Msg {
                 machine, method, ..
             } => write!(f, "Call({machine}, {method})"),
         }
+    }
+}
+
+/// Run a blocking wait from a handler. Handlers run on the core's runtime;
+/// waiting plainly would block the thread a just-woken worker was queued on,
+/// so `block_in_place` hands that thread's queued tasks to another first.
+pub fn blocking<T>(wait: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(_) => tokio::task::block_in_place(wait),
+        Err(_) => wait(),
     }
 }
 
@@ -128,15 +142,7 @@ impl Links {
         self.tx
             .send(msg)
             .map_err(|_| RpcError::new(ErrorKind::Unavailable, "links are not running"))?;
-        // A handler runs on the core's runtime. Waiting plainly would block
-        // the thread the woken worker was queued on; `block_in_place` hands
-        // that thread's queued tasks to another first.
-        let wait = || answer.recv_timeout(Duration::from_secs(40));
-        let answer = match tokio::runtime::Handle::try_current() {
-            Ok(_) => tokio::task::block_in_place(wait),
-            Err(_) => wait(),
-        };
-        answer.map_err(|_| {
+        blocking(|| answer.recv_timeout(Duration::from_secs(40))).map_err(|_| {
             RpcError::new(
                 ErrorKind::Unavailable,
                 format!("no answer from `{machine}`"),
@@ -151,6 +157,17 @@ impl Links {
             .get(machine)
             .cloned()
             .unwrap_or_else(|| Status::new("connecting", None, 0))
+    }
+
+    /// The name this core gives the machine whose id is `id`, if it has
+    /// reached it.
+    pub fn machine_with_id(&self, id: &str) -> Option<String> {
+        self.status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(_, s)| s.machine_id.as_deref() == Some(id))
+            .map(|(name, _)| name.clone())
     }
 
     fn set_status(&self, machine: &str, status: Status) {

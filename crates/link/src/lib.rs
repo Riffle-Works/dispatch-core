@@ -36,7 +36,7 @@ pub struct LocalView {
     pub doomed: Vec<(String, Refusal)>,
 }
 
-/// The task a command touches.
+/// The task a command touches; empty for a command about the whole project.
 pub fn task_of(command: &Command) -> &str {
     match command {
         Command::Create { id, .. }
@@ -44,6 +44,7 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Append { id, .. }
         | Command::Remove { id } => id,
         Command::Claim { task, .. } | Command::Release { task, .. } => task,
+        Command::MoveHome { .. } => "",
     }
 }
 
@@ -65,7 +66,10 @@ pub fn local_view(home: &Board, home_head: u64, outbox: &[Queued]) -> LocalView 
         if outcome.changed {
             head = stamp.seq;
             for event in &outcome.events {
-                pending.insert(event_task(event).to_owned());
+                let task = event_task(event);
+                if !task.is_empty() {
+                    pending.insert(task.to_owned());
+                }
             }
         }
         if let Ack::Refused(refusal) = outcome.ack {
@@ -87,6 +91,7 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::Appended { id, .. } => id,
         HomeEvent::ClaimGranted { claim } => &claim.task,
         HomeEvent::ClaimReleased { task, .. } => task,
+        HomeEvent::HomeMoved { .. } => "",
     }
 }
 

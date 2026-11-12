@@ -318,3 +318,60 @@ fn a_core_that_was_away_for_a_long_time_catches_up_from_a_snapshot() {
             == 2100
     });
 }
+
+#[test]
+fn after_moving_the_home_both_machines_agree_and_nothing_is_lost() {
+    let pair = Pair::new();
+    let before = id_of(&pair.on_home(&["task", "create", "made before the move"]));
+    pair.wait_same_board();
+    pair.on_away(&["task", "comment", &before, "from away, before"]);
+    wait_until("the comment to reach the home", || {
+        pair.on_home(&["task", "get", &before])["records"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    });
+    // The home must be able to reach the machine taking over.
+    let away_dir = pair.away.home.path().to_str().unwrap().to_owned();
+    let mut add = pair.home.command();
+    add.args(["machine", "add", "awaybox"]);
+    for word in [
+        "env",
+        "DISPATCH_SESSION=away",
+        &format!("DISPATCH_CORE_HOME={away_dir}"),
+        BIN,
+        "connect",
+        "--no-start",
+    ] {
+        add.args(["--command", word]);
+    }
+    json_out(&mut add);
+    wait_until("home to reach away", || {
+        pair.on_home(&["machine", "list"])["machines"][0]["status"]["state"] == "up"
+    });
+
+    let moved = pair.on_away(&["project", "home", "--here"]);
+    assert!(moved.get("machine").is_none(), "away is home now: {moved}");
+    assert_eq!(pair.on_home(&["project", "home"])["machine"], "awaybox");
+
+    // The old home's edits now go to the new home and come back.
+    let after = id_of(&pair.on_home(&["task", "create", "made after the move"]));
+    pair.on_away(&["task", "comment", &before, "from away, after"]);
+    pair.wait_same_board();
+    let board = pair.board(true);
+    assert!(
+        board.iter().any(|(id, ..)| *id == before) && board.iter().any(|(id, ..)| *id == after)
+    );
+    wait_until("the comments to agree", || {
+        pair.on_home(&["task", "get", &before])["records"]
+            == pair.on_away(&["task", "get", &before])["records"]
+    });
+    assert_eq!(
+        pair.on_away(&["task", "get", &before])["records"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}

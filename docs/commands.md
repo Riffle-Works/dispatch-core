@@ -11,12 +11,15 @@ Commands:
   dispatch-core core status       Show what is running and since when.
   dispatch-core core stop         Stop the core.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
+  dispatch-core link handover     For a core taking a project over: move the project's home there.
   dispatch-core link hello        For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit       For a linked core: sequence one of its changes to a project here.
   dispatch-core machine add       Add one of your other machines.
   dispatch-core machine list      List your machines and whether each is reachable.
   dispatch-core machine remove    Forget a machine. Refused while a project's home is on it.
+  dispatch-core machine whoami    This core's machine id.
   dispatch-core project add       Register a folder as a project.
+  dispatch-core project home      Show which machine a project's home is on, or move it here with --here.
   dispatch-core project import    Copy a project's board from today's Dispatch.
   dispatch-core project link      Add a project whose home is on another of your machines.
   dispatch-core project list      List registered projects.
@@ -137,6 +140,21 @@ Usage: dispatch-core help [<command>...]
 List every command, or show one command's help.
 ```
 
+## `dispatch-core link handover`
+
+```text
+Usage: dispatch-core link handover --project <string> --to <string> --project-there <string>
+
+For a core taking a project over: move the project's home there.
+
+Inputs:
+  --project        required. The project, by its id here.
+  --to             required. The machine id of the core taking it over.
+  --project-there  required. The project's id on that core.
+
+Calls `link.handover`. Add --json for the raw result.
+```
+
 ## `dispatch-core link hello`
 
 ```text
@@ -170,7 +188,7 @@ Calls `link.submit`. Add --json for the raw result.
 ## `dispatch-core machine add`
 
 ```text
-Usage: dispatch-core machine add <name> [--target <string>] [--command <array>]
+Usage: dispatch-core machine add <name> [--target <string>] [--command <array>] [--install]
 
 Add one of your other machines.
 
@@ -180,6 +198,7 @@ Inputs:
   <name>           required. What to call it here, such as `box`.
   --target         optional. `user@host` (or a host from your SSH config): reached with `ssh -T <target> dispatch-core connect`.
   --command        optional. Any other program that carries stdin and stdout to the core there, one word per item. Use instead of `target`.
+  --install        optional. Copy this program to the target first (to `~/.local/bin`), for a machine that has no dispatch-core yet. Needs `--target`.
 
 Calls `machine.add`. Add --json for the raw result.
 ```
@@ -207,6 +226,16 @@ Inputs:
 Calls `machine.remove`. Add --json for the raw result.
 ```
 
+## `dispatch-core machine whoami`
+
+```text
+Usage: dispatch-core machine whoami
+
+This core's machine id.
+
+Calls `machine.whoami`. Add --json for the raw result.
+```
+
 ## `dispatch-core project add`
 
 ```text
@@ -221,6 +250,22 @@ Inputs:
   --name           optional. A name for it. Defaults to the folder's name.
 
 Calls `project.add`. Add --json for the raw result.
+```
+
+## `dispatch-core project home`
+
+```text
+Usage: dispatch-core project home [<project>] [--here]
+
+Show which machine a project's home is on, or move it here with --here.
+
+The move is a command in the project's line, so every copy learns it in order.
+
+Inputs:
+  <project>        optional. 
+  --here           optional. Make this machine the project's home.
+
+Calls `project.home`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project import`

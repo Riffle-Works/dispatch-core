@@ -28,8 +28,8 @@ use handlers::{append, create, import, matches, set};
 use render::{render_full, render_list, render_next, render_one};
 use types::{
     AppendParams, ClaimGrantedEvent, ClaimParams, ClaimReleasedEvent, CommentParams, CreateParams,
-    GetParams, ListParams, NextList, NextParams, ProjectClaim, ReleaseParams, Released,
-    RemoveParams, Removed, SetParams, TaskAppendedEvent, TaskFieldsEvent, TaskList,
+    GetParams, HomeMovedEvent, ListParams, NextList, NextParams, ProjectClaim, ReleaseParams,
+    Released, RemoveParams, Removed, SetParams, TaskAppendedEvent, TaskFieldsEvent, TaskList,
     TaskRemovedEvent, TaskView, view,
 };
 
@@ -301,6 +301,11 @@ fn register_events(table: &mut MethodTable, board: &Board) {
         "claim.granted",
         "A task was claimed, or its claim widened.",
         "Put `claim` in `claims`, replacing any for {project, claim.task}.",
+    ));
+    table.add_event(event::<HomeMovedEvent>(
+        "home.moved",
+        "A project's home moved to another core.",
+        "Nothing to apply to tasks; the project is now sequenced by `home.machine`.",
     ));
     table.add_event(event::<ClaimReleasedEvent>(
         "claim.released",

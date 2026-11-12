@@ -137,11 +137,13 @@ async fn run(
         let opened = async {
             let mut pipe = Pipe::open(&argv)?;
             pipe.call("core.status", json!({})).await?;
-            Ok::<Pipe, RpcError>(pipe)
+            let id = pipe.call("machine.whoami", json!({})).await.ok();
+            let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
+            Ok::<(Pipe, Option<String>), RpcError>((pipe, id))
         }
         .await;
-        let mut pipe = match opened {
-            Ok(pipe) => pipe,
+        let (mut pipe, remote_id) = match opened {
+            Ok(opened) => opened,
             Err(err) => {
                 let status = Status::new("down", Some(err.message), attempt);
                 links.set_status(&machine, status.clone());
@@ -164,14 +166,17 @@ async fn run(
             }
         };
         attempt = 0;
-        links.set_status(&machine, Status::new("up", None, 0));
-        let err = serve(&kernel, &homes, &machine, &mut pipe, &mut rx).await;
+        let mut up = Status::new("up", None, 0);
+        up.machine_id = remote_id;
+        links.set_status(&machine, up);
+        let err = serve(&links, &kernel, &homes, &machine, &mut pipe, &mut rx).await;
         links.set_status(&machine, Status::new("down", Some(err.message), 0));
     }
 }
 
 /// Keep one open pipe in use until it fails; returns why.
 async fn serve(
+    links: &Links,
     kernel: &Kernel,
     homes: &Homes,
     machine: &str,
@@ -179,7 +184,7 @@ async fn serve(
     rx: &mut mpsc::UnboundedReceiver<Msg>,
 ) -> RpcError {
     loop {
-        if let Err(err) = sync_machine(kernel, homes, machine, pipe).await
+        if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
             && err.kind == ErrorKind::Unavailable
         {
             return err;
@@ -213,6 +218,7 @@ fn linked(kernel: &Kernel, machine: &str) -> Result<Vec<(String, String)>, RpcEr
 }
 
 async fn sync_machine(
+    links: &Links,
     kernel: &Kernel,
     homes: &Homes,
     machine: &str,
@@ -220,12 +226,59 @@ async fn sync_machine(
 ) -> Result<(), RpcError> {
     for (local, remote) in linked(kernel, machine)? {
         pull(kernel, homes, pipe, &local, &remote).await?;
+        if follow_home(links, kernel, homes, &local)? {
+            continue;
+        }
         if flush(kernel, pipe, &local, &remote).await? {
             pull(kernel, homes, pipe, &local, &remote).await?;
             reset(kernel, &local)?;
         }
     }
     Ok(())
+}
+
+/// After a pull: if the log says the project's home moved, follow it. To
+/// this core, it becomes home here; to another core this one can reach,
+/// the project links there. Returns whether the registration changed.
+fn follow_home(
+    links: &Links,
+    kernel: &Kernel,
+    homes: &Homes,
+    local: &str,
+) -> Result<bool, RpcError> {
+    let Some(moved) = homes.with(local, |log| Ok(log.state().home.clone()))? else {
+        return Ok(false);
+    };
+    kernel.write(|w| {
+        let me = crate::methods::machine::machine_id(w.conn())?;
+        let current: (Option<String>, Option<String>) = w.conn().query_row(
+            "SELECT home_machine, home_project FROM projects WHERE id = ?1",
+            [local],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let next = if moved.machine == me {
+            (None, None)
+        } else {
+            match links.machine_with_id(&moved.machine) {
+                Some(name) => (Some(name), Some(moved.project.clone())),
+                None => return Ok(false),
+            }
+        };
+        if next == current {
+            return Ok(false);
+        }
+        w.conn().execute(
+            "UPDATE projects SET home_machine = ?1, home_project = ?2 WHERE id = ?3",
+            (&next.0, &next.1, local),
+        )?;
+        w.emit(
+            "board.reset",
+            &BoardReset {
+                project: local.to_owned(),
+            },
+        )?;
+        Ok(true)
+    })
 }
 
 fn reset(kernel: &Kernel, project: &str) -> Result<(), RpcError> {
