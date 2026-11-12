@@ -28,6 +28,7 @@ mod plan_api;
 pub mod policy;
 pub mod prompt;
 pub mod protocol;
+pub mod real;
 pub mod review;
 mod runtime;
 pub mod scope;

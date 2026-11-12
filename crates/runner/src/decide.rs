@@ -2,7 +2,7 @@
 //! Claude Code's hook) asking about a tool call, and the gate that asks a
 //! person when the policy says so.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
@@ -160,20 +160,10 @@ pub(crate) fn decide(
     }
     let project = crate::start::project(runner, ctx.kernel, &run.project)?;
     let rung = crate::config::RunnerConfig::read(Path::new(&project.path))?.rung;
-    // Agents name files by their real path; the worktree's may go through a
-    // symlink (`/tmp` on macOS).
-    let root = std::fs::canonicalize(&run.worktree.path)
-        .unwrap_or_else(|_| run.worktree.path.clone().into());
-    let mut input = p.input.clone();
-    if let Some(map) = input.as_object_mut() {
-        for key in ["file_path", "notebook_path", "path"] {
-            if let Some(Value::String(path)) = map.get_mut(key)
-                && let Some(rest) = path.strip_prefix(&run.worktree.path)
-            {
-                *path = format!("{}{rest}", root.display());
-            }
-        }
-    }
+    // The policy resolves the worktree and each path through the
+    // filesystem (`real`): either may go through a symlink (`/tmp` on macOS).
+    let root = PathBuf::from(&run.worktree.path);
+    let input = p.input.clone();
     let call = Call {
         tool: &p.tool,
         input: &input,
