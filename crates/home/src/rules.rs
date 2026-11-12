@@ -1,0 +1,511 @@
+//! The rules that decide every change to a project's board.
+//!
+//! `apply` takes the board, a stamp (seq, time, actor) and one command, and
+//! changes the board and returns events. It reads no clock and makes no
+//! random choice, so every core replaying the same log reaches the same
+//! board. Ported from `packages/hub`'s `TeamHub`, minus sessions (phase 3).
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use sequence::{Outcome, Rules, Stamp};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::Fields;
+use crate::paths::overlapping;
+
+/// A field as the board holds it: its value and the seq that last set it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FieldState {
+    pub value: Value,
+    pub rev: u64,
+    pub actor: String,
+}
+
+/// One record appended to a task: a comment, finding, ledger entry or
+/// evidence. Appends are never edited, only added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub seq: u64,
+    pub kind: String,
+    pub entry: Value,
+    pub actor: String,
+    pub at_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Task {
+    pub fields: BTreeMap<String, FieldState>,
+    pub records: Vec<Record>,
+    /// A removed task stays as a tombstone so a late write from an edge that
+    /// was offline is refused instead of bringing it back.
+    pub removed: bool,
+}
+
+impl Task {
+    pub fn value(&self, field: &str) -> Option<&Value> {
+        self.fields.get(field).map(|f| &f.value)
+    }
+}
+
+/// Who holds a task, and which paths they declared they will write.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Claim {
+    pub task: String,
+    /// The session or person holding it. Sessions arrive in phase 3; until
+    /// then this is whatever the caller names.
+    pub holder: String,
+    pub actor: String,
+    pub writes: Vec<String>,
+    pub since_ms: i64,
+    pub seq: u64,
+}
+
+/// A project's whole board.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Board {
+    pub tasks: BTreeMap<String, Task>,
+    pub claims: BTreeMap<String, Claim>,
+}
+
+impl Board {
+    /// A task that exists and is not removed.
+    pub fn live(&self, id: &str) -> Option<&Task> {
+        self.tasks.get(id).filter(|t| !t.removed)
+    }
+}
+
+/// What may be appended to a task.
+pub const RECORD_KINDS: &[&str] = &["comment", "finding", "ledger", "evidence"];
+
+/// A command, as stored in the log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Command {
+    Create {
+        id: String,
+        fields: Fields,
+    },
+    Set {
+        id: String,
+        fields: Fields,
+        /// Per field, the rev the caller last saw. A field without one wins.
+        #[serde(default)]
+        base: BTreeMap<String, u64>,
+    },
+    Append {
+        id: String,
+        kind: String,
+        entry: Value,
+    },
+    Remove {
+        id: String,
+    },
+    Claim {
+        task: String,
+        holder: String,
+        writes: Vec<String>,
+    },
+    Release {
+        task: String,
+        holder: String,
+    },
+}
+
+/// Why a command was refused.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "why", rename_all = "kebab-case")]
+pub enum Refusal {
+    /// Every field asked for was changed by someone since the caller saw it.
+    Stale {
+        stale: BTreeMap<String, FieldState>,
+    },
+    /// Someone else holds the task.
+    Held {
+        holder: Claim,
+    },
+    /// Another claim declares paths this one would write.
+    Overlap {
+        holder: Claim,
+        paths: Vec<String>,
+    },
+    UnknownTask {
+        id: String,
+    },
+    NotHolder,
+    /// Records may only be of the known kinds.
+    UnknownRecordKind {
+        kind: String,
+    },
+}
+
+/// The answer to a command, as the log stores it. The method layer turns it
+/// into a result or an error for the caller.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ack {
+    Applied {
+        /// The board's head after this command.
+        seq: u64,
+        /// A created task's id, when the one asked for was taken.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        renamed: Option<String>,
+        /// Fields of a set that were not applied, with what the board holds.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
+        stale: BTreeMap<String, FieldState>,
+    },
+    Refused(Refusal),
+}
+
+/// Why a claim ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseReason {
+    Released,
+    Removed,
+}
+
+/// What changed, for subscribers. Each carries the board seq it happened at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum HomeEvent {
+    #[serde(rename = "task.created")]
+    Created {
+        id: String,
+        rev: u64,
+        actor: String,
+        fields: Fields,
+    },
+    #[serde(rename = "task.changed")]
+    Changed {
+        id: String,
+        rev: u64,
+        actor: String,
+        fields: Fields,
+    },
+    #[serde(rename = "task.appended")]
+    Appended { id: String, record: Record },
+    #[serde(rename = "task.removed")]
+    Removed { id: String, rev: u64 },
+    #[serde(rename = "claim.granted")]
+    ClaimGranted { claim: Claim },
+    #[serde(rename = "claim.released")]
+    ClaimReleased {
+        task: String,
+        holder: String,
+        reason: ReleaseReason,
+        rev: u64,
+    },
+}
+
+/// `home`'s rules for the sequencer.
+#[derive(Debug)]
+pub struct HomeRules;
+
+impl Rules for HomeRules {
+    type State = Board;
+    type Command = Command;
+    type Ack = Ack;
+    type Event = HomeEvent;
+    const VERSION: u32 = 1;
+
+    fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
+        let mut step = Step {
+            board,
+            stamp,
+            events: Vec::new(),
+        };
+        let ack = step.run(command);
+        let changed = !step.events.is_empty();
+        Outcome {
+            ack,
+            events: step.events,
+            changed,
+        }
+    }
+}
+
+/// One command being applied.
+struct Step<'a> {
+    board: &'a mut Board,
+    stamp: &'a Stamp,
+    events: Vec<HomeEvent>,
+}
+
+/// The board's head before this command.
+fn head(stamp: &Stamp) -> u64 {
+    stamp.seq - 1
+}
+
+fn applied(seq: u64) -> Ack {
+    Ack::Applied {
+        seq,
+        renamed: None,
+        stale: BTreeMap::new(),
+    }
+}
+
+/// An ISO 8601 UTC time for `at_ms`, the format today's tasks use.
+pub fn iso(at_ms: i64) -> String {
+    let nanos = i128::from(at_ms) * 1_000_000;
+    time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
+        .ok()
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_default()
+}
+
+/// A replacement for a taken id: the same prefix and eight hex digits drawn
+/// from the command's own id, so every replay picks the same one.
+fn mint(taken: &str, cid: &str, attempt: u32) -> String {
+    let prefix = taken.split_once('-').map_or("t", |(p, _)| p);
+    // FNV-1a over the command id and the attempt number.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in cid.bytes().chain(attempt.to_le_bytes()) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{prefix}-{:08x}", hash & 0xffff_ffff)
+}
+
+impl Step<'_> {
+    fn run(&mut self, command: &Command) -> Ack {
+        match command {
+            Command::Create { id, fields } => self.create(id, fields),
+            Command::Set { id, fields, base } => self.set(id, fields, base),
+            Command::Append { id, kind, entry } => self.append(id, kind, entry),
+            Command::Remove { id } => self.remove(id),
+            Command::Claim {
+                task,
+                holder,
+                writes,
+            } => self.claim(task, holder, writes),
+            Command::Release { task, holder } => self.release(task, holder),
+        }
+    }
+
+    fn unknown(id: &str) -> Ack {
+        Ack::Refused(Refusal::UnknownTask { id: id.to_owned() })
+    }
+
+    fn field(&self, value: &Value) -> FieldState {
+        FieldState {
+            value: value.clone(),
+            rev: self.stamp.seq,
+            actor: self.stamp.actor.clone(),
+        }
+    }
+
+    // Creates never fail: ids are minted by whoever creates, possibly
+    // offline, so a taken id (removed ones included) gets a fresh one.
+    fn create(&mut self, asked: &str, fields: &Fields) -> Ack {
+        let mut id = asked.to_owned();
+        let mut attempt = 0;
+        while self.board.tasks.contains_key(&id) {
+            id = mint(asked, &self.stamp.cid, attempt);
+            attempt += 1;
+        }
+        let mut fields = fields.clone();
+        let now = Value::from(iso(self.stamp.at_ms));
+        fields.insert("created".into(), now.clone());
+        fields.insert("updated".into(), now);
+        let task = Task {
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.clone(), self.field(v)))
+                .collect(),
+            records: Vec::new(),
+            removed: false,
+        };
+        self.board.tasks.insert(id.clone(), task);
+        self.events.push(HomeEvent::Created {
+            id: id.clone(),
+            rev: self.stamp.seq,
+            actor: self.stamp.actor.clone(),
+            fields,
+        });
+        Ack::Applied {
+            seq: self.stamp.seq,
+            renamed: (id != asked).then_some(id),
+            stale: BTreeMap::new(),
+        }
+    }
+
+    // Decides a set field by field: applied when nobody set the field since
+    // the rev the caller saw, reported back as stale otherwise. A field that
+    // already holds the value asked for is left alone.
+    fn set(&mut self, id: &str, fields: &Fields, base: &BTreeMap<String, u64>) -> Ack {
+        let Some(task) = self.board.live(id) else {
+            return Self::unknown(id);
+        };
+        let mut fresh = Fields::new();
+        let mut stale = BTreeMap::new();
+        for (name, value) in fields {
+            let held = task.fields.get(name);
+            if let (Some(held), Some(seen)) = (held, base.get(name))
+                && held.rev > *seen
+            {
+                stale.insert(name.clone(), held.clone());
+                continue;
+            }
+            if held.is_none_or(|h| h.value != *value) {
+                fresh.insert(name.clone(), value.clone());
+            }
+        }
+        if fresh.is_empty() {
+            if stale.is_empty() {
+                return applied(head(self.stamp));
+            }
+            return Ack::Refused(Refusal::Stale { stale });
+        }
+        fresh.insert("updated".into(), Value::from(iso(self.stamp.at_ms)));
+        let updates: Vec<(String, FieldState)> = fresh
+            .iter()
+            .map(|(k, v)| (k.clone(), self.field(v)))
+            .collect();
+        if let Some(task) = self.board.tasks.get_mut(id) {
+            task.fields.extend(updates);
+        }
+        self.events.push(HomeEvent::Changed {
+            id: id.to_owned(),
+            rev: self.stamp.seq,
+            actor: self.stamp.actor.clone(),
+            fields: fresh,
+        });
+        Ack::Applied {
+            seq: self.stamp.seq,
+            renamed: None,
+            stale,
+        }
+    }
+
+    // Appends are always accepted while the task lives, and kept in order.
+    fn append(&mut self, id: &str, kind: &str, entry: &Value) -> Ack {
+        if !RECORD_KINDS.contains(&kind) {
+            return Ack::Refused(Refusal::UnknownRecordKind {
+                kind: kind.to_owned(),
+            });
+        }
+        if self.board.live(id).is_none() {
+            return Self::unknown(id);
+        }
+        let record = Record {
+            seq: self.stamp.seq,
+            kind: kind.to_owned(),
+            entry: entry.clone(),
+            actor: self.stamp.actor.clone(),
+            at_ms: self.stamp.at_ms,
+        };
+        if let Some(task) = self.board.tasks.get_mut(id) {
+            task.records.push(record.clone());
+        }
+        self.events.push(HomeEvent::Appended {
+            id: id.to_owned(),
+            record,
+        });
+        applied(self.stamp.seq)
+    }
+
+    fn remove(&mut self, id: &str) -> Ack {
+        let Some(task) = self.board.tasks.get_mut(id).filter(|t| !t.removed) else {
+            return Self::unknown(id);
+        };
+        task.removed = true;
+        task.fields.clear();
+        task.records.clear();
+        self.events.push(HomeEvent::Removed {
+            id: id.to_owned(),
+            rev: self.stamp.seq,
+        });
+        if let Some(claim) = self.board.claims.remove(id) {
+            self.events.push(HomeEvent::ClaimReleased {
+                task: id.to_owned(),
+                holder: claim.holder,
+                reason: ReleaseReason::Removed,
+                rev: self.stamp.seq,
+            });
+        }
+        applied(self.stamp.seq)
+    }
+
+    // Admits a claim when nobody else holds the task and no other claim
+    // declares overlapping paths. A claim with no paths holds only its task.
+    fn claim(&mut self, task: &str, holder: &str, writes: &[String]) -> Ack {
+        if self.board.live(task).is_none() {
+            return Self::unknown(task);
+        }
+        let existing = self.board.claims.get(task);
+        if let Some(other) = existing.filter(|c| c.holder != holder) {
+            return Ack::Refused(Refusal::Held {
+                holder: other.clone(),
+            });
+        }
+        for other in self.board.claims.values().filter(|c| c.task != task) {
+            let paths = overlapping(writes, &other.writes);
+            if !paths.is_empty() {
+                return Ack::Refused(Refusal::Overlap {
+                    holder: other.clone(),
+                    paths,
+                });
+            }
+        }
+        if let Some(mine) = existing
+            && mine.writes == writes
+        {
+            return applied(head(self.stamp));
+        }
+        let claim = Claim {
+            task: task.to_owned(),
+            holder: holder.to_owned(),
+            actor: self.stamp.actor.clone(),
+            writes: writes.to_vec(),
+            since_ms: existing.map_or(self.stamp.at_ms, |c| c.since_ms),
+            seq: self.stamp.seq,
+        };
+        self.board.claims.insert(task.to_owned(), claim.clone());
+        self.events.push(HomeEvent::ClaimGranted { claim });
+        applied(self.stamp.seq)
+    }
+
+    fn release(&mut self, task: &str, holder: &str) -> Ack {
+        if self
+            .board
+            .claims
+            .get(task)
+            .is_none_or(|c| c.holder != holder)
+        {
+            return Ack::Refused(Refusal::NotHolder);
+        }
+        self.board.claims.remove(task);
+        self.events.push(HomeEvent::ClaimReleased {
+            task: task.to_owned(),
+            holder: holder.to_owned(),
+            reason: ReleaseReason::Released,
+            rev: self.stamp.seq,
+        });
+        applied(self.stamp.seq)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minted_ids_keep_the_prefix_and_are_stable() {
+        assert_eq!(mint("e-1", "c9", 0), mint("e-1", "c9", 0));
+        assert!(mint("e-1", "c9", 0).starts_with("e-"));
+        assert_ne!(mint("t-1", "c9", 0), mint("t-1", "c9", 1));
+        assert_eq!(mint("t-1", "c9", 0).len(), "t-".len() + 8);
+    }
+
+    #[test]
+    fn iso_is_rfc3339_utc() {
+        assert_eq!(iso(1_794_416_400_000), "2026-11-11T17:00:00Z");
+    }
+}

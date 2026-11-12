@@ -1,0 +1,22 @@
+[package]
+name = "home"
+description = "The rules of a project whose home is this core: tasks, claims, what to work on."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+schemars = { workspace = true }
+sequence = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

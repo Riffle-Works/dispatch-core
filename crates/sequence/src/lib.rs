@@ -1,0 +1,419 @@
+//! The sequencer: gives each command its place in line and keeps the log.
+//!
+//! It knows nothing about tasks. A [`Rules`] type says how a command changes
+//! the state; the sequencer stamps each new command with the next number and
+//! a time, stores it, applies the rules, and remembers the answer so a command
+//! sent twice is applied once and answered the same. The core uses it with
+//! `home`'s rules; the server will use it with none of them.
+//!
+//! The log is the truth. The state is a cache rebuilt from it: a checkpoint
+//! of the state is written every [`CHECKPOINT_EVERY`] commands, and opening
+//! replays the commands after the last one.
+
+use std::path::Path;
+
+use kernel::rpc::{ErrorKind, RpcError};
+use kernel::store::{Migration, Store};
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+/// Commands between two checkpoints of the state.
+pub const CHECKPOINT_EVERY: u64 = 200;
+
+const MIGRATIONS: &[Migration] = &[Migration {
+    id: "sequence/0001-log",
+    sql: "CREATE TABLE commands (
+              n INTEGER PRIMARY KEY,
+              cid TEXT NOT NULL UNIQUE,
+              at_ms INTEGER NOT NULL,
+              actor TEXT NOT NULL,
+              rules INTEGER NOT NULL,
+              command TEXT NOT NULL,
+              ack TEXT NOT NULL
+          );
+          CREATE TABLE checkpoints (
+              n INTEGER PRIMARY KEY,
+              head INTEGER NOT NULL,
+              rules INTEGER NOT NULL,
+              state TEXT NOT NULL
+          );",
+}];
+
+/// When and from whom a command is applied. The rules read time and order
+/// from here, never from a clock, so replaying the log reaches the same state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    /// The sequence number a change made by this command takes.
+    pub seq: u64,
+    pub at_ms: i64,
+    pub actor: String,
+    pub cid: String,
+}
+
+/// What a command did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outcome<A, E> {
+    pub ack: A,
+    pub events: Vec<E>,
+    /// Whether the state changed (and so `Stamp::seq` was used).
+    pub changed: bool,
+}
+
+/// The rules a sequencer applies. `apply` must be a pure function of the
+/// state, the stamp and the command: no clock, no randomness, no IO.
+pub trait Rules {
+    type State: Default + Clone + PartialEq + std::fmt::Debug + Serialize + DeserializeOwned;
+    type Command: Serialize + DeserializeOwned;
+    type Ack: Clone + Serialize + DeserializeOwned;
+    type Event;
+    /// Bumped whenever a rule changes how an old command would apply.
+    const VERSION: u32;
+
+    fn apply(
+        state: &mut Self::State,
+        stamp: &Stamp,
+        command: &Self::Command,
+    ) -> Outcome<Self::Ack, Self::Event>;
+}
+
+/// The answer to a submitted command.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Submitted<A, E> {
+    pub ack: A,
+    /// Empty for a command already applied before.
+    pub events: Vec<E>,
+    /// The state's head after this command.
+    pub head: u64,
+    /// True when this `cid` had been applied before.
+    pub duplicate: bool,
+}
+
+/// One project's log and its current state.
+#[derive(Debug)]
+pub struct Sequencer<R: Rules> {
+    store: Store,
+    state: R::State,
+    /// The last seq that changed the state.
+    head: u64,
+    /// The last command number in the log.
+    n: u64,
+}
+
+/// SQLite stores signed integers; every number here is a count from zero.
+fn sql(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+fn unsql(v: i64) -> u64 {
+    u64::try_from(v).unwrap_or(0)
+}
+
+fn json_err(err: &serde_json::Error) -> RpcError {
+    RpcError::internal(format!("log: {err}"))
+}
+
+impl<R: Rules> Sequencer<R> {
+    /// Open (creating if needed) the log at `path` and bring the state up to
+    /// its last command.
+    pub fn open(path: &Path) -> Result<Self, RpcError> {
+        Self::from_store(Store::open(path, MIGRATIONS)?)
+    }
+
+    /// A log in memory, for tests.
+    pub fn in_memory() -> Result<Self, RpcError> {
+        Self::from_store(Store::open_in_memory(MIGRATIONS)?)
+    }
+
+    fn from_store(store: Store) -> Result<Self, RpcError> {
+        let newest_rules: Option<u32> = store
+            .conn()
+            .query_row("SELECT max(rules) FROM commands", [], |r| r.get(0))
+            .optional()?
+            .flatten();
+        if let Some(rules) = newest_rules.filter(|v| *v > R::VERSION) {
+            return Err(RpcError::new(
+                ErrorKind::Incompatible,
+                format!(
+                    "this log was written by rules version {rules}; this build has {}",
+                    R::VERSION
+                ),
+            ));
+        }
+        let checkpoint: Option<(i64, i64, String)> = store
+            .conn()
+            .query_row(
+                "SELECT n, head, state FROM checkpoints WHERE rules = ?1 ORDER BY n DESC LIMIT 1",
+                [R::VERSION],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let mut seq = match checkpoint {
+            Some((n, head, state)) => Self {
+                state: serde_json::from_str(&state).map_err(|e| json_err(&e))?,
+                store,
+                head: unsql(head),
+                n: unsql(n),
+            },
+            None => Self {
+                store,
+                state: R::State::default(),
+                head: 0,
+                n: 0,
+            },
+        };
+        let after = seq.n;
+        let (state, head, n) = replay::<R>(seq.store.conn(), after, seq.state.clone(), seq.head)?;
+        seq.state = state;
+        seq.head = head;
+        seq.n = n.max(after);
+        Ok(seq)
+    }
+
+    pub fn state(&self) -> &R::State {
+        &self.state
+    }
+
+    /// The last seq that changed the state.
+    pub fn head(&self) -> u64 {
+        self.head
+    }
+
+    /// Apply one command, or answer again if `cid` was applied before.
+    pub fn submit(
+        &mut self,
+        cid: &str,
+        actor: &str,
+        at_ms: i64,
+        command: &R::Command,
+    ) -> Result<Submitted<R::Ack, R::Event>, RpcError> {
+        let seen: Option<String> = self
+            .store
+            .conn()
+            .query_row("SELECT ack FROM commands WHERE cid = ?1", [cid], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(ack) = seen {
+            let ack = serde_json::from_str(&ack).map_err(|e| json_err(&e))?;
+            return Ok(Submitted {
+                ack,
+                events: Vec::new(),
+                head: self.head,
+                duplicate: true,
+            });
+        }
+
+        let stamp = Stamp {
+            seq: self.head + 1,
+            at_ms,
+            actor: actor.to_owned(),
+            cid: cid.to_owned(),
+        };
+        let mut state = self.state.clone();
+        let outcome = R::apply(&mut state, &stamp, command);
+        let command_json = serde_json::to_string(command).map_err(|e| json_err(&e))?;
+        let ack_json = serde_json::to_string(&outcome.ack).map_err(|e| json_err(&e))?;
+        let n = self.n + 1;
+        self.store.conn().execute(
+            "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            (
+                sql(n),
+                cid,
+                at_ms,
+                actor,
+                R::VERSION,
+                command_json,
+                ack_json,
+            ),
+        )?;
+        self.n = n;
+        if outcome.changed {
+            self.state = state;
+            self.head = stamp.seq;
+        }
+        if n.is_multiple_of(CHECKPOINT_EVERY) {
+            self.checkpoint()?;
+        }
+        Ok(Submitted {
+            ack: outcome.ack,
+            events: outcome.events,
+            head: self.head,
+            duplicate: false,
+        })
+    }
+
+    /// Write the current state as a checkpoint.
+    pub fn checkpoint(&self) -> Result<(), RpcError> {
+        let state = serde_json::to_string(&self.state).map_err(|e| json_err(&e))?;
+        self.store.conn().execute(
+            "INSERT OR REPLACE INTO checkpoints (n, head, rules, state) VALUES (?1, ?2, ?3, ?4)",
+            (sql(self.n), sql(self.head), R::VERSION, state),
+        )?;
+        Ok(())
+    }
+
+    /// Replay the whole log from nothing and compare with the current state.
+    /// A rule that depends on anything but the log fails this.
+    pub fn check_replay(&self) -> Result<(), String> {
+        let (state, head, _) =
+            replay::<R>(self.store.conn(), 0, R::State::default(), 0).map_err(|e| e.message)?;
+        if head != self.head {
+            return Err(format!(
+                "replay reached head {head}, the log is at {}",
+                self.head
+            ));
+        }
+        if state != self.state {
+            return Err("replaying the log gives a different state".into());
+        }
+        Ok(())
+    }
+
+    /// The number of commands in the log.
+    pub fn len(&self) -> u64 {
+        self.n
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+}
+
+/// Apply every command after `after` to `state`.
+fn replay<R: Rules>(
+    conn: &Connection,
+    after: u64,
+    mut state: R::State,
+    mut head: u64,
+) -> Result<(R::State, u64, u64), RpcError> {
+    let mut stmt =
+        conn.prepare("SELECT n, cid, at_ms, actor, command FROM commands WHERE n > ?1 ORDER BY n")?;
+    let rows = stmt.query_map([sql(after)], |r| {
+        Ok((
+            unsql(r.get::<_, i64>(0)?),
+            r.get::<_, String>(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get::<_, String>(4)?,
+        ))
+    })?;
+    let mut last = after;
+    for row in rows {
+        let (n, cid, at_ms, actor, command) = row?;
+        let command: R::Command = serde_json::from_str(&command).map_err(|e| json_err(&e))?;
+        let stamp = Stamp {
+            seq: head + 1,
+            at_ms,
+            actor,
+            cid,
+        };
+        let outcome = R::apply(&mut state, &stamp, &command);
+        if outcome.changed {
+            head = stamp.seq;
+        }
+        last = n;
+    }
+    Ok((state, head, last))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::{Deserialize, Serialize};
+
+    use super::*;
+
+    /// A counter: `Add(n)` adds, `Add(0)` changes nothing.
+    #[derive(Debug)]
+    struct Counter;
+
+    #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+    struct Total {
+        value: i64,
+        last_at: i64,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct Add(i64);
+
+    impl Rules for Counter {
+        type State = Total;
+        type Command = Add;
+        type Ack = (u64, i64);
+        type Event = i64;
+        const VERSION: u32 = 1;
+
+        fn apply(state: &mut Total, stamp: &Stamp, command: &Add) -> Outcome<(u64, i64), i64> {
+            if command.0 == 0 {
+                return Outcome {
+                    ack: (stamp.seq - 1, state.value),
+                    events: vec![],
+                    changed: false,
+                };
+            }
+            state.value += command.0;
+            state.last_at = stamp.at_ms;
+            Outcome {
+                ack: (stamp.seq, state.value),
+                events: vec![state.value],
+                changed: true,
+            }
+        }
+    }
+
+    #[test]
+    fn a_command_sent_twice_is_applied_once_and_answered_the_same() {
+        let mut log = Sequencer::<Counter>::in_memory().unwrap();
+        let first = log.submit("c1", "a", 10, &Add(5)).unwrap();
+        let again = log.submit("c1", "a", 99, &Add(5)).unwrap();
+        assert_eq!(first.ack, (1, 5));
+        assert_eq!(again.ack, first.ack);
+        assert!(again.duplicate && again.events.is_empty());
+        assert_eq!(log.state().value, 5);
+    }
+
+    #[test]
+    fn a_command_that_changes_nothing_takes_no_seq() {
+        let mut log = Sequencer::<Counter>::in_memory().unwrap();
+        log.submit("c1", "a", 1, &Add(1)).unwrap();
+        log.submit("c2", "a", 2, &Add(0)).unwrap();
+        let third = log.submit("c3", "a", 3, &Add(1)).unwrap();
+        assert_eq!(third.ack, (2, 2));
+        assert_eq!(log.head(), 2);
+        assert_eq!(log.len(), 3);
+    }
+
+    #[test]
+    fn reopening_replays_to_the_same_state_across_checkpoints() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        let mut log = Sequencer::<Counter>::open(&path).unwrap();
+        for i in 0..(CHECKPOINT_EVERY * 2 + 7) {
+            log.submit(&format!("c{i}"), "a", i64::try_from(i).unwrap(), &Add(1))
+                .unwrap();
+        }
+        let before = log.state().clone();
+        drop(log);
+        let log = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!(log.state(), &before);
+        assert_eq!(log.head(), CHECKPOINT_EVERY * 2 + 7);
+        log.check_replay().unwrap();
+    }
+
+    #[test]
+    fn a_log_from_newer_rules_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        drop(Sequencer::<Counter>::open(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack) VALUES (1, 'x', 0, 'a', 9, '1', '[1,1]')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let err = Sequencer::<Counter>::open(&path).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Incompatible);
+    }
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/dispatch-core"]
+members = ["crates/kernel", "crates/sequence", "crates/home", "crates/dispatch-core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,10 +12,13 @@ rust-version = "1.99"
 
 [workspace.dependencies]
 kernel = { path = "crates/kernel" }
+sequence = { path = "crates/sequence" }
+home = { path = "crates/home" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
 tempfile = "3"
+time = { version = "0.3", features = ["formatting", "parsing"] }
 nix = { version = "0.31", default-features = false }
 tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

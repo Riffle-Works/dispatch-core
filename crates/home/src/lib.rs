@@ -1,0 +1,14 @@
+//! `home`: the rules of a project whose home is this core.
+//!
+//! The model and validation (`model`), the rules that decide every change
+//! (`rules`), path overlap for claims (`paths`) and what to work on next
+//! (`next`). Everything here is pure: it takes values and returns values.
+
+pub mod model;
+pub mod next;
+pub mod paths;
+pub mod rules;
+
+pub use rules::{
+    Ack, Board, Claim, Command, FieldState, HomeEvent, HomeRules, Record, Refusal, Task,
+};
