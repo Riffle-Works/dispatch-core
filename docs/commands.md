@@ -28,6 +28,7 @@ Commands:
   dispatch-core doc review              Mark a doc's head reviewed: its agent text has been read by a person.
   dispatch-core doc save                Save a doc's whole body against the revision you read.
   dispatch-core doc search              Search docs by words: titles count most, then headings, then text.
+  dispatch-core doc shareLinear         Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
   dispatch-core doc status              Accept, reopen, archive or restore a doc. Only a person can.
   dispatch-core events subscribe        Follow every change: a snapshot now, then each event in order.
   dispatch-core file read               Read a text file on this machine.
@@ -39,6 +40,19 @@ Commands:
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.
   dispatch-core integrate sync          Run a sync pass now. Only the core the project names as its syncer may.
+  dispatch-core linear capacity         How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
+  dispatch-core linear comment          Comment on a Linear issue. The comment names who it came from.
+  dispatch-core linear coverage         What of the board is mirrored in Linear, and why each task that is not, is not.
+  dispatch-core linear export           Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
+  dispatch-core linear import           Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+  dispatch-core linear issue            Read a Linear issue by key: its fields, comments and the states it can move to.
+  dispatch-core linear search           Search the connected Linear team's issues by text (at most 25).
+  dispatch-core linear signIn           Sign in to Linear as yourself, so your board edits show in Linear as yours.
+  dispatch-core linear signInFinish     Finish a Linear OAuth sign-in with the address the browser landed on.
+  dispatch-core linear signOut          Sign out of Linear here: forget your token and ask Linear to revoke it.
+  dispatch-core linear state            Move a Linear issue to one of its team's workflow states, by name.
+  dispatch-core linear watch            Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
+  dispatch-core linear whoami           Who you are signed in to Linear as, if anyone. Never shows the token.
   dispatch-core link handover           For a core taking a project over: move the project's home there.
   dispatch-core link hello              For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit             For a linked core: sequence one of its changes to a project here.
@@ -562,6 +576,20 @@ Inputs:
 Calls `doc.search`. Add --json for the raw result.
 ```
 
+## `dispatch-core doc shareLinear`
+
+```text
+Usage: dispatch-core doc shareLinear <doc> [--project <string>]
+
+Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. The doc: its slug or id.
+
+Calls `doc.shareLinear`. Add --json for the raw result.
+```
+
 ## `dispatch-core doc status`
 
 ```text
@@ -675,7 +703,7 @@ List every command, or show one command's help.
 ## `dispatch-core integrate connect`
 
 ```text
-Usage: dispatch-core integrate connect [--project <string>] --provider <string> --token <string> [--team <string>] [--repo <string>] [--statuses <object>] [--states <array>] [--people <object>] [--push-comments] [--interval-sec <integer>] [--review-pulls]
+Usage: dispatch-core integrate connect [--project <string>] --provider <string> --token <string> [--team <string>] [--repo <string>] [--statuses <object>] [--states <array>] [--people <object>] [--push-comments] [--create-labels] [--containers] [--interval-sec <integer>] [--review-pulls]
 
 Connect a project to Linear or GitHub Issues.
 
@@ -691,6 +719,8 @@ Inputs:
   --states         optional. The team's state names, when known.
   --people         optional. Dispatch assignee (`human:<name>`) → Linear user id or GitHub login.
   --push-comments  optional. Post the board's new comments to the service (off by default).
+  --create-labels  optional. Linear: make the labels a task carries that the team lacks (on by default). Off, such a label is reported instead.
+  --containers     optional. Linear: keep projects and milestones in step with the board's `project` and `milestone` tasks, and each issue's place in them (on by default). Like issues, those already there are only linked.
   --interval-sec   optional. Seconds between passes; 30 at least, 30 by default.
   --review-pulls   optional. GitHub: make a review task for each open pull request.
 
@@ -738,6 +768,188 @@ Inputs:
   --import         optional. Copy every issue on the first pass, instead of only linking.
 
 Calls `integrate.sync`. Add --json for the raw result.
+```
+
+## `dispatch-core linear capacity`
+
+```text
+Usage: dispatch-core linear capacity [--project <string>] [--limit <integer>]
+
+How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
+
+Inputs:
+  --project        optional. 
+  --limit          optional. The workspace's issue limit, when its plan cannot be read.
+
+Calls `linear.capacity`. Add --json for the raw result.
+```
+
+## `dispatch-core linear comment`
+
+```text
+Usage: dispatch-core linear comment <key> <body> [--project <string>]
+
+Comment on a Linear issue. The comment names who it came from.
+
+Inputs:
+  --project        optional. 
+  <key>            required. 
+  <body>           required. 
+
+Calls `linear.comment`. Add --json for the raw result.
+```
+
+## `dispatch-core linear coverage`
+
+```text
+Usage: dispatch-core linear coverage [--project <string>]
+
+What of the board is mirrored in Linear, and why each task that is not, is not.
+
+Inputs:
+  --project        optional. 
+
+Calls `linear.coverage`. Add --json for the raw result.
+```
+
+## `dispatch-core linear export`
+
+```text
+Usage: dispatch-core linear export [--project <string>] [--ids <array>] [--scope <json>] [--limit <integer>] [--dry-run]
+
+Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
+
+Linking never sends existing tasks; this does, and only these. It stops at the workspace's room (250 issues not archived on the Free plan) and lists every task it left, with the reason. --dry-run sends nothing.
+
+Inputs:
+  --project        optional. 
+  --ids            optional. The tasks to send. Left out, every task that qualifies.
+  --scope          optional. `open` (default) leaves finished tasks; `all` sends them too.
+  --limit          optional. The workspace's issue limit, when its plan cannot be read (or to keep room spare).
+  --dry-run        optional. Say what would be sent, and send nothing.
+
+Calls `linear.export`. Add --json for the raw result.
+```
+
+## `dispatch-core linear import`
+
+```text
+Usage: dispatch-core linear import [--project <string>]
+
+Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+
+Inputs:
+  --project        optional. 
+
+Calls `linear.import`. Add --json for the raw result.
+```
+
+## `dispatch-core linear issue`
+
+```text
+Usage: dispatch-core linear issue <key> [--project <string>]
+
+Read a Linear issue by key: its fields, comments and the states it can move to.
+
+Inputs:
+  --project        optional. 
+  <key>            required. The issue's key, like `ENG-12`.
+
+Calls `linear.issue`. Add --json for the raw result.
+```
+
+## `dispatch-core linear search`
+
+```text
+Usage: dispatch-core linear search <query> [--project <string>]
+
+Search the connected Linear team's issues by text (at most 25).
+
+Inputs:
+  --project        optional. 
+  <query>          required. Words to look for in the team's issues.
+
+Calls `linear.search`. Add --json for the raw result.
+```
+
+## `dispatch-core linear signIn`
+
+```text
+Usage: dispatch-core linear signIn [--key <string>] [--client-id <string>] [--redirect-uri <string>]
+
+Sign in to Linear as yourself, so your board edits show in Linear as yours.
+
+With --key, a personal API key. Without, an OAuth sign-in starts: open the address it gives, approve, and pass the address the browser lands on to `linear signInFinish`. The token stays in this core's private state; no answer shows it.
+
+Inputs:
+  --key            optional. A Linear personal API key. Left out, an OAuth sign-in starts.
+  --client-id      optional. OAuth: your own Linear app's client id (Dispatch's by default).
+  --redirect-uri   optional. OAuth: the redirect address registered with that app.
+
+Calls `linear.signIn`. Add --json for the raw result.
+```
+
+## `dispatch-core linear signInFinish`
+
+```text
+Usage: dispatch-core linear signInFinish <url>
+
+Finish a Linear OAuth sign-in with the address the browser landed on.
+
+Inputs:
+  <url>            required. The whole address the browser landed on after you approved.
+
+Calls `linear.signInFinish`. Add --json for the raw result.
+```
+
+## `dispatch-core linear signOut`
+
+```text
+Usage: dispatch-core linear signOut
+
+Sign out of Linear here: forget your token and ask Linear to revoke it.
+
+Calls `linear.signOut`. Add --json for the raw result.
+```
+
+## `dispatch-core linear state`
+
+```text
+Usage: dispatch-core linear state <key> <state> [--project <string>]
+
+Move a Linear issue to one of its team's workflow states, by name.
+
+Inputs:
+  --project        optional. 
+  <key>            required. 
+  <state>          required. A workflow state of the team, by name (any case).
+
+Calls `linear.state`. Add --json for the raw result.
+```
+
+## `dispatch-core linear watch`
+
+```text
+Usage: dispatch-core linear watch <key> [--project <string>] [--stop]
+
+Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
+
+Inputs:
+  --project        optional. 
+  <key>            required. 
+  --stop           optional. Stop watching it instead.
+
+Calls `linear.watch`. Add --json for the raw result.
+```
+
+## `dispatch-core linear whoami`
+
+```text
+Usage: dispatch-core linear whoami
+
+Who you are signed in to Linear as, if anyone. Never shows the token.
+
+Calls `linear.whoami`. Add --json for the raw result.
 ```
 
 ## `dispatch-core link handover`

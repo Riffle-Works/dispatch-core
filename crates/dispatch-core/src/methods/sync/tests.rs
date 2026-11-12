@@ -79,7 +79,12 @@ impl Core {
             .read(|c| store::one(c, &project.id, tracker.provider))
             .unwrap()
             .unwrap();
-        pass_with(&board, &ctx, &project, &mut linked, tracker, import).unwrap()
+        let remote = super::run::Remote {
+            tracker,
+            workspace: None,
+            person: None,
+        };
+        pass_with(&board, &ctx, &project, &mut linked, remote, import).unwrap()
     }
 }
 

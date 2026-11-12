@@ -5,15 +5,15 @@
 //! [`Tracker`](crate::tracker::Tracker), so a pass runs in tests with
 //! neither. Ported from the old daemon's `sync.ts` and `reconcile.ts`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use home::model::StatusModel;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::map::{Mapping, Unmapped, to_local, to_remote};
-use crate::merge::{UNMAPPED, Values, millis, next_base};
+use crate::map::{Mapping, Unmapped, to_local};
+use crate::merge::{Values, millis};
 use crate::state::{Conflict, SyncState};
 use crate::tracker::{ErrorKind, Issue, Tracker, TrackerError};
 
@@ -25,6 +25,9 @@ pub struct LocalTask {
     /// RFC 3339, the task's `updated`.
     pub updated: String,
     pub comments: Vec<LocalComment>,
+    /// Who last set each field (`human:wyat`, `agent:dispatch-sync`), so
+    /// a person's own edits can go out as them.
+    pub authors: BTreeMap<String, String>,
 }
 
 /// A comment on a task: its record key, text, and the remote comment it
@@ -79,6 +82,36 @@ pub struct Summary {
     pub unmapped: Vec<Unmapped>,
     pub errors: Vec<String>,
     pub rate_limited: bool,
+    /// Issues that changed on the service and were pulled, or whose new
+    /// comments were: by their stable id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<String>,
+    /// Writes made with the signed-in person's own token.
+    #[serde(default)]
+    pub as_person: usize,
+    /// Labels the service lacked and the sync made there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub created_labels: Vec<String>,
+    /// Linear projects and milestones, when the connection syncs them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub containers: Option<crate::containers::ContainerSummary>,
+}
+
+/// A signed-in person's own token, and the board actor that is them: the
+/// fields they set last are sent with it, so the service shows the edit
+/// as theirs and not the app's.
+#[derive(Clone, Copy)]
+pub struct Acting<'a> {
+    pub actor: &'a str,
+    pub tracker: &'a dyn Tracker,
+}
+
+impl std::fmt::Debug for Acting<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Acting")
+            .field("actor", &self.actor)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Stops a pass (a rate limit).
@@ -115,6 +148,8 @@ pub struct Pass<'a, L: Local, T: Tracker + ?Sized> {
     pub mapping: &'a Mapping,
     pub state: &'a mut SyncState,
     pub now_ms: i64,
+    /// The signed-in person, if any.
+    pub person: Option<Acting<'a>>,
 }
 
 impl<L: Local, T: Tracker + ?Sized> std::fmt::Debug for Pass<'_, L, T> {
@@ -159,7 +194,18 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         s
     }
 
-    fn external(&self, issue_id: &str) -> String {
+    /// The fields this pass syncs: the service's, and on Linear the
+    /// issue's project and milestone when the connection syncs containers.
+    pub(crate) fn fields(&self) -> Vec<&'static str> {
+        let provider = self.tracker.provider();
+        let mut fields = provider.fields().to_vec();
+        if self.mapping.containers && provider == crate::tracker::Provider::Linear {
+            fields.push("container");
+        }
+        fields
+    }
+
+    pub(crate) fn external(&self, issue_id: &str) -> String {
         format!("{}:{issue_id}", self.tracker.provider().word())
     }
 
@@ -173,7 +219,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             .filter(|id| self.tracker.provider().valid_id(id))
     }
 
-    fn baseline(&mut self, s: &mut Summary) {
+    pub(crate) fn baseline(&mut self, s: &mut Summary) {
         match self.local.tasks() {
             Ok(tasks) => {
                 for t in &tasks {
@@ -213,7 +259,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         })
     }
 
-    fn pull(
+    pub(crate) fn pull(
         &mut self,
         import: bool,
         s: &mut Summary,
@@ -239,6 +285,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 .iter()
                 .find(|t| t.fields.get("external").and_then(Value::as_str) == Some(&ext))
                 .cloned();
+            let before = s.pulled + s.created_local;
             match found {
                 Some(task) => self.reconcile(&task, issue, s, done)?,
                 None if !issue.archived => {
@@ -246,6 +293,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     tasks = self.tasks(s)?;
                 }
                 None => {}
+            }
+            if s.pulled + s.created_local > before && !s.changed.contains(&issue.id) {
+                s.changed.push(issue.id.clone());
             }
         }
         if let Some(newest) = issues.last() {
@@ -263,11 +313,20 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     ) -> Result<(), Halt> {
         let provider = self.tracker.provider();
         let mut fields = Values::new();
-        for &field in provider.fields() {
+        for field in self.fields() {
             let Some(value) = issue.values.get(field) else {
                 continue;
             };
-            match to_local(provider, field, value, &fields, self.model, self.mapping) {
+            let mapped = if field == "container" {
+                let tasks = self.tasks(s)?;
+                crate::containers::patch(&tasks, None, value).map(|p| {
+                    fields.extend(p);
+                    None
+                })
+            } else {
+                to_local(provider, field, value, &fields, self.model, self.mapping)
+            };
+            match mapped {
                 Ok(Some(v)) => {
                     fields.insert(field.to_owned(), v);
                 }
@@ -295,107 +354,6 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 .pushed
                 .insert(task.id.clone(), task.updated.clone());
             self.reconcile(&task, issue, s, done)?;
-        }
-        Ok(())
-    }
-
-    /// Push every changed linked task against a fresh copy of its issue,
-    /// and create issues for new tasks made since the link.
-    fn push(&mut self, s: &mut Summary, done: &BTreeSet<String>) -> Result<(), Halt> {
-        let since = self
-            .state
-            .bootstrapped
-            .as_deref()
-            .and_then(millis)
-            .unwrap_or(i64::MAX);
-        let mut seen = done.clone();
-        for task in self.tasks(s)? {
-            if seen.contains(&task.id) {
-                continue;
-            }
-            if let Some(issue_id) = self.linked(&task).map(str::to_owned) {
-                if !outstanding(&task.updated, self.state.pushed.get(&task.id)) {
-                    continue;
-                }
-                match self.tracker.get(std::slice::from_ref(&issue_id)) {
-                    Ok(found) => match found.first() {
-                        Some(issue) => self.reconcile(&task, issue, s, &mut seen)?,
-                        None => s
-                            .errors
-                            .push(format!("{}: its issue {issue_id} is gone", task.id)),
-                    },
-                    Err(e) => self.failed(s, &format!("fetch {issue_id}"), &e)?,
-                }
-                continue;
-            }
-            let prefix = format!("{}:", self.tracker.provider().word());
-            if let Some(bad) = task
-                .fields
-                .get("external")
-                .and_then(Value::as_str)
-                .filter(|e| e.starts_with(&prefix))
-            {
-                // Linked, but not to an id this service could have made.
-                s.errors.push(format!(
-                    "{}: its link `{bad}` is not a valid issue; left alone",
-                    task.id
-                ));
-                continue;
-            }
-            let derived = task.fields.get("derivedFrom").is_some_and(|v| !v.is_null());
-            let container = task
-                .fields
-                .get("kind")
-                .and_then(Value::as_str)
-                .is_some_and(|k| k != "task");
-            let new = task
-                .fields
-                .get("created")
-                .and_then(Value::as_str)
-                .and_then(millis)
-                .is_some_and(|c| c >= since);
-            if derived || container || !new {
-                continue;
-            }
-            self.create_remote(&task, s)?;
-        }
-        Ok(())
-    }
-
-    fn create_remote(&mut self, task: &LocalTask, s: &mut Summary) -> Result<(), Halt> {
-        let provider = self.tracker.provider();
-        let (local, missing) =
-            to_remote(provider, &task.id, &task.fields, self.model, self.mapping);
-        s.unmapped.extend(missing);
-        let send: Values = local
-            .iter()
-            .filter(|(_, v)| v.as_str() != Some(UNMAPPED))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        let issue = match self.tracker.create(&send) {
-            Ok(i) => i,
-            Err(e) => return self.failed(s, &format!("create {}", task.id), &e),
-        };
-        self.state
-            .record_echo(&issue.id, &issue.updated_at, self.now_ms);
-        let mut link = Values::new();
-        link.insert("external".into(), Value::from(self.external(&issue.id)));
-        if let Err(e) = self.local.set(&task.id, link) {
-            s.errors.push(e);
-            return Ok(());
-        }
-        s.created_remote += 1;
-        let now = self.tasks(s)?.into_iter().find(|t| t.id == task.id);
-        if let Some(now) = now {
-            let base = next_base(
-                provider.fields(),
-                &local,
-                &issue.values,
-                None,
-                &BTreeSet::new(),
-            );
-            self.state.bases.insert(now.id.clone(), base);
-            self.state.pushed.insert(now.id, now.updated);
         }
         Ok(())
     }

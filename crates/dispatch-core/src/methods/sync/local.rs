@@ -80,6 +80,11 @@ impl Local for BoardLocal<'_> {
                                 .unwrap_or("")
                                 .to_owned(),
                             fields,
+                            authors: t
+                                .fields
+                                .iter()
+                                .map(|(k, f)| (k.clone(), f.actor.clone()))
+                                .collect(),
                             comments: t
                                 .records
                                 .iter()

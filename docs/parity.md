@@ -130,7 +130,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | Images in docs | `docs/assets.ts` | **changed** | Stored by hash beside the line; not yet sealed or sent to teammates (P10) |
 | History, diff, revert | `docs history/diff/revert` | **changed** | Revisions kept; no diff or revert command |
 | Import and export a folder of docs | `docs import/export` | **kept** † | Not built; no step |
-| Share a doc to Linear | `docs share-linear` | **dropped on purpose** † | Sync covers tasks only |
+| Share a doc to Linear | `docs share-linear` | **kept** | `doc.shareLinear`: one Linear document on the Linear issue or project of a task the doc links to, once per doc; later edits are not copied (decided item 10). No live check yet |
 | Mentions in docs | `docs/notices.ts` | **dropped on purpose** | Not built (P10) |
 | Memory scopes: personal, project, team | `packages/server/src/memory/`, `packages/memory/` | **changed** | Two scopes: team (in the line) and personal (P10) |
 | Proposals; policy auto-approval at rung 4 | `memory/gate.ts` | **changed** | A person approves every proposal; no policy auto-approval, pinning or undo (P10) |
@@ -190,14 +190,14 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | Linear webhooks | `api/linearWebhook.ts`, `linear/webhook.ts` | **dropped on purpose** | The only always-on address is the server, which cannot read; sync polls every 30 s |
 | One machine syncs a team's board | none (each daemon synced) | **changed** | `sync.take/role/release`; the line names the syncing core (P10 step 9) |
 | Status vocabulary from Linear's state names | `linear/state.ts` | **changed** | Explicit `--statuses` map or same name; unmapped is reported, never guessed |
-| Personal "Sign in with Linear" so edits show as you | `linear/oauth.ts`, `signIn.ts`, `personEdits.ts` | **dropped on purpose** † | Not built; one token per connection (P10: "no OAuth") |
-| Push existing tasks, export, coverage, capacity, archive-closed | `dispatch linear push/coverage/capacity/archive-closed`, `LinearExportDialog.tsx` | **changed** † | First pass only links; no push, coverage or capacity commands. `integrate.status` lists unmapped items |
-| Linear import of a workspace | `dispatch linear import`, `linear/workspace.ts` | **changed** † | Not built as a command; linking matches existing issues |
-| Labels created in Linear, containers (projects/milestones), relations, attachments | `linear/batch.ts`, `queries.ts` | **dropped on purpose** † | Not built (P10) |
+| Personal "Sign in with Linear" so edits show as you | `linear/oauth.ts`, `signIn.ts`, `personEdits.ts` | **kept** | `linear.signIn` (personal API key, or OAuth with PKCE: consent URL, then `linear.signInFinish` with the address the browser lands on; Linear has no device flow), `signOut`, `whoami`; operator only, a `0600` file in the core's private state. Fields the operator set last (title, body, status, priority, assignee) go with their token; labels, containers, comments and agents' edits go as the connection; a refused token falls back and says so. Machine-wide, one person; teammates' grants not ported. No live check yet |
+| Push existing tasks, export, coverage, capacity, archive-closed | `dispatch linear push/coverage/capacity/archive-closed`, `LinearExportDialog.tsx` | **changed** | `linear.export` (named tasks or all that qualify, `--scope open/all`, `--dry-run`; stops at the room left, 250 not-archived issues on Free, and lists every task left with its reason), `linear.coverage`, `linear.capacity`. Archive-closed not built: capacity reports what archiving would free. No live check yet |
+| Linear import of a workspace | `dispatch linear import`, `linear/workspace.ts` | **kept** | `linear.import`: every issue not archived, and projects and milestones, once (keyed by `external`); sends nothing. Statuses still map by `--statuses` or name, not regenerated from Linear's states |
+| Labels created in Linear, containers (projects/milestones), relations, attachments | `linear/batch.ts`, `queries.ts` | **changed** | Labels a task carries are made in Linear when missing (`createLabels`, on by default); projects and milestones ↔ `project`/`milestone` tasks, both ways, with each issue's place (`containers`, on by default). No label colours, initiatives, relations or attachments |
 | Comments both ways | `linear/comments.ts` | **changed** | Once each way, only new ones; posting off by default; incoming marked untrusted (P10) |
 | GitHub Issues sync | none | **changed** (new) | P10 step 12 |
 | GitHub pull requests | `orchestrator/pr.ts`, `gh` | **kept** | `pr.*` (P10 step 13) |
-| Linear MCP tools: `linear_issue`, `linear_search`, `linear_state`, `linear_comment`, `linear_watch` | `packages/mcp/src/linear.ts` | **dropped on purpose** † | Agents use Linear's own MCP; Dispatch's board is the source |
+| Linear MCP tools: `linear_issue`, `linear_search`, `linear_state`, `linear_comment`, `linear_watch` | `packages/mcp/src/linear.ts` | **kept** | `linear.issue/search/state/comment/watch`, session tier, listed for runs; the connection's token, not a team server's. Reads and watch run unasked; state and comment ask. No live check yet |
 
 ## 9. Overseer
 
@@ -268,7 +268,7 @@ The new CLI is generated from the method table: one command per method,
 | `approvals`, `scope show/decide` | `commands/approvals.ts`, `scope.ts` | **changed** | `gate get/answer`; `overseer attention` lists what waits |
 | `memory …` | `commands/memory.ts` | **changed** | `memory list/get/save/forget/decide/proposals/search/import/export` |
 | `docs …` | `commands/docs.ts` | **changed** | `doc …`; see Docs for what is missing |
-| `linear …` | `commands/linear.ts` | **changed** | `integrate connect/status/sync/disconnect` |
+| `linear …` | `commands/linear.ts` | **changed** | `integrate connect/status/sync/disconnect`; `linear signIn/signInFinish/signOut/whoami/export/import/coverage/capacity/issue/search/state/comment/watch` |
 | `team …` | `commands/team.ts` | **changed** | `team found/invite/join/remove/recover/devices`, `server login`, `project share` |
 | `remote …` | `commands/remote.ts` | **changed** | `machine add/list/remove/call/terminals` |
 | `receipts restore`, `sync`, `merge-task`, `merge-team`, `doctor`, `license`, `pair` | `commands/` | **dropped on purpose** | Follow the rows in sections 1 and 7 |
@@ -296,7 +296,7 @@ The new CLI is generated from the method table: one command per method,
 | `doc_list`, `doc_read`, `doc_search`, `doc_save`, `doc_link` | `packages/mcp/src/docs.ts` | **kept** | `mcp/tools.rs` |
 | `memory_search`, `memory_read`, `memory_save` | `packages/mcp/src/memory.ts` | **kept** | `mcp/tools.rs` |
 | `memory_forget` | `memory.ts` | **kept** | Not built as a tool; P10 maps it to `memory.forget` |
-| `linear_*` (5 tools) | `packages/mcp/src/linear.ts` | **dropped on purpose** † | See section 8 |
+| `linear_*` (5 tools) | `packages/mcp/src/linear.ts` | **kept** | See section 8 |
 | Gates for agents: `gate_ask`, `gate_get`; `session_get`; `approve` | messaging gates | **changed** (new tools) | `mcp/tools.rs`, `run_tools.rs` |
 | Overseer tools | `orchestrator/overseerTools.ts` (in-process) | **changed** | `mcp/overseer_tools.rs`, listed only in the Overseer's terminal |
 | `npx @dispatch-foo/mcp setup`: connect every client, install wake hooks, sign in | `packages/mcp/src/setup.ts`, `onboarding.ts` | **kept** † | Not built; P11 step 7 covers the Claude Code plugin only |
@@ -376,7 +376,9 @@ Each is owed before parity holds.
     promote, import/export commands.
 14. **Task attachments** (no step).
 15. **Live checks**: real `claude`/`codex` runs (P4), the Overseer with real
-    models (P12), every Linear and GitHub HTTP call (P10), a real SSH host
+    models (P12), every Linear and GitHub HTTP call (P10, and the Linear
+    extras: sign-in, export, import, containers, labels, tools, share), a
+    real SSH host
     (P5), the outside review of `keys` (P6 step 13).
 16. **Phone app on the new API**, and its relay: the spec keeps both; no plan
     step builds the binding.

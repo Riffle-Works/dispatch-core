@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::engine::{Halt, Local, LocalTask, Pass, Summary, outstanding};
-use crate::map::{Unmapped, to_local, to_remote};
+use crate::map::{Unmapped, to_local};
 use crate::merge::{Action, Decision, Input, UNMAPPED, Values, merge_fields, next_base};
 use crate::state::Conflict;
 use crate::tracker::{Issue, Tracker};
@@ -33,13 +33,11 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     ) -> Result<(), Halt> {
         done.insert(task.id.clone());
         let provider = self.tracker.provider();
-        let fields = provider.fields();
-        let (local, missing) =
-            to_remote(provider, &task.id, &task.fields, self.model, self.mapping);
-        s.unmapped.extend(missing);
+        let fields = self.fields();
+        let local = self.remote_values(task, s)?;
         let base = self.state.bases.get(&task.id).cloned();
         let decisions = merge_fields(&Input {
-            fields,
+            fields: &fields,
             local: &local,
             remote: &issue.values,
             base: base.as_ref(),
@@ -57,7 +55,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     .collect(),
             ),
         });
-        let mut plan = self.plan(task, issue, &local, &decisions, s);
+        let mut plan = self.plan(task, issue, &local, &decisions, s)?;
         if !plan.patch.is_empty() {
             match self.local.set(&task.id, std::mem::take(&mut plan.patch)) {
                 Ok(()) => s.pulled += 1,
@@ -69,10 +67,8 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         let mut remote_after = issue.values.clone();
         let mut push_failed = false;
         if !plan.push.is_empty() {
-            match self.tracker.update(&issue.id, &plan.push) {
+            match self.update_issue(task, &issue.id, &plan.push, s) {
                 Ok(updated) => {
-                    self.state
-                        .record_echo(&updated.id, &updated.updated_at, self.now_ms);
                     remote_after = updated.values;
                     s.pushed += 1;
                 }
@@ -85,10 +81,10 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         }
         let now = self.tasks(s)?.into_iter().find(|t| t.id == task.id);
         if let Some(now) = now {
-            let (local_after, _) =
-                to_remote(provider, &now.id, &now.fields, self.model, self.mapping);
+            let mut quiet = Summary::default();
+            let local_after = self.remote_values(&now, &mut quiet)?;
             let next = next_base(
-                fields,
+                &fields,
                 &local_after,
                 &remote_after,
                 base.as_ref(),
@@ -111,21 +107,30 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         local: &Values,
         decisions: &[Decision],
         s: &mut Summary,
-    ) -> Plan {
+    ) -> Result<Plan, Halt> {
         let provider = self.tracker.provider();
         let mut plan = Plan::default();
         for d in decisions {
             match d.action {
                 Action::Pull => {
                     let value = issue.values.get(&d.field).unwrap_or(&Value::Null);
-                    match to_local(
-                        provider,
-                        &d.field,
-                        value,
-                        &task.fields,
-                        self.model,
-                        self.mapping,
-                    ) {
+                    let mapped = if d.field == "container" {
+                        let tasks = self.tasks(s)?;
+                        crate::containers::patch(&tasks, Some(task), value).map(|p| {
+                            plan.patch.extend(p);
+                            None
+                        })
+                    } else {
+                        to_local(
+                            provider,
+                            &d.field,
+                            value,
+                            &task.fields,
+                            self.model,
+                            self.mapping,
+                        )
+                    };
+                    match mapped {
                         Ok(Some(v)) => {
                             plan.patch.insert(d.field.clone(), v);
                         }
@@ -168,6 +173,6 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 self.state.record_conflict(conflict);
             }
         }
-        plan
+        Ok(plan)
     }
 }

@@ -63,6 +63,11 @@ pub struct SyncState {
     pub conflicts: Vec<Conflict>,
     /// What the last pass could not map.
     pub unmapped: Vec<Unmapped>,
+    /// When projects and milestones were first looked at: containers made
+    /// after it cross; older ones only with an import or an export.
+    pub containers_from: Option<String>,
+    /// Per container task, the merge base of its title and body.
+    pub container_bases: BTreeMap<String, Base>,
 }
 
 impl SyncState {

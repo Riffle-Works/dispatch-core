@@ -13,6 +13,8 @@ rust-version.workspace = true
 fake = []
 
 [dependencies]
+base64 = { workspace = true }
+sha2 = { workspace = true }
 home = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }

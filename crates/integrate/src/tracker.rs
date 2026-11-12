@@ -137,4 +137,12 @@ pub trait Tracker {
     fn comments(&self, id: &str) -> Result<Vec<Comment>>;
 
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment>;
+
+    /// Make sure the service has these labels, making the ones it lacks;
+    /// answers the names it made. A service that takes any label name
+    /// (GitHub makes them as it goes) makes none.
+    fn ensure_labels(&self, names: &[String]) -> Result<Vec<String>> {
+        let _ = names;
+        Ok(Vec::new())
+    }
 }

@@ -8,7 +8,9 @@
 //! tested.
 
 mod comments;
+pub mod containers;
 pub mod engine;
+pub mod export;
 #[cfg(feature = "fake")]
 pub mod fake;
 pub mod github;
@@ -16,7 +18,11 @@ pub mod http;
 pub mod linear;
 pub mod map;
 pub mod merge;
+pub mod oauth;
+mod person;
 pub mod pr;
+mod push;
 mod reconcile;
 pub mod state;
 pub mod tracker;
+pub mod workspace;

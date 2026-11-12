@@ -17,8 +17,10 @@ use serde_json::Value;
 use crate::policy::{Call, Decision, Stage, decide};
 
 /// Dispatch tools a run calls without asking, whatever their arguments:
-/// reads, its own label, its gates to its person, its evidence, and doc and
-/// memory saves (project-scoped, and turned into proposals).
+/// reads (Linear's included), its own label, its gates to its person, its
+/// evidence, doc and memory saves (project-scoped, and turned into
+/// proposals), and watching a Linear issue (a notice to its own inbox).
+/// Moving or commenting on a Linear issue asks.
 pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__whoami",
     "mcp__dispatch__session_label",
@@ -40,6 +42,9 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__run_list",
     "mcp__dispatch__record_evidence",
     "mcp__dispatch__record_mutation",
+    "mcp__dispatch__linear_issue",
+    "mcp__dispatch__linear_search",
+    "mcp__dispatch__linear_watch",
 ];
 
 /// A message to its person: allowed only with these arguments.

@@ -36,6 +36,12 @@ pub trait Http {
     fn send(&self, request: &Request) -> Result<Response, TrackerError>;
 }
 
+impl<H: Http + ?Sized> Http for &H {
+    fn send(&self, request: &Request) -> Result<Response, TrackerError> {
+        (**self).send(request)
+    }
+}
+
 /// HTTP over the network, with rustls and a 60-second timeout.
 #[derive(Debug)]
 pub struct Network {

@@ -3,18 +3,21 @@
 //! its syncer runs passes for it.
 
 use home::model::StatusModel;
-use integrate::engine::{Local, Pass, Summary, iso};
+use integrate::containers::Containers;
+use integrate::engine::{Acting, Local, Pass, Summary, iso};
 use integrate::github::Github;
 use integrate::http::{Http, Network};
 use integrate::linear::Linear;
 use integrate::pr;
 use integrate::tracker::{Provider, Tracker};
+use integrate::workspace::Workspace;
 use kernel::Kernel;
 use kernel::methods::{Caller, Ctx, Transport};
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use super::local::BoardLocal;
+use super::person;
 use super::role::core_id;
 use super::store::{self, Linked};
 use crate::homes::status_model;
@@ -94,14 +97,32 @@ pub(super) fn review_pulls<H: Http>(
     }
 }
 
-/// Run one pass over a connection against the given tracker, and keep its
-/// bookkeeping. The caller has checked the sync role.
+/// The service a pass talks to: the tracker, Linear's workspace when it is
+/// Linear (for projects and milestones), and the signed-in person.
+#[derive(Clone, Copy)]
+pub struct Remote<'a> {
+    pub tracker: &'a dyn Tracker,
+    pub workspace: Option<&'a dyn Workspace>,
+    pub person: Option<Acting<'a>>,
+}
+
+impl std::fmt::Debug for Remote<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Remote")
+            .field("person", &self.person)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Run one pass over a connection against the given service, and keep its
+/// bookkeeping. Projects and milestones go first, so issues find them.
+/// The caller has checked the sync role.
 pub fn pass_with(
     board: &Board,
     ctx: &Ctx<'_>,
     project: &Project,
     linked: &mut Linked,
-    tracker: &dyn Tracker,
+    remote: Remote<'_>,
     import: bool,
 ) -> Result<Summary, RpcError> {
     let model = status_model(std::path::Path::new(&project.path))?;
@@ -112,18 +133,59 @@ pub fn pass_with(
         model: &model,
     };
     let now = kernel::now_ms();
-    let summary = Pass {
+    let containers = match remote.workspace {
+        Some(workspace) if linked.settings.mapping.containers => Some(
+            Containers {
+                local: &mut local,
+                workspace,
+                state: &mut linked.state,
+                now_ms: now,
+            }
+            .run(import),
+        ),
+        _ => None,
+    };
+    let mut summary = Pass {
         local: &mut local,
-        tracker,
+        tracker: remote.tracker,
         model: &model,
         mapping: &linked.settings.mapping,
         state: &mut linked.state,
         now_ms: now,
+        person: remote.person,
     }
     .run(import);
+    summary.containers = containers;
     ctx.kernel
         .write(|w| store::finish(w.conn(), linked, &summary, now))?;
+    super::watch::notify(ctx, project, linked.provider, &summary);
     Ok(summary)
+}
+
+/// Linear's client for a connection, and the signed-in person's with the
+/// board actor that is them.
+pub type Clients = (Linear<Network>, Option<(Linear<Network>, String)>);
+
+/// Linear's client for a connection, and the signed-in person's.
+pub fn linear_clients(
+    board: &Board,
+    linked: &Linked,
+    errors: &mut Vec<String>,
+) -> Result<Clients, RpcError> {
+    let team = linked
+        .settings
+        .team
+        .clone()
+        .ok_or_else(|| RpcError::invalid_params("this connection has no team"))?;
+    let client = Linear::new(Network::default(), &linked.token, &team);
+    let person = person::current(
+        &board.links.secrets(),
+        &Network::default(),
+        kernel::now_ms(),
+        errors,
+    )?
+    .map(|r| (Linear::new(Network::default(), &r.auth(), &team), r.actor));
+    Ok((client, person))
 }
 
 /// Run one pass now, over the network.
@@ -134,25 +196,34 @@ pub fn pass(
     linked: &mut Linked,
     import: bool,
 ) -> Result<Summary, RpcError> {
-    let missing = |what: &str| RpcError::invalid_params(format!("this connection has no {what}"));
     match linked.provider {
         Provider::Linear => {
-            let team = linked
-                .settings
-                .team
-                .clone()
-                .ok_or_else(|| missing("team"))?;
-            let client = Linear::new(Network::default(), &linked.token, &team);
-            pass_with(board, ctx, project, linked, &client, import)
+            let mut errors = Vec::new();
+            let (client, person) = linear_clients(board, linked, &mut errors)?;
+            let remote = Remote {
+                tracker: &client,
+                workspace: Some(&client),
+                person: person
+                    .as_ref()
+                    .map(|(c, actor)| Acting { actor, tracker: c }),
+            };
+            let mut summary = pass_with(board, ctx, project, linked, remote, import)?;
+            summary.errors.extend(errors);
+            Ok(summary)
         }
         Provider::Github => {
             let repo = linked
                 .settings
                 .repo
                 .clone()
-                .ok_or_else(|| missing("repository"))?;
+                .ok_or_else(|| RpcError::invalid_params("this connection has no repository"))?;
             let client = Github::new(Network::default(), &linked.token, &repo);
-            let mut summary = pass_with(board, ctx, project, linked, &client, import)?;
+            let remote = Remote {
+                tracker: &client,
+                workspace: None,
+                person: None,
+            };
+            let mut summary = pass_with(board, ctx, project, linked, remote, import)?;
             if linked.settings.review_pulls {
                 let model = status_model(std::path::Path::new(&project.path))?;
                 let mut local = BoardLocal {

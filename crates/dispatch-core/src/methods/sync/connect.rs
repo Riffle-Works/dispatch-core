@@ -44,6 +44,13 @@ struct ConnectParams {
     /// Post the board's new comments to the service (off by default).
     #[serde(default)]
     push_comments: bool,
+    /// Linear: make the labels a task carries that the team lacks (on by
+    /// default). Off, such a label is reported instead.
+    create_labels: Option<bool>,
+    /// Linear: keep projects and milestones in step with the board's
+    /// `project` and `milestone` tasks, and each issue's place in them (on
+    /// by default). Like issues, those already there are only linked.
+    containers: Option<bool>,
     /// Seconds between passes; 30 at least, 30 by default.
     interval_sec: Option<u32>,
     /// GitHub: make a review task for each open pull request.
@@ -156,6 +163,8 @@ fn connect(ctx: &Ctx<'_>, p: ConnectParams) -> Result<ConnectionView, RpcError> 
             states: p.states,
             people: p.people,
             push_comments: p.push_comments,
+            create_labels: p.create_labels.unwrap_or(true),
+            containers: p.containers.unwrap_or(true),
         },
         interval_sec: p
             .interval_sec

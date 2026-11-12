@@ -121,6 +121,49 @@ impl Secrets {
         platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
     }
 
+    /// A private file of this core's by plain name (`linear-person.json`),
+    /// if it is there. For secrets that are not keys: a person's Linear
+    /// sign-in, say.
+    pub fn read_private(&self, name: &str) -> Result<Option<Zeroizing<String>>, RpcError> {
+        let path = self.private_path(name)?;
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(Zeroizing::new(text))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(io(&path, &e)),
+        }
+    }
+
+    /// Write a private file (`0600`), replacing any before it.
+    pub fn write_private(&self, name: &str, text: &str) -> Result<(), RpcError> {
+        self.ensure_dir()?;
+        let path = self.private_path(name)?;
+        platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
+    }
+
+    /// Remove a private file; whether one was there.
+    pub fn remove_private(&self, name: &str) -> Result<bool, RpcError> {
+        let path = self.private_path(name)?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(io(&path, &e)),
+        }
+    }
+
+    fn private_path(&self, name: &str) -> Result<PathBuf, RpcError> {
+        let plain = !name.is_empty()
+            && !name.starts_with('.')
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+        if !plain {
+            return Err(RpcError::internal(format!(
+                "`{name}` is not a plain file name"
+            )));
+        }
+        Ok(self.dir.join(name))
+    }
+
     /// The device token this core signed in to `server` with, if any.
     pub fn server_token(&self, server: &str) -> Result<Option<Zeroizing<String>>, RpcError> {
         let path = self.dir.join(crate::links::server::token_name(server)?);

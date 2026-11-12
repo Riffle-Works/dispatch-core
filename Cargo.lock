@@ -390,6 +390,7 @@ dependencies = [
  "base64 0.22.1",
  "docs",
  "futures-util",
+ "getrandom 0.3.4",
  "home",
  "integrate",
  "kernel",
@@ -915,11 +916,13 @@ dependencies = [
 name = "integrate"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "home",
  "integrate",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "time",
  "ureq",
 ]

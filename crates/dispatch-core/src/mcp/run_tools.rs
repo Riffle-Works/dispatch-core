@@ -38,7 +38,7 @@ fn fill(client: &mut Client, mut input: Value, id: bool) -> Result<Value, RpcErr
 }
 
 /// A task method whose project (and task) a run fills in.
-fn task_tool(name: &'static str, method: &'static str, id: bool) -> Tool {
+pub(super) fn task_tool(name: &'static str, method: &'static str, id: bool) -> Tool {
     let mut tool = method_tool(name, method);
     if let Some(req) = tool.input_schema["required"].as_array_mut() {
         req.retain(|r| r != "project" && !(id && r == "id"));

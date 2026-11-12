@@ -1,0 +1,189 @@
+//! The Linear client against canned answers.
+
+use super::*;
+use crate::http::Canned;
+
+const NODE: &str = r#"{"id":"u-1","identifier":"ENG-1","url":"https://linear.app/x/ENG-1","updatedAt":"2026-07-05T00:00:00.000Z","archivedAt":null,"title":"T","description":"D\n","priority":2,"state":{"name":"In Progress"},"assignee":{"id":"user-9"},"labels":{"nodes":[{"name":"Web"}]}}"#;
+
+#[test]
+fn a_pull_reads_issues_into_canonical_values() {
+    let page = format!(
+        r#"{{"data":{{"issues":{{"nodes":[{NODE}],"pageInfo":{{"hasNextPage":false}}}}}}}}"#
+    );
+    let http = Canned::new([(200, page)]);
+    let client = Linear::new(http, "lin_api_test", "team-1");
+    let issues = client.changed_since(Some("2026-07-01T00:00:00Z")).unwrap();
+    assert_eq!(issues[0].key, "ENG-1");
+    assert_eq!(issues[0].values["status"], "In Progress");
+    assert_eq!(issues[0].values["labels"], json!(["web"]));
+    assert_eq!(issues[0].values["body"], "D");
+    let sent = &client.http.sent.borrow()[0];
+    assert_eq!(
+        sent.headers[0],
+        ("Authorization".into(), "lin_api_test".into()),
+        "a personal key has no Bearer"
+    );
+    assert!(
+        sent.body
+            .as_ref()
+            .unwrap()
+            .contains("\"gte\":\"2026-07-01T00:00:00Z\"")
+    );
+}
+
+#[test]
+fn an_update_sends_ids_for_names_and_a_rate_limit_is_its_own_error() {
+    let states = r#"{"data":{"workflowStates":{"nodes":[{"id":"s-done","name":"Done"}]}}}"#;
+    let updated = format!(r#"{{"data":{{"issueUpdate":{{"success":true,"issue":{NODE}}}}}}}"#);
+    let http = Canned::new([(200, states.to_owned()), (200, updated)]);
+    let client = Linear::new(http, "k", "team-1");
+    let values: Values = [("status".to_owned(), json!("Done"))].into();
+    client.update("u-1", &values).unwrap();
+    assert!(
+        client.http.sent.borrow()[1]
+            .body
+            .as_ref()
+            .unwrap()
+            .contains("\"stateId\":\"s-done\"")
+    );
+    let limited = Canned::new([(
+        400,
+        r#"{"errors":[{"message":"slow","extensions":{"code":"RATELIMITED"}}]}"#,
+    )]);
+    let err = Linear::new(limited, "k", "t")
+        .get(&["u-1".into()])
+        .unwrap_err();
+    assert!(matches!(err.kind, ErrorKind::RateLimit { .. }));
+}
+
+#[test]
+fn only_the_labels_the_team_lacks_are_made() {
+    let labels = r#"{"data":{"issueLabels":{"nodes":[{"id":"l-bug","name":"Bug"}]}}}"#;
+    let made = r#"{"data":{"issueLabelCreate":{"issueLabel":{"id":"l-web","name":"web"}}}}"#;
+    let client = Linear::new(Canned::new([(200, labels), (200, made)]), "k", "team-1");
+    let names = vec!["bug".to_owned(), "web".to_owned()];
+    assert_eq!(
+        client.ensure_labels(&names).unwrap(),
+        vec!["web".to_owned()]
+    );
+    let sent = client.http.sent.borrow();
+    assert_eq!(sent.len(), 2);
+    assert!(
+        sent[1]
+            .body
+            .as_ref()
+            .unwrap()
+            .contains(r#""name":"web","teamId":"team-1""#)
+    );
+    drop(sent);
+    assert!(
+        client.ensure_labels(&names).unwrap().is_empty(),
+        "known now: no call"
+    );
+}
+
+#[test]
+fn projects_milestones_and_an_issues_place_are_read() {
+    use crate::workspace::{ContainerKind, Workspace};
+    let team = r#"{"data":{"team":{"projects":{"nodes":[{"id":"p-1","name":"Launch","description":"Why\n","updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null,"projectMilestones":{"nodes":[{"id":"m-1","name":"Beta","description":null,"updatedAt":"2026-07-02T00:00:00.000Z","archivedAt":null}]}}]}}}}"#;
+    let client = Linear::new(Canned::new([(200, team)]), "k", "team-1");
+    let all = client.containers().unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(
+        (all[0].kind, all[0].values["body"].as_str()),
+        (ContainerKind::Project, Some("Why"))
+    );
+    assert_eq!(
+        (all[1].kind, all[1].project.as_deref()),
+        (ContainerKind::Milestone, Some("p-1"))
+    );
+    let placed = NODE.replace(
+        r#""labels":{"nodes":[{"name":"Web"}]}"#,
+        r#""labels":{"nodes":[]},"project":{"id":"p-1"},"projectMilestone":null"#,
+    );
+    assert_eq!(
+        issue(&serde_json::from_str(&placed).unwrap()).values["container"],
+        json!({ "project": "p-1", "milestone": null })
+    );
+    let input = client
+        .input(
+            &[(
+                "container".to_owned(),
+                json!({ "project": "p-1", "milestone": "m-1" }),
+            )]
+            .into(),
+        )
+        .unwrap();
+    assert_eq!(
+        (
+            input["projectId"].as_str(),
+            input["projectMilestoneId"].as_str()
+        ),
+        (Some("p-1"), Some("m-1"))
+    );
+}
+
+#[test]
+fn counts_read_each_team_and_the_plan_and_a_document_is_made_on_its_project() {
+    use crate::workspace::{DocTarget, Workspace};
+    let teams = r#"{"data":{"teams":{"nodes":[{"id":"t-1","name":"Eng","issueCount":120}]}}}"#;
+    let closed = r#"{"data":{"issues":{"nodes":[{"state":{"type":"completed"}},{"state":{"type":"completed"}},{"state":{"type":"canceled"}}],"pageInfo":{"hasNextPage":false}}}}"#;
+    let plan = r#"{"data":{"organization":{"subscription":null}}}"#;
+    let doc = r#"{"data":{"documentCreate":{"document":{"id":"d-1","url":"https://linear.app/x/document/d-1"}}}}"#;
+    let client = Linear::new(
+        Canned::new([(200, teams), (200, closed), (200, plan), (200, doc)]),
+        "k",
+        "t-1",
+    );
+    let c = client.counts().unwrap();
+    assert_eq!(
+        (
+            c.teams[0].active,
+            c.teams[0].completed,
+            c.teams[0].canceled,
+            c.free
+        ),
+        (120, 2, 1, Some(true))
+    );
+    let d = client
+        .create_document("Spec", "# Spec", &DocTarget::Project("p-1".into()))
+        .unwrap();
+    assert_eq!(d.id, "d-1");
+    assert!(
+        client.http.sent.borrow()[3]
+            .body
+            .as_ref()
+            .unwrap()
+            .contains(r#""projectId":"p-1""#)
+    );
+}
+
+#[test]
+fn a_key_that_is_not_an_issue_key_is_never_sent() {
+    use crate::workspace::Workspace;
+    let client = Linear::new(Canned::new([(200, "{}")]), "k", "t-1");
+    assert!(client.by_key("ENG-1\") { x }").is_err());
+    assert!(client.http.sent.borrow().is_empty());
+    assert!(
+        workspace::valid_key("ENG-12")
+            && !workspace::valid_key("ENG-")
+            && !workspace::valid_key("-1")
+    );
+}
+
+#[test]
+fn a_key_from_another_team_is_not_found() {
+    use crate::workspace::Workspace;
+    let with_team = |team: &str| {
+        // NODE without its closing brace, then the team and the brace back.
+        let node = NODE[..NODE.len() - 1].to_owned() + &format!(r#","team":{{"id":"{team}"}}}}"#);
+        format!(r#"{{"data":{{"issue":{node}}}}}"#)
+    };
+    let ours = Linear::new(Canned::new([(200, with_team("team-1"))]), "k", "team-1");
+    assert_eq!(ours.by_key("ENG-1").unwrap().unwrap().key, "ENG-1");
+    let theirs = Linear::new(Canned::new([(200, with_team("team-2"))]), "k", "team-1");
+    assert!(
+        theirs.by_key("ENG-1").unwrap().is_none(),
+        "another team's issue"
+    );
+}
