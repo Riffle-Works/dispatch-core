@@ -229,6 +229,10 @@ impl<L: Local> Containers<'_, L> {
                 }
             }
         }
+        if import {
+            // An import sends nothing.
+            return s;
+        }
         let fresh: Vec<LocalTask> = tasks
             .iter()
             .filter(|t| {

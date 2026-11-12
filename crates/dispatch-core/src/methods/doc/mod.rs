@@ -9,6 +9,7 @@
 mod handlers;
 mod render;
 mod review;
+pub(crate) mod share;
 mod shelf;
 mod types;
 
@@ -65,6 +66,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     register_reads(table, &board);
     register_writes(table, &board);
     register_links(table, &board);
+    share::register(table, &board);
     review::register(table, &board);
 }
 

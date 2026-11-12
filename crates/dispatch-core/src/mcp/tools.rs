@@ -49,6 +49,31 @@ pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
     }
 }
 
+/// Whether a session may call `method`, as the method table declares it.
+pub fn session_may(method: &str) -> bool {
+    let api = crate::methods::api();
+    api.table().get(method).is_some_and(|def| {
+        kernel::methods::Caller::session(kernel::methods::Transport::Stdio, 0).may(def.access)
+    })
+}
+
+/// Linear for agents, each one method whose project a run fills in.
+/// Listed only where a session may call the method.
+const LINEAR: &[(&str, &str)] = &[
+    ("linear_issue", "linear.issue"),
+    ("linear_search", "linear.search"),
+    ("linear_state", "linear.state"),
+    ("linear_comment", "linear.comment"),
+    ("linear_watch", "linear.watch"),
+];
+
+fn linear_tools(list: &[(&'static str, &'static str)]) -> Vec<Tool> {
+    list.iter()
+        .filter(|(_, method)| session_may(method))
+        .map(|(name, method)| super::run_tools::task_tool(name, method, false))
+        .collect()
+}
+
 pub fn object(properties: &Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
@@ -129,6 +154,7 @@ fn for_runs() -> Vec<Tool> {
     ]
     .into_iter()
     .chain(super::run_tools::all())
+    .chain(linear_tools(LINEAR))
     .collect()
 }
 
@@ -193,6 +219,8 @@ mod tests {
         // Allowed by their arguments only, or never without asking.
         let by_arguments = [SEND, COMMENT];
         let asks = [
+            "mcp__dispatch__linear_state",
+            "mcp__dispatch__linear_comment",
             "mcp__dispatch__msg_reply",
             "mcp__dispatch__channel_join",
             "mcp__dispatch__doc_link",
@@ -212,6 +240,40 @@ mod tests {
         for t in by_arguments.iter().chain(&asks) {
             assert!(!OWN_TOOLS.contains(t), "{t} is never allowed outright");
         }
+    }
+
+    /// A run gets the Linear tools whose methods a session may call, and
+    /// no tool for a Linear method only the operator may call.
+    #[test]
+    fn a_run_lists_the_linear_tools_its_tier_allows_and_no_others() {
+        let given: BTreeSet<&str> = super::for_runs().iter().map(|t| t.name).collect();
+        for (name, method) in super::LINEAR {
+            assert!(super::session_may(method), "{method} is session tier");
+            assert!(given.contains(name), "{name} is listed");
+        }
+        for method in [
+            "linear.export",
+            "linear.import",
+            "linear.signIn",
+            "linear.capacity",
+            "doc.shareLinear",
+        ] {
+            assert!(!super::session_may(method), "{method} is the operator's");
+        }
+        let operator_only = super::linear_tools(&[("linear_export", "linear.export")]);
+        assert!(
+            operator_only.is_empty(),
+            "an operator-only method is never listed"
+        );
+        let issue = super::for_runs()
+            .into_iter()
+            .find(|t| t.name == "linear_issue")
+            .unwrap();
+        let required = issue.input_schema["required"].as_array().unwrap();
+        assert!(
+            !required.iter().any(|r| r == "project"),
+            "a run fills in its project"
+        );
     }
 
     /// The runner lets through, unasked, a call with a key its method does

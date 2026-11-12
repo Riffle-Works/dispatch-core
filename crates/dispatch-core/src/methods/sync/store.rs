@@ -12,9 +12,10 @@ use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "sync/0002-connections",
-    sql: "CREATE TABLE sync_connections (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "sync/0002-connections",
+        sql: "CREATE TABLE sync_connections (
               project TEXT NOT NULL,
               provider TEXT NOT NULL,
               token TEXT NOT NULL,
@@ -24,7 +25,26 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               last_ms INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (project, provider)
           );",
-}];
+    },
+    Migration {
+        id: "sync/0003-linear-watches-and-docs",
+        sql: "CREATE TABLE linear_watches (
+              project TEXT NOT NULL,
+              issue TEXT NOT NULL,
+              key TEXT NOT NULL,
+              address TEXT NOT NULL,
+              PRIMARY KEY (project, issue, address)
+          );
+          CREATE TABLE linear_docs (
+              project TEXT NOT NULL,
+              doc TEXT NOT NULL,
+              document TEXT NOT NULL,
+              url TEXT NOT NULL,
+              at_ms INTEGER NOT NULL,
+              PRIMARY KEY (project, doc)
+          );",
+    },
+];
 
 /// Seconds between passes, at least.
 pub const MIN_INTERVAL_SEC: u32 = 30;
@@ -142,6 +162,74 @@ pub fn one(
     Ok(list(conn, Some(project))?
         .into_iter()
         .find(|c| c.provider == provider))
+}
+
+/// A session or person watching a Linear issue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watch {
+    pub issue: String,
+    pub key: String,
+    pub address: String,
+}
+
+pub fn watch(conn: &Connection, project: &str, w: &Watch, stop: bool) -> Result<bool, RpcError> {
+    let n = if stop {
+        conn.execute(
+            "DELETE FROM linear_watches WHERE project = ?1 AND issue = ?2 AND address = ?3",
+            (project, &w.issue, &w.address),
+        )?
+    } else {
+        conn.execute(
+            "INSERT OR IGNORE INTO linear_watches (project, issue, key, address) VALUES (?1, ?2, ?3, ?4)",
+            (project, &w.issue, &w.key, &w.address),
+        )?
+    };
+    Ok(n > 0)
+}
+
+pub fn watches(conn: &Connection, project: &str) -> Result<Vec<Watch>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT issue, key, address FROM linear_watches WHERE project = ?1 ORDER BY key, address",
+    )?;
+    let rows = stmt.query_map([project], |r| {
+        Ok(Watch {
+            issue: r.get(0)?,
+            key: r.get(1)?,
+            address: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// A doc shared to Linear: the Linear document and its address.
+pub fn shared_doc(
+    conn: &Connection,
+    project: &str,
+    doc: &str,
+) -> Result<Option<(String, String)>, RpcError> {
+    use rusqlite::OptionalExtension;
+    Ok(conn
+        .query_row(
+            "SELECT document, url FROM linear_docs WHERE project = ?1 AND doc = ?2",
+            (project, doc),
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+pub fn keep_shared_doc(
+    conn: &Connection,
+    project: &str,
+    doc: &str,
+    document: &str,
+    url: &str,
+    at_ms: i64,
+) -> Result<(), RpcError> {
+    conn.execute(
+        "INSERT INTO linear_docs (project, doc, document, url, at_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+        (project, doc, document, url, at_ms),
+    )?;
+    Ok(())
 }
 
 /// Whether a connection is due a pass at `now`.
