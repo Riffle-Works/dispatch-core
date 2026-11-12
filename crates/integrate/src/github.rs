@@ -83,6 +83,16 @@ fn input(values: &Values) -> Value {
     Value::Object(out)
 }
 
+/// An issue number, refused unless it is digits, before it goes in a path.
+fn number(id: &str) -> Result<u64> {
+    if Provider::Github.valid_id(id) {
+        id.parse()
+            .map_err(|_| api(format!("`{id}` is not an issue number")))
+    } else {
+        Err(api(format!("`{id}` is not an issue number")))
+    }
+}
+
 impl<H: Http> Github<H> {
     pub fn new(http: H, token: &str, repo: &str) -> Self {
         Github {
@@ -217,7 +227,8 @@ impl<H: Http> Tracker for Github<H> {
     fn get(&self, ids: &[String]) -> Result<Vec<Issue>> {
         ids.iter()
             .map(|id| {
-                self.json("GET", &format!("/issues/{id}"), None)
+                let n = number(id)?;
+                self.json("GET", &format!("/issues/{n}"), None)
                     .map(|v| issue(&v))
             })
             .collect()
@@ -237,15 +248,17 @@ impl<H: Http> Tracker for Github<H> {
     }
 
     fn update(&self, id: &str, values: &Values) -> Result<Issue> {
+        let n = number(id)?;
         Ok(issue(&self.json(
             "PATCH",
-            &format!("/issues/{id}"),
+            &format!("/issues/{n}"),
             Some(input(values)),
         )?))
     }
 
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
-        let list = self.json("GET", &format!("/issues/{id}/comments?per_page=100"), None)?;
+        let n = number(id)?;
+        let list = self.json("GET", &format!("/issues/{n}/comments?per_page=100"), None)?;
         Ok(list
             .as_array()
             .into_iter()
@@ -259,9 +272,10 @@ impl<H: Http> Tracker for Github<H> {
     }
 
     fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {
+        let n = number(id)?;
         let c = self.json(
             "POST",
-            &format!("/issues/{id}/comments"),
+            &format!("/issues/{n}/comments"),
             Some(json!({ "body": body })),
         )?;
         Ok(Comment {
@@ -314,6 +328,17 @@ mod tests {
         assert_eq!(sent.method, "PATCH");
         let body: Value = serde_json::from_str(sent.body.as_deref().unwrap()).unwrap();
         assert_eq!(body, json!({"state": "open", "assignees": ["octocat"]}));
+    }
+
+    #[test]
+    fn an_issue_id_that_is_not_a_number_never_reaches_a_request() {
+        let client = Github::new(Canned::new([(200, "{}")]), "t", "a/b");
+        for bad in ["1/../../user", "1?x=y", "", "-1", "１"] {
+            assert!(client.get(&[bad.into()]).is_err(), "{bad}");
+            assert!(client.comments(bad).is_err(), "{bad}");
+            assert!(client.update(bad, &Values::new()).is_err(), "{bad}");
+        }
+        assert!(client.http.sent.borrow().is_empty());
     }
 
     #[test]

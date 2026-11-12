@@ -57,7 +57,11 @@ impl FakeTracker {
     /// A person opens an issue on the service.
     pub fn open(&self, values: Values) -> String {
         let n = self.issues.borrow().len() + 1;
-        let id = format!("i-{n}");
+        // The shape each service's ids have: a number, or a UUID.
+        let id = match self.provider {
+            Provider::Github => n.to_string(),
+            Provider::Linear => format!("{n:08x}-0000-4000-8000-000000000000"),
+        };
         let at = self.tick();
         self.issues.borrow_mut().insert(
             id.clone(),

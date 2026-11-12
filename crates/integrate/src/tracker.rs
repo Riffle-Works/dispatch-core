@@ -29,6 +29,18 @@ impl Provider {
         }
     }
 
+    /// Whether an issue id has the service's shape: a GitHub issue number
+    /// is digits; a Linear id is a UUID. Anything else is never put in a
+    /// request.
+    pub fn valid_id(self, id: &str) -> bool {
+        !id.is_empty()
+            && id.len() <= 64
+            && match self {
+                Provider::Github => id.bytes().all(|b| b.is_ascii_digit()),
+                Provider::Linear => id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
+            }
+    }
+
     /// The fields this service syncs.
     pub fn fields(self) -> &'static [&'static str] {
         match self {

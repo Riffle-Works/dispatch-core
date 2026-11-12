@@ -22,7 +22,7 @@ struct Plan {
     keep: BTreeSet<String>,
 }
 
-impl<L: Local, T: Tracker> Pass<'_, L, T> {
+impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// Merge one linked pair, field by field.
     pub(crate) fn reconcile(
         &mut self,

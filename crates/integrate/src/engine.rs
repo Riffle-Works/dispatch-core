@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use home::model::StatusModel;
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::map::{Mapping, Unmapped, to_local, to_remote};
@@ -64,7 +64,7 @@ pub trait Local {
 }
 
 /// What a pass did.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     /// The first pass: the link is made and nothing is copied.
@@ -108,7 +108,7 @@ pub(crate) fn outstanding(updated: &str, pushed: Option<&String>) -> bool {
 }
 
 /// What a sync works with.
-pub struct Pass<'a, L: Local, T: Tracker> {
+pub struct Pass<'a, L: Local, T: Tracker + ?Sized> {
     pub local: &'a mut L,
     pub tracker: &'a T,
     pub model: &'a StatusModel,
@@ -117,7 +117,7 @@ pub struct Pass<'a, L: Local, T: Tracker> {
     pub now_ms: i64,
 }
 
-impl<L: Local, T: Tracker> std::fmt::Debug for Pass<'_, L, T> {
+impl<L: Local, T: Tracker + ?Sized> std::fmt::Debug for Pass<'_, L, T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Pass")
             .field("now_ms", &self.now_ms)
@@ -125,7 +125,7 @@ impl<L: Local, T: Tracker> std::fmt::Debug for Pass<'_, L, T> {
     }
 }
 
-impl<L: Local, T: Tracker> Pass<'_, L, T> {
+impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// Run one pass. `import` copies every issue on a first pass instead of
     /// only making the link.
     pub fn run(mut self, import: bool) -> Summary {
@@ -170,6 +170,7 @@ impl<L: Local, T: Tracker> Pass<'_, L, T> {
             .get("external")
             .and_then(Value::as_str)
             .and_then(|e| e.strip_prefix(prefix.as_str()))
+            .filter(|id| self.tracker.provider().valid_id(id))
     }
 
     fn baseline(&mut self, s: &mut Summary) {
@@ -325,6 +326,20 @@ impl<L: Local, T: Tracker> Pass<'_, L, T> {
                     },
                     Err(e) => self.failed(s, &format!("fetch {issue_id}"), &e)?,
                 }
+                continue;
+            }
+            let prefix = format!("{}:", self.tracker.provider().word());
+            if let Some(bad) = task
+                .fields
+                .get("external")
+                .and_then(Value::as_str)
+                .filter(|e| e.starts_with(&prefix))
+            {
+                // Linked, but not to an id this service could have made.
+                s.errors.push(format!(
+                    "{}: its link `{bad}` is not a valid issue; left alone",
+                    task.id
+                ));
                 continue;
             }
             let derived = task.fields.get("derivedFrom").is_some_and(|v| !v.is_null());

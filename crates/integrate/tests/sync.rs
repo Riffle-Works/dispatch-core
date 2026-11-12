@@ -394,3 +394,25 @@ fn a_task_derived_from_a_pull_request_is_never_sent() {
         .insert("derivedFrom".into(), Value::from("github-pr:4"));
     assert_eq!(w.pass(false).created_remote, 0);
 }
+
+#[test]
+fn a_malformed_issue_id_on_a_task_is_never_requested() {
+    let mut w = World::linked(Provider::Github);
+    w.task("t-bad", "Odd");
+    w.board
+        .tasks
+        .get_mut("t-bad")
+        .unwrap()
+        .fields
+        .insert("external".into(), Value::from("github:1/../../user"));
+    w.board_later();
+    w.board.edit("t-bad", "title", json!("Odder"));
+    w.pass(false);
+    assert!(
+        !w.tracker
+            .calls
+            .borrow()
+            .iter()
+            .any(|c| c == "get" || c == "comments")
+    );
+}

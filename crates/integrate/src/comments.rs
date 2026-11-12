@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use crate::engine::{Halt, Incoming, Local, Pass, Summary};
 use crate::tracker::Tracker;
 
-impl<L: Local, T: Tracker> Pass<'_, L, T> {
+impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// Carry comments across: a remote comment not seen before becomes a
     /// task comment; a task comment that came from nowhere is posted.
     pub(crate) fn comments(&mut self, s: &mut Summary) -> Result<(), Halt> {
