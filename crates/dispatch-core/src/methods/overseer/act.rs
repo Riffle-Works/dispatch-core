@@ -59,8 +59,27 @@ pub fn team_wide(kind: &str) -> bool {
     matches!(kind, "requeue" | "reassign" | "split")
 }
 
-/// Refuse an action missing what its kind needs.
+/// A name the action runs on must read exactly as the gate shows it.
+fn plain(what: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() || one_line(value, 80) != value {
+        Err(format!(
+            "`{what}` must be one plain line of at most 80 characters, with no hidden characters"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuse an action missing what its kind needs, or naming its targets in
+/// a way the person deciding would not see as written.
 pub fn check(p: &ActParams) -> Result<(), String> {
+    plain("project", &p.project)?;
+    plain("task", &p.task)?;
+    for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
+        if let Some(v) = value {
+            plain(what, v)?;
+        }
+    }
     match p.kind.as_str() {
         "requeue" | "start-run" => Ok(()),
         "reassign" if p.assignee.as_deref().is_some_and(|a| !a.trim().is_empty()) => Ok(()),
@@ -84,12 +103,26 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
 }
 
+/// Characters that change how text reads without being seen: controls,
+/// line and paragraph separators, zero-width and bidi marks, and the like.
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c as u32,
+            0x00AD | 0x061C | 0x180E | 0x200B..=0x200F | 0x2028..=0x202E
+            | 0x2060..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0xE0000..=0xE007F)
+}
+
 /// Free text the Overseer wrote, made safe to show a person as one line:
-/// control characters and line breaks become spaces, and it is cut short.
+/// hidden characters become spaces, the quote marks the gate wraps its
+/// words in become plain quotes, and it is cut short.
 pub fn one_line(text: &str, max: usize) -> String {
     let flat: String = text
         .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| match c {
+            c if hidden(c) => ' ',
+            '«' | '»' => '"',
+            c => c,
+        })
         .collect();
     let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() > max {

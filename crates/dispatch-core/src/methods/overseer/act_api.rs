@@ -170,8 +170,19 @@ fn take(
     record(kernel, id, state, &outcome, tell.then_some(text.as_str()))
 }
 
-fn ask_to_act(board: &Board, ctx: &Ctx<'_>, p: &ActParams) -> Result<Action, RpcError> {
-    act::check(p).map_err(RpcError::invalid_params)?;
+fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Action, RpcError> {
+    act::check(asked).map_err(RpcError::invalid_params)?;
+    // Pin the project now: the action stored, shown and later carried out
+    // names it by id, so a rename between asking and approving changes
+    // nothing.
+    let project = ctx
+        .kernel
+        .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
+    let pinned = ActParams {
+        project: project.id.clone(),
+        ..asked.clone()
+    };
+    let p = &pinned;
     let conversation = match ctx.caller.session_row() {
         Some(_) => Some(role::mine(ctx)?.id),
         None => None,
@@ -198,9 +209,6 @@ fn ask_to_act(board: &Board, ctx: &Ctx<'_>, p: &ActParams) -> Result<Action, Rpc
     }
     // The gate carries the whole action, so the person sees each part's
     // body and writes and the project it resolves to, not just the line.
-    let project = ctx
-        .kernel
-        .read(|conn| crate::methods::project::resolve(conn, &p.project))?;
     let sent = ctx.kernel.call(
         ctx.caller,
         "gate.ask",
