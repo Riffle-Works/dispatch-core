@@ -1,0 +1,195 @@
+//! Linking projects across your machines.
+//!
+//! The home side: `link.hello` brings a linked core up to the home's log (as
+//! entries, or a snapshot when too far behind) and `link.submit` sequences a
+//! linked core's change. The linking side: `project.link` registers a
+//! project whose home is another machine.
+
+use std::sync::Arc;
+
+use home::Command;
+use kernel::methods::{Ctx, MethodTable, event, method};
+use kernel::rpc::RpcError;
+use link::{CatchUp, MAX_CATCH_UP, catch_up};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::project::{self, Home, Project};
+use super::task::board::Board;
+use crate::links::Links;
+use crate::links::worker::{BoardReset, LinkRefused};
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct HelloParams {
+    /// The project, by its id here.
+    project: String,
+    /// The last log entry the caller holds.
+    after: u64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Hello {
+    /// The entries after `after`, when the caller is close enough.
+    entries: Vec<Value>,
+    /// The whole board, when the caller is too far behind.
+    snapshot: Option<Value>,
+    /// The last entry in the home's log.
+    last: u64,
+    /// Whether more entries follow those sent.
+    more: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SubmitParams {
+    project: String,
+    /// The change's id, made where it was made; sent twice, applied once.
+    cid: String,
+    actor: String,
+    /// A board command, as `home` defines it.
+    command: Value,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Submitted {
+    /// The rules' answer, as `home` defines it.
+    ack: Value,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LinkParams {
+    /// The machine the project's home is on.
+    machine: String,
+    /// The project there: its id or name.
+    project: String,
+    /// The folder here that holds your copy of its code.
+    path: String,
+    /// A name here. Defaults to its name there.
+    name: Option<String>,
+}
+
+/// A project whose home is this core, or a refusal naming where it is.
+fn home_here(ctx: &Ctx<'_>, key: &str) -> Result<Project, RpcError> {
+    let project = ctx.kernel.read(|conn| project::resolve(conn, key))?;
+    if let Some(home) = &project.home {
+        return Err(RpcError::conflict(format!(
+            "project `{}` is not at home here; its home is on `{}`",
+            project.name, home.machine
+        )));
+    }
+    Ok(project)
+}
+
+fn json<T: Serialize>(value: &T) -> Result<Value, RpcError> {
+    serde_json::to_value(value).map_err(|e| RpcError::internal(e.to_string()))
+}
+
+fn hello(board: &Board, ctx: &Ctx<'_>, p: &HelloParams) -> Result<Hello, RpcError> {
+    let project = home_here(ctx, &p.project)?;
+    board.homes.with(&project.id, |log| {
+        let last = log.last();
+        match catch_up(p.after, log.oldest()?, last) {
+            CatchUp::Snapshot => Ok(Hello {
+                entries: vec![],
+                snapshot: Some(json(&log.snapshot()?)?),
+                last,
+                more: false,
+            }),
+            CatchUp::Entries => {
+                let limit = u32::try_from(MAX_CATCH_UP).unwrap_or(u32::MAX);
+                let entries = log.entries_after(p.after, limit)?;
+                let more = entries.last().is_some_and(|e| e.n < last);
+                let entries = entries.iter().map(json).collect::<Result<_, _>>()?;
+                Ok(Hello {
+                    entries,
+                    snapshot: None,
+                    last,
+                    more,
+                })
+            }
+        }
+    })
+}
+
+pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
+    table.add_event(event::<BoardReset>(
+        "board.reset",
+        "A linked project's board moved in a way only a fresh snapshot shows.",
+        "Drop every task and claim of `project`, then subscribe again for a fresh snapshot.",
+    ));
+    table.add_event(event::<LinkRefused>(
+        "link.refused",
+        "A change made here while away from a project's home was refused when it arrived.",
+        "Nothing to apply; tell the person. A board.reset follows.",
+    ));
+    let b = board.clone();
+    table.add(method(
+        "link.hello",
+        "For a linked core: the entries of a project's log after `after`, or a snapshot.",
+        move |ctx, p: HelloParams| hello(&b, ctx, &p),
+    ));
+    let b = board.clone();
+    table.add(method(
+        "link.submit",
+        "For a linked core: sequence one of its changes to a project here.",
+        move |ctx, p: SubmitParams| {
+            let project = home_here(ctx, &p.project)?;
+            let command: Command = serde_json::from_value(p.command)
+                .map_err(|e| RpcError::invalid_params(format!("command: {e}")))?;
+            let ack = b.submit_as(ctx, &project, &p.cid, &p.actor, &command)?;
+            Ok(Submitted { ack: json(&ack)? })
+        },
+    ));
+    let l = links.clone();
+    table.add(
+        method(
+            "project.link",
+            "Add a project whose home is on another of your machines.\n\nThis machine keeps a \
+             full copy of its board and queues changes made here while the home is out of reach.",
+            move |ctx, p: LinkParams| {
+                let remote = l.call(&p.machine, "project.list", serde_json::json!({}))?;
+                let found = remote["projects"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|r| r["id"] == p.project.as_str() || r["name"] == p.project.as_str());
+                let found = found.ok_or_else(|| {
+                    RpcError::not_found(format!("`{}` has no project `{}`", p.machine, p.project))
+                })?;
+                if found.get("home").is_some_and(|h| !h.is_null()) {
+                    return Err(RpcError::conflict(format!(
+                        "`{}` is itself linked there; link to its home instead",
+                        p.project
+                    )));
+                }
+                let path = project::canonical_dir(&p.path)?;
+                let name = match p.name {
+                    Some(name) => project::check_name(&name)?,
+                    None => found["name"].as_str().unwrap_or("linked").to_owned(),
+                };
+                let home = Home {
+                    machine: p.machine.clone(),
+                    project: found["id"].as_str().unwrap_or_default().to_owned(),
+                };
+                let added = ctx
+                    .kernel
+                    .write(|w| project::insert(w, &path, &name, Some(home)))?;
+                l.poke(&p.machine);
+                Ok(added)
+            },
+        )
+        .paths(&["path"])
+        .render(|v| {
+            format!(
+                "Linked {} to its home on {}.",
+                v["name"].as_str().unwrap_or(""),
+                v["home"]["machine"].as_str().unwrap_or("")
+            )
+        }),
+    );
+}

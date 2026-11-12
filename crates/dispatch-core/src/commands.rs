@@ -35,11 +35,12 @@ pub const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         words: &["connect"],
-        usage: "connect",
+        usage: "connect [--no-start]",
         doc: "Carry the API over stdin and stdout, starting the core if needed.\n\n\
               One JSON-RPC message per line. A line that is not JSON is plain mode: \
               `project.list` or `project.add {\"path\":\"/src/app\"}`. \
-              `ssh box dispatch-core connect` reaches another machine's core.",
+              `ssh box dispatch-core connect` reaches another machine's core. \
+              With --no-start, fail instead of starting a core that is not running.",
     },
     Builtin {
         words: &["call"],

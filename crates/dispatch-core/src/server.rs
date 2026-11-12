@@ -8,6 +8,7 @@ use kernel::methods::{Caller, Transport};
 use kernel::rpc::RpcError;
 use kernel::{CoreInfo, Kernel};
 
+use crate::links::Links;
 use crate::paths::Paths;
 use crate::{lifecycle, methods, platform};
 
@@ -43,12 +44,15 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     };
     std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
+    let links = Links::new();
+    let (table, homes) = methods::table(paths.dir.join("projects"), &links);
     let kernel = Arc::new(Kernel::open(
         info(paths),
-        methods::table(paths.dir.join("projects")),
+        table,
         &paths.db,
         EventConfig::default(),
     )?);
+    links.start(kernel.clone(), homes);
     let listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",

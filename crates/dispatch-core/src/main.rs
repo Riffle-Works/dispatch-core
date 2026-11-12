@@ -10,6 +10,7 @@ mod connect;
 mod generated;
 mod homes;
 mod lifecycle;
+mod links;
 mod methods;
 mod output;
 mod paths;
@@ -214,6 +215,7 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             drop(lifecycle::connect_or_start(&paths)?);
             connect::run(&paths)
         }
+        (["connect"], ["--no-start"]) => connect::run(&Paths::from_env()?),
         (["call"], [method, rest @ ..]) => {
             let params: Value = match rest {
                 [] => Value::Object(Map::new()),

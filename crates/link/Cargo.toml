@@ -1,0 +1,18 @@
+[package]
+name = "link"
+description = "One person's machines as one: catching up with a home, and the local view with queued changes on top."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+home = { workspace = true }
+sequence = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

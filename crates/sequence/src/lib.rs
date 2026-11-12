@@ -15,8 +15,8 @@ use std::path::Path;
 use kernel::rpc::{ErrorKind, RpcError};
 use kernel::store::{Migration, Store};
 use rusqlite::{Connection, OptionalExtension};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 /// Commands between two checkpoints of the state.
 pub const CHECKPOINT_EVERY: u64 = 200;
@@ -76,6 +76,28 @@ pub trait Rules {
         stamp: &Stamp,
         command: &Self::Command,
     ) -> Outcome<Self::Ack, Self::Event>;
+}
+
+/// One command as the log holds it, for replicating a log to another core.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    /// Its place in the log.
+    pub n: u64,
+    pub cid: String,
+    pub at_ms: i64,
+    pub actor: String,
+    pub command: serde_json::Value,
+}
+
+/// A whole state at a point in the log, for a replica too far behind to
+/// replay the entries it missed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub n: u64,
+    pub head: u64,
+    pub state: serde_json::Value,
 }
 
 /// The answer to a submitted command.
@@ -262,6 +284,111 @@ impl<R: Rules> Sequencer<R> {
             ),
         )?;
         Ok(())
+    }
+
+    /// Up to `limit` entries after `after`, in order. Entries before the
+    /// oldest checkpoint a replica restored from are not here.
+    pub fn entries_after(&self, after: u64, limit: u32) -> Result<Vec<Entry>, RpcError> {
+        let mut stmt = self.store.conn().prepare(
+            "SELECT n, cid, at_ms, actor, command FROM commands WHERE n > ?1 ORDER BY n LIMIT ?2",
+        )?;
+        let rows = stmt.query_map((sql(after), limit), |r| {
+            Ok((
+                unsql(r.get::<_, i64>(0)?),
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (n, cid, at_ms, actor, command) = row?;
+            let command = serde_json::from_str(&command).map_err(|e| json_err(&e))?;
+            out.push(Entry {
+                n,
+                cid,
+                at_ms,
+                actor,
+                command,
+            });
+        }
+        Ok(out)
+    }
+
+    /// The oldest entry this log can still serve; earlier ones were replaced
+    /// by a restored snapshot.
+    pub fn oldest(&self) -> Result<u64, RpcError> {
+        let n: Option<i64> =
+            self.store
+                .conn()
+                .query_row("SELECT min(n) FROM commands", [], |r| r.get(0))?;
+        Ok(n.map_or(self.n + 1, unsql))
+    }
+
+    /// Apply an entry another core sequenced, at the place it gave it. Used
+    /// by a replica, which never sequences commands itself.
+    pub fn append(&mut self, entry: &Entry) -> Result<Submitted<R::Ack, R::Event>, RpcError> {
+        if entry.n != self.n + 1 {
+            return Err(RpcError::conflict(format!(
+                "entry {} does not follow this log, which ends at {}",
+                entry.n, self.n
+            )));
+        }
+        let command: R::Command =
+            serde_json::from_value(entry.command.clone()).map_err(|e| json_err(&e))?;
+        let stamp = Stamp {
+            seq: self.head + 1,
+            at_ms: entry.at_ms,
+            actor: entry.actor.clone(),
+            cid: entry.cid.clone(),
+        };
+        let outcome = R::apply(&mut self.state, &stamp, &command);
+        if let Err(err) = self.store_command(entry.n, &stamp, &command, &outcome.ack) {
+            (self.state, self.head, self.n) = load::<R>(&self.store)?;
+            return Err(err);
+        }
+        self.n = entry.n;
+        if outcome.changed {
+            self.head = stamp.seq;
+        }
+        if self.n.is_multiple_of(CHECKPOINT_EVERY) {
+            self.checkpoint()?;
+        }
+        Ok(Submitted {
+            ack: outcome.ack,
+            events: outcome.events,
+            head: self.head,
+            duplicate: false,
+        })
+    }
+
+    /// The whole state now.
+    pub fn snapshot(&self) -> Result<Snapshot, RpcError> {
+        Ok(Snapshot {
+            n: self.n,
+            head: self.head,
+            state: serde_json::to_value(&self.state).map_err(|e| json_err(&e))?,
+        })
+    }
+
+    /// Replace this log with a snapshot: its entries are dropped and the
+    /// snapshot becomes the checkpoint later entries follow.
+    pub fn restore(&mut self, snapshot: &Snapshot) -> Result<(), RpcError> {
+        let state: R::State =
+            serde_json::from_value(snapshot.state.clone()).map_err(|e| json_err(&e))?;
+        self.store
+            .conn()
+            .execute_batch("DELETE FROM commands; DELETE FROM checkpoints;")?;
+        self.state = state;
+        self.head = snapshot.head;
+        self.n = snapshot.n;
+        self.checkpoint()
+    }
+
+    /// The number of the last entry in the log.
+    pub fn last(&self) -> u64 {
+        self.n
     }
 
     /// Write the current state as a checkpoint.

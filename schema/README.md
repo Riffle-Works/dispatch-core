@@ -76,8 +76,10 @@ phases add rows, never a second mechanism.
 <!-- events:start -->
 | Event | Fields | Apply to the snapshot |
 | --- | --- | --- |
+| `board.reset` | `project` | Drop every task and claim of `project`, then subscribe again for a fresh snapshot. |
 | `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
+| `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |

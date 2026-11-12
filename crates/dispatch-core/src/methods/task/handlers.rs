@@ -40,7 +40,7 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
         fields: full,
     };
     let (renamed, _) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
-    let task = board.task(&project, renamed.as_deref().unwrap_or(&id))?;
+    let task = board.task(ctx, &project, renamed.as_deref().unwrap_or(&id))?;
     Ok(Created { task, renamed })
 }
 
@@ -69,7 +69,7 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
     };
     let (_, stale) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
     Ok(SetResult {
-        task: board.task(&project, &p.id)?,
+        task: board.task(ctx, &project, &p.id)?,
         stale,
     })
 }
@@ -90,15 +90,16 @@ pub fn append(
         entry,
     };
     applied(board.submit(ctx, &project, &cid_or_new(cid), &command)?)?;
-    board.read(&project, |log| {
-        let task = log
-            .state()
-            .live(id)
-            .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
-        task.records
-            .last()
-            .cloned()
-            .ok_or_else(|| RpcError::internal("the record was not kept"))
+    ctx.kernel.read(|conn| {
+        board.read(conn, &project, |state, _| {
+            let task = state
+                .live(id)
+                .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
+            task.records
+                .last()
+                .cloned()
+                .ok_or_else(|| RpcError::internal("the record was not kept"))
+        })
     })
 }
 

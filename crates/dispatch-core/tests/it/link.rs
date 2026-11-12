@@ -1,0 +1,320 @@
+//! Phase 5: two of your machines share a project. Two cores in separate
+//! sessions joined by a pipe are two machines as far as the link can tell;
+//! stopping the home core cuts the link.
+
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::common::{BIN, Session};
+
+/// Two cores, `home` and `away`. Away reaches home through a pipe that only
+/// connects while `flag` exists, so a test can cut the link while both cores
+/// keep working.
+struct Pair {
+    home: Session,
+    away: Session,
+    home_folder: tempfile::TempDir,
+    away_folder: tempfile::TempDir,
+    flag: std::path::PathBuf,
+}
+
+fn json_out(cmd: &mut Command) -> Value {
+    let out = cmd.arg("--json").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{cmd:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+impl Pair {
+    fn new() -> Pair {
+        let home = Session::new();
+        let mut away = Session::new();
+        away.name = "away".into();
+        let home_folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+        let away_folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+        let flag = away.home.path().join("link-up");
+        std::fs::write(&flag, "").unwrap();
+        let pair = Pair {
+            home,
+            away,
+            home_folder,
+            away_folder,
+            flag,
+        };
+        pair.on_home(&[
+            "project",
+            "add",
+            pair.home_folder.path().to_str().unwrap(),
+            "--name",
+            "shared",
+        ]);
+        // The pipe: the home core's `connect`, which never starts a core.
+        let home_dir = pair.home.home.path().to_str().unwrap().to_owned();
+        let script = format!(
+            "test -e '{}' && exec env DISPATCH_SESSION=test DISPATCH_CORE_HOME='{home_dir}' '{BIN}' connect --no-start",
+            pair.flag.display()
+        );
+        let mut add = pair.away.command();
+        add.args(["machine", "add", "homebox"]);
+        for word in ["sh", "-c", &script] {
+            add.args(["--command", word]);
+        }
+        json_out(&mut add);
+        pair.wait_for_link("up");
+        pair.on_away(&[
+            "project",
+            "link",
+            "--machine",
+            "homebox",
+            "--project",
+            "shared",
+            "--path",
+            pair.away_folder.path().to_str().unwrap(),
+        ]);
+        pair
+    }
+
+    fn on_home(&self, args: &[&str]) -> Value {
+        json_out(
+            self.home
+                .command()
+                .current_dir(self.home_folder.path())
+                .args(args),
+        )
+    }
+
+    fn on_away(&self, args: &[&str]) -> Value {
+        json_out(
+            self.away
+                .command()
+                .current_dir(self.away_folder.path())
+                .args(args),
+        )
+    }
+
+    fn wait_for_link(&self, state: &str) {
+        wait_until(&format!("homebox to be {state}"), || {
+            self.on_away(&["machine", "list"])["machines"][0]["status"]["state"] == state
+        });
+    }
+
+    /// Titles and statuses, in id order, as each machine shows them.
+    fn board(&self, away: bool) -> Vec<(String, String, String)> {
+        let list = if away {
+            self.on_away(&["task", "list", "--all"])
+        } else {
+            self.on_home(&["task", "list", "--all"])
+        };
+        list["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["id"].as_str().unwrap().to_owned(),
+                    t["fields"]["title"].as_str().unwrap().to_owned(),
+                    t["fields"]["status"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn wait_same_board(&self) {
+        wait_until("both machines to show the same board", || {
+            self.board(true) == self.board(false)
+        });
+    }
+
+    /// Cut the link: no new pipe connects, and restarting the home core
+    /// closes the open one. Both cores keep working.
+    fn cut(&self) {
+        std::fs::remove_file(&self.flag).unwrap();
+        json_out(self.home.command().args(["core", "restart"]));
+        self.wait_for_link("down");
+    }
+
+    fn restore(&self) {
+        std::fs::write(&self.flag, "").unwrap();
+        self.wait_for_link("up");
+    }
+}
+
+fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ready() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn id_of(created: &Value) -> String {
+    created["task"]["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_dropped_pipe_reconnects_by_itself_and_says_so() {
+    let pair = Pair::new();
+    json_out(pair.home.command().args(["core", "stop"]));
+    pair.wait_for_link("down");
+    let down = pair.on_away(&["machine", "list"]);
+    assert!(down["machines"][0]["status"]["error"].is_string(), "{down}");
+    // Any command starts the home core again; the link finds it by itself.
+    pair.on_home(&["project", "list"]);
+    pair.wait_for_link("up");
+}
+
+#[test]
+fn two_cores_editing_one_board_end_with_the_same_board() {
+    let pair = Pair::new();
+    let a = id_of(&pair.on_home(&["task", "create", "from home"]));
+    let b = id_of(&pair.on_away(&["task", "create", "from away"]));
+    pair.on_away(&["task", "set", &a, "--status", "ready"]);
+    pair.on_home(&["task", "set", &b, "--status", "working"]);
+    pair.wait_same_board();
+    let board = pair.board(false);
+    assert_eq!(board.len(), 2);
+    assert!(board.contains(&(a, "from home".into(), "ready".into())));
+    assert!(board.contains(&(b, "from away".into(), "working".into())));
+}
+
+#[test]
+fn edits_made_while_the_link_is_down_arrive_in_order_and_show_at_once() {
+    let pair = Pair::new();
+    let id = id_of(&pair.on_home(&["task", "create", "notes"]));
+    pair.wait_same_board();
+    pair.cut();
+    for n in 1..=5 {
+        pair.on_away(&["task", "comment", &id, &format!("offline {n}")]);
+    }
+    let shown = pair.on_away(&["task", "get", &id]);
+    assert_eq!(shown["pending"], true, "not yet synced");
+    assert_eq!(
+        shown["records"].as_array().unwrap().len(),
+        5,
+        "the local view shows them at once"
+    );
+
+    pair.restore();
+    wait_until("the comments to reach the home", || {
+        pair.on_home(&["task", "get", &id])["records"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 5
+    });
+    let at_home: Vec<Value> = pair.on_home(&["task", "get", &id])["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["entry"].clone())
+        .collect();
+    assert_eq!(
+        at_home,
+        (1..=5)
+            .map(|n| json!(format!("offline {n}")))
+            .collect::<Vec<_>>()
+    );
+    wait_until("the pending mark to clear", || {
+        pair.on_away(&["task", "get", &id])["pending"] == false
+    });
+}
+
+#[test]
+fn an_offline_edit_that_lost_is_dropped_and_leaves_a_note_naming_what_won() {
+    let pair = Pair::new();
+    let created = pair.on_home(&["task", "create", "t-9", "--status", "ready"]);
+    let id = id_of(&created);
+    let rev = created["task"]["revs"]["status"]
+        .as_u64()
+        .unwrap()
+        .to_string();
+    let base = format!(r#"{{"status":{rev}}}"#);
+    pair.wait_same_board();
+    pair.cut();
+    // Away, offline, moves it to review against the rev it saw.
+    pair.on_away(&["task", "set", &id, "--status", "review", "--base", &base]);
+    assert_eq!(
+        pair.on_away(&["task", "get", &id])["fields"]["status"],
+        "review"
+    );
+    // Meanwhile at home, someone moves it on first.
+    pair.on_home(&["task", "set", &id, "--status", "landed", "--base", &base]);
+    pair.restore();
+    wait_until("the home's answer to reach away", || {
+        let shown = pair.on_away(&["task", "get", &id]);
+        shown["fields"]["status"] == "landed" && shown["pending"] == false
+    });
+    let records = pair.on_home(&["task", "get", &id])["records"].clone();
+    let note = records[0]["entry"].as_str().unwrap();
+    assert!(note.contains(r#"status = "landed""#), "{note}");
+    assert_eq!(records[0]["actor"], "system:link");
+}
+
+#[test]
+fn an_offline_claim_that_is_refused_warns_and_changes_nothing_else() {
+    let pair = Pair::new();
+    let id = id_of(&pair.on_home(&["task", "create", "contested"]));
+    pair.wait_same_board();
+    pair.cut();
+    let claim = pair.on_away(&["task", "claim", &id, "--holder", "away-run"]);
+    assert_eq!(
+        claim["holder"], "away-run",
+        "unconfirmed, but held here for now"
+    );
+    pair.on_home(&["task", "claim", &id, "--holder", "home-run"]);
+    pair.restore();
+    wait_until("the refused claim to settle", || {
+        pair.on_away(&["task", "get", &id])["pending"] == false
+    });
+    let note = pair.on_home(&["task", "get", &id])["records"][0]["entry"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(note.contains("`home-run` holds the task"), "{note}");
+}
+
+/// Send many commands to a core through one `connect`, so a long log is
+/// quick to make.
+fn many_comments(session: &Session, folder: &Path, id: &str, count: usize) {
+    let mut child = session
+        .command()
+        .current_dir(folder)
+        .args(["connect"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let project = folder.canonicalize().unwrap().to_str().unwrap().to_owned();
+    let mut stdin = child.stdin.take().unwrap();
+    for n in 0..count {
+        let req = json!({ "jsonrpc": "2.0", "id": n, "method": "task.comment",
+                          "params": { "project": project, "id": id, "text": format!("c{n}") } });
+        writeln!(stdin, "{req}").unwrap();
+    }
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn a_core_that_was_away_for_a_long_time_catches_up_from_a_snapshot() {
+    let pair = Pair::new();
+    let id = id_of(&pair.on_home(&["task", "create", "busy"]));
+    pair.wait_same_board();
+    pair.cut();
+    many_comments(&pair.home, pair.home_folder.path(), &id, 2100);
+    pair.restore();
+    wait_until("away to catch up", || {
+        pair.on_away(&["task", "get", &id])["records"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 2100
+    });
+}

@@ -2,7 +2,7 @@
 //! acting, minting ids, turning refusals into errors, and re-emitting the
 //! rules' events into the kernel's log.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,13 +13,18 @@ use home::{Ack, Command, FieldState, HomeEvent, Refusal};
 use kernel::Write;
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
+use link::{Queued, local_view};
+use rusqlite::Connection;
 use serde_json::Value;
 
 use super::types::{
     ClaimGrantedEvent, ClaimReleasedEvent, TaskAppendedEvent, TaskFieldsEvent, TaskRemovedEvent,
     TaskView, view,
 };
-use crate::homes::{Homes, Log};
+use crate::homes::Homes;
+use crate::links::Links;
+use crate::links::outbox;
+use crate::links::worker::BoardReset;
 use crate::methods::project::{self, Project};
 
 /// Who is acting. Phase 1 trusts the socket, so it is this machine's user.
@@ -160,6 +165,7 @@ pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<
 #[derive(Debug, Clone)]
 pub struct Board {
     pub homes: Arc<Homes>,
+    pub links: Arc<Links>,
 }
 
 impl Board {
@@ -179,7 +185,9 @@ impl Board {
         self.submit_as(ctx, project, cid, &actor(), command)
     }
 
-    /// The same, as a given actor (an import acts as `import`).
+    /// The same, as a given actor (an import acts as `import`). A project
+    /// whose home is another machine gets the change queued for its home,
+    /// after checking it against what this machine shows.
     pub fn submit_as(
         &self,
         ctx: &Ctx<'_>,
@@ -188,6 +196,9 @@ impl Board {
         actor: &str,
         command: &Command,
     ) -> Result<Ack, RpcError> {
+        if let Some(home) = &project.home {
+            return self.queue(ctx, project, &home.machine, cid, actor, command);
+        }
         ctx.kernel.write(|w| {
             let out = self.homes.with(&project.id, |log| {
                 log.submit(cid, actor, kernel::now_ms(), command)
@@ -197,21 +208,88 @@ impl Board {
         })
     }
 
-    pub fn read<T>(
+    /// Queue a change to a linked project. The local view answers at once;
+    /// a change it already refuses is refused here and never queued.
+    fn queue(
         &self,
+        ctx: &Ctx<'_>,
         project: &Project,
-        f: impl FnOnce(&Log) -> Result<T, RpcError>,
-    ) -> Result<T, RpcError> {
-        self.homes.with(&project.id, |log| f(log))
+        machine: &str,
+        cid: &str,
+        actor: &str,
+        command: &Command,
+    ) -> Result<Ack, RpcError> {
+        let queued = Queued {
+            cid: cid.to_owned(),
+            actor: actor.to_owned(),
+            at_ms: kernel::now_ms(),
+            command: command.clone(),
+        };
+        let ack = ctx.kernel.write(|w| {
+            let mut outbox = outbox::queued(w.conn(), &project.id)?;
+            if outbox.iter().any(|q| q.cid == cid) {
+                return Ok(Ack::Applied {
+                    seq: 0,
+                    renamed: None,
+                    stale: BTreeMap::new(),
+                });
+            }
+            outbox.push(queued.clone());
+            let (state, head) = self
+                .homes
+                .with(&project.id, |log| Ok((log.state().clone(), log.head())))?;
+            let view = local_view(&state, head, &outbox);
+            if let Some((_, refusal)) = view.doomed.iter().find(|(c, _)| c == cid) {
+                return Ok(Ack::Refused(refusal.clone()));
+            }
+            outbox::queue(w.conn(), &project.id, &queued)?;
+            w.emit(
+                "board.reset",
+                &BoardReset {
+                    project: project.id.clone(),
+                },
+            )?;
+            Ok(Ack::Applied {
+                seq: head,
+                renamed: None,
+                stale: BTreeMap::new(),
+            })
+        })?;
+        self.links.poke(machine);
+        Ok(ack)
     }
 
-    pub fn task(&self, project: &Project, id: &str) -> Result<TaskView, RpcError> {
-        self.read(project, |log| {
-            let task = log
-                .state()
-                .live(id)
-                .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
-            Ok(view(&project.id, id, task, true))
+    /// Read a project's board as this machine shows it, with the tasks that
+    /// carry unsynced changes. `conn` is the machine database (the outbox).
+    pub fn read<T>(
+        &self,
+        conn: &Connection,
+        project: &Project,
+        f: impl FnOnce(&home::Board, &BTreeSet<String>) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        if project.home.is_none() {
+            return self
+                .homes
+                .with(&project.id, |log| f(log.state(), &BTreeSet::new()));
+        }
+        let outbox = outbox::queued(conn, &project.id)?;
+        self.homes.with(&project.id, |log| {
+            if outbox.is_empty() {
+                return f(log.state(), &BTreeSet::new());
+            }
+            let view = local_view(log.state(), log.head(), &outbox);
+            f(&view.board, &view.pending)
+        })
+    }
+
+    pub fn task(&self, ctx: &Ctx<'_>, project: &Project, id: &str) -> Result<TaskView, RpcError> {
+        ctx.kernel.read(|conn| {
+            self.read(conn, project, |board, pending| {
+                let task = board
+                    .live(id)
+                    .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
+                Ok(view(&project.id, id, task, true, pending.contains(id)))
+            })
         })
     }
 }

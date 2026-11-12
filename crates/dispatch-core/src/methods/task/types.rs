@@ -23,9 +23,18 @@ pub struct TaskView {
     pub revs: BTreeMap<String, u64>,
     /// Appended records, oldest first. Empty in lists.
     pub records: Vec<Record>,
+    /// True when what is shown includes a change made here that the
+    /// project's home (on another machine) has not sequenced yet.
+    pub pending: bool,
 }
 
-pub fn view(project: &str, id: &str, task: &home::Task, with_records: bool) -> TaskView {
+pub fn view(
+    project: &str,
+    id: &str,
+    task: &home::Task,
+    with_records: bool,
+    pending: bool,
+) -> TaskView {
     TaskView {
         project: project.to_owned(),
         id: id.to_owned(),
@@ -44,6 +53,7 @@ pub fn view(project: &str, id: &str, task: &home::Task, with_records: bool) -> T
         } else {
             Vec::new()
         },
+        pending,
     }
 }
 

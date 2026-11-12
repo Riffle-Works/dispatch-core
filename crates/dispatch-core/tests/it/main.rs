@@ -3,6 +3,7 @@
 mod cli;
 mod common;
 mod lifecycle;
+mod link;
 mod projects;
 mod socket_and_stdio;
 mod tasks;

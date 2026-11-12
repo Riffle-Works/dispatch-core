@@ -109,6 +109,7 @@ version = "0.1.0"
 dependencies = [
  "home",
  "kernel",
+ "link",
  "nix",
  "rusqlite",
  "schemars",
@@ -315,6 +316,16 @@ dependencies = [
  "cc",
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "link"
+version = "0.1.0"
+dependencies = [
+ "home",
+ "sequence",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

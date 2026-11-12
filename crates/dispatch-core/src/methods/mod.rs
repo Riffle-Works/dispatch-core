@@ -2,8 +2,10 @@
 //! parts and migrations to the one table.
 
 mod import;
+mod link;
+mod machine;
 pub mod project;
-mod task;
+pub(crate) mod task;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,15 +15,19 @@ use kernel::events::EventConfig;
 use kernel::methods::MethodTable;
 
 use crate::homes::Homes;
+use crate::links::Links;
 
 /// The core's whole method table (the kernel adds its own methods to it).
 /// Projects' boards live under `projects_dir`.
-pub fn table(projects_dir: PathBuf) -> MethodTable {
+pub fn table(projects_dir: PathBuf, links: &Arc<Links>) -> (MethodTable, Arc<Homes>) {
     let homes = Arc::new(Homes::new(projects_dir));
     let mut table = MethodTable::new();
     project::register(&mut table, homes.clone());
-    task::register(&mut table, homes);
-    table
+    machine::register(&mut table, links);
+    table.add_migrations(crate::links::outbox::MIGRATIONS);
+    let board = task::register(&mut table, homes.clone(), links.clone());
+    link::register(&mut table, &board, links);
+    (table, homes)
 }
 
 /// The whole API (the core's methods plus the kernel's own) over a scratch
@@ -35,7 +41,7 @@ pub fn api() -> Kernel {
     };
     // No method runs here, so no project database is ever opened.
     let unused = std::env::temp_dir().join("dispatch-core-schema");
-    Kernel::in_memory(info, table(unused), EventConfig::default())
+    Kernel::in_memory(info, table(unused, &Links::new()).0, EventConfig::default())
         .expect("an in-memory store opens")
 }
 

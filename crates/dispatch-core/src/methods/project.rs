@@ -14,15 +14,32 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    id: "project/0001-projects",
-    sql: "CREATE TABLE projects (
-              id TEXT PRIMARY KEY,
-              name TEXT NOT NULL UNIQUE,
-              path TEXT NOT NULL UNIQUE,
-              added_at_ms INTEGER NOT NULL
-          );",
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "project/0001-projects",
+        sql: "CREATE TABLE projects (
+                  id TEXT PRIMARY KEY,
+                  name TEXT NOT NULL UNIQUE,
+                  path TEXT NOT NULL UNIQUE,
+                  added_at_ms INTEGER NOT NULL
+              );",
+    },
+    Migration {
+        id: "project/0002-home",
+        sql: "ALTER TABLE projects ADD COLUMN home_machine TEXT;
+              ALTER TABLE projects ADD COLUMN home_project TEXT;",
+    },
+];
+
+/// Where a linked project's home is: another machine's core.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Home {
+    /// The machine, as `machine list` names it.
+    pub machine: String,
+    /// The project's id on that machine.
+    pub project: String,
+}
 
 /// A registered project.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -36,6 +53,10 @@ pub struct Project {
     pub path: String,
     /// When it was added, in milliseconds since the Unix epoch.
     pub added_at_ms: i64,
+    /// Set when the project's home is another machine; absent when it is
+    /// this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<Home>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -139,7 +160,7 @@ pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Hom
 }
 
 /// Resolve `raw` to an absolute folder that exists.
-fn canonical_dir(raw: &str) -> Result<PathBuf, RpcError> {
+pub fn canonical_dir(raw: &str) -> Result<PathBuf, RpcError> {
     let path = Path::new(raw);
     if !path.is_absolute() {
         return Err(
@@ -156,7 +177,7 @@ fn canonical_dir(raw: &str) -> Result<PathBuf, RpcError> {
     Ok(resolved)
 }
 
-fn check_name(name: &str) -> Result<String, RpcError> {
+pub fn check_name(name: &str) -> Result<String, RpcError> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.len() > 100 || trimmed.chars().any(char::is_control) {
         return Err(RpcError::invalid_params(
@@ -166,7 +187,7 @@ fn check_name(name: &str) -> Result<String, RpcError> {
     Ok(trimmed.to_owned())
 }
 
-fn default_name(path: &Path) -> Result<String, RpcError> {
+pub fn default_name(path: &Path) -> Result<String, RpcError> {
     let base = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -189,10 +210,17 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
         name: row.get(1)?,
         path: row.get(2)?,
         added_at_ms: row.get(3)?,
+        home: match (
+            row.get::<_, Option<String>>(4)?,
+            row.get::<_, Option<String>>(5)?,
+        ) {
+            (Some(machine), Some(project)) => Some(Home { machine, project }),
+            _ => None,
+        },
     })
 }
 
-const COLUMNS: &str = "id, name, path, added_at_ms";
+const COLUMNS: &str = "id, name, path, added_at_ms, home_machine, home_project";
 
 fn list(conn: &Connection) -> Result<Vec<Project>, RpcError> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM projects ORDER BY name"))?;
@@ -245,6 +273,16 @@ fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcError> {
 }
 
 fn add(w: &mut Write<'_>, path: &Path, name: &str) -> Result<Project, RpcError> {
+    insert(w, path, name, None)
+}
+
+/// Register a project, here or linked to a home on another machine.
+pub fn insert(
+    w: &mut Write<'_>,
+    path: &Path,
+    name: &str,
+    home: Option<Home>,
+) -> Result<Project, RpcError> {
     let path = path_text(path)?;
     if let Some(existing) = find(w.conn(), &path)? {
         return Err(
@@ -264,14 +302,18 @@ fn add(w: &mut Write<'_>, path: &Path, name: &str) -> Result<Project, RpcError> 
         name: name.to_owned(),
         path,
         added_at_ms: kernel::now_ms(),
+        home,
     };
     w.conn().execute(
-        "INSERT INTO projects (id, name, path, added_at_ms) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO projects (id, name, path, added_at_ms, home_machine, home_project)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         (
             &project.id,
             &project.name,
             &project.path,
             project.added_at_ms,
+            project.home.as_ref().map(|h| &h.machine),
+            project.home.as_ref().map(|h| &h.project),
         ),
     )?;
     w.emit(
@@ -361,7 +403,13 @@ mod tests {
             session: "t".into(),
         };
         let dir = std::env::temp_dir().join("dispatch-core-project-tests");
-        Kernel::in_memory(info, super::super::table(dir), EventConfig::default()).unwrap()
+        let links = crate::links::Links::new();
+        Kernel::in_memory(
+            info,
+            super::super::table(dir, &links).0,
+            EventConfig::default(),
+        )
+        .unwrap()
     }
 
     fn call(k: &Kernel, method: &str, params: Value) -> Result<Value, kernel::rpc::RpcError> {

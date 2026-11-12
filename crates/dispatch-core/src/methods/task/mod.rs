@@ -6,7 +6,7 @@
 //! re-emitted into the kernel's log, with the project they belong to, so
 //! `events.subscribe` carries the board.
 
-mod board;
+pub(crate) mod board;
 mod handlers;
 mod render;
 mod types;
@@ -20,6 +20,7 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use crate::homes::{Homes, status_model};
+use crate::links::Links;
 use crate::methods::import::ImportParams;
 use crate::methods::project;
 use board::{Board, applied, cid_or_new};
@@ -39,12 +40,13 @@ fn add(table: &mut MethodTable, def: MethodDef) {
 }
 
 /// Add the task methods, events and snapshot parts.
-pub fn register(table: &mut MethodTable, homes: Arc<Homes>) {
-    register_events(table, &homes);
-    let board = Board { homes };
+pub fn register(table: &mut MethodTable, homes: Arc<Homes>, links: Arc<Links>) -> Board {
+    let board = Board { homes, links };
+    register_events(table, &board);
     register_reads(table, &board);
     register_edits(table, &board);
     register_claims(table, &board);
+    board
 }
 
 /// Methods that read the board.
@@ -55,7 +57,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
         method(
             "task.get",
             "Show a task, with its records.",
-            move |ctx, p: GetParams| b.task(&Board::project(ctx, &p.project)?, &p.id),
+            move |ctx, p: GetParams| b.task(ctx, &Board::project(ctx, &p.project)?, &p.id),
         )
         .positional(&["id"])
         .render(render_full),
@@ -69,15 +71,16 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             move |ctx, p: ListParams| {
                 let project = Board::project(ctx, &p.project)?;
                 let model = status_model(std::path::Path::new(&project.path))?;
-                let tasks = b.read(&project, |log| {
-                    Ok(log
-                        .state()
-                        .tasks
-                        .iter()
-                        .filter(|(_, t)| !t.removed)
-                        .map(|(id, t)| view(&project.id, id, t, false))
-                        .filter(|t| matches(t, &p, &model))
-                        .collect())
+                let tasks = ctx.kernel.read(|conn| {
+                    b.read(conn, &project, |state, pending| {
+                        Ok(state
+                            .tasks
+                            .iter()
+                            .filter(|(_, t)| !t.removed)
+                            .map(|(id, t)| view(&project.id, id, t, false, pending.contains(id)))
+                            .filter(|t| matches(t, &p, &model))
+                            .collect())
+                    })
                 })?;
                 Ok(TaskList { tasks })
             },
@@ -94,13 +97,15 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             move |ctx, p: NextParams| {
                 let project = Board::project(ctx, &p.project)?;
                 let model = status_model(std::path::Path::new(&project.path))?;
-                let mut tasks = b.read(&project, |log| {
-                    Ok(next::rank(
-                        log.state(),
-                        &model,
-                        Weights::default(),
-                        kernel::now_ms(),
-                    ))
+                let mut tasks = ctx.kernel.read(|conn| {
+                    b.read(conn, &project, |state, _| {
+                        Ok(next::rank(
+                            state,
+                            &model,
+                            Weights::default(),
+                            kernel::now_ms(),
+                        ))
+                    })
                 })?;
                 tasks.truncate(p.limit.unwrap_or(10) as usize);
                 Ok(NextList { tasks })
@@ -205,12 +210,14 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
                     writes: p.writes.unwrap_or_default(),
                 };
                 applied(b.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
-                b.read(&project, |log| {
-                    log.state()
-                        .claims
-                        .get(&p.id)
-                        .cloned()
-                        .ok_or_else(|| RpcError::internal("the claim was not kept"))
+                ctx.kernel.read(|conn| {
+                    b.read(conn, &project, |state, _| {
+                        state
+                            .claims
+                            .get(&p.id)
+                            .cloned()
+                            .ok_or_else(|| RpcError::internal("the claim was not kept"))
+                    })
                 })
             },
         )
@@ -269,7 +276,7 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
     );
 }
 
-fn register_events(table: &mut MethodTable, homes: &Arc<Homes>) {
+fn register_events(table: &mut MethodTable, board: &Board) {
     table.add_event(event::<TaskFieldsEvent>(
         "task.created",
         "A task was created.",
@@ -300,29 +307,29 @@ fn register_events(table: &mut MethodTable, homes: &Arc<Homes>) {
         "A claim ended.",
         "Remove the claim for {project, task} from `claims`.",
     ));
-    let h = homes.clone();
+    let b = board.clone();
     table.add_snapshot(snapshot("tasks", move |conn| {
         let mut tasks: Vec<TaskView> = Vec::new();
         for project in project::all(conn)? {
-            h.with(&project.id, |log| {
+            b.read(conn, &project, |state, pending| {
                 tasks.extend(
-                    log.state()
+                    state
                         .tasks
                         .iter()
                         .filter(|(_, t)| !t.removed)
-                        .map(|(id, t)| view(&project.id, id, t, true)),
+                        .map(|(id, t)| view(&project.id, id, t, true, pending.contains(id))),
                 );
                 Ok(())
             })?;
         }
         Ok(tasks)
     }));
-    let h = homes.clone();
+    let b = board.clone();
     table.add_snapshot(snapshot("claims", move |conn| {
         let mut claims: Vec<ProjectClaim> = Vec::new();
         for project in project::all(conn)? {
-            h.with(&project.id, |log| {
-                claims.extend(log.state().claims.values().map(|c| ProjectClaim {
+            b.read(conn, &project, |state, _| {
+                claims.extend(state.claims.values().map(|c| ProjectClaim {
                     project: project.id.clone(),
                     claim: c.clone(),
                 }));

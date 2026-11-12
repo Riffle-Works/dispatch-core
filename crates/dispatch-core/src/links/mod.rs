@@ -1,0 +1,162 @@
+//! The core's links to its other machines, at run time.
+//!
+//! One worker per machine keeps a pipe open, reconnecting with backoff when
+//! it drops, and every second (or when poked) brings each project whose home
+//! is that machine up to date and sends its outbox. Method handlers, which
+//! are synchronous, reach a worker through [`Links`].
+
+pub mod outbox;
+mod pipe;
+pub mod worker;
+
+use std::collections::BTreeMap;
+use std::sync::mpsc as std_mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use kernel::Kernel;
+use kernel::rpc::{ErrorKind, RpcError};
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::homes::Homes;
+
+/// How a machine's pipe is doing, as `machine list` reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// `up`, `connecting` or `down`.
+    pub state: String,
+    /// Since when, in milliseconds since the Unix epoch.
+    pub since_ms: i64,
+    /// Why it is down, as the pipe reported it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Reconnect attempts since it was last up.
+    pub attempts: u32,
+}
+
+impl Status {
+    fn new(state: &str, error: Option<String>, attempts: u32) -> Status {
+        Status {
+            state: state.into(),
+            since_ms: kernel::now_ms(),
+            error,
+            attempts,
+        }
+    }
+}
+
+/// A request a handler sends to a machine's worker.
+pub enum Msg {
+    /// Re-read the machines table.
+    Refresh,
+    /// Sync this machine now.
+    Poke(String),
+    /// Call a method on a machine and send back its answer.
+    Call {
+        machine: String,
+        method: String,
+        params: Value,
+        reply: std_mpsc::Sender<Result<Value, RpcError>>,
+    },
+}
+
+impl std::fmt::Debug for Msg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Msg::Refresh => f.write_str("Refresh"),
+            Msg::Poke(m) => write!(f, "Poke({m})"),
+            Msg::Call {
+                machine, method, ..
+            } => write!(f, "Call({machine}, {method})"),
+        }
+    }
+}
+
+/// The handle every handler shares.
+#[derive(Debug)]
+pub struct Links {
+    tx: mpsc::UnboundedSender<Msg>,
+    rx: Mutex<Option<mpsc::UnboundedReceiver<Msg>>>,
+    status: Mutex<BTreeMap<String, Status>>,
+}
+
+impl Links {
+    pub fn new() -> Arc<Links> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        Arc::new(Links {
+            tx,
+            rx: Mutex::new(Some(rx)),
+            status: Mutex::new(BTreeMap::new()),
+        })
+    }
+
+    /// Start the workers on the current runtime. Called once by the server
+    /// after the kernel opens; a kernel without it (the schema, tests) just
+    /// never links.
+    pub fn start(self: &Arc<Self>, kernel: Arc<Kernel>, homes: Arc<Homes>) {
+        let rx = self
+            .rx
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(rx) = rx {
+            tokio::spawn(worker::supervise(self.clone(), kernel, homes, rx));
+        }
+    }
+
+    pub fn refresh(&self) {
+        let _ = self.tx.send(Msg::Refresh);
+    }
+
+    pub fn poke(&self, machine: &str) {
+        let _ = self.tx.send(Msg::Poke(machine.to_owned()));
+    }
+
+    /// Call a method on another machine's core and wait for the answer.
+    pub fn call(&self, machine: &str, method: &str, params: Value) -> Result<Value, RpcError> {
+        let (reply, answer) = std_mpsc::channel();
+        let msg = Msg::Call {
+            machine: machine.into(),
+            method: method.into(),
+            params,
+            reply,
+        };
+        self.tx
+            .send(msg)
+            .map_err(|_| RpcError::new(ErrorKind::Unavailable, "links are not running"))?;
+        // A handler runs on the core's runtime. Waiting plainly would block
+        // the thread the woken worker was queued on; `block_in_place` hands
+        // that thread's queued tasks to another first.
+        let wait = || answer.recv_timeout(Duration::from_secs(40));
+        let answer = match tokio::runtime::Handle::try_current() {
+            Ok(_) => tokio::task::block_in_place(wait),
+            Err(_) => wait(),
+        };
+        answer.map_err(|_| {
+            RpcError::new(
+                ErrorKind::Unavailable,
+                format!("no answer from `{machine}`"),
+            )
+        })?
+    }
+
+    pub fn status(&self, machine: &str) -> Status {
+        self.status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(machine)
+            .cloned()
+            .unwrap_or_else(|| Status::new("connecting", None, 0))
+    }
+
+    fn set_status(&self, machine: &str, status: Status) {
+        self.status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(machine.to_owned(), status);
+    }
+}

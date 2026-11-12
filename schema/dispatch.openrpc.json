@@ -119,6 +119,27 @@
                     "description": "When it was added, in milliseconds since the Unix epoch.",
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "home": {
+                    "description": "Set when the project's home is another machine; absent when it is\nthis one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "machine": {
+                        "description": "The machine, as `machine list` names it.",
+                        "type": "string"
+                      },
+                      "project": {
+                        "description": "The project's id on that machine.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "machine",
+                      "project"
+                    ]
                   }
                 },
                 "required": [
@@ -188,6 +209,10 @@
                         "atMs"
                       ]
                     }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -195,7 +220,8 @@
                   "id",
                   "fields",
                   "revs",
-                  "records"
+                  "records",
+                  "pending"
                 ]
               },
               "title": "Array_of_TaskView"
@@ -258,6 +284,331 @@
       }
     },
     {
+      "name": "link.hello",
+      "summary": "For a linked core: the entries of a project's log after `after`, or a snapshot.",
+      "description": "For a linked core: the entries of a project's log after `after`, or a snapshot.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, by its id here."
+          }
+        },
+        {
+          "name": "after",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The last log entry the caller holds."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": true,
+              "description": "The entries after `after`, when the caller is close enough."
+            },
+            "snapshot": {
+              "description": "The whole board, when the caller is too far behind."
+            },
+            "last": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The last entry in the home's log."
+            },
+            "more": {
+              "type": "boolean",
+              "description": "Whether more entries follow those sent."
+            }
+          },
+          "required": [
+            "entries",
+            "last",
+            "more"
+          ],
+          "title": "Hello"
+        }
+      }
+    },
+    {
+      "name": "link.submit",
+      "summary": "For a linked core: sequence one of its changes to a project here.",
+      "description": "For a linked core: sequence one of its changes to a project here.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The change's id, made where it was made; sent twice, applied once."
+          }
+        },
+        {
+          "name": "actor",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "command",
+          "required": true,
+          "schema": {
+            "description": "A board command, as `home` defines it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ack": {
+              "description": "The rules' answer, as `home` defines it."
+            }
+          },
+          "required": [
+            "ack"
+          ],
+          "title": "Submitted"
+        }
+      }
+    },
+    {
+      "name": "machine.add",
+      "summary": "Add one of your other machines.",
+      "description": "Add one of your other machines.\n\nIts core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What to call it here, such as `box`."
+          }
+        },
+        {
+          "name": "target",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`user@host` (or a host from your SSH config): reached with\n`ssh -T <target> dispatch-core connect`."
+          }
+        },
+        {
+          "name": "command",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Any other program that carries stdin and stdout to the core there,\none word per item. Use instead of `target`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The program run to reach its core; its stdin and stdout carry the API."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "status": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "description": "`up`, `connecting` or `down`."
+                },
+                "sinceMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Since when, in milliseconds since the Unix epoch."
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it is down, as the pipe reported it."
+                },
+                "attempts": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Reconnect attempts since it was last up."
+                }
+              },
+              "required": [
+                "state",
+                "sinceMs",
+                "attempts"
+              ],
+              "description": "How a machine's pipe is doing, as `machine list` reports it."
+            }
+          },
+          "required": [
+            "name",
+            "command",
+            "addedAtMs",
+            "status"
+          ],
+          "description": "A machine and how its pipe is doing.",
+          "title": "Machine"
+        }
+      }
+    },
+    {
+      "name": "machine.list",
+      "summary": "List your machines and whether each is reachable.",
+      "description": "List your machines and whether each is reachable.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "machines": {
+              "type": "array",
+              "items": {
+                "description": "A machine and how its pipe is doing.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "description": "The program run to reach its core; its stdin and stdout carry the API.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "addedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "status": {
+                    "description": "How a machine's pipe is doing, as `machine list` reports it.",
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "description": "`up`, `connecting` or `down`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "error": {
+                        "description": "Why it is down, as the pipe reported it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "attempts": {
+                        "description": "Reconnect attempts since it was last up.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs",
+                      "attempts"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "addedAtMs",
+                  "status"
+                ]
+              }
+            }
+          },
+          "required": [
+            "machines"
+          ],
+          "title": "MachineList"
+        }
+      }
+    },
+    {
+      "name": "machine.remove",
+      "summary": "Forget a machine. Refused while a project's home is on it.",
+      "description": "Forget a machine. Refused while a project's home is on it.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "removed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "removed"
+          ],
+          "title": "Removed"
+        }
+      }
+    },
+    {
       "name": "project.add",
       "summary": "Register a folder as a project.",
       "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",
@@ -304,6 +655,27 @@
               "type": "integer",
               "format": "int64",
               "description": "When it was added, in milliseconds since the Unix epoch."
+            },
+            "home": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "machine": {
+                  "type": "string",
+                  "description": "The machine, as `machine list` names it."
+                },
+                "project": {
+                  "type": "string",
+                  "description": "The project's id on that machine."
+                }
+              },
+              "required": [
+                "machine",
+                "project"
+              ],
+              "description": "Set when the project's home is another machine; absent when it is\nthis one."
             }
           },
           "required": [
@@ -393,6 +765,103 @@
       }
     },
     {
+      "name": "project.link",
+      "summary": "Add a project whose home is on another of your machines.",
+      "description": "Add a project whose home is on another of your machines.\n\nThis machine keeps a full copy of its board and queues changes made here while the home is out of reach.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine the project's home is on."
+          }
+        },
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project there: its id or name."
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The folder here that holds your copy of its code."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A name here. Defaults to its name there."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `p-3f9a1c`."
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique on this machine. Defaults to the folder's name."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder, absolute and with symlinks resolved."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it was added, in milliseconds since the Unix epoch."
+            },
+            "home": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "machine": {
+                  "type": "string",
+                  "description": "The machine, as `machine list` names it."
+                },
+                "project": {
+                  "type": "string",
+                  "description": "The project's id on that machine."
+                }
+              },
+              "required": [
+                "machine",
+                "project"
+              ],
+              "description": "Set when the project's home is another machine; absent when it is\nthis one."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "addedAtMs"
+          ],
+          "description": "A registered project.",
+          "title": "Project"
+        }
+      }
+    },
+    {
       "name": "project.list",
       "summary": "List registered projects.",
       "description": "List registered projects.",
@@ -425,6 +894,27 @@
                     "description": "When it was added, in milliseconds since the Unix epoch.",
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "home": {
+                    "description": "Set when the project's home is another machine; absent when it is\nthis one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "machine": {
+                        "description": "The machine, as `machine list` names it.",
+                        "type": "string"
+                      },
+                      "project": {
+                        "description": "The project's id on that machine.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "machine",
+                      "project"
+                    ]
                   }
                 },
                 "required": [
@@ -479,6 +969,27 @@
               "type": "integer",
               "format": "int64",
               "description": "When it was added, in milliseconds since the Unix epoch."
+            },
+            "home": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "machine": {
+                  "type": "string",
+                  "description": "The machine, as `machine list` names it."
+                },
+                "project": {
+                  "type": "string",
+                  "description": "The project's id on that machine."
+                }
+              },
+              "required": [
+                "machine",
+                "project"
+              ],
+              "description": "Set when the project's home is another machine; absent when it is\nthis one."
             }
           },
           "required": [
@@ -960,6 +1471,10 @@
                     ]
                   },
                   "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
                 }
               },
               "required": [
@@ -967,7 +1482,8 @@
                 "id",
                 "fields",
                 "revs",
-                "records"
+                "records",
+                "pending"
               ],
               "description": "A task as the API shows it."
             },
@@ -1064,6 +1580,10 @@
                 ]
               },
               "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
             }
           },
           "required": [
@@ -1071,7 +1591,8 @@
             "id",
             "fields",
             "revs",
-            "records"
+            "records",
+            "pending"
           ],
           "description": "A task as the API shows it.",
           "title": "TaskView"
@@ -1224,6 +1745,10 @@
                         "atMs"
                       ]
                     }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -1231,7 +1756,8 @@
                   "id",
                   "fields",
                   "revs",
-                  "records"
+                  "records",
+                  "pending"
                 ]
               }
             }
@@ -1608,6 +2134,10 @@
                     ]
                   },
                   "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
                 }
               },
               "required": [
@@ -1615,7 +2145,8 @@
                 "id",
                 "fields",
                 "revs",
-                "records"
+                "records",
+                "pending"
               ],
               "description": "A task as the API shows it."
             },
@@ -1654,6 +2185,25 @@
     }
   ],
   "x-events": [
+    {
+      "name": "board.reset",
+      "summary": "A linked project's board moved in a way only a fresh snapshot shows.",
+      "description": "A linked project's board moved in a way only a fresh snapshot shows.",
+      "apply": "Drop every task and claim of `project`, then subscribe again for a fresh snapshot.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "description": "The event that tells clients to take a fresh snapshot of one project.",
+        "title": "BoardReset"
+      }
+    },
     {
       "name": "claim.granted",
       "summary": "A task was claimed, or its claim widened.",
@@ -1754,6 +2304,37 @@
       }
     },
     {
+      "name": "link.refused",
+      "summary": "A change made here while away from a project's home was refused when it arrived.",
+      "description": "A change made here while away from a project's home was refused when it arrived.",
+      "apply": "Nothing to apply; tell the person. A board.reset follows.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "cid": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "task",
+          "cid",
+          "note"
+        ],
+        "description": "A queued change the home refused, for the person who made it.",
+        "title": "LinkRefused"
+      }
+    },
+    {
       "name": "project.added",
       "summary": "A project was registered.",
       "description": "A project was registered.",
@@ -1780,6 +2361,27 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "When it was added, in milliseconds since the Unix epoch."
+              },
+              "home": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "machine": {
+                    "type": "string",
+                    "description": "The machine, as `machine list` names it."
+                  },
+                  "project": {
+                    "type": "string",
+                    "description": "The project's id on that machine."
+                  }
+                },
+                "required": [
+                  "machine",
+                  "project"
+                ],
+                "description": "Set when the project's home is another machine; absent when it is\nthis one."
               }
             },
             "required": [
