@@ -163,8 +163,10 @@ fn a_dropped_pipe_reconnects_by_itself_and_says_so() {
     let pair = Pair::new();
     json_out(pair.home.command().args(["core", "stop"]));
     pair.wait_for_link("down");
-    let down = pair.on_away(&["machine", "list"]);
-    assert!(down["machines"][0]["status"]["error"].is_string(), "{down}");
+    // The link may say `down` a moment before it records why.
+    crate::common::wait_for(|| {
+        pair.on_away(&["machine", "list"])["machines"][0]["status"]["error"].is_string()
+    });
     // Any command starts the home core again; the link finds it by itself.
     pair.on_home(&["project", "list"]);
     pair.wait_for_link("up");
