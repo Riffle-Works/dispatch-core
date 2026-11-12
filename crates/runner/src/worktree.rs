@@ -1,0 +1,174 @@
+//! A git worktree and branch per run, and the guard that keeps worktrees
+//! from filling the disk.
+//!
+//! Each run works on `dispatch/<task>-<run>`, branched from the project's
+//! base at dispatch time, in its own folder under the core's state
+//! directory. Nothing a run does is visible to another run until it lands.
+
+use std::path::{Path, PathBuf};
+
+use kernel::rpc::{ErrorKind, RpcError};
+use serde::{Deserialize, Serialize};
+
+use crate::git::{git, git_lines, git_ok};
+
+/// The default budget for every worktree together: 20 GiB.
+pub const DEFAULT_BUDGET: u64 = 20 * 1024 * 1024 * 1024;
+/// How many entries one size measurement looks at before it stops.
+const MAX_ENTRIES: usize = 200_000;
+
+/// Where a run works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Worktree {
+    pub path: String,
+    pub branch: String,
+    /// The branch it was cut from, and that branch's commit at the time.
+    pub base: String,
+    pub base_sha: String,
+}
+
+/// The branch a run works on.
+pub fn branch_name(task: &str, run: &str) -> String {
+    format!("dispatch/{task}-{run}")
+}
+
+/// The project's base branch: the branch its checkout is on.
+pub fn base_branch(repo: &Path) -> Result<String, RpcError> {
+    git(repo, &["symbolic-ref", "--short", "HEAD"]).map_err(|err| {
+        RpcError::invalid_params(format!(
+            "{} is not on a branch, so a run has nothing to start from ({})",
+            repo.display(),
+            err.message
+        ))
+    })
+}
+
+/// A directory's size in bytes, by a bounded walk that never follows a
+/// symlink. The second value is true when the walk stopped early, so the
+/// size is a floor.
+pub fn dir_size(root: &Path) -> (u64, bool) {
+    let mut bytes = 0;
+    let mut seen = 0;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > MAX_ENTRIES {
+                return (bytes, true);
+            }
+            let Ok(meta) = entry.path().symlink_metadata() else {
+                continue;
+            };
+            bytes += meta.len();
+            if meta.is_dir() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    (bytes, false)
+}
+
+/// Refuse a new worktree when the ones there already use the budget.
+pub fn check_budget(used: u64, budget: u64) -> Result<(), RpcError> {
+    if used < budget {
+        return Ok(());
+    }
+    Err(RpcError::new(
+        ErrorKind::Unavailable,
+        format!(
+            "run worktrees already use {} MiB of their {} MiB budget",
+            used / (1024 * 1024),
+            budget / (1024 * 1024)
+        ),
+    )
+    .hint("Land or remove finished runs (`dispatch-core run remove`), or raise `runner.worktreeBudget` in .dispatch/config.yml."))
+}
+
+/// The runs' worktrees, under one folder.
+#[derive(Debug, Clone)]
+pub struct Worktrees {
+    pub root: PathBuf,
+}
+
+impl Worktrees {
+    /// Cut a branch for `run` from the project's base and check it out in a
+    /// new folder.
+    pub fn create(
+        &self,
+        repo: &Path,
+        task: &str,
+        run: &str,
+        budget: u64,
+    ) -> Result<Worktree, RpcError> {
+        std::fs::create_dir_all(&self.root)
+            .map_err(|err| RpcError::internal(format!("create {}: {err}", self.root.display())))?;
+        check_budget(dir_size(&self.root).0, budget)?;
+        let base = base_branch(repo)?;
+        let base_sha = git(repo, &["rev-parse", "HEAD"])?;
+        let path = self.root.join(run);
+        let branch = branch_name(task, run);
+        let shown = path.to_string_lossy().into_owned();
+        git(repo, &["worktree", "add", "-b", &branch, &shown, &base_sha])?;
+        Ok(Worktree {
+            path: shown,
+            branch,
+            base,
+            base_sha,
+        })
+    }
+
+    /// Remove a run's folder and, unless `keep_branch`, its branch.
+    pub fn remove(repo: &Path, wt: &Worktree, keep_branch: bool) -> Result<(), RpcError> {
+        if Path::new(&wt.path).exists() {
+            git(repo, &["worktree", "remove", "--force", &wt.path])?;
+        }
+        git_ok(repo, &["worktree", "prune"]);
+        if !keep_branch && git_ok(repo, &["rev-parse", "--verify", &wt.branch]) {
+            git(repo, &["branch", "-D", &wt.branch])?;
+        }
+        Ok(())
+    }
+}
+
+/// Files the run's commits changed since its base.
+pub fn changed_files(wt: &Worktree) -> Result<Vec<String>, RpcError> {
+    git_lines(
+        Path::new(&wt.path),
+        &["diff", "--name-only", &wt.base_sha, "HEAD"],
+    )
+}
+
+/// Files changed but not committed, untracked ones included.
+pub fn uncommitted(wt: &Worktree) -> Result<Vec<String>, RpcError> {
+    Ok(git_lines(Path::new(&wt.path), &["status", "--porcelain"])?
+        .into_iter()
+        .map(|l| l.get(3..).unwrap_or("").to_owned())
+        .collect())
+}
+
+/// The run's head commit.
+pub fn head(wt: &Worktree) -> Result<String, RpcError> {
+    git(Path::new(&wt.path), &["rev-parse", "HEAD"])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_budget_refuses_only_when_used_up() {
+        assert!(check_budget(10, 11).is_ok());
+        let err = check_budget(11, 11).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Unavailable);
+        assert!(err.message.contains("budget"));
+    }
+
+    #[test]
+    fn branches_name_the_task_and_the_run() {
+        assert_eq!(branch_name("t-1", "r-2"), "dispatch/t-1-r-2");
+    }
+}

@@ -9,6 +9,7 @@ members = [
     "crates/terminals",
     "crates/sessions",
     "crates/messages",
+    "crates/runner",
     "crates/dispatch-core",
 ]
 
@@ -30,6 +31,7 @@ zeroize = "1"
 terminals = { path = "crates/terminals" }
 sessions = { path = "crates/sessions" }
 messages = { path = "crates/messages" }
+runner = { path = "crates/runner" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
