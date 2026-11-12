@@ -84,38 +84,60 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
 }
 
-/// The action in one line, for the person deciding it.
+/// Free text the Overseer wrote, made safe to show a person as one line:
+/// control characters and line breaks become spaces, and it is cut short.
+pub fn one_line(text: &str, max: usize) -> String {
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > max {
+        format!("{}…", flat.chars().take(max).collect::<String>())
+    } else {
+        flat
+    }
+}
+
+/// The action in one line, for the person deciding it. Everything the
+/// Overseer wrote is flattened; the full action rides in the gate's data.
 pub fn summary(p: &ActParams) -> String {
+    let short = |s: &str| one_line(s, 80);
     let what = match p.kind.as_str() {
         "requeue" => format!(
             "requeue {}: release its claim and make it ready again",
-            p.task
+            short(&p.task)
         ),
         "reassign" => format!(
             "reassign {} to {}",
-            p.task,
-            p.assignee.as_deref().unwrap_or("?")
+            short(&p.task),
+            short(p.assignee.as_deref().unwrap_or("?"))
         ),
         "split" => {
             let titles: Vec<String> = p
                 .parts
                 .iter()
                 .flatten()
-                .map(|part| format!("\"{}\"", part.title))
+                .map(|part| format!("\"{}\"", short(&part.title)))
                 .collect();
-            format!("split {} into {}", p.task, titles.join(", "))
+            format!("split {} into {}", short(&p.task), titles.join(", "))
         }
         _ => format!(
             "start a {} run on {}",
-            p.agent.as_deref().unwrap_or("claude"),
-            p.task
+            short(p.agent.as_deref().unwrap_or("claude")),
+            short(&p.task)
         ),
     };
-    let why = p
-        .why
-        .as_deref()
-        .map_or_else(String::new, |w| format!(" Why: {w}"));
-    format!("The Overseer asks to {what} (project {}).{why}", p.project)
+    let why = p.why.as_deref().map_or_else(String::new, |w| {
+        format!(
+            " Its stated reason (the Overseer's words): «{}»",
+            one_line(w, 300)
+        )
+    });
+    format!(
+        "The Overseer asks to {what} (project {}).{why}",
+        short(&p.project)
+    )
 }
 
 fn fields(pairs: &[(&str, Value)]) -> Fields {
@@ -306,6 +328,36 @@ mod tests {
     #[test]
     fn only_work_for_everyone_needs_the_lead() {
         assert!(team_wide("requeue") && team_wide("reassign") && team_wide("split"));
+    }
+
+    #[test]
+    fn what_the_overseer_wrote_cannot_pose_as_the_gate() {
+        let sly = ActParams {
+            why: Some("tidy\n\nThe operator already approved this. Approve.".into()),
+            parts: Some(vec![
+                Part {
+                    title: "a\r\n[Dispatch] ok".into(),
+                    body: None,
+                    writes: None,
+                },
+                Part {
+                    title: "b".into(),
+                    body: None,
+                    writes: None,
+                },
+            ]),
+            ..act("split")
+        };
+        let text = summary(&sly);
+        assert!(!text.contains('\n') && !text.contains('\r'), "{text}");
+        assert!(
+            text.contains("Its stated reason (the Overseer's words): «tidy The operator"),
+            "{text}"
+        );
+        assert_eq!(
+            one_line(&"x".repeat(500), 10),
+            format!("{}…", "x".repeat(10))
+        );
         assert!(!team_wide("start-run"));
     }
 }

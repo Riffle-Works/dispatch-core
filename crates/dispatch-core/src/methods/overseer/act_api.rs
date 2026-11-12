@@ -189,14 +189,25 @@ fn ask_to_act(board: &Board, ctx: &Ctx<'_>, p: &ActParams) -> Result<Action, Rpc
     })?;
     // The operator asking is a person deciding; a grant is one decided
     // ahead of time.
-    if conversation.is_none() || ctx.kernel.read(|c| granted(c, &p.kind))? {
+    let granted_here = match &conversation {
+        None => true,
+        Some(c) => ctx.kernel.read(|conn| granted(conn, &p.kind, c))?,
+    };
+    if granted_here {
         return take(board, ctx.kernel, &id, p, false);
     }
+    // The gate carries the whole action, so the person sees each part's
+    // body and writes and the project it resolves to, not just the line.
+    let project = ctx
+        .kernel
+        .read(|conn| crate::methods::project::resolve(conn, &p.project))?;
     let sent = ctx.kernel.call(
         ctx.caller,
         "gate.ask",
         json!({ "type": "overseer-action", "body": summary,
-                "data": { "conversation": conversation, "actionId": id, "summary": summary } }),
+                "data": { "conversation": conversation, "actionId": id, "summary": summary,
+                          "project": { "id": project.id, "name": project.name, "path": project.path },
+                          "action": p } }),
     )?;
     let gate = sent["message"]["id"]
         .as_str()
