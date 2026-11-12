@@ -24,9 +24,45 @@ pub fn real(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
+/// `path` with `.` and `..` resolved by name alone; `None` when it climbs
+/// above the filesystem's root.
+fn collapse(path: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir => {
+                if !out.pop() || out.as_os_str().is_empty() {
+                    return None;
+                }
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    Some(out)
+}
+
+/// Where `full` lands, read both ways a write might take it: collapsed by
+/// name and then resolved, and resolved through the filesystem and then
+/// collapsed (`a/link/../x` lands beside the link's target). `None` when
+/// either cannot be resolved or a `.` or `..` is left in the part that
+/// does not exist yet.
+fn landings(full: &Path) -> Option<[PathBuf; 2]> {
+    let by_name = real(&collapse(full)?)?;
+    let leftover = by_name
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir));
+    if leftover {
+        return None;
+    }
+    let by_fs = collapse(&real(full)?)?;
+    Some([by_name, by_fs])
+}
+
 /// `path` (absolute, or relative to `root`) relative to the worktree
 /// `root` once both are resolved through the filesystem; `None` when it
-/// leaves `root`, by `..` or through a symlink.
+/// leaves `root` either way: by `..`, before or after a part that does not
+/// exist yet, or through a symlink.
 pub fn inside(root: &Path, path: &str) -> Option<String> {
     let root = real(root).unwrap_or_else(|| root.to_path_buf());
     let full = if Path::new(path).is_absolute() {
@@ -34,8 +70,10 @@ pub fn inside(root: &Path, path: &str) -> Option<String> {
     } else {
         root.join(path)
     };
-    let full = real(&full)?;
-    crate::policy::relative(&root, &full.to_string_lossy())
+    let [by_name, by_fs] = landings(&full)?;
+    let inside = crate::policy::relative(&root, &by_name.to_string_lossy())?;
+    crate::policy::relative(&root, &by_fs.to_string_lossy())?;
+    Some(inside)
 }
 
 #[cfg(test)]
@@ -70,6 +108,9 @@ mod tests {
         // `..` still climbs out, through the link or not.
         assert_eq!(inside(&via_link, "../escape.md"), None);
         assert_eq!(inside(&via_link, &at(&via_link.join("new/../../x"))), None);
+        assert_eq!(inside(&via_link, "missing/../../outside"), None);
+        assert_eq!(inside(&via_link, "src/../../outside"), None, "`src` exists");
+        assert_eq!(inside(&via_link, "missing/../../../../etc/x"), None);
         assert_eq!(inside(&via_link, &at(&base.join("elsewhere.md"))), None);
 
         // A symlink inside the worktree that leads out is out, dangling or not.
@@ -77,6 +118,12 @@ mod tests {
         std::os::unix::fs::symlink(base.join("outside"), real_root.join("out")).unwrap();
         std::os::unix::fs::symlink(base.join("gone/file"), real_root.join("dangle")).unwrap();
         assert_eq!(inside(&via_link, "out/x.md"), None);
+        assert_eq!(inside(&via_link, "out/new/deeper.md"), None);
+        assert_eq!(
+            inside(&via_link, "out/../src/a.rs"),
+            None,
+            "`..` past a link out"
+        );
         assert_eq!(inside(&via_link, "dangle"), None);
     }
 }
