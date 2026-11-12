@@ -1010,6 +1010,119 @@
       }
     },
     {
+      "name": "terminal.read",
+      "summary": "Read a terminal's screen as text, without attaching.",
+      "description": "Read a terminal's screen as text, without attaching.\n\nWorks on running terminals and on finished ones until they are removed.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        },
+        {
+          "name": "history",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "description": "Also return up to this many lines from above the screen.",
+            "default": 0
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The terminal's id."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "history": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Lines above the screen, oldest first: as many as asked for and kept."
+            },
+            "screen": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The screen's lines, top to bottom, without trailing spaces."
+            },
+            "cursor": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint16",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The cursor's row and column on the screen, from zero."
+            },
+            "cols": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "title": {
+              "type": "string",
+              "description": "The window title the program set, if any."
+            }
+          },
+          "required": [
+            "id",
+            "state",
+            "history",
+            "screen",
+            "cursor",
+            "cols",
+            "rows",
+            "title"
+          ],
+          "description": "What `terminal.read` answers.",
+          "title": "Read"
+        }
+      }
+    },
+    {
       "name": "terminal.remove",
       "summary": "Forget a finished terminal and delete its saved output.",
       "description": "Forget a finished terminal and delete its saved output.",
@@ -1362,6 +1475,58 @@
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
+        }
+      }
+    },
+    {
+      "name": "terminal.send",
+      "summary": "Type text into a running terminal.",
+      "description": "Type text into a running terminal.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What to type. Sent as it is: control characters included."
+          }
+        },
+        {
+          "name": "enter",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Press Enter after it.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bytes": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Bytes written to the program's input."
+            }
+          },
+          "required": [
+            "bytes"
+          ],
+          "description": "What `terminal.send` answers.",
+          "title": "Sent"
         }
       }
     }

@@ -12,6 +12,7 @@ rust-version.workspace = true
 kernel = { workspace = true }
 nix = { workspace = true, features = ["signal"] }
 portable-pty = { workspace = true }
+vt100 = { workspace = true }
 rusqlite = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }

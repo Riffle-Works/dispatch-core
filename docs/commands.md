@@ -18,8 +18,10 @@ Commands:
   dispatch-core terminal keep     Recover a terminal if its program is lost.
   dispatch-core terminal kill     End a terminal's program.
   dispatch-core terminal list     List terminals: running ones and finished ones not yet removed.
+  dispatch-core terminal read     Read a terminal's screen as text, without attaching.
   dispatch-core terminal remove   Forget a finished terminal and delete its saved output.
   dispatch-core terminal run      Start a program in a new terminal that outlives the core.
+  dispatch-core terminal send     Type text into a running terminal.
 
 Also:
   dispatch-core core run                       Run the core in this terminal instead of the background.
@@ -227,6 +229,22 @@ List terminals: running ones and finished ones not yet removed.
 Calls `terminal.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core terminal read`
+
+```text
+Usage: dispatch-core terminal read <terminal> [--history <integer>]
+
+Read a terminal's screen as text, without attaching.
+
+Works on running terminals and on finished ones until they are removed.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+  --history        optional. Also return up to this many lines from above the screen.
+
+Calls `terminal.read`. Add --json for the raw result.
+```
+
 ## `dispatch-core terminal remove`
 
 ```text
@@ -259,4 +277,19 @@ Inputs:
   --timeout-ms     optional. With `wait`, answer after this long even if it still runs (default 180000). Check `state` in the answer.
 
 Calls `terminal.run`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal send`
+
+```text
+Usage: dispatch-core terminal send <terminal> <text> [--enter]
+
+Type text into a running terminal.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+  <text>           required. What to type. Sent as it is: control characters included.
+  --enter          optional. Press Enter after it.
+
+Calls `terminal.send`. Add --json for the raw result.
 ```

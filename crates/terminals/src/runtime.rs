@@ -13,6 +13,7 @@ use kernel::rpc::{ErrorKind, RpcError};
 use crate::frame::{Exit, Spec};
 use crate::link::{ConnectError, FromHolder, Link, Opening};
 use crate::platform::{self, Stream};
+use crate::screen::Screen;
 use crate::store::{self, New, Reason, Terminal};
 use crate::{blocking, events, holder};
 
@@ -27,6 +28,7 @@ pub const DEFAULT_ROWS: u16 = 32;
 pub struct Live {
     pub id: String,
     link: Link,
+    pub screen: Mutex<Screen>,
     ended: Mutex<Option<Exit>>,
     ended_cond: Condvar,
     /// Set by `terminal.kill`, so the exit that follows reads `killed`.
@@ -36,6 +38,12 @@ pub struct Live {
 impl Live {
     pub fn link(&self) -> &Link {
         &self.link
+    }
+
+    pub fn screen(&self) -> MutexGuard<'_, Screen> {
+        self.screen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -211,9 +219,12 @@ impl Terminals {
         opening: &Opening,
         reader: Stream,
     ) {
+        let mut screen = Screen::new(opening.hello.cols, opening.hello.rows);
+        screen.feed(&opening.tail);
         let live = Arc::new(Live {
             id: id.to_owned(),
             link,
+            screen: Mutex::new(screen),
             ended: Mutex::new(None),
             ended_cond: Condvar::new(),
             killing: std::sync::atomic::AtomicBool::new(false),
@@ -228,7 +239,7 @@ impl Terminals {
             }
             let mut end = None;
             Link::read_from(reader, |msg| match msg {
-                FromHolder::Output(_) => {}
+                FromHolder::Output(bytes) => live.screen().feed(&bytes),
                 FromHolder::Exited(exit) => end = Some(Some(exit)),
                 FromHolder::Closed => {
                     if end.is_none() {
@@ -263,6 +274,9 @@ impl Terminals {
                 eprintln!("terminals: record the end of {}: {}", live.id, err.message);
             }
         }
+        // Saved before the holder lets go of its own copy.
+        let saved = live.screen().tail();
+        let _ = std::fs::write(output_path(&self.terminal_dir(&live.id)), saved);
         if exit.is_some() {
             let _ = live.link.release();
         }
@@ -314,6 +328,11 @@ impl Terminals {
         live.killing
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+/// A finished terminal's output, saved when its program ended.
+pub fn output_path(dir: &Path) -> PathBuf {
+    dir.join("output")
 }
 
 fn read_log(dir: &Path) -> String {

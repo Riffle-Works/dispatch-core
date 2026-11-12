@@ -71,10 +71,11 @@ machines (5). The bridge to outside agents, A2A (later).
 
 ## What I have not verified
 
-- **Which terminal library to build on.** herdr vendors Ghostty's and needs a
-  Zig toolchain to build it. The requirement is a screen snapshot for "read" and
-  first paint, and correct handling of what real agents draw. A short comparison
-  belongs before step 3.
+- **Which terminal library to build on.** Settled before step 3: `vt100`, pure
+  Rust, with `state_formatted()` for the first paint and an OSC hook for the
+  status signal. The comparison and what it does not model are in
+  [the decision](../decisions/terminal-library.md). Still not verified: a real
+  Claude Code or Codex session replayed through it.
 - **A Rust MCP library.** I assume one exists that is good enough; step 8 starts
   by confirming it, or writes the small stdio server by hand.
 - **Which clients let an MCP write to the terminal**, which decides whether a

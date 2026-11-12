@@ -135,3 +135,37 @@ fn only_finished_terminals_can_be_removed() {
     );
     assert!(!session.dir().join("terminals").join(id).exists());
 }
+
+/// The screen's text, joined.
+fn screen_text(session: &Session, id: &str) -> String {
+    let read = session.run_json(&["terminal", "read", id, "--history", "100"]);
+    let mut lines: Vec<String> = Vec::new();
+    for key in ["history", "screen"] {
+        for line in read[key].as_array().unwrap() {
+            lines.push(line.as_str().unwrap().to_owned());
+        }
+    }
+    lines.join("\n")
+}
+
+#[test]
+fn text_sent_to_a_shell_appears_in_what_is_read_back() {
+    let session = Session::new();
+    let core = session.start_foreground();
+    let shell = session.run_json(&["call", "terminal.run", r#"{"argv":["/bin/sh"]}"#]);
+    let id = shell["id"].as_str().unwrap().to_owned();
+    session.run_json(&["terminal", "send", &id, "echo hello-$((40 + 2))", "--enter"]);
+    wait_for(|| screen_text(&session, &id).contains("\nhello-42"));
+
+    // A new core rebuilds the screen from what the holder kept.
+    drop(core);
+    let _core = session.start_foreground();
+    assert!(screen_text(&session, &id).contains("hello-42"));
+
+    // A finished terminal can still be read.
+    session.run_json(&["terminal", "send", &id, "exit", "--enter"]);
+    wait_for(|| terminal(&session, &id)["state"] == "ended");
+    assert!(screen_text(&session, &id).contains("hello-42"));
+    let plain = session.run(&["terminal", "read", &id]);
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("hello-42"));
+}

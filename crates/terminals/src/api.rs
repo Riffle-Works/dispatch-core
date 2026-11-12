@@ -68,6 +68,7 @@ struct TerminalList {
 pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
     table.add_migrations(store::MIGRATIONS);
     crate::events::register(table);
+    crate::text::register(table, rt);
     let run = rt.clone();
     table.add(
         method(

@@ -13,7 +13,9 @@ pub mod holder;
 pub mod link;
 mod platform;
 mod runtime;
+mod screen;
 pub mod store;
+mod text;
 
 pub use api::register;
 pub use runtime::Terminals;
