@@ -108,6 +108,8 @@ Commands:
   dispatch-core task remove           Remove a task. Its id is never reused.
   dispatch-core task set              Change a task's fields.
   dispatch-core team append           Add a signed entry to a hosted team's device list.
+  dispatch-core team depart           Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+  dispatch-core team departures       Devices a server says have left a team, and what was decided.
   dispatch-core team devices          The team's devices, checked against the signed list.
   dispatch-core team envelopes        The sealed team keys for one device.
   dispatch-core team found            Found a team hosted on one of your machines, which never gets its key.
@@ -1770,6 +1772,34 @@ Inputs:
   --entry          required. 
 
 Calls `team.append`. Add --json for the raw result.
+```
+
+## `dispatch-core team depart`
+
+```text
+Usage: dispatch-core team depart --team <string> --device <string> --choice <string>
+
+Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+
+Inputs:
+  --team           required. 
+  --device         required. 
+  --choice         required. `approve` removes the device from the team's key; `deny` keeps it.
+
+Calls `team.depart`. Add --json for the raw result.
+```
+
+## `dispatch-core team departures`
+
+```text
+Usage: dispatch-core team departures [--team <string>]
+
+Devices a server says have left a team, and what was decided.
+
+Inputs:
+  --team           optional. 
+
+Calls `team.departures`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team devices`

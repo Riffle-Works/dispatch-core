@@ -437,23 +437,43 @@ fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, Rp
 }
 
 fn remove(member: &Member, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<DeviceList, RpcError> {
-    let machine = Member::machine_of(ctx, &p.team)?;
+    if !remove_device(member, ctx, &p.team, &p.device)? {
+        return Err(RpcError::not_found(format!(
+            "device `{}` is not on team `{}`'s list",
+            p.device, p.team
+        )));
+    }
+    devices(member, ctx, &p.team)
+}
+
+/// Take `device` off `team`'s list and start a new epoch without it.
+/// Returns false, changing nothing, when it is not on the list.
+pub fn remove_device(
+    member: &Member,
+    ctx: &Ctx<'_>,
+    team: &str,
+    device: &str,
+) -> Result<bool, RpcError> {
+    let machine = Member::machine_of(ctx, team)?;
     let me = member.secrets.device()?;
-    let list = member.roster(&machine, &p.team)?;
+    let list = member.roster(&machine, team)?;
+    if list.device(device).is_none() {
+        return Ok(false);
+    }
     member.append(
         &machine,
-        &p.team,
+        team,
         &list,
         Body::Remove {
-            device: p.device.clone(),
+            device: device.to_owned(),
         },
         &me,
     )?;
-    let list = member.roster(&machine, &p.team)?;
+    let list = member.roster(&machine, team)?;
     let key = TeamKey::generate();
     member.share_key(&machine, &list, list.epoch, &key, &me)?;
-    member.secrets.put_team_key(&p.team, list.epoch, &key)?;
-    devices(member, ctx, &p.team)
+    member.secrets.put_team_key(team, list.epoch, &key)?;
+    Ok(true)
 }
 
 fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceList, RpcError> {

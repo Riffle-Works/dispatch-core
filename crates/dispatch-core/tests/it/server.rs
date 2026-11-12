@@ -508,21 +508,25 @@ fn listed(device: &Device, team: &str, id: &str) -> Option<Value> {
         .cloned()
 }
 
+/// The departures `device` was asked about in `team`.
+fn departures(device: &Device, team: &str) -> Vec<Value> {
+    device.run(&["team", "departures", "--team", team])["departures"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
 #[test]
-fn the_clear_line_marks_devices_silent_and_removes_a_removed_members_devices() {
+fn the_clear_line_marks_devices_silent_for_the_team_it_names() {
     let server = FakeServer::start("tok-good");
     let f = found_and_share(&server);
     let bob = join_bob(&server, &f.alice, &f.team, &f.sealed);
     let bob_key = bob.me(&f.team);
-    let epoch = f.alice.run(&["team", "devices", &f.team])["epoch"]
-        .as_u64()
-        .unwrap();
-
     line_fact(
         &server,
         1_000,
-        &serde_json::json!({ "kind": "device.silent", "accountDevice": "acct-2",
-                            "devices": [bob_key], "lastSeenMs": 900 }),
+        &serde_json::json!({ "kind": "device.silent", "team": f.team, "accountDevice": "acct-2",
+                             "devices": [bob_key], "lastSeenMs": 900 }),
     );
     wait_until("alice to see bob silent", || {
         listed(&f.alice, &f.team, &bob_key).is_some_and(|d| d["presence"]["state"] == "silent")
@@ -534,35 +538,79 @@ fn the_clear_line_marks_devices_silent_and_removes_a_removed_members_devices() {
     line_fact(
         &server,
         2_000,
-        &serde_json::json!({ "kind": "device.connected", "accountDevice": "acct-2",
-                            "devices": [bob_key] }),
+        &serde_json::json!({ "kind": "device.connected", "team": f.team,
+                             "accountDevice": "acct-2", "devices": [bob_key] }),
     );
     wait_until("alice to see bob back", || {
         listed(&f.alice, &f.team, &bob_key).is_some_and(|d| d["presence"]["state"] == "connected")
     });
+}
 
+#[test]
+fn a_server_saying_a_member_left_changes_the_list_only_when_the_operator_approves() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    let bob = join_bob(&server, &f.alice, &f.team, &f.sealed);
+    let bob_key = bob.me(&f.team);
+    let epoch = || {
+        f.alice.run(&["team", "devices", &f.team])["epoch"]
+            .as_u64()
+            .unwrap()
+    };
+    let before = epoch();
+
+    // Facts for a team this core does not hold, or naming none, do nothing.
     line_fact(
         &server,
-        3_000,
-        &serde_json::json!({ "kind": "member.removed", "user": "u-bob", "devices": [bob_key] }),
+        1_000,
+        &serde_json::json!({ "kind": "member.removed", "team": "tm-elsewhere",
+                             "devices": [bob_key] }),
     );
-    wait_until("bob to be off the list", || {
-        listed(&f.alice, &f.team, &bob_key).is_none()
+    line_fact(
+        &server,
+        1_500,
+        &serde_json::json!({ "kind": "member.removed", "devices": [bob_key] }),
+    );
+    line_fact(
+        &server,
+        2_000,
+        &serde_json::json!({ "kind": "member.removed", "team": f.team, "user": "u-bob",
+                             "devices": [bob_key] }),
+    );
+    wait_until("alice to be asked", || {
+        departures(&f.alice, &f.team)
+            .iter()
+            .any(|d| d["device"] == bob_key.as_str() && d["state"] == "asked")
     });
-    let after = f.alice.run(&["team", "devices", &f.team]);
+    assert_eq!(
+        departures(&f.alice, &f.team).len(),
+        1,
+        "one team, one device"
+    );
     assert!(
-        after["epoch"].as_u64().unwrap() > epoch,
-        "a new epoch: {after}"
+        departures(&bob, &f.team).is_empty(),
+        "a device is never asked about itself"
     );
-    // Alice holds the new epoch's key: she can still invite.
-    wait_until("alice to hold every key", || {
-        f.alice
-            .session
-            .command()
-            .args(["team", "invite", &f.team, "--json"])
-            .output()
-            .unwrap()
-            .status
-            .success()
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(
+        listed(&f.alice, &f.team, &bob_key).is_some(),
+        "still listed"
+    );
+    assert_eq!(epoch(), before, "no new epoch without the operator");
+
+    // Approved, the removal runs, and a failed try is tried again.
+    server.with(|s| {
+        s.refuse_once
+            .insert("team.append".into(), forbidden("a passing refusal"));
     });
+    let decided = f.alice.run(&[
+        "team", "depart", "--team", &f.team, "--device", &bob_key, "--choice", "approve",
+    ]);
+    assert_eq!(decided["state"], "removed", "{decided}");
+    assert!(listed(&f.alice, &f.team, &bob_key).is_none());
+    assert!(epoch() > before, "a new epoch without bob");
+    assert!(
+        f.alice.session.log().contains("try 1 of 3"),
+        "the failure is in the log"
+    );
 }

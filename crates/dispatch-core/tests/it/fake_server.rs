@@ -32,6 +32,8 @@ pub struct State {
     pub line: Vec<Value>,
     /// Methods answered with this error instead of relayed.
     pub refuse: BTreeMap<String, Value>,
+    /// Methods answered with this error once, then relayed again.
+    pub refuse_once: BTreeMap<String, Value>,
     /// The same for one project: (method, project) to the error.
     pub refuse_in: BTreeMap<(String, String), Value>,
     /// A machine id to claim when asked `machine.whoami`.
@@ -195,6 +197,9 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
     let mut s = state.lock().unwrap();
     *s.calls.entry(method.clone()).or_default() += 1;
     let ok = |result: Value| Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+    if let Some(error) = s.refuse_once.remove(&method) {
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+    }
     let project = params["project"].as_str().unwrap_or_default().to_owned();
     if let Some(error) = s
         .refuse

@@ -120,6 +120,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         homes: modules.homes.clone(),
     };
     crate::team::member::register(&mut table, &member);
+    crate::team::departure::register(&mut table, &member);
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);

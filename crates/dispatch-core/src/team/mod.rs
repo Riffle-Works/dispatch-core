@@ -3,5 +3,6 @@
 //! this device's secrets. The cryptography is the `keys` crate.
 
 pub mod blind;
+pub mod departure;
 pub mod member;
 pub mod store;

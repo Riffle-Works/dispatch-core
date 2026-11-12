@@ -15069,6 +15069,149 @@
       }
     },
     {
+      "name": "team.depart",
+      "summary": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
+      "description": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
+      "paramStructure": "by-name",
+      "x-access": "decide",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "device",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "choice",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`approve` removes the device from the team's key; `deny` keeps it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "device": {
+              "type": "string",
+              "description": "The key device's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name on the team's list."
+            },
+            "why": {
+              "type": "string",
+              "description": "What the server said: `member.removed` or `device.revoked`."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "state": {
+              "type": "string",
+              "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+            }
+          },
+          "required": [
+            "team",
+            "device",
+            "name",
+            "why",
+            "atMs",
+            "state"
+          ],
+          "description": "A device a server says has left a team, waiting on the operator.",
+          "title": "Departure"
+        }
+      }
+    },
+    {
+      "name": "team.departures",
+      "summary": "Devices a server says have left a team, and what was decided.",
+      "description": "Devices a server says have left a team, and what was decided.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "team",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "departures": {
+              "type": "array",
+              "items": {
+                "description": "A device a server says has left a team, waiting on the operator.",
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "device": {
+                    "description": "The key device's id.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Its name on the team's list.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "What the server said: `member.removed` or `device.revoked`.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "state": {
+                    "description": "`asked`, `removed`, `kept` (denied) or `failed`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "team",
+                  "device",
+                  "name",
+                  "why",
+                  "atMs",
+                  "state"
+                ]
+              }
+            }
+          },
+          "required": [
+            "departures"
+          ],
+          "title": "Departures"
+        }
+      }
+    },
+    {
       "name": "team.devices",
       "summary": "The team's devices, checked against the signed list.",
       "description": "The team's devices, checked against the signed list.",
@@ -19652,6 +19795,50 @@
           "rev"
         ],
         "title": "TaskRemovedEvent"
+      }
+    },
+    {
+      "name": "team.departure",
+      "summary": "A server says a device left a team. Nothing changes until the operator decides.",
+      "description": "A server says a device left a team. Nothing changes until the operator decides.",
+      "apply": "Ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string",
+            "description": "The key device's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name on the team's list."
+          },
+          "why": {
+            "type": "string",
+            "description": "What the server said: `member.removed` or `device.revoked`."
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+          }
+        },
+        "required": [
+          "team",
+          "device",
+          "name",
+          "why",
+          "atMs",
+          "state"
+        ],
+        "description": "A device a server says has left a team, waiting on the operator.",
+        "title": "Departure"
       }
     },
     {
