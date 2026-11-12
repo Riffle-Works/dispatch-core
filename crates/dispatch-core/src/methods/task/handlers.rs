@@ -46,6 +46,7 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
 
 pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcError> {
     let project = Board::project(ctx, &p.project)?;
+    board.check_holds(ctx, &project, &p.id)?;
     let model = status_model(std::path::Path::new(&project.path))?;
     let mut fields = p.fields.unwrap_or_default();
     put(

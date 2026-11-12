@@ -1,0 +1,295 @@
+//! The methods a run's own session calls: its host reading its spec and
+//! reporting, and anything inside the run (the host, the MCP's prompt tool,
+//! the hook) asking for a decision on a tool call.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use kernel::methods::{Access, Ctx, MethodTable, method};
+use kernel::rpc::RpcError;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::decide::{DecideParams, decide};
+use crate::model::{self, Adapter, Caps, Mode, Phase, Run, Step, Usage, advance};
+use crate::runtime::Runner;
+use crate::store;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NoParams {}
+
+/// What a run's host needs to start its phase.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct HostSpec {
+    run: Run,
+    phase: Phase,
+    adapter: Adapter,
+    mode: Mode,
+    program: String,
+    /// One-shot argv, `{prompt}` where the prompt goes.
+    template: Vec<String>,
+    prompt: String,
+    env: BTreeMap<String, String>,
+    /// The agent session to pick up, for a fix round.
+    resume: Option<String>,
+    /// What is left of the run's caps for this phase.
+    caps: Caps,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct EntryIn {
+    /// The host's own name for the entry; sending one twice adds it once.
+    key: String,
+    kind: String,
+    text: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReportParams {
+    #[serde(default)]
+    entries: Vec<EntryIn>,
+    /// The agent's own session or thread id.
+    agent_session: Option<String>,
+    /// This phase's totals so far, as the agent reported them.
+    cost_usd: Option<f64>,
+    turns: Option<u32>,
+    tokens: Option<u64>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct ReportResult {
+    /// Set when the run must stop now, saying why.
+    stop: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct FinishParams {
+    /// Whether the agent finished its turn cleanly.
+    ok: bool,
+    /// Its final message.
+    result: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RecordParams {
+    /// `evidence` (a command and what it showed) or `mutation` (a guard
+    /// reverted, and how many tests then failed).
+    kind: String,
+    entry: Value,
+}
+
+fn remaining(caps: Caps, spent: Usage) -> Caps {
+    Caps {
+        max_usd: caps.max_usd.map(|m| (m - spent.cost_usd).max(0.0)),
+        max_turns: caps.max_turns.map(|m| m.saturating_sub(spent.turns)),
+    }
+}
+
+fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
+    let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
+    let spec = ctx.kernel.read(|c| store::spec(c, &run.id))?;
+    let prompt = if phase == Phase::Work {
+        spec.prompt
+    } else {
+        spec.current
+    };
+    // A review is its own conversation; work and fix rounds are one.
+    let (resume, spent) = match phase {
+        Phase::Fix => (run.agent_session.clone(), run.usage.reviews),
+        Phase::Work => (None, run.usage.reviews),
+        Phase::Review => (None, run.usage.work),
+    };
+    Ok(HostSpec {
+        caps: remaining(run.caps, spent),
+        phase,
+        adapter: run.adapter,
+        mode: run.mode,
+        program: spec.program,
+        template: spec.template,
+        prompt,
+        env: spec.env,
+        resume,
+        run,
+    })
+}
+
+fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
+    let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
+    let stop = ctx.kernel.write(|w| {
+        for e in &p.entries {
+            runner.log_in(w, &run.id, Some(&e.key), &e.kind, &e.text, Some(phase))?;
+        }
+        let mut run = store::find(w.conn(), &run.id)?;
+        let slot = match phase {
+            Phase::Review => &mut run.usage.review,
+            Phase::Work | Phase::Fix => &mut run.usage.work,
+        };
+        if let Some(v) = p.cost_usd {
+            slot.cost_usd = v;
+        }
+        if let Some(v) = p.turns {
+            slot.turns = v;
+        }
+        if let Some(v) = p.tokens {
+            slot.tokens = v;
+        }
+        if phase != Phase::Review
+            && let Some(id) = p.agent_session
+        {
+            run.agent_session = Some(id);
+        }
+        let total = run.usage.total();
+        run.cost_usd = total.cost_usd;
+        run.turns = total.turns;
+        run.tokens = total.tokens;
+        let stop = model::capped(total, run.caps);
+        if let Some(why) = &stop
+            && !run.state.is_over()
+        {
+            run.state = model::RunState::Stopped;
+            run.phase = None;
+            run.reason = Some(why.clone());
+            run.pending = Some(model::Action::Release { why: why.clone() });
+            runner.log_in(
+                w,
+                &run.id,
+                None,
+                "error",
+                &format!("stopped: {why}"),
+                Some(phase),
+            )?;
+        }
+        run.updated_at_ms = kernel::now_ms();
+        store::save(w.conn(), &run)?;
+        w.emit("run.changed", &crate::runtime::RunEvent { run })?;
+        Ok(stop)
+    })?;
+    if stop.is_some() {
+        runner.poke();
+    }
+    Ok(ReportResult { stop })
+}
+
+fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcError> {
+    let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
+    let project = crate::start::project(runner, ctx.kernel, &run.project)?;
+    let config = crate::config::RunnerConfig::read(Path::new(&project.path))?;
+    if let Some(text) = &p.result {
+        let key = format!("result-{}", run.session.as_deref().unwrap_or(""));
+        ctx.kernel
+            .write(|w| runner.log_in(w, &run.id, Some(&key), "result", text, Some(phase)))?;
+    }
+    let policy = model::Policy {
+        fix_cap: config.fix_cap,
+        auto_merge: config.rung >= 4,
+    };
+    let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
+        r.phase = None;
+        if r.state.is_over() {
+            return Ok(());
+        }
+        if phase == Phase::Review {
+            r.usage.close_review();
+            if p.ok {
+                r.pending = Some(model::Action::Judge);
+            } else {
+                r.state = model::RunState::Failed;
+                r.reason = Some(format!(
+                    "its review did not finish: {}",
+                    p.error.as_deref().unwrap_or("no reason given")
+                ));
+            }
+            return Ok(());
+        }
+        let step = Step::AgentDone {
+            ok: p.ok,
+            reason: p.error.clone(),
+        };
+        let (state, action) = advance(r, &step, policy);
+        r.state = state;
+        if state == model::RunState::Failed {
+            r.reason = Some(p.error.clone().unwrap_or_else(|| "the agent failed".into()));
+        }
+        r.pending = (action != model::Action::Nothing).then_some(action);
+        Ok(())
+    })?;
+    runner.poke();
+    Ok(run)
+}
+
+fn record(runner: &Runner, ctx: &Ctx<'_>, p: &RecordParams) -> Result<Value, RpcError> {
+    if !matches!(p.kind.as_str(), "evidence" | "mutation") {
+        return Err(RpcError::invalid_params(
+            "`kind` is `evidence` or `mutation`",
+        ));
+    }
+    let (run, _) = runner.mine(ctx.kernel, ctx.caller)?;
+    let entry = json!({ "type": p.kind, "run": run.id, "detail": p.entry });
+    ctx.kernel.call(
+        ctx.caller,
+        "task.append",
+        json!({ "project": run.project, "id": run.task, "kind": "evidence", "entry": entry }),
+    )
+}
+
+pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.hello",
+            "What a run's host starts: its phase, agent, prompt and caps.\n\n\
+             Called by the run's own session.",
+            move |ctx, _: NoParams| hello(&r, ctx),
+        )
+        .access(Access::Session),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.report",
+            "Report a run's log entries and what its agent has used.\n\n\
+             Called by the run's own session. Answers `stop` when a cap is reached.",
+            move |ctx, p: ReportParams| report(&r, ctx, p),
+        )
+        .access(Access::Session),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.finish",
+            "Say the run's current agent phase is over.\n\nCalled by the run's own session.",
+            move |ctx, p: FinishParams| finish(&r, ctx, &p),
+        )
+        .access(Access::Session),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.decide",
+            "Decide a tool call the run's agent wants to make.\n\n\
+             Allows, denies, has no opinion, or asks a person through a gate and answers \
+             `wait`; call again with the gate once it is answered.",
+            move |ctx, p: DecideParams| decide(&r, ctx, &p),
+        )
+        .access(Access::Session),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "run.record",
+            "Record verification evidence on the run's task.",
+            move |ctx, p: RecordParams| record(&r, ctx, &p),
+        )
+        .access(Access::Session),
+    );
+}

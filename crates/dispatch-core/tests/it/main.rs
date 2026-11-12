@@ -13,6 +13,7 @@ mod memory;
 mod overseer;
 mod parents;
 mod projects;
+mod runs;
 mod sessions;
 mod socket_and_stdio;
 mod sync;

@@ -1,0 +1,31 @@
+//! `dispatch-core run-hook`: Claude Code's `PreToolUse` hook in a run.
+//!
+//! It sees every tool call before it runs and asks the core about the floor
+//! and the declared files, waiting for a person when one is asked. It prints
+//! a decision, or nothing to leave the call to Claude Code's own flow.
+
+use std::io::Read;
+
+use kernel::rpc::RpcError;
+use serde_json::Value;
+
+use super::link::{Link, Verdict, decide};
+use crate::paths::Paths;
+
+pub fn run(paths: Paths) -> Result<(), RpcError> {
+    let mut raw = String::new();
+    let _ = std::io::stdin().read_to_string(&mut raw);
+    let input: Value = serde_json::from_str(&raw).unwrap_or_default();
+    let tool = input["tool_name"].as_str().unwrap_or_default();
+    let mut link = Link::new(paths);
+    let verdict = decide(&mut link, tool, &input["tool_input"], "hook", |_| {})?;
+    let decision = match &verdict {
+        Verdict::Allow => Some((true, "a person approved this")),
+        Verdict::Deny(why) => Some((false, why.as_str())),
+        Verdict::Pass => None,
+    };
+    if let Some(out) = runner::claude::hook_answer(decision) {
+        println!("{out}");
+    }
+    Ok(())
+}

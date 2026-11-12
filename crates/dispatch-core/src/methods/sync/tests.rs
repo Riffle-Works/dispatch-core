@@ -71,6 +71,7 @@ impl Core {
         let board = Board {
             homes: self.homes.clone(),
             links: crate::links::Links::new(&std::env::temp_dir()),
+            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
         };
         let project = Board::project(&ctx, "p").unwrap();
         let mut linked = self
@@ -190,6 +191,7 @@ fn a_review_task_retires_only_when_its_pull_request_is_confirmed_closed() {
     let board = Board {
         homes: core.homes.clone(),
         links: crate::links::Links::new(&std::env::temp_dir()),
+        sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
     };
     let project = Board::project(&ctx, "p").unwrap();
     let model = home::model::StatusModel::default();

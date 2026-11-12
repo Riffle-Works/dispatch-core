@@ -6,6 +6,7 @@
 //! call made as that session. Written by hand: the stdio protocol is four
 //! methods, and a library would bring its own schema types beside ours.
 
+mod run_tools;
 mod tools;
 mod unread;
 
@@ -196,6 +197,12 @@ impl Server {
             return error_result("call initialize first");
         };
         match (tool.call)(client, input) {
+            Ok(value) if tool.plain => {
+                let text = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned);
+                json!({ "content": [{ "type": "text", "text": text }] })
+            }
             Ok(value) => {
                 let mut result = json!({
                     "content": [{ "type": "text", "text": value.to_string() }],

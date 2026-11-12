@@ -1,0 +1,190 @@
+//! Phase 4: runs, end to end, against fake agent CLIs. Never a real model.
+
+mod agents;
+mod approvals;
+mod landing;
+mod milestones;
+
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::common::Session;
+
+/// The fake `claude` / `codex` / one-shot agent.
+pub const FAKE: &str = env!("CARGO_BIN_EXE_dispatch-fake-agent");
+
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@t"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// A project with a git repo and a bare `origin`, registered with a core.
+pub struct Repo {
+    pub session: Session,
+    pub dir: PathBuf,
+    pub origin: PathBuf,
+}
+
+impl Repo {
+    /// `config` is written to `.dispatch/config.yml` and committed.
+    pub fn new(config: &str) -> Repo {
+        let session = Session::new();
+        let root = session.home.path().to_path_buf();
+        let origin = root.join("origin.git");
+        let dir = root.join("project");
+        std::fs::create_dir_all(&dir).unwrap();
+        git(
+            &root,
+            &[
+                "init",
+                "-q",
+                "--bare",
+                "-b",
+                "main",
+                origin.to_str().unwrap(),
+            ],
+        );
+        git(&dir, &["init", "-q", "-b", "main"]);
+        std::fs::write(dir.join("README.md"), "one\ntwo\nthree\n").unwrap();
+        std::fs::create_dir_all(dir.join(".dispatch")).unwrap();
+        std::fs::write(dir.join(".dispatch/config.yml"), config).unwrap();
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-q", "-m", "first"]);
+        git(&dir, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        git(&dir, &["push", "-q", "origin", "main"]);
+        session.run_json(&["project", "add", dir.to_str().unwrap(), "--name", "p"]);
+        Repo {
+            session,
+            dir,
+            origin,
+        }
+    }
+
+    pub fn call(&self, method: &str, params: &Value) -> Value {
+        let out = self.session.run(&["call", method, &params.to_string()]);
+        assert!(
+            out.status.success(),
+            "{method}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+
+    /// The error a call fails with.
+    pub fn refused(&self, method: &str, params: &Value) -> String {
+        let out = self.session.run(&["call", method, &params.to_string()]);
+        assert!(!out.status.success(), "{method} should have been refused");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    }
+
+    pub fn task(&self, title: &str, writes: &[&str]) -> String {
+        let t = self.call(
+            "task.create",
+            &json!({ "project": "p", "title": title, "writes": writes,
+                     "body": "## Description\n\nDo the thing.\n" }),
+        );
+        t["task"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Write a fake agent's script and start a run of `task` with it.
+    pub fn start(&self, task: &str, agent: &str, script: &Value, extra: &Value) -> String {
+        let file = self.session.home.path().join(format!("script-{task}.json"));
+        std::fs::write(&file, script.to_string()).unwrap();
+        let mut params = json!({ "project": "p", "task": task, "agent": agent, "program": FAKE,
+                                 "env": { "DISPATCH_FAKE_SCRIPT": file } });
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            params[k] = v.clone();
+        }
+        self.call("run.start", &params)["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    pub fn run(&self, id: &str) -> Value {
+        self.call("run.get", &json!({ "run": id }))
+    }
+
+    /// Wait (up to a minute) until the run is in `state`.
+    pub fn wait_state(&self, id: &str, state: &str) -> Value {
+        self.wait_run(id, |r| r["state"] == state)
+    }
+
+    pub fn wait_run(&self, id: &str, mut ready: impl FnMut(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_mins(1);
+        loop {
+            let run = self.run(id);
+            if ready(&run) {
+                return run;
+            }
+            assert!(Instant::now() < deadline, "timed out; the run is {run:#}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Every entry in a run's log.
+    pub fn log(&self, id: &str) -> Vec<Value> {
+        let (mut reader, mut writer) = self.session.operator_socket();
+        let req =
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "run.log", "params": { "run": id } });
+        writeln!(writer, "{req}").unwrap();
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let msg: Value = serde_json::from_str(&line).unwrap();
+            if msg["id"] == 2 {
+                return msg["result"]["entries"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+            }
+        }
+    }
+
+    /// The text of every log entry, one per line.
+    pub fn log_text(&self, id: &str) -> String {
+        self.log(id)
+            .iter()
+            .map(|e| {
+                format!(
+                    "[{}] {}",
+                    e["kind"].as_str().unwrap_or(""),
+                    e["text"].as_str().unwrap_or("")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The open gate a run's session waits on.
+    pub fn wait_gate(&self, id: &str) -> String {
+        let run = self.wait_run(id, |r| {
+            r["session"].is_string()
+                && self.call("session.get", &json!({ "session": r["session"] }))["waitingOn"]
+                    .is_string()
+        });
+        self.call("session.get", &json!({ "session": run["session"] }))["waitingOn"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    pub fn task_view(&self, id: &str) -> Value {
+        self.call("task.get", &json!({ "project": "p", "id": id }))
+    }
+}

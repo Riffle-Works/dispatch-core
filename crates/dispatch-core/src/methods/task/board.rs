@@ -209,6 +209,7 @@ pub fn emit(
 pub struct Board {
     pub homes: Arc<Homes>,
     pub links: Arc<Links>,
+    pub sessions: Arc<sessions::Sessions>,
 }
 
 impl Board {
@@ -230,13 +231,8 @@ impl Board {
         cid: &str,
         command: &Command,
     ) -> Result<Ack, RpcError> {
-        self.submit_as(
-            ctx,
-            project,
-            cid,
-            &crate::methods::caller::principal(ctx),
-            command,
-        )
+        let actor = self.actor(ctx)?;
+        self.submit_as(ctx, project, cid, &actor, command)
     }
 
     /// The same, as a given actor (an import acts as `import`). A project

@@ -1,0 +1,252 @@
+//! Runs and their log in the machine database.
+//!
+//! A run is kept as one JSON document with its id, session and state beside
+//! it for lookups; what only its host needs (the prompt, the program, extra
+//! environment) is kept apart and never listed. The host names each entry it
+//! sends with a key of its own, so an entry sent twice across a core restart
+//! is stored once.
+
+use std::collections::BTreeMap;
+
+use kernel::rpc::RpcError;
+use kernel::store::Migration;
+use rusqlite::{Connection, OptionalExtension};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::{Phase, Run};
+
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    id: "runner/0001-runs",
+    sql: "CREATE TABLE runs (
+              n INTEGER PRIMARY KEY AUTOINCREMENT,
+              id TEXT NOT NULL UNIQUE,
+              state TEXT NOT NULL,
+              data TEXT NOT NULL,
+              spec TEXT NOT NULL
+          );
+          CREATE TABLE run_sessions (
+              session TEXT PRIMARY KEY,
+              run TEXT NOT NULL,
+              phase TEXT NOT NULL
+          );
+          CREATE TABLE run_entries (
+              run TEXT NOT NULL,
+              n INTEGER NOT NULL,
+              key TEXT,
+              at_ms INTEGER NOT NULL,
+              data TEXT NOT NULL,
+              PRIMARY KEY (run, n),
+              UNIQUE (run, key)
+          );",
+}];
+
+/// What only the run's host needs: how to start the agent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Spec {
+    /// The agent program (a path or a name on `PATH`).
+    pub program: String,
+    /// The opening prompt of the work phase.
+    pub prompt: String,
+    /// Extra environment for the agent, set by whoever dispatched it.
+    pub env: BTreeMap<String, String>,
+    /// For a one-shot agent: its argv, with `{prompt}` where the prompt goes.
+    pub template: Vec<String>,
+    /// The opening prompt of the phase running now, when not the work
+    /// phase (a review, a fix round).
+    #[serde(default)]
+    pub current: String,
+}
+
+/// One entry in a run's log: what the agent said or did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    /// Its place in the run's log, from 1.
+    #[serde(default)]
+    pub n: u64,
+    /// `system`, `assistant`, `tool`, `result`, `approval`, `usage`, `error`,
+    /// `review`, `verify` or `merge`.
+    pub kind: String,
+    pub text: String,
+    /// The phase that wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<Phase>,
+    #[serde(default)]
+    pub at_ms: i64,
+}
+
+fn json<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<T, RpcError> {
+    serde_json::from_str(raw).map_err(|e| RpcError::internal(format!("a stored run: {e}")))
+}
+
+pub fn insert(conn: &Connection, run: &Run, spec: &Spec) -> Result<(), RpcError> {
+    conn.execute(
+        "INSERT INTO runs (id, state, data, spec) VALUES (?1, ?2, ?3, ?4)",
+        (&run.id, state_word(run), json(run), json(spec)),
+    )?;
+    Ok(())
+}
+
+fn state_word(run: &Run) -> String {
+    serde_json::to_value(run.state)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+pub fn save(conn: &Connection, run: &Run) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE runs SET state = ?2, data = ?3 WHERE id = ?1",
+        (&run.id, state_word(run), json(run)),
+    )?;
+    Ok(())
+}
+
+pub fn save_spec(conn: &Connection, id: &str, spec: &Spec) -> Result<(), RpcError> {
+    conn.execute("UPDATE runs SET spec = ?2 WHERE id = ?1", (id, json(spec)))?;
+    Ok(())
+}
+
+pub fn get(conn: &Connection, id: &str) -> Result<Option<Run>, RpcError> {
+    conn.query_row("SELECT data FROM runs WHERE id = ?1", [id], |r| {
+        r.get::<_, String>(0)
+    })
+    .optional()?
+    .map(|raw| parse(&raw))
+    .transpose()
+}
+
+pub fn find(conn: &Connection, id: &str) -> Result<Run, RpcError> {
+    get(conn, id)?.ok_or_else(|| {
+        RpcError::not_found(format!("no run `{id}`")).hint("`dispatch-core run list` shows them.")
+    })
+}
+
+pub fn spec(conn: &Connection, id: &str) -> Result<Spec, RpcError> {
+    let raw: String = conn.query_row("SELECT spec FROM runs WHERE id = ?1", [id], |r| r.get(0))?;
+    parse(&raw)
+}
+
+/// Every run, oldest first.
+pub fn list(conn: &Connection) -> Result<Vec<Run>, RpcError> {
+    let mut stmt = conn.prepare("SELECT data FROM runs ORDER BY n")?;
+    let raws: Vec<String> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    raws.iter().map(|r| parse(r)).collect()
+}
+
+/// Record that `session` runs `phase` of `run`.
+pub fn bind_session(
+    conn: &Connection,
+    session: &str,
+    run: &str,
+    phase: Phase,
+) -> Result<(), RpcError> {
+    conn.execute(
+        "INSERT OR REPLACE INTO run_sessions (session, run, phase) VALUES (?1, ?2, ?3)",
+        (session, run, json(&phase).trim_matches('"')),
+    )?;
+    Ok(())
+}
+
+/// The run a session works for, and in which phase.
+pub fn run_of_session(
+    conn: &Connection,
+    session: &str,
+) -> Result<Option<(String, Phase)>, RpcError> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT run, phase FROM run_sessions WHERE session = ?1",
+            [session],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    row.map(|(run, phase)| Ok((run, parse(&format!("\"{phase}\""))?)))
+        .transpose()
+}
+
+/// Add an entry at the end of the log, numbering it. `None` when an entry
+/// with the same `key` was already added.
+pub fn add_entry(
+    conn: &Connection,
+    run: &str,
+    key: Option<&str>,
+    mut entry: Entry,
+) -> Result<Option<Entry>, RpcError> {
+    if let Some(key) = key {
+        let seen: Option<i64> = conn
+            .query_row(
+                "SELECT n FROM run_entries WHERE run = ?1 AND key = ?2",
+                (run, key),
+                |r| r.get(0),
+            )
+            .optional()?;
+        if seen.is_some() {
+            return Ok(None);
+        }
+    }
+    entry.n = next_entry(conn, run)?;
+    conn.execute(
+        "INSERT INTO run_entries (run, n, key, at_ms, data) VALUES (?1, ?2, ?3, ?4, ?5)",
+        (
+            run,
+            i64::try_from(entry.n).unwrap_or(i64::MAX),
+            key,
+            entry.at_ms,
+            json(&entry),
+        ),
+    )?;
+    Ok(Some(entry))
+}
+
+/// The next free entry number in a run's log.
+fn next_entry(conn: &Connection, run: &str) -> Result<u64, RpcError> {
+    let n: i64 = conn.query_row(
+        "SELECT coalesce(max(n), 0) FROM run_entries WHERE run = ?1",
+        [run],
+        |r| r.get(0),
+    )?;
+    Ok(u64::try_from(n).unwrap_or(0) + 1)
+}
+
+/// A run's log, oldest first, after entry `after`.
+pub fn entries(conn: &Connection, run: &str, after: u64) -> Result<Vec<Entry>, RpcError> {
+    let mut stmt =
+        conn.prepare("SELECT data FROM run_entries WHERE run = ?1 AND n > ?2 ORDER BY n")?;
+    let raws: Vec<String> = stmt
+        .query_map((run, i64::try_from(after).unwrap_or(i64::MAX)), |r| {
+            r.get(0)
+        })?
+        .collect::<Result<_, _>>()?;
+    raws.iter().map(|r| parse(r)).collect()
+}
+
+/// The text of the last entry of `kind` a phase wrote, such as a review's
+/// final message.
+pub fn last_text(
+    conn: &Connection,
+    run: &str,
+    kind: &str,
+    phase: Phase,
+) -> Result<Option<String>, RpcError> {
+    Ok(entries(conn, run, 0)?
+        .into_iter()
+        .rev()
+        .find(|e| e.kind == kind && e.phase == Some(phase))
+        .map(|e| e.text))
+}
+
+/// For a JSON value carried in an entry's text.
+pub fn text_of(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}

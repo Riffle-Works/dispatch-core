@@ -91,6 +91,9 @@ phases add rows, never a second mechanism.
 | `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
+| `run.changed` | `run` | Replace the run whose `id` matches with `run`. |
+| `run.entry` | `run`, `entry` | Nothing to apply to `runs`; follow a log with `run.log`. |
+| `run.started` | `run` | Append `run` to `runs`. |
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
 | `session.removed` | `id` | Remove the session whose `id` matches from `sessions`. |
 | `session.started` | `session` | Append `session` to `sessions`. |

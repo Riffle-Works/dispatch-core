@@ -17,6 +17,7 @@ mod methods;
 mod output;
 mod paths;
 mod platform;
+mod run;
 mod server;
 mod team;
 
@@ -79,6 +80,9 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
             terminals::holder::run(std::path::Path::new(dir))
                 .map_err(|err| RpcError::internal(format!("holder: {err}")))
         }
+        // The program in a run's terminal, and Claude Code's hook inside it.
+        ["run-host", id] => run::host::run(Paths::from_env()?, id),
+        ["run-hook"] => run::hook::run(Paths::from_env()?),
         _ => {
             if let Some(builtin) = commands::builtin(&words) {
                 let rest = &words[builtin.words.len()..];

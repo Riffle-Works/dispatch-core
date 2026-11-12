@@ -38,7 +38,8 @@ pub fn personal_refused() -> RpcError {
 }
 
 /// Refuse a session reaching a project its working folder is not inside.
-/// The operator reaches every project. The folder is the one recorded when
+/// The operator reaches every project; a run's session, its run's. The
+/// folder is the one recorded when
 /// the operator made the session (`terminal.run`, `session.join`, both
 /// operator-only), and nothing lets a session change it: opening either to
 /// sessions would let one leave its project.
@@ -50,6 +51,20 @@ pub fn check_project(
     let Some(n) = ctx.caller.session_row() else {
         return Ok(());
     };
+    // A session working for a run belongs to that run's project; its
+    // folder is the run's worktree, which lives outside the project.
+    let id: Option<String> = conn
+        .query_row("SELECT id FROM sessions WHERE n = ?1", [n], |r| r.get(0))
+        .optional()?;
+    if let Some(id) = &id
+        && let Some((run, _)) = runner::store::run_of_session(conn, id)?
+    {
+        return if runner::store::find(conn, &run)?.project == project.id {
+            Ok(())
+        } else {
+            Err(outside(project))
+        };
+    }
     let cwd: Option<String> = conn
         .query_row("SELECT cwd FROM sessions WHERE n = ?1", [n], |r| r.get(0))
         .optional()?
@@ -58,14 +73,18 @@ pub fn check_project(
     if cwd.is_some_and(|c| real(&c).starts_with(real(&project.path))) {
         Ok(())
     } else {
-        Err(RpcError::new(
-            ErrorKind::Forbidden,
-            format!(
-                "this session works outside project `{}`; a session reaches only the project its folder is in",
-                project.name
-            ),
-        ))
+        Err(outside(project))
     }
+}
+
+fn outside(project: &Project) -> RpcError {
+    RpcError::new(
+        ErrorKind::Forbidden,
+        format!(
+            "this session works outside project `{}`; a session reaches only its own project",
+            project.name
+        ),
+    )
 }
 
 /// Who a write is recorded as. A caller may say it acts for a run or an

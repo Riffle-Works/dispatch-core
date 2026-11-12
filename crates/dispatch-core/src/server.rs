@@ -61,6 +61,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     let board = crate::methods::task::board::Board {
         homes: modules.homes.clone(),
         links: modules.links.clone(),
+        sessions: modules.sessions.clone(),
     };
     let syncing = tokio::spawn(sync_timer(kernel.clone(), board));
     let stop = platform::stop_requested();

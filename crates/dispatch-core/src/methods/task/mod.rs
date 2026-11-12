@@ -7,6 +7,7 @@
 //! `events.subscribe` carries the board.
 
 pub(crate) mod board;
+mod caller;
 mod handlers;
 mod render;
 pub(crate) mod types;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 
 use home::Command;
 use home::next::{self, Weights};
-use kernel::methods::{MethodDef, MethodTable, event, method, snapshot};
+use kernel::methods::{Access, MethodDef, MethodTable, event, method, snapshot};
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
@@ -39,9 +40,24 @@ fn add(table: &mut MethodTable, def: MethodDef) {
     table.add(def.cli_fills(&["project"]));
 }
 
+/// The same, open to sessions: a run's agent reads the board, comments,
+/// and changes the task it holds. Handlers check what a session may touch.
+fn add_open(table: &mut MethodTable, def: MethodDef) {
+    add(table, def.access(Access::Session));
+}
+
 /// Add the task methods, events and snapshot parts.
-pub fn register(table: &mut MethodTable, homes: Arc<Homes>, links: Arc<Links>) -> Board {
-    let board = Board { homes, links };
+pub fn register(
+    table: &mut MethodTable,
+    homes: Arc<Homes>,
+    links: Arc<Links>,
+    sessions: Arc<sessions::Sessions>,
+) -> Board {
+    let board = Board {
+        homes,
+        links,
+        sessions,
+    };
     register_events(table, &board);
     register_reads(table, &board);
     register_edits(table, &board);
@@ -52,7 +68,7 @@ pub fn register(table: &mut MethodTable, homes: Arc<Homes>, links: Arc<Links>) -
 /// Methods that read the board.
 fn register_reads(table: &mut MethodTable, board: &Board) {
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.get",
@@ -63,7 +79,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
         .render(render_full),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.list",
@@ -88,7 +104,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
         .render(render_list),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.next",
@@ -130,7 +146,7 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
         .render(|v| render_one(&v["task"])),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.set",
@@ -142,7 +158,7 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
         .render(|v| render_one(&v["task"])),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.comment",
@@ -163,12 +179,15 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
         .render(|v| format!("Commented at seq {}.", v["seq"])),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.append",
             "Append a record to a task: a comment, finding, ledger entry or evidence.",
-            move |ctx, p: AppendParams| append(&b, ctx, &p.project, &p.id, &p.kind, p.entry, p.cid),
+            move |ctx, p: AppendParams| {
+                b.check_holds(ctx, &Board::project(ctx, &p.project)?, &p.id)?;
+                append(&b, ctx, &p.project, &p.id, &p.kind, p.entry, p.cid)
+            },
         ),
     );
     let b = board.clone();
@@ -196,7 +215,7 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
 /// Claims, and copying an old board in.
 fn register_claims(table: &mut MethodTable, board: &Board) {
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.claim",
@@ -204,6 +223,7 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
              someone else holds the task or another claim declares an overlapping path.",
             move |ctx, p: ClaimParams| {
                 let project = Board::project(ctx, &p.project)?;
+                b.check_holder(ctx, &p.holder)?;
                 let command = Command::Claim {
                     task: p.id.clone(),
                     holder: p.holder,
@@ -231,13 +251,14 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
         }),
     );
     let b = board.clone();
-    add(
+    add_open(
         table,
         method(
             "task.release",
             "Release a claim. Only its holder can.",
             move |ctx, p: ReleaseParams| {
                 let project = Board::project(ctx, &p.project)?;
+                b.check_holder(ctx, &p.holder)?;
                 let command = Command::Release {
                     task: p.id.clone(),
                     holder: p.holder.clone(),

@@ -46,5 +46,8 @@ The toolchain is pinned in `rust-toolchain.toml`. The crates:
   its lease (`stalled` after silence).
 - `crates/messages`: mail between sessions and the operator: deliveries,
   inboxes, threads, channels and gates.
+- `crates/runner`: runs. Agent CLIs on tasks in worktrees, their
+  protocols, the tool-call policy, review, verify, the merge queue,
+  plans and milestones.
 - `crates/dispatch-core`: the binary. The CLI, starting and stopping the core,
   the `platform` module, and the core's own methods (`methods/`).
