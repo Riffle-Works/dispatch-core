@@ -86,6 +86,13 @@ pub struct Board {
     /// The core whose Overseer acts for everyone; see `lead`.
     #[serde(default)]
     pub lead: Option<crate::lead::Lead>,
+    /// Sessions the cores sharing this project published, by
+    /// `machine/session`; see `session`.
+    #[serde(default)]
+    pub sessions: BTreeMap<String, crate::session::Seen>,
+    /// Which device publishes each machine's sessions: machine to device.
+    #[serde(default)]
+    pub machines: BTreeMap<String, String>,
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -179,6 +186,14 @@ pub enum Command {
         core: String,
         command: Box<Command>,
     },
+    /// A session of the publishing core, as it now stands. `device` is the
+    /// sender a sealed change was opened from, set by the core that opened
+    /// it, never by the sender; `None` on a line no device signs.
+    Session {
+        #[serde(default)]
+        device: Option<String>,
+        record: crate::session::SessionRecord,
+    },
     /// A fact a server wrote in the clear into a sealed project's line
     /// (`{"clear": …}`). It keeps its place in the log and changes nothing.
     Clear {
@@ -218,6 +233,15 @@ pub enum Refusal {
     /// The core acting, or naming, is not the lead at this point.
     NotLead {
         lead: Option<crate::lead::Lead>,
+    },
+    /// A session record names a machine whose sessions another device
+    /// publishes.
+    NotYourMachine {
+        machine: String,
+    },
+    /// A session record that is not well formed.
+    BadSession {
+        reason: String,
     },
 }
 
@@ -295,6 +319,13 @@ pub enum HomeEvent {
     #[serde(rename = "lead.changed")]
     LeadChanged {
         lead: Option<crate::lead::Lead>,
+        rev: u64,
+    },
+    /// A published session changed (`record`), or was forgotten (`None`).
+    #[serde(rename = "session.record")]
+    Session {
+        key: String,
+        record: Option<crate::session::SessionRecord>,
         rev: u64,
     },
 }
@@ -397,7 +428,10 @@ impl Step<'_> {
                 &mut self.events,
             ),
             Command::AsLead { core, command } => {
-                let nested = matches!(**command, Command::Lead { .. } | Command::AsLead { .. });
+                let nested = matches!(
+                    **command,
+                    Command::Lead { .. } | Command::AsLead { .. } | Command::Session { .. }
+                );
                 if nested || !crate::lead::may_act(self.board, core) {
                     Ack::Refused(Refusal::NotLead {
                         lead: self.board.lead.clone(),
@@ -406,6 +440,13 @@ impl Step<'_> {
                     self.run(command)
                 }
             }
+            Command::Session { device, record } => crate::session::record(
+                self.board,
+                self.stamp,
+                device.as_deref(),
+                record,
+                &mut self.events,
+            ),
             Command::Clear { .. } => applied(head(self.stamp)),
             Command::Syncer { core, previous } => crate::shared::syncer(
                 self.board,

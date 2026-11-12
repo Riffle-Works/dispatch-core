@@ -9,6 +9,7 @@ pub mod model;
 pub mod next;
 pub mod paths;
 pub mod rules;
+pub mod session;
 mod shared;
 
 pub use rules::{
