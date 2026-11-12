@@ -520,17 +520,25 @@ For a team, the server holds a sealed copy of every row above the last two.
 
 ### Claims
 
-A claim is a lease on a task and the paths it declares, held by a session. It is
-admitted when nobody else holds the task and no other live claim declares
-overlapping paths. A claim with no declared paths holds only its task. A claim
-lives while its session reports in; a session silent for two minutes is stalled,
-and its claims are released 15 minutes later. A lost claim never kills a run:
-the operator is warned and decides.
+A claim is a lease on a task, held by a session. It is admitted when nobody else
+holds the task. The paths a claim declares are advisory: they exist only so
+other Overseers know which tasks may conflict when they merge. A claim whose
+paths overlap another's is granted, and the overlap is shown on the grant
+(`overlaps`) and in `overseer.collisions`; nothing is refused, gated or stopped
+for it. A run that writes a file its declared paths miss is never held: the file
+is added to its claim and its task's `writes`, so collision reports stay true. A
+claim lives while its session reports in; a session silent for two minutes is
+stalled, and its claims are released 15 minutes later. A lost claim never kills
+a run: the operator is warned and decides.
 
 ```text
 bob claims t-12   → refused: held by agent:alice/claude-code-7f3a2c since 17:04
-bob claims t-15   → refused: overlaps t-12 on src/team/routes.ts
+bob claims t-15   → granted; may conflict with t-12 on src/team/routes.ts
 ```
+
+Spend is warned about, never enforced. A run's `maxUsd` and `maxTurns`, and the
+Overseer's cap (`overseer.cap`), each post a notice once when reached (on the
+task for a run, in the conversation for the Overseer) and the work goes on.
 
 ### Offline
 
