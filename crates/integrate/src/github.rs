@@ -313,6 +313,12 @@ impl<H: Http> Github<H> {
         };
         let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_owned();
         let id = |v: &Value| v["id"].as_u64().map_or_else(String::new, |n| n.to_string());
+        let trusted = |v: &Value| {
+            matches!(
+                v["author_association"].as_str(),
+                Some("OWNER" | "MEMBER" | "COLLABORATOR")
+            )
+        };
         let mut out = Vec::new();
         for r in list(format!("/pulls/{number}/reviews?per_page=100"))? {
             let state = text(&r, "state");
@@ -326,6 +332,7 @@ impl<H: Http> Github<H> {
                 id: format!("review:{}", id(&r)),
                 kind: kind.into(),
                 author: text(&r["user"], "login"),
+                trusted: trusted(&r),
                 body,
                 path: None,
                 line: None,
@@ -336,6 +343,7 @@ impl<H: Http> Github<H> {
                 id: format!("line:{}", id(&c)),
                 kind: "line".into(),
                 author: text(&c["user"], "login"),
+                trusted: trusted(&c),
                 body: text(&c, "body"),
                 path: c["path"].as_str().map(str::to_owned),
                 line: c["line"].as_u64().or_else(|| c["original_line"].as_u64()),
@@ -346,6 +354,7 @@ impl<H: Http> Github<H> {
                 id: format!("comment:{}", id(&c)),
                 kind: "comment".into(),
                 author: text(&c["user"], "login"),
+                trusted: trusted(&c),
                 body: text(&c, "body"),
                 path: None,
                 line: None,

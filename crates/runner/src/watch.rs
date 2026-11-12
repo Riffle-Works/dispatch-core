@@ -156,11 +156,7 @@ fn one(cx: &Ctx<'_>, forge: &dyn Forge, run: &Run) -> Result<(), String> {
     if run.state != RunState::PrOpen || run.pending.is_some() {
         return Ok(());
     }
-    let said: Vec<_> = forge
-        .feedback(cx.kernel, &run.project, pr.number)?
-        .into_iter()
-        .filter(|s| !pr.seen.contains(&s.id))
-        .collect();
+    let said = trusted_feedback(cx, forge, run, pr)?;
     if said.is_empty() {
         return Ok(());
     }
@@ -186,4 +182,39 @@ fn one(cx: &Ctx<'_>, forge: &dyn Forge, run: &Run) -> Result<(), String> {
     cx.comment(run, &format!("Run {}: {text}.", run.id));
     cx.step(&run.id, &Step::SentBack).map_err(fail)?;
     Ok(())
+}
+
+/// The pull request's new feedback from people with write access. Anyone can
+/// comment on a public repository; the rest is marked seen and the person is
+/// told, and it never reaches the agent.
+fn trusted_feedback(
+    cx: &Ctx<'_>,
+    forge: &dyn Forge,
+    run: &Run,
+    pr: &crate::model::Pull,
+) -> Result<Vec<crate::forge::Said>, String> {
+    let (said, outsiders): (Vec<_>, Vec<_>) = forge
+        .feedback(cx.kernel, &run.project, pr.number)?
+        .into_iter()
+        .filter(|s| !pr.seen.contains(&s.id))
+        .partition(|s| s.trusted);
+    if !outsiders.is_empty() {
+        cx.runner
+            .update(cx.kernel, &run.id, |r| {
+                if let Some(p) = &mut r.pr {
+                    p.seen.extend(outsiders.iter().map(|s| s.id.clone()));
+                }
+                Ok(())
+            })
+            .map_err(|e| e.message)?;
+        let text = format!(
+            "pull request #{} has {} comment(s) from people without write access; \
+             they were not passed to the agent",
+            pr.number,
+            outsiders.len()
+        );
+        cx.log(&run.id, "merge", &text).map_err(|e| e.message)?;
+        cx.comment(run, &format!("Run {}: {text}.", run.id));
+    }
+    Ok(said)
 }

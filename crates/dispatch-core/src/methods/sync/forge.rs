@@ -52,6 +52,7 @@ fn said(f: Feedback) -> Said {
         id: f.id,
         kind: f.kind,
         author: f.author,
+        trusted: f.trusted,
         body: f.body,
         path: f.path,
         line: f.line,

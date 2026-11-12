@@ -93,6 +93,10 @@ pub struct Feedback {
     /// comment on a line of the diff) or `comment` (the conversation).
     pub kind: String,
     pub author: String,
+    /// Whether the author can write to the repository (GitHub's
+    /// `author_association` is OWNER, MEMBER or COLLABORATOR). Anyone can
+    /// comment on a public repository; only these are passed to an agent.
+    pub trusted: bool,
     pub body: String,
     pub path: Option<String>,
     pub line: Option<u64>,

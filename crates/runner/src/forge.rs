@@ -34,6 +34,9 @@ pub struct Said {
     /// `changes-requested`, `review`, `line` or `comment`.
     pub kind: String,
     pub author: String,
+    /// The author can write to the repository; only their words reach the
+    /// agent.
+    pub trusted: bool,
     pub body: String,
     pub path: Option<String>,
     pub line: Option<u64>,

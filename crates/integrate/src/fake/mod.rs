@@ -486,7 +486,8 @@ impl FakeGithub {
             .entry(number)
             .or_default()
             .push(serde_json::json!({
-            "id": id, "state": state, "body": body, "user": { "login": author } }));
+            "id": id, "state": state, "body": body, "user": { "login": author },
+            "author_association": "COLLABORATOR" }));
     }
 
     /// A person comments on a line of its diff.
@@ -497,18 +498,30 @@ impl FakeGithub {
             .entry(number)
             .or_default()
             .push(serde_json::json!({
-            "id": id, "path": path, "line": line, "body": body, "user": { "login": author } }));
+            "id": id, "path": path, "line": line, "body": body, "user": { "login": author },
+            "author_association": "COLLABORATOR" }));
     }
 
-    /// A person comments in its conversation.
+    /// A person with write access comments in its conversation.
     pub fn comment(&self, number: u64, body: &str, author: &str) {
+        self.comment_as(number, body, author, "COLLABORATOR");
+    }
+
+    /// Someone without write access comments in its conversation, as anyone
+    /// can on a public repository.
+    pub fn outsider_comment(&self, number: u64, body: &str, author: &str) {
+        self.comment_as(number, body, author, "NONE");
+    }
+
+    fn comment_as(&self, number: u64, body: &str, author: &str, association: &str) {
         let mut s = self.state();
         let id = Self::id(&mut s);
         s.comments
             .entry(number)
             .or_default()
             .push(serde_json::json!({
-            "id": id, "body": body, "user": { "login": author } }));
+            "id": id, "body": body, "user": { "login": author },
+            "author_association": association }));
     }
 
     /// Someone pushes `sha` to its branch.
