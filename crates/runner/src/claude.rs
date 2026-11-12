@@ -1,0 +1,270 @@
+//! Claude Code in its protocol mode: `claude -p` with stream-json in and
+//! out, approvals through Dispatch's MCP as the permission prompt tool, and
+//! a `PreToolUse` hook that holds writes outside the declared files and
+//! anything the floor covers. See `docs/decisions/agent-protocols.md`.
+
+use serde_json::{Value, json};
+
+use crate::model::{Caps, Mode};
+use crate::protocol::{Out, brief};
+
+/// The MCP tool Claude Code asks for permission: `approve` on the server the
+/// run's `--mcp-config` names `dispatch`.
+pub const PROMPT_TOOL: &str = "mcp__dispatch__approve";
+/// How long the hook may wait for a person, in seconds: a week.
+const HOOK_TIMEOUT_S: u64 = 7 * 24 * 60 * 60;
+
+/// How one Claude phase starts.
+#[derive(Debug, Clone)]
+pub struct Start<'a> {
+    pub program: &'a str,
+    /// This program, `dispatch-core`, for the MCP server and the hook.
+    pub exe: &'a str,
+    pub mode: Mode,
+    pub resume: Option<&'a str>,
+    /// What is left of the run's caps for this phase.
+    pub caps: Caps,
+    pub model: Option<&'a str>,
+    /// A review phase: read-only, nothing that would prompt is allowed.
+    pub review: bool,
+}
+
+fn quote(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// The argv that starts Claude Code for one phase.
+pub fn argv(s: &Start<'_>) -> Vec<String> {
+    let mcp = json!({ "mcpServers": { "dispatch": { "command": s.exe, "args": ["mcp"] } } });
+    let settings = json!({
+        "hooks": { "PreToolUse": [{
+            "matcher": "*",
+            "hooks": [{
+                "type": "command",
+                "command": format!("{} run-hook", quote(s.exe)),
+                "timeout": HOOK_TIMEOUT_S,
+            }],
+        }] },
+        // Bare mode drops every hook; a repo's settings must not turn it on.
+        "env": { "CLAUDE_CODE_SIMPLE": "0" },
+        "disableSkillShellExecution": true,
+    });
+    let mut argv: Vec<String> = [
+        s.program,
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-prompt-tool",
+        PROMPT_TOOL,
+        "--permission-mode",
+        if s.review {
+            "dontAsk"
+        } else {
+            s.mode.claude_word()
+        },
+    ]
+    .iter()
+    .map(|w| (*w).to_owned())
+    .collect();
+    argv.extend(["--mcp-config".into(), mcp.to_string()]);
+    argv.extend(["--settings".into(), settings.to_string()]);
+    if let Some(id) = s.resume {
+        argv.extend(["--resume".into(), id.to_owned()]);
+    }
+    if let Some(turns) = s.caps.max_turns {
+        argv.extend(["--max-turns".into(), turns.to_string()]);
+    }
+    if let Some(usd) = s.caps.max_usd {
+        argv.extend(["--max-budget-usd".into(), format!("{usd:.4}")]);
+    }
+    if let Some(model) = s.model {
+        argv.extend(["--model".into(), model.to_owned()]);
+    }
+    argv
+}
+
+/// The prompt as the one user message on stdin.
+pub fn opening(prompt: &str) -> String {
+    json!({
+        "type": "user",
+        "message": { "role": "user", "content": prompt },
+        "parent_tool_use_id": null,
+    })
+    .to_string()
+}
+
+/// What one line of Claude Code's stdout means.
+pub fn parse(line: &str) -> Vec<Out> {
+    let Ok(msg) = serde_json::from_str::<Value>(line) else {
+        let text = line.trim();
+        return if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![Out::Entry {
+                kind: "system",
+                text: text.to_owned(),
+            }]
+        };
+    };
+    match msg["type"].as_str() {
+        Some("system") if msg["subtype"] == "init" => {
+            let mut out = Vec::new();
+            if let Some(id) = msg["session_id"].as_str() {
+                out.push(Out::Session(id.to_owned()));
+            }
+            out.push(Out::Entry {
+                kind: "system",
+                text: format!(
+                    "Claude Code started ({})",
+                    msg["model"].as_str().unwrap_or("default model")
+                ),
+            });
+            out
+        }
+        Some("assistant") => content(&msg, |block| match block["type"].as_str() {
+            Some("text") => block["text"].as_str().map(|t| Out::Entry {
+                kind: "assistant",
+                text: t.to_owned(),
+            }),
+            Some("tool_use") => Some(Out::Entry {
+                kind: "tool",
+                text: format!(
+                    "{} {}",
+                    block["name"].as_str().unwrap_or("?"),
+                    brief(&block["input"])
+                ),
+            }),
+            _ => None,
+        }),
+        Some("user") => content(&msg, |block| {
+            (block["type"] == "tool_result" && block["is_error"] == true).then(|| Out::Entry {
+                kind: "error",
+                text: crate::store::text_of(&block["content"]),
+            })
+        }),
+        Some("result") => result(&msg),
+        _ => Vec::new(),
+    }
+}
+
+fn content(msg: &Value, each: impl Fn(&Value) -> Option<Out>) -> Vec<Out> {
+    msg["message"]["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(each)
+        .collect()
+}
+
+fn result(msg: &Value) -> Vec<Out> {
+    let subtype = msg["subtype"].as_str().unwrap_or("");
+    let ok = subtype == "success" && msg["is_error"] != true;
+    let text = msg["result"].as_str().map(str::to_owned);
+    let error = (!ok).then(|| match subtype {
+        "error_max_turns" => "it reached its turn cap".to_owned(),
+        "error_max_budget_usd" => "it reached its spend cap".to_owned(),
+        _ => text
+            .clone()
+            .unwrap_or_else(|| format!("Claude Code ended with `{subtype}`")),
+    });
+    let mut out = Vec::new();
+    if let Some(id) = msg["session_id"].as_str() {
+        out.push(Out::Session(id.to_owned()));
+    }
+    out.push(Out::Usage {
+        cost_usd: msg["total_cost_usd"].as_f64(),
+        turns: msg["num_turns"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok()),
+        tokens: None,
+    });
+    out.push(Out::Done {
+        ok,
+        result: text,
+        error,
+    });
+    out
+}
+
+/// What the permission prompt tool answers, for a decision.
+pub fn prompt_answer(allow: bool, reason: &str) -> Value {
+    if allow {
+        json!({ "behavior": "allow" })
+    } else {
+        json!({ "behavior": "deny", "message": reason })
+    }
+}
+
+/// What the `PreToolUse` hook prints: a decision, or nothing to let Claude
+/// Code's own permission flow go on.
+pub fn hook_answer(decision: Option<(bool, &str)>) -> Option<Value> {
+    let (allow, reason) = decision?;
+    Some(json!({ "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": if allow { "allow" } else { "deny" },
+        "permissionDecisionReason": reason,
+    } }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_result_reports_cost_turns_and_the_session() {
+        let line = r#"{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s-1","total_cost_usd":0.25,"num_turns":4}"#;
+        let out = parse(line);
+        assert!(out.contains(&Out::Session("s-1".into())));
+        assert!(out.contains(&Out::Usage {
+            cost_usd: Some(0.25),
+            turns: Some(4),
+            tokens: None
+        }));
+        assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
+        let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
+        assert!(
+            matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))
+        );
+    }
+
+    #[test]
+    fn assistant_text_and_tool_calls_become_entries() {
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}"#;
+        assert_eq!(
+            parse(line),
+            vec![
+                Out::Entry {
+                    kind: "assistant",
+                    text: "hi".into()
+                },
+                Out::Entry {
+                    kind: "tool",
+                    text: "Bash ls".into()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_argv_wires_the_prompt_tool_hook_and_caps() {
+        let a = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Manual,
+            resume: Some("s-1"),
+            caps: Caps {
+                max_usd: Some(1.5),
+                max_turns: Some(7),
+            },
+            model: None,
+            review: false,
+        });
+        let has = |w: &str| a.iter().any(|x| x == w);
+        assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1") && has("7") && has("1.5000"));
+        let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
+        assert!(settings.contains("'/bin/dc' run-hook"), "{settings}");
+    }
+}
