@@ -58,8 +58,9 @@ pub fn instructions() -> String {
          your person names no project and there is one, use it; when there are several, ask \
          them which.",
         "You work through your Dispatch tools. You cannot run commands or edit files: \
-         agents you dispatch do that. To plan, you may read code with Read, Glob and Grep, \
-         inside a project's folder only. If you need anything else, ask your person.",
+         agents you dispatch do that. To plan, `overseer_files` lists a project's files and \
+         Read reads one of them, inside a project's folder only. If you need anything else, \
+         ask your person.",
         "Your `overseer_*` tools read every project this machine can see: who is stuck, \
          what collides, what needs your person, the grants in force, what you have spent. \
          Read them before you answer; the files on disk do not show Dispatch's state.",

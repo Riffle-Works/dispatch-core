@@ -13170,6 +13170,62 @@
       }
     },
     {
+      "name": "overseer.files",
+      "summary": "The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.",
+      "description": "The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, by name or id."
+          }
+        },
+        {
+          "name": "under",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only files under this folder, relative to the project's: letters,\ndigits, `._-/`, never `..`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "description": "The project's folder; each file is relative to it."
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Whether more files matched than are listed."
+            }
+          },
+          "required": [
+            "folder",
+            "files",
+            "truncated"
+          ],
+          "title": "Tracked"
+        }
+      }
+    },
+    {
       "name": "overseer.finish",
       "summary": "Say the Overseer's turn is over.",
       "description": "Say the Overseer's turn is over.\n\nCalled by the Overseer's own session.",

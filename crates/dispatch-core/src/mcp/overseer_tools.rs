@@ -16,6 +16,7 @@ pub fn all() -> Vec<Tool> {
     }
     vec![
         method_tool("overseer_projects", "overseer.projects"),
+        method_tool("overseer_files", "overseer.files"),
         method_tool("overseer_stuck", "overseer.stuck"),
         method_tool("overseer_collisions", "overseer.collisions"),
         method_tool("overseer_attention", "overseer.attention"),

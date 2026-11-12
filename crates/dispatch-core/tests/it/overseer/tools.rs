@@ -52,30 +52,39 @@ fn the_overseer_knows_this_cores_projects_without_asking_anyone() {
 }
 
 #[test]
-fn commands_and_edits_are_refused_at_once_and_reads_stay_in_projects() {
+fn commands_edits_and_searches_are_refused_at_once_and_reads_stay_in_projects() {
     let repo = Repo::new("");
     let home = repo.session.home.path().canonicalize().unwrap();
     let project = repo.dir.canonicalize().unwrap();
     let near = home.join("project-other");
     std::fs::create_dir_all(&near).unwrap();
     std::fs::write(near.join("key"), "secret").unwrap();
+    std::os::unix::fs::symlink(near.join("key"), project.join("link")).unwrap();
     let bashed = project.join("bashed.txt");
     let written = project.join("written.txt");
+    let searched = json!({ "path": project, "pattern": "*" });
     let id = open(
         &repo,
         &json!({ "work": [
             { "tool": "Bash", "input": { "command": format!("echo x > {}", bashed.display()) },
               "ask": true },
             { "write": written, "content": "x", "ask": true },
+            { "tool": "Glob", "input": searched, "ask": true },
+            { "tool": "Grep", "input": searched, "ask": true },
+            { "tool": "LS", "input": searched, "ask": true },
             { "tool": "Read", "input": { "file_path": project.join("README.md") }, "ask": true },
             { "tool": "Read", "input": { "file_path": near.join("key") }, "ask": true },
+            { "tool": "Read", "input": { "file_path": project.join("link") }, "ask": true },
+            { "mcp": "overseer_files", "arguments": { "project": "p" }, "ask": true },
+            { "mcp": "overseer_files", "arguments": { "project": "p", "under": "../project-other" },
+              "ask": true },
             { "say": "done" },
         ] }),
     );
     let log = text(&say(&repo, &id, "look at the code"));
     let refusal =
         "You work through your Dispatch tools; ask your person if you need something else.";
-    for tool in ["Bash", "Write"] {
+    for tool in ["Bash", "Write", "Glob", "Grep", "LS"] {
         assert!(
             log.contains(&format!("[system] {tool}: refused, {refusal}")),
             "{tool}: {log}"
@@ -83,20 +92,33 @@ fn commands_and_edits_are_refused_at_once_and_reads_stay_in_projects() {
     }
     assert_eq!(
         log.matches(&format!("[error] {refusal}")).count(),
-        3,
+        7,
         "each refusal reaches the agent: {log}"
     );
-    assert!(
-        log.contains(&format!(
-            "[error] {refusal} Read reads only inside your projects' folders, and {} is not in one.",
-            near.join("key").display()
-        )),
-        "{log}"
-    );
+    for outside in [near.join("key"), project.join("link")] {
+        assert!(
+            log.contains(&format!(
+                "[error] {refusal} Read reads only files inside your projects' folders \
+                 (`overseer_files` lists them), and {} is not one.",
+                outside.display()
+            )),
+            "{}: {log}",
+            outside.display()
+        );
+    }
     assert_eq!(
         log.matches("Read: refused").count(),
-        1,
+        2,
         "the read inside the project was allowed: {log}"
+    );
+    assert!(
+        log.contains(r#""files":[".dispatch/config.yml","README.md"],"truncated":false"#),
+        "{log}"
+    );
+    assert!(
+        log.lines()
+            .any(|l| l.contains("overseer_files said:") && l.contains("no `..`")),
+        "{log}"
     );
     assert!(log.contains("[assistant] done"), "it never stalled: {log}");
     assert!(

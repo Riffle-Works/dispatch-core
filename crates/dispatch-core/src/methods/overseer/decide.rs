@@ -6,7 +6,7 @@
 //! `_dispatch`, `_answer`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
 //! person's own words useless.
-//! Besides those, it may read code inside a project's folder; every other
+//! Besides those, it may `Read` a file inside a project's folder; every other
 //! built-in tool, a shell or an edit above all, is refused at once
 //! (`look`), never asked about. A Dispatch tool that writes is decided as
 //! usual, and may ask its person.
@@ -29,6 +29,7 @@ use super::{look, role};
 /// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
 const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_projects",
+    "mcp__dispatch__overseer_files",
     "mcp__dispatch__overseer_stuck",
     "mcp__dispatch__overseer_collisions",
     "mcp__dispatch__overseer_attention",
@@ -216,6 +217,7 @@ mod tests {
     fn only_the_exact_read_tools_are_allowed_outright() {
         assert!(allowed_outright("mcp__dispatch__overseer_stuck"));
         assert!(allowed_outright("mcp__dispatch__overseer_projects"));
+        assert!(allowed_outright("mcp__dispatch__overseer_files"));
         assert!(allowed_outright("mcp__dispatch__task_get"));
         assert!(allowed_outright("mcp__dispatch__overseer_create_plan"));
         assert!(allowed_outright("mcp__dispatch__overseer_answer"));

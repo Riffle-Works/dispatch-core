@@ -1,8 +1,9 @@
-//! What the Overseer may do besides its Dispatch tools: read code inside
-//! one of this core's project folders, to plan. It never runs a command or
-//! edits a file, and a built-in tool never holds it on a person: anything
-//! else is refused at once, in words that tell it why, so it never sits
-//! waiting on an approval nobody sees.
+//! What the Overseer may do besides its Dispatch tools: read a file inside
+//! one of this core's project folders, to plan (`overseer_files` lists what
+//! there is to read). It never runs a command, edits a file or searches
+//! the disk, and a built-in tool never holds it on a person: anything else
+//! is refused at once, in words that tell it why, so it never sits waiting
+//! on an approval nobody sees.
 
 use std::path::{Path, PathBuf};
 
@@ -15,24 +16,25 @@ use super::words::one_line;
 pub const REFUSED: &str =
     "You work through your Dispatch tools; ask your person if you need something else.";
 
-/// Claude Code's read-only tools, allowed inside a project's folder.
-pub const READ_TOOLS: &[&str] = &["Read", "Glob", "Grep", "LS"];
+/// Built-in tools refused even where Claude Code would not ask: they walk
+/// folders recursively, where a symlink inside a project leads out of it.
+const SEARCH_TOOLS: &[&str] = &["Glob", "Grep", "LS"];
 
 /// The Overseer's own rule for a tool call, before the runner's policy:
 /// `Some(Ok)` to allow it, `Some(Err)` to refuse it with that reason, and
 /// `None` for a Dispatch tool off the allow list, which the policy decides
-/// (it may ask the person, in Needs you). `folders` are the projects'
-/// folders, symlinks resolved.
+/// (it may ask the person, in Needs you), or a built-in that asks no one
+/// (`ToolSearch`). `folders` are the projects' folders, symlinks resolved.
 pub fn rule(
     tool: &str,
     input: &Value,
     stage: Stage,
     folders: &[PathBuf],
 ) -> Option<Result<(), String>> {
-    if READ_TOOLS.contains(&tool) {
-        return Some(readable(tool, input, folders));
+    if tool == "Read" {
+        return Some(readable(input, folders));
     }
-    if runs_shell(tool) || writes_files(tool) {
+    if runs_shell(tool) || writes_files(tool) || SEARCH_TOOLS.contains(&tool) {
         return Some(Err(REFUSED.to_owned()));
     }
     if stage == Stage::Approval && !tool.starts_with("mcp__dispatch__") {
@@ -41,45 +43,27 @@ pub fn rule(
     None
 }
 
-fn refused(why: &str) -> String {
-    format!("{REFUSED} {why}")
-}
-
-/// A pattern that names no folder of its own: relative, never climbing out.
-fn stays_put(pattern: &str) -> bool {
-    !Path::new(pattern).is_absolute() && !pattern.split(['/', '\\']).any(|part| part == "..")
-}
-
-/// Whether a read tool's every path lies inside a project's folder: the
-/// path it names (required, absolute, existing) resolved through symlinks,
-/// and a glob that stays under it.
-fn readable(tool: &str, input: &Value, folders: &[PathBuf]) -> Result<(), String> {
-    let key = if tool == "Read" { "file_path" } else { "path" };
-    let Some(path) = input[key].as_str() else {
-        return Err(refused(&format!(
-            "{tool} needs `{key}`: an absolute path inside one of your projects' folders."
-        )));
+/// Whether a `Read` names one file inside a project's folder: `file_path`
+/// absolute, resolved through symlinks to a regular file under a folder.
+fn readable(input: &Value, folders: &[PathBuf]) -> Result<(), String> {
+    let Some(path) = input["file_path"].as_str() else {
+        return Err(format!(
+            "{REFUSED} Read needs `file_path`: an absolute path inside one of your projects' \
+             folders."
+        ));
     };
-    for glob in ["pattern", "glob"] {
-        let named = (tool == "Glob" && glob == "pattern") || (tool == "Grep" && glob == "glob");
-        if let Some(g) = input[glob].as_str().filter(|_| named)
-            && !stays_put(g)
-        {
-            return Err(refused(&format!(
-                "{tool}'s `{glob}` must be relative to `{key}`, without `..`."
-            )));
-        }
-    }
-    let shown = one_line(path, 200);
     let real = Path::new(path)
         .is_absolute()
         .then(|| std::fs::canonicalize(path).ok())
-        .flatten();
+        .flatten()
+        .filter(|real| real.is_file());
     match real {
         Some(real) if folders.iter().any(|f| real.starts_with(f)) => Ok(()),
-        _ => Err(refused(&format!(
-            "{tool} reads only inside your projects' folders, and {shown} is not in one."
-        ))),
+        _ => Err(format!(
+            "{REFUSED} Read reads only files inside your projects' folders \
+             (`overseer_files` lists them), and {} is not one.",
+            one_line(path, 200)
+        )),
     }
 }
 
@@ -123,18 +107,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_inside_a_project_are_allowed() {
+    fn a_read_of_a_file_inside_a_project_is_allowed() {
         let t = tree();
         let main = at(&t.project.join("src/main.rs"));
         assert_eq!(
             decide(&t, "Read", &json!({ "file_path": main })),
             Some(Ok(()))
         );
-        let src = at(&t.project.join("src"));
-        for tool in ["Glob", "Grep", "LS"] {
-            let input = json!({ "path": src, "pattern": "**/*.rs", "glob": "*.rs" });
-            assert_eq!(decide(&t, tool, &input), Some(Ok(())), "{tool}");
-        }
         let dotted = at(&t.project.join("src/../src/main.rs"));
         assert_eq!(
             decide(&t, "Read", &json!({ "file_path": dotted })),
@@ -152,6 +131,7 @@ mod tests {
             at(&p.join("src/link")),
             at(&p.join("out/key")),
             at(&p.join("missing.rs")),
+            at(&p.join("src")),
             "src/main.rs".to_owned(),
             "/etc/hosts".to_owned(),
         ] {
@@ -159,28 +139,24 @@ mod tests {
             let why = got.and_then(Result::err).unwrap_or_default();
             assert!(why.starts_with(REFUSED), "{path}: {why}");
         }
-        let src = at(&p.join("src"));
-        for (tool, input) in [
-            ("Glob", json!({ "pattern": "**/*" })),
-            ("Glob", json!({ "path": src, "pattern": "../../**" })),
-            ("Glob", json!({ "path": src, "pattern": "/etc/*" })),
-            (
-                "Grep",
-                json!({ "path": src, "pattern": "x", "glob": "../*" }),
-            ),
-            ("Grep", json!({ "path": at(&t.sibling), "pattern": "x" })),
-            ("LS", json!({ "path": at(&p.join("out")) })),
-        ] {
-            let got = decide(&t, tool, &input);
-            assert!(matches!(got, Some(Err(_))), "{tool} {input}: {got:?}");
-        }
+        assert!(matches!(decide(&t, "Read", &json!({})), Some(Err(_))));
     }
 
     #[test]
-    fn commands_edits_and_other_tools_are_refused_without_asking() {
+    fn commands_edits_searches_and_other_tools_are_refused_without_asking() {
         let t = tree();
-        let inside = json!({ "file_path": at(&t.project.join("a.rs")), "content": "" });
-        for tool in ["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit"] {
+        let inside = json!({ "file_path": at(&t.project.join("a.rs")), "content": "",
+                             "path": at(&t.project), "pattern": "*" });
+        for tool in [
+            "Bash",
+            "Write",
+            "Edit",
+            "MultiEdit",
+            "NotebookEdit",
+            "Glob",
+            "Grep",
+            "LS",
+        ] {
             assert_eq!(
                 decide(&t, tool, &inside),
                 Some(Err(REFUSED.to_owned())),

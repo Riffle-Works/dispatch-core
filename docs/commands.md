@@ -80,6 +80,7 @@ Commands:
   dispatch-core overseer decide         Decide a tool call the Overseer's agent wants to make.
   dispatch-core overseer dispatch       Dispatch a run on a task that exists.
   dispatch-core overseer end            End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
+  dispatch-core overseer files          The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.
   dispatch-core overseer finish         Say the Overseer's turn is over.
   dispatch-core overseer grant          Let the Overseer take one kind of action without asking, for a while.
   dispatch-core overseer grants         The grants in force.
@@ -1371,6 +1372,20 @@ Inputs:
   --conversation   optional. The conversation; the latest open one when left out.
 
 Calls `overseer.end`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer files`
+
+```text
+Usage: dispatch-core overseer files --project <string> [--under <string>]
+
+The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.
+
+Inputs:
+  --project        required. The project, by name or id.
+  --under          optional. Only files under this folder, relative to the project's: letters, digits, `._-/`, never `..`.
+
+Calls `overseer.files`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer finish`

@@ -16,6 +16,7 @@ mod consent;
 mod cost;
 mod decide;
 mod doer;
+mod files;
 mod flag;
 mod flag_api;
 mod grants;
@@ -333,6 +334,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     ));
     leads::register(table, board);
     projects::register(table, board);
+    files::register(table);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());
 }
