@@ -321,7 +321,12 @@ mod tests {
             at_ms: 500,
             ..waiting("r-1", "review")
         };
-        assert!(relayable(&conn, "o-1", 2, vec![again]).unwrap().is_empty());
+        let relayed: Vec<String> = relayable(&conn, "o-1", 2, vec![again])
+            .unwrap()
+            .into_iter()
+            .map(|w| w.item)
+            .collect();
+        assert_eq!(relayed, Vec::<String>::new());
         let same = Waiting {
             at_ms: 100,
             ..waiting("r-1", "review")
