@@ -13,9 +13,10 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use super::hold::hold;
 use super::pipe::Pipe;
 use super::plain;
-use super::server::{Reach, Refused};
+use super::server::Reach;
 use super::{Links, Msg, Status};
 use crate::homes::Homes;
 
@@ -136,13 +137,13 @@ async fn wait_out(
     rx: &mut mpsc::UnboundedReceiver<Msg>,
     machine: &str,
     status: &Status,
-    wait: Option<Duration>,
+    wait: Duration,
 ) -> bool {
-    let sleep = tokio::time::sleep(wait.unwrap_or(Duration::MAX));
+    let sleep = tokio::time::sleep(wait);
     tokio::pin!(sleep);
     loop {
         tokio::select! {
-            () = &mut sleep, if wait.is_some() => return true,
+            () = &mut sleep => return true,
             msg = rx.recv() => match msg {
                 None => return false,
                 Some(Msg::Call { reply, .. }) => {
@@ -164,8 +165,6 @@ async fn run(
     mut rx: mpsc::UnboundedReceiver<Msg>,
 ) {
     let mut attempt: u32 = 0;
-    // Times in a row a server refused because the team is paused.
-    let mut paused: u32 = 0;
     loop {
         links.set_status(&machine, Status::new("connecting", None, attempt));
         let (mut pipe, remote_id) = match open(&links, &reach).await {
@@ -173,7 +172,7 @@ async fn run(
             Err(err) => {
                 let status = Status::new("down", Some(err.message), attempt);
                 links.set_status(&machine, status.clone());
-                if !wait_out(&mut rx, &machine, &status, Some(backoff(attempt))).await {
+                if !wait_out(&mut rx, &machine, &status, backoff(attempt)).await {
                     return;
                 }
                 attempt = attempt.saturating_add(1);
@@ -185,36 +184,7 @@ async fn run(
         up.machine_id = remote_id;
         links.set_status(&machine, up);
         let err = serve(&links, &kernel, &homes, &machine, &mut pipe, &mut rx).await;
-        let standing = if err.kind == ErrorKind::Forbidden {
-            pipe.call("server.standing", json!({})).await.ok()
-        } else {
-            None
-        };
-        let Some(standing) = standing else {
-            paused = 0;
-            links.set_status(&machine, Status::new("down", Some(err.message), 0));
-            continue;
-        };
-        drop(pipe);
-        match super::server::refused(&err, &standing) {
-            Refused::Paused(why) => {
-                let status = Status::new("paused", Some(why), paused);
-                links.set_status(&machine, status.clone());
-                // Slowly: a paused team stays paused until someone pays.
-                let wait = backoff(paused) * 6;
-                if !wait_out(&mut rx, &machine, &status, Some(wait)).await {
-                    return;
-                }
-                paused = paused.saturating_add(1);
-            }
-            Refused::Device(why) => {
-                let status = Status::new("refused", Some(why), 0);
-                links.set_status(&machine, status.clone());
-                // Never again until the core restarts or the machine changes.
-                wait_out(&mut rx, &machine, &status, None).await;
-                return;
-            }
-        }
+        links.set_status(&machine, Status::new("down", Some(err.message), 0));
     }
 }
 
@@ -259,15 +229,10 @@ async fn serve(
     rx: &mut mpsc::UnboundedReceiver<Msg>,
 ) -> RpcError {
     loop {
-        match sync_machine(links, kernel, homes, machine, pipe).await {
-            Err(err) if err.kind == ErrorKind::Unavailable => return err,
-            // A server refusing this device's writes: the worker decides.
-            Err(err)
-                if err.kind == ErrorKind::Forbidden && links.servers().contains_key(machine) =>
-            {
-                return err;
-            }
-            _ => {}
+        if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
+            && err.kind == ErrorKind::Unavailable
+        {
+            return err;
         }
         tokio::select! {
             () = tokio::time::sleep(POLL) => {}
@@ -316,7 +281,7 @@ async fn sync_machine(
                 remote,
                 team,
             };
-            super::sealed::sync(kernel, homes, &links.secrets(), pipe, &project).await?;
+            sync_sealed(links, kernel, homes, machine, pipe, &project).await?;
             continue;
         }
         if server {
@@ -334,4 +299,43 @@ async fn sync_machine(
         }
     }
     Ok(())
+}
+
+/// Sync one sealed project, unless a server is holding its team back. A
+/// server's `forbidden` holds back that team alone, by what the team's
+/// standing says; a sync that goes through lets it go on.
+async fn sync_sealed(
+    links: &Links,
+    kernel: &Kernel,
+    homes: &Homes,
+    machine: &str,
+    pipe: &mut Pipe,
+    project: &super::sealed::SealedProject,
+) -> Result<(), RpcError> {
+    let before = links.holds(machine).remove(&project.team);
+    if before
+        .as_ref()
+        .is_some_and(|h| h.retry_at_ms > kernel::now_ms())
+    {
+        return Ok(());
+    }
+    match super::sealed::sync(kernel, homes, &links.secrets(), pipe, project).await {
+        Ok(()) => {
+            links.set_hold(machine, &project.team, None);
+            Ok(())
+        }
+        Err(err) if err.kind == ErrorKind::Forbidden && links.servers().contains_key(machine) => {
+            let standing = pipe.call("server.standing", json!({})).await?;
+            let held = hold(
+                &project.team,
+                &err,
+                &standing,
+                before.as_ref(),
+                kernel::now_ms(),
+            );
+            links.set_hold(machine, &project.team, Some(held));
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
 }

@@ -5,6 +5,7 @@
 //! is that machine up to date and sends its outbox. Method handlers, which
 //! are synchronous, reach a worker through [`Links`].
 
+pub mod hold;
 pub mod outbox;
 mod pipe;
 mod plain;
@@ -31,10 +32,7 @@ use crate::team::store::Secrets;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// `up`, `connecting` or `down`; for a server also `paused` (the
-    /// team's hosted service is paused for payment, tried again slowly) or
-    /// `refused` (the server will not take this device's changes; not
-    /// tried again until the core restarts).
+    /// `up`, `connecting` or `down`.
     pub state: String,
     /// Since when, in milliseconds since the Unix epoch.
     pub since_ms: i64,
@@ -43,9 +41,13 @@ pub struct Status {
     pub error: Option<String>,
     /// Reconnect attempts since it was last up.
     pub attempts: u32,
-    /// The machine id its core reported when last up.
+    /// The machine id its core reported when last up. Never a server's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine_id: Option<String>,
+    /// Teams a server is holding back: paused for payment, or refusing
+    /// this device. Their projects wait; the rest go on.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub teams: Vec<hold::TeamHold>,
 }
 
 impl Status {
@@ -56,6 +58,7 @@ impl Status {
             error,
             attempts,
             machine_id: None,
+            teams: Vec::new(),
         }
     }
 }
@@ -106,6 +109,8 @@ pub struct Links {
     status: Mutex<BTreeMap<String, Status>>,
     /// The machines that are Dispatch servers, by name, with their address.
     servers: Mutex<BTreeMap<String, String>>,
+    /// Each machine's held teams, by team.
+    holds: Mutex<BTreeMap<String, BTreeMap<String, hold::TeamHold>>>,
 }
 
 impl Links {
@@ -119,6 +124,7 @@ impl Links {
             rx: Mutex::new(Some(rx)),
             status: Mutex::new(BTreeMap::new()),
             servers: Mutex::new(BTreeMap::new()),
+            holds: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -182,12 +188,38 @@ impl Links {
     }
 
     pub fn status(&self, machine: &str) -> Status {
-        self.status
+        let mut status = self
+            .status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(machine)
             .cloned()
-            .unwrap_or_else(|| Status::new("connecting", None, 0))
+            .unwrap_or_else(|| Status::new("connecting", None, 0));
+        status.teams = self.holds(machine).into_values().collect();
+        status
+    }
+
+    /// The teams `machine` is holding back, by team.
+    pub fn holds(&self, machine: &str) -> BTreeMap<String, hold::TeamHold> {
+        self.holds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(machine)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Hold `team` back on `machine`, or (`None`) let it go on.
+    fn set_hold(&self, machine: &str, team: &str, hold: Option<hold::TeamHold>) {
+        let mut holds = self
+            .holds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let teams = holds.entry(machine.to_owned()).or_default();
+        match hold {
+            Some(hold) => teams.insert(team.to_owned(), hold),
+            None => teams.remove(team),
+        };
     }
 
     /// The name this core gives the core whose machine id is `id`, if it

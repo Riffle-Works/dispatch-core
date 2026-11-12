@@ -7025,7 +7025,7 @@
               "properties": {
                 "state": {
                   "type": "string",
-                  "description": "`up`, `connecting` or `down`; for a server also `paused` (the\nteam's hosted service is paused for payment, tried again slowly) or\n`refused` (the server will not take this device's changes; not\ntried again until the core restarts)."
+                  "description": "`up`, `connecting` or `down`."
                 },
                 "sinceMs": {
                   "type": "integer",
@@ -7050,7 +7050,46 @@
                     "string",
                     "null"
                   ],
-                  "description": "The machine id its core reported when last up."
+                  "description": "The machine id its core reported when last up. Never a server's."
+                },
+                "teams": {
+                  "type": "array",
+                  "items": {
+                    "description": "A team held back on a server, as `machine list` shows it.",
+                    "type": "object",
+                    "properties": {
+                      "team": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "description": "`paused` (the team's hosted service waits for payment) or `refused`\n(the server will not take this device's changes for it).",
+                        "type": "string"
+                      },
+                      "why": {
+                        "description": "Why, as the server's answers say.",
+                        "type": "string"
+                      },
+                      "retryAtMs": {
+                        "description": "When its projects are tried again, in milliseconds since the epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "tries": {
+                        "description": "Refusals in a row.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "team",
+                      "state",
+                      "why",
+                      "retryAtMs",
+                      "tries"
+                    ]
+                  },
+                  "description": "Teams a server is holding back: paused for payment, or refusing\nthis device. Their projects wait; the rest go on."
                 }
               },
               "required": [
@@ -7152,7 +7191,7 @@
                     "type": "object",
                     "properties": {
                       "state": {
-                        "description": "`up`, `connecting` or `down`; for a server also `paused` (the\nteam's hosted service is paused for payment, tried again slowly) or\n`refused` (the server will not take this device's changes; not\ntried again until the core restarts).",
+                        "description": "`up`, `connecting` or `down`.",
                         "type": "string"
                       },
                       "sinceMs": {
@@ -7174,11 +7213,50 @@
                         "minimum": 0
                       },
                       "machineId": {
-                        "description": "The machine id its core reported when last up.",
+                        "description": "The machine id its core reported when last up. Never a server's.",
                         "type": [
                           "string",
                           "null"
                         ]
+                      },
+                      "teams": {
+                        "description": "Teams a server is holding back: paused for payment, or refusing\nthis device. Their projects wait; the rest go on.",
+                        "type": "array",
+                        "items": {
+                          "description": "A team held back on a server, as `machine list` shows it.",
+                          "type": "object",
+                          "properties": {
+                            "team": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "description": "`paused` (the team's hosted service waits for payment) or `refused`\n(the server will not take this device's changes for it).",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why, as the server's answers say.",
+                              "type": "string"
+                            },
+                            "retryAtMs": {
+                              "description": "When its projects are tried again, in milliseconds since the epoch.",
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "tries": {
+                              "description": "Refusals in a row.",
+                              "type": "integer",
+                              "format": "uint32",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "team",
+                            "state",
+                            "why",
+                            "retryAtMs",
+                            "tries"
+                          ]
+                        }
                       }
                     },
                     "required": [

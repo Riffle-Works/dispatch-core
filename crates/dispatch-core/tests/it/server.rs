@@ -386,30 +386,71 @@ fn all_sent(device: &Device) -> bool {
         .all(|t| t["pending"] != true)
 }
 
+/// The hold `machine list` shows for `team`, if any.
+fn hold(device: &Device, team: &str) -> Option<Value> {
+    device.status()["teams"]
+        .as_array()?
+        .iter()
+        .find(|h| h["team"] == team)
+        .cloned()
+}
+
 #[test]
-fn a_device_the_server_refuses_stops_retrying_and_says_why() {
+fn a_team_that_refuses_this_device_is_held_and_the_others_keep_syncing() {
     let server = FakeServer::start("tok-good");
     let f = found_and_share(&server);
+    let other = f
+        .alice
+        .run(&["team", "found", "--machine", "team", "--name", "alice"])["team"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let second = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+    let in_second = |args: &[&str]| {
+        json_out(
+            f.alice
+                .session
+                .command()
+                .current_dir(second.path())
+                .args(args),
+        )
+    };
+    in_second(&[
+        "project",
+        "add",
+        second.path().to_str().unwrap(),
+        "--name",
+        "other",
+    ]);
+    in_second(&["project", "share", "--team", &other]);
     server.with(|s| {
-        s.refuse.insert(
-            "sealed.submit".into(),
+        s.refuse_in.insert(
+            ("sealed.submit".into(), f.sealed.clone()),
             forbidden("that device is not on the team's device list"),
         );
     });
     f.alice.run(&["task", "create", "Written after removal"]);
-    wait_until("the refusal to show", || {
-        f.alice.status()["state"] == "refused"
+    in_second(&["task", "create", "Still welcome here"]);
+    wait_until("the refusal to show for the first team", || {
+        hold(&f.alice, &f.team).is_some_and(|h| h["state"] == "refused")
     });
-    let status = f.alice.status();
-    let why = status["error"].as_str().unwrap();
+    let why = hold(&f.alice, &f.team).unwrap()["why"].to_string();
     assert!(why.contains("not on the team's device list"), "{why}");
-    assert!(why.contains("no longer syncs"), "{why}");
+    assert!(hold(&f.alice, &other).is_none());
+    assert_eq!(f.alice.status()["state"], "up", "the link stays up");
+    wait_until("the other team's change to go through", || {
+        in_second(&["task", "list", "--all"])["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["pending"] != true)
+    });
+    assert!(!all_sent(&f.alice), "the refused change waits, queued");
 
-    // It does not try again every second.
+    // The refused team is not tried again every second.
     let tries = server.calls("sealed.submit");
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(server.calls("sealed.submit"), tries);
-    assert_eq!(f.alice.status()["state"], "refused");
 }
 
 #[test]
@@ -428,15 +469,12 @@ fn a_paused_team_shows_the_reason_and_syncs_once_paid() {
     });
     f.alice.run(&["task", "create", "Written while paused"]);
     wait_until("the pause to show", || {
-        f.alice.status()["state"] == "paused"
+        hold(&f.alice, &f.team).is_some_and(|h| h["state"] == "paused")
     });
-    let status = f.alice.status();
+    let held = hold(&f.alice, &f.team).unwrap();
     assert!(
-        status["error"]
-            .as_str()
-            .unwrap()
-            .contains("a payment failed"),
-        "{status}"
+        held["why"].as_str().unwrap().contains("a payment failed"),
+        "{held}"
     );
     assert!(!all_sent(&f.alice), "the change waits, queued");
 
@@ -445,6 +483,6 @@ fn a_paused_team_shows_the_reason_and_syncs_once_paid() {
         s.refuse.clear();
     });
     wait_until("the change to reach the server once paid", || {
-        f.alice.status()["state"] == "up" && all_sent(&f.alice)
+        all_sent(&f.alice) && hold(&f.alice, &f.team).is_none()
     });
 }
