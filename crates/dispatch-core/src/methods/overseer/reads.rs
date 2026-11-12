@@ -118,19 +118,12 @@ pub(super) fn collisions(board: &Board, ctx: &Ctx<'_>) -> Result<Items, RpcError
 
 /// What needs this person: open gates and tasks in review.
 pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcError> {
-    let gates = ctx.kernel.read(|conn| {
-        let mut stmt = conn.prepare(
-            "SELECT id, sender, body, created_at_ms FROM messages
-             WHERE kind = 'question' AND blocking = 1 AND choice IS NULL ORDER BY n",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(
-                json!({ "id": r.get::<_, String>(0)?, "from": r.get::<_, String>(1)?,
-                       "body": r.get::<_, String>(2)?, "atMs": r.get::<_, i64>(3)? }),
-            )
-        })?;
-        Ok(rows.collect::<Result<Vec<_>, _>>()?)
-    })?;
+    let gates = ctx
+        .kernel
+        .read(messages::store::open_questions)?
+        .into_iter()
+        .map(|m| json!({ "id": m.id, "from": m.from, "body": m.body, "atMs": m.created_at_ms }))
+        .collect();
     let mut reviews = Vec::new();
     for p in ctx.kernel.read(project::all)? {
         let model = crate::homes::status_model(std::path::Path::new(&p.path))?;

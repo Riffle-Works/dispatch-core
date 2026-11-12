@@ -67,7 +67,16 @@ fn a_codex_approval_is_a_gate_and_a_denial_reaches_the_agent() {
     let asked = repo.call("gate.get", &json!({ "gate": gate }));
     assert_eq!(asked["gate"]["data"]["type"], "tool-approval");
     assert_eq!(asked["gate"]["data"]["tool"], "codex.commandExecution");
+    let open = |gate: &str| {
+        repo.call("overseer.attention", &json!({}))["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["id"] == gate)
+    };
+    assert!(open(&gate), "an unanswered gate needs a person");
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
+    assert!(!open(&gate), "an answered gate is no longer open");
     // The write outside `made.txt` is asked about only because the run is
     // in manual mode: it is a tool approval, never a scope question.
     let second = repo.wait_run(&id, |r| {

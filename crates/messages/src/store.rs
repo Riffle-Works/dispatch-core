@@ -314,6 +314,20 @@ pub fn is_answered(conn: &Connection, question: &str) -> Result<bool, RpcError> 
     Ok(found.is_some())
 }
 
+/// Blocking questions (gates among them) no one has answered yet, oldest
+/// first. An answer is its own `answer` message replying to the question,
+/// as [`is_answered`] reads it; the question's own `choice` stays empty.
+pub fn open_questions(conn: &Connection) -> Result<Vec<Message>, RpcError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLUMNS} FROM messages q
+         WHERE q.kind = 'question' AND q.blocking = 1 AND NOT EXISTS
+             (SELECT 1 FROM messages a WHERE a.reply_to = q.id AND a.kind = 'answer')
+         ORDER BY q.n"
+    ))?;
+    let rows = stmt.query_map([], message_row)?.collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
 pub fn channel_members(conn: &Connection, name: &str) -> Result<Option<Vec<String>>, RpcError> {
     let exists: Option<i64> = conn
         .query_row("SELECT 1 FROM channels WHERE name = ?1", [name], |r| {
