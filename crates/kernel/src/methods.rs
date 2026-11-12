@@ -75,6 +75,9 @@ pub struct MethodDef {
     /// Params that are file paths. The CLI makes a relative one absolute
     /// against its own working directory before calling.
     pub paths: &'static [&'static str],
+    /// Required params the CLI fills in when left out (the working
+    /// directory's project, say). Usage shows them as optional.
+    pub cli_fills: &'static [&'static str],
     handler: Handler,
 }
 
@@ -100,6 +103,13 @@ impl MethodDef {
     #[must_use]
     pub fn paths(mut self, names: &'static [&'static str]) -> Self {
         self.paths = names;
+        self
+    }
+
+    /// Mark required params the CLI fills in itself when left out.
+    #[must_use]
+    pub fn cli_fills(mut self, names: &'static [&'static str]) -> Self {
+        self.cli_fills = names;
         self
     }
 
@@ -153,6 +163,7 @@ where
         positional: &[],
         render: None,
         paths: &[],
+        cli_fills: &[],
         handler,
     }
 }

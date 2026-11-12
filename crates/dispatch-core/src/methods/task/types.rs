@@ -1,0 +1,275 @@
+//! The task methods' params, results and events.
+
+use std::collections::BTreeMap;
+
+use home::model::Fields;
+use home::next::Ranked;
+use home::rules::ReleaseReason;
+use home::{Claim, FieldState, Record};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A task as the API shows it.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskView {
+    pub project: String,
+    pub id: String,
+    /// Every field's value, by name.
+    pub fields: Fields,
+    /// Every field's rev: the board seq that last set it. Send these back as
+    /// `base` on `task.set` to be told if someone changed a field since.
+    pub revs: BTreeMap<String, u64>,
+    /// Appended records, oldest first. Empty in lists.
+    pub records: Vec<Record>,
+}
+
+pub fn view(project: &str, id: &str, task: &home::Task, with_records: bool) -> TaskView {
+    TaskView {
+        project: project.to_owned(),
+        id: id.to_owned(),
+        fields: task
+            .fields
+            .iter()
+            .map(|(k, f)| (k.clone(), f.value.clone()))
+            .collect(),
+        revs: task
+            .fields
+            .iter()
+            .map(|(k, f)| (k.clone(), f.rev))
+            .collect(),
+        records: if with_records {
+            task.records.clone()
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+// ---- params ----
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CreateParams {
+    /// The project: its id, name or folder (or any path inside it). The CLI
+    /// fills in the working directory.
+    pub project: String,
+    pub title: String,
+    /// The description, in Markdown.
+    pub body: Option<String>,
+    pub status: Option<String>,
+    /// `task` (the default), `milestone`, `project` or `initiative`.
+    pub kind: Option<String>,
+    /// `urgent`, `high`, `medium`, `low` or `none`.
+    pub priority: Option<String>,
+    pub parent: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub blocked_by: Option<Vec<String>>,
+    /// Paths the work is expected to change; `dir/**` covers a folder.
+    pub writes: Option<Vec<String>>,
+    pub assignee: Option<String>,
+    /// Any other task fields, by name.
+    pub fields: Option<Fields>,
+    /// The id to use. Taken ids are renamed and the answer says so.
+    pub id: Option<String>,
+    /// A command id; sending the same one again is applied once.
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct GetParams {
+    pub project: String,
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ListParams {
+    pub project: String,
+    pub status: Option<String>,
+    pub kind: Option<String>,
+    pub parent: Option<String>,
+    pub label: Option<String>,
+    pub assignee: Option<String>,
+    pub milestone: Option<String>,
+    /// Include done and canceled tasks (left out by default).
+    #[serde(default)]
+    pub all: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SetParams {
+    pub project: String,
+    pub id: String,
+    pub status: Option<String>,
+    pub title: Option<String>,
+    pub priority: Option<String>,
+    pub assignee: Option<String>,
+    /// Any task fields, by name.
+    pub fields: Option<Fields>,
+    /// Per field, the rev you last saw. A field changed since is not applied
+    /// and comes back in `stale` with what won.
+    pub base: Option<BTreeMap<String, u64>>,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CommentParams {
+    pub project: String,
+    pub id: String,
+    pub text: String,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct AppendParams {
+    pub project: String,
+    pub id: String,
+    /// `comment`, `finding`, `ledger` or `evidence`.
+    pub kind: String,
+    /// The record, as JSON.
+    pub entry: Value,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RemoveParams {
+    pub project: String,
+    pub id: String,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ClaimParams {
+    pub project: String,
+    pub id: String,
+    /// Who holds it: a session id, or a name.
+    pub holder: String,
+    /// Paths the holder will change. Refused if another claim declares an
+    /// overlapping path. None: the claim holds only its task.
+    pub writes: Option<Vec<String>>,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleaseParams {
+    pub project: String,
+    pub id: String,
+    pub holder: String,
+    pub cid: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NextParams {
+    pub project: String,
+    /// At most this many (default 10).
+    pub limit: Option<u32>,
+}
+
+// ---- results ----
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Created {
+    pub task: TaskView,
+    /// Set when the id asked for was taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetResult {
+    pub task: TaskView,
+    /// Fields not applied because someone changed them since your `base`.
+    pub stale: BTreeMap<String, FieldState>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskList {
+    pub tasks: Vec<TaskView>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Removed {
+    pub id: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Released {
+    pub id: String,
+    pub holder: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NextList {
+    pub tasks: Vec<Ranked>,
+}
+
+// ---- events (each carries the project) ----
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFieldsEvent {
+    pub project: String,
+    pub id: String,
+    /// The board seq of this change; it is each field's new rev.
+    pub rev: u64,
+    pub actor: String,
+    pub fields: Fields,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskAppendedEvent {
+    pub project: String,
+    pub id: String,
+    pub record: Record,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskRemovedEvent {
+    pub project: String,
+    pub id: String,
+    pub rev: u64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaimGrantedEvent {
+    pub project: String,
+    pub claim: Claim,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaimReleasedEvent {
+    pub project: String,
+    pub task: String,
+    pub holder: String,
+    pub reason: ReleaseReason,
+    pub rev: u64,
+}
+
+/// A claim as a snapshot lists it.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectClaim {
+    pub project: String,
+    #[serde(flatten)]
+    pub claim: Claim,
+}

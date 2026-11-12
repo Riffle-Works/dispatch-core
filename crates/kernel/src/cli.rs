@@ -139,7 +139,7 @@ pub fn parse_args<S: AsRef<str>>(def: &MethodDef, args: &[S]) -> Result<Value, R
         }
     }
 
-    if let Some(missing) = required_names(&def.params)
+    if let Some(missing) = cli_required(def)
         .into_iter()
         .find(|n| !params.contains_key(*n))
     {
@@ -167,10 +167,17 @@ fn insert(params: &mut Map<String, Value>, name: &str, schema: &Value, value: Va
     }
 }
 
+/// The params a person must type: required ones the CLI does not fill.
+fn cli_required(def: &MethodDef) -> Vec<&str> {
+    let mut names = required_names(&def.params);
+    names.retain(|n| !def.cli_fills.contains(n));
+    names
+}
+
 /// One line: how to call the command.
 pub fn usage(def: &MethodDef, bin: &str) -> String {
     let mut out = format!("{bin} {}", def.command_words().join(" "));
-    let required = required_names(&def.params);
+    let required = cli_required(def);
     for name in def.positional {
         let shown = format!("<{}>", flag_name(name));
         if required.contains(name) {
@@ -207,7 +214,7 @@ pub fn help(def: &MethodDef, bin: &str) -> String {
     let params: Vec<_> = properties(&def.params).collect();
     if !params.is_empty() {
         out.push_str("\nInputs:\n");
-        let required = required_names(&def.params);
+        let required = cli_required(def);
         for (name, schema) in params {
             let shown = if def.positional.contains(&name.as_str()) {
                 format!("<{}>", flag_name(name))

@@ -1,16 +1,26 @@
 //! The core's own methods. Each module adds its methods, events, snapshot
 //! parts and migrations to the one table.
 
-mod project;
+mod import;
+pub mod project;
+mod task;
+
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use kernel::Kernel;
 use kernel::events::EventConfig;
 use kernel::methods::MethodTable;
 
+use crate::homes::Homes;
+
 /// The core's whole method table (the kernel adds its own methods to it).
-pub fn table() -> MethodTable {
+/// Projects' boards live under `projects_dir`.
+pub fn table(projects_dir: PathBuf) -> MethodTable {
+    let homes = Arc::new(Homes::new(projects_dir));
     let mut table = MethodTable::new();
-    project::register(&mut table);
+    project::register(&mut table, homes.clone());
+    task::register(&mut table, homes);
     table
 }
 
@@ -23,7 +33,10 @@ pub fn api() -> Kernel {
         version: kernel::VERSION.into(),
         session: "none".into(),
     };
-    Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+    // No method runs here, so no project database is ever opened.
+    let unused = std::env::temp_dir().join("dispatch-core-schema");
+    Kernel::in_memory(info, table(unused), EventConfig::default())
+        .expect("an in-memory store opens")
 }
 
 /// The OpenRPC document for the whole API.

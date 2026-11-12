@@ -10,6 +10,9 @@ rust-version.workspace = true
 
 [dependencies]
 kernel.workspace = true
+home = { workspace = true }
+sequence = { workspace = true }
+serde_norway = { workspace = true }
 nix = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
@@ -18,6 +21,7 @@ schemars = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+rusqlite = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

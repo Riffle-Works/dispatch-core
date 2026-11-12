@@ -45,6 +45,9 @@ impl Store {
         let conn = Connection::open(path)
             .map_err(|err| RpcError::internal(format!("open {}: {err}", path.display())))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // With WAL, NORMAL never corrupts the database; a power cut can lose
+        // the last commits, not tear one. FULL costs an fsync per command.
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         Self::prepare(conn, migrations)
     }
 

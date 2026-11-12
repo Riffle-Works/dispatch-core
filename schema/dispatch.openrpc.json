@@ -129,11 +129,130 @@
                 ]
               },
               "title": "Array_of_Project"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records"
+                ]
+              },
+              "title": "Array_of_TaskView"
+            },
+            "claims": {
+              "type": "array",
+              "items": {
+                "description": "A claim as a snapshot lists it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "holder": {
+                    "description": "The session or person holding it. Sessions arrive in phase 3; until\nthen this is whatever the caller names.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "type": "string"
+                  },
+                  "writes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sinceMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "project",
+                  "task",
+                  "holder",
+                  "actor",
+                  "writes",
+                  "sinceMs",
+                  "seq"
+                ]
+              },
+              "title": "Array_of_ProjectClaim"
             }
           },
           "required": [
             "seq",
-            "projects"
+            "projects",
+            "tasks",
+            "claims"
           ]
         }
       }
@@ -195,6 +314,81 @@
           ],
           "description": "A registered project.",
           "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.import",
+      "summary": "Copy a project's board from today's Dispatch.",
+      "description": "Copy a project's board from today's Dispatch.\n\nReads `.dispatch/` (its SQLite database or its task files) read-only. Importing again changes nothing.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project to import into (its id, name or folder)."
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder to read `.dispatch/` from. Defaults to the project's own."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "`sqlite` or `files`."
+            },
+            "tasks": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "comments": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "findings": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "ledger": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "skipped": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Records this phase cannot attach to a task (run evidence, keyed by\nrun), counted so nothing is dropped silently."
+            }
+          },
+          "required": [
+            "source",
+            "tasks",
+            "comments",
+            "findings",
+            "ledger",
+            "skipped"
+          ],
+          "description": "What an import copied.",
+          "title": "Imported"
         }
       }
     },
@@ -297,9 +491,1268 @@
           "title": "Project"
         }
       }
+    },
+    {
+      "name": "task.append",
+      "summary": "Append a record to a task: a comment, finding, ledger entry or evidence.",
+      "description": "Append a record to a task: a comment, finding, ledger entry or evidence.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`comment`, `finding`, `ledger` or `evidence`."
+          }
+        },
+        {
+          "name": "entry",
+          "required": true,
+          "schema": {
+            "description": "The record, as JSON."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string"
+            },
+            "entry": true,
+            "actor": {
+              "type": "string"
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "seq",
+            "kind",
+            "entry",
+            "actor",
+            "atMs"
+          ],
+          "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+          "title": "Record"
+        }
+      }
+    },
+    {
+      "name": "task.claim",
+      "summary": "Claim a task for a holder, declaring the paths it will change.",
+      "description": "Claim a task for a holder, declaring the paths it will change.\n\nRefused when someone else holds the task or another claim declares an overlapping path.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "holder",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Who holds it: a session id, or a name."
+          }
+        },
+        {
+          "name": "writes",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths the holder will change. Refused if another claim declares an\noverlapping path. None: the claim holds only its task."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string"
+            },
+            "holder": {
+              "type": "string",
+              "description": "The session or person holding it. Sessions arrive in phase 3; until\nthen this is whatever the caller names."
+            },
+            "actor": {
+              "type": "string"
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sinceMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "task",
+            "holder",
+            "actor",
+            "writes",
+            "sinceMs",
+            "seq"
+          ],
+          "description": "Who holds a task, and which paths they declared they will write.",
+          "title": "Claim"
+        }
+      }
+    },
+    {
+      "name": "task.comment",
+      "summary": "Comment on a task.",
+      "description": "Comment on a task.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string"
+            },
+            "entry": true,
+            "actor": {
+              "type": "string"
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "seq",
+            "kind",
+            "entry",
+            "actor",
+            "atMs"
+          ],
+          "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+          "title": "Record"
+        }
+      }
+    },
+    {
+      "name": "task.create",
+      "summary": "Create a task.",
+      "description": "Create a task.\n\nUnnamed fields take the project's defaults; the status starts at the first backlog status unless given.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder (or any path inside it). The CLI\nfills in the working directory."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description, in Markdown."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`task` (the default), `milestone`, `project` or `initiative`."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "writes",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths the work is expected to change; `dir/**` covers a folder."
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Any other task fields, by name."
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id to use. Taken ids are renamed and the answer says so."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A command id; sending the same one again is applied once."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records"
+              ],
+              "description": "A task as the API shows it."
+            },
+            "renamed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set when the id asked for was taken."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "title": "Created"
+        }
+      }
+    },
+    {
+      "name": "task.get",
+      "summary": "Show a task, with its records.",
+      "description": "Show a task, with its records.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
+      "name": "task.list",
+      "summary": "List tasks, open ones unless --all.",
+      "description": "List tasks, open ones unless --all.\n\nFilters combine; each names one value.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "label",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "all",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include done and canceled tasks (left out by default).",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records"
+                ]
+              }
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "TaskList"
+        }
+      }
+    },
+    {
+      "name": "task.next",
+      "summary": "What to work on next: ready, unblocked, unclaimed work, best first.",
+      "description": "What to work on next: ready, unblocked, unclaimed work, best first.\n\nThe score is the weighted mean of urgency, unblocking value and age; each factor says why.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many (default 10)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A candidate and why it ranks where it does.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "factors": {
+                    "type": "array",
+                    "items": {
+                      "description": "One factor's part of a score.",
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "description": "The factor's own reading, 0 to 1.",
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "weight": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "contribution": {
+                          "description": "Its share of the score; the shares sum to the score.",
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "detail": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value",
+                        "weight",
+                        "contribution",
+                        "detail"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "score",
+                  "factors"
+                ]
+              }
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "NextList"
+        }
+      }
+    },
+    {
+      "name": "task.release",
+      "summary": "Release a claim. Only its holder can.",
+      "description": "Release a claim. Only its holder can.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "holder",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "holder": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "holder"
+          ],
+          "title": "Released"
+        }
+      }
+    },
+    {
+      "name": "task.remove",
+      "summary": "Remove a task. Its id is never reused.",
+      "description": "Remove a task. Its id is never reused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "task.set",
+      "summary": "Change a task's fields.",
+      "description": "Change a task's fields.\n\nWith `base`, a field someone changed since you read it is not applied and comes back in `stale`.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Any task fields, by name."
+          }
+        },
+        {
+          "name": "base",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "description": "Per field, the rev you last saw. A field changed since is not applied\nand comes back in `stale` with what won."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records"
+              ],
+              "description": "A task as the API shows it."
+            },
+            "stale": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "value": true,
+                  "rev": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "actor": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value",
+                  "rev",
+                  "actor"
+                ],
+                "description": "A field as the board holds it: its value and the seq that last set it."
+              },
+              "description": "Fields not applied because someone changed them since your `base`."
+            }
+          },
+          "required": [
+            "task",
+            "stale"
+          ],
+          "title": "SetResult"
+        }
+      }
     }
   ],
   "x-events": [
+    {
+      "name": "claim.granted",
+      "summary": "A task was claimed, or its claim widened.",
+      "description": "A task was claimed, or its claim widened.",
+      "apply": "Put `claim` in `claims`, replacing any for {project, claim.task}.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "object",
+            "properties": {
+              "task": {
+                "type": "string"
+              },
+              "holder": {
+                "type": "string",
+                "description": "The session or person holding it. Sessions arrive in phase 3; until\nthen this is whatever the caller names."
+              },
+              "actor": {
+                "type": "string"
+              },
+              "writes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sinceMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "task",
+              "holder",
+              "actor",
+              "writes",
+              "sinceMs",
+              "seq"
+            ],
+            "description": "Who holds a task, and which paths they declared they will write."
+          }
+        },
+        "required": [
+          "project",
+          "claim"
+        ],
+        "title": "ClaimGrantedEvent"
+      }
+    },
+    {
+      "name": "claim.released",
+      "summary": "A claim ended.",
+      "description": "A claim ended.",
+      "apply": "Remove the claim for {project, task} from `claims`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "released",
+              "removed"
+            ],
+            "description": "Why a claim ended."
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project",
+          "task",
+          "holder",
+          "reason",
+          "rev"
+        ],
+        "title": "ClaimReleasedEvent"
+      }
+    },
     {
       "name": "project.added",
       "summary": "A project was registered.",
@@ -361,6 +1814,162 @@
           "id"
         ],
         "title": "ProjectRemoved"
+      }
+    },
+    {
+      "name": "task.appended",
+      "summary": "A record was appended to a task.",
+      "description": "A record was appended to a task.",
+      "apply": "Append `record` to the records of task {project, id}.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "record": {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string"
+              },
+              "entry": true,
+              "actor": {
+                "type": "string"
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "seq",
+              "kind",
+              "entry",
+              "actor",
+              "atMs"
+            ],
+            "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added."
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "record"
+        ],
+        "title": "TaskAppendedEvent"
+      }
+    },
+    {
+      "name": "task.changed",
+      "summary": "Some of a task's fields changed.",
+      "description": "Some of a task's fields changed.",
+      "apply": "Set each of `fields` on task {project, id}, each at rev `rev`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The board seq of this change; it is each field's new rev."
+          },
+          "actor": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "rev",
+          "actor",
+          "fields"
+        ],
+        "title": "TaskFieldsEvent"
+      }
+    },
+    {
+      "name": "task.created",
+      "summary": "A task was created.",
+      "description": "A task was created.",
+      "apply": "Add a task {project, id} with `fields`, each at rev `rev`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The board seq of this change; it is each field's new rev."
+          },
+          "actor": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "rev",
+          "actor",
+          "fields"
+        ],
+        "title": "TaskFieldsEvent"
+      }
+    },
+    {
+      "name": "task.removed",
+      "summary": "A task was removed.",
+      "description": "A task was removed.",
+      "apply": "Remove task {project, id}.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project",
+          "id",
+          "rev"
+        ],
+        "title": "TaskRemovedEvent"
       }
     }
   ],

@@ -61,7 +61,8 @@ pub struct Outcome<A, E> {
 }
 
 /// The rules a sequencer applies. `apply` must be a pure function of the
-/// state, the stamp and the command: no clock, no randomness, no IO.
+/// state, the stamp and the command: no clock, no randomness, no IO. When it
+/// reports `changed: false` it must have left the state exactly as it was.
 pub trait Rules {
     type State: Default + Clone + PartialEq + std::fmt::Debug + Serialize + DeserializeOwned;
     type Command: Serialize + DeserializeOwned;
@@ -126,54 +127,58 @@ impl<R: Rules> Sequencer<R> {
     }
 
     fn from_store(store: Store) -> Result<Self, RpcError> {
-        let newest_rules: Option<u32> = store
-            .conn()
-            .query_row("SELECT max(rules) FROM commands", [], |r| r.get(0))
-            .optional()?
-            .flatten();
-        if let Some(rules) = newest_rules.filter(|v| *v > R::VERSION) {
-            return Err(RpcError::new(
-                ErrorKind::Incompatible,
-                format!(
-                    "this log was written by rules version {rules}; this build has {}",
-                    R::VERSION
-                ),
-            ));
-        }
-        let checkpoint: Option<(i64, i64, String)> = store
-            .conn()
-            .query_row(
-                "SELECT n, head, state FROM checkpoints WHERE rules = ?1 ORDER BY n DESC LIMIT 1",
-                [R::VERSION],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()?;
-        let mut seq = match checkpoint {
-            Some((n, head, state)) => Self {
-                state: serde_json::from_str(&state).map_err(|e| json_err(&e))?,
-                store,
-                head: unsql(head),
-                n: unsql(n),
-            },
-            None => Self {
-                store,
-                state: R::State::default(),
-                head: 0,
-                n: 0,
-            },
-        };
-        let after = seq.n;
-        let (state, head, n) = replay::<R>(seq.store.conn(), after, seq.state.clone(), seq.head)?;
-        seq.state = state;
-        seq.head = head;
-        seq.n = n.max(after);
-        Ok(seq)
+        let (state, head, n) = load::<R>(&store)?;
+        Ok(Self {
+            store,
+            state,
+            head,
+            n,
+        })
     }
 
     pub fn state(&self) -> &R::State {
         &self.state
     }
+}
 
+/// The state, head and length a stored log gives: the last checkpoint these
+/// rules wrote, then every command after it.
+fn load<R: Rules>(store: &Store) -> Result<(R::State, u64, u64), RpcError> {
+    let newest_rules: Option<u32> = store
+        .conn()
+        .query_row("SELECT max(rules) FROM commands", [], |r| r.get(0))
+        .optional()?
+        .flatten();
+    if let Some(rules) = newest_rules.filter(|v| *v > R::VERSION) {
+        return Err(RpcError::new(
+            ErrorKind::Incompatible,
+            format!(
+                "this log was written by rules version {rules}; this build has {}",
+                R::VERSION
+            ),
+        ));
+    }
+    let checkpoint: Option<(i64, i64, String)> = store
+        .conn()
+        .query_row(
+            "SELECT n, head, state FROM checkpoints WHERE rules = ?1 ORDER BY n DESC LIMIT 1",
+            [R::VERSION],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let (state, head, after) = match checkpoint {
+        Some((n, head, state)) => (
+            serde_json::from_str(&state).map_err(|e| json_err(&e))?,
+            unsql(head),
+            unsql(n),
+        ),
+        None => (R::State::default(), 0, 0),
+    };
+    let (state, head, n) = replay::<R>(store.conn(), after, state, head)?;
+    Ok((state, head, n.max(after)))
+}
+
+impl<R: Rules> Sequencer<R> {
     /// The last seq that changed the state.
     pub fn head(&self) -> u64 {
         self.head
@@ -210,27 +215,17 @@ impl<R: Rules> Sequencer<R> {
             actor: actor.to_owned(),
             cid: cid.to_owned(),
         };
-        let mut state = self.state.clone();
-        let outcome = R::apply(&mut state, &stamp, command);
-        let command_json = serde_json::to_string(command).map_err(|e| json_err(&e))?;
-        let ack_json = serde_json::to_string(&outcome.ack).map_err(|e| json_err(&e))?;
+        // Applied in place: the rules leave the state untouched when they
+        // change nothing, so no copy of the whole state is made.
+        let outcome = R::apply(&mut self.state, &stamp, command);
         let n = self.n + 1;
-        self.store.conn().execute(
-            "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            (
-                sql(n),
-                cid,
-                at_ms,
-                actor,
-                R::VERSION,
-                command_json,
-                ack_json,
-            ),
-        )?;
+        if let Err(err) = self.store_command(n, &stamp, command, &outcome.ack) {
+            // The state moved but the log did not: rebuild it from the log.
+            (self.state, self.head, self.n) = load::<R>(&self.store)?;
+            return Err(err);
+        }
         self.n = n;
         if outcome.changed {
-            self.state = state;
             self.head = stamp.seq;
         }
         if n.is_multiple_of(CHECKPOINT_EVERY) {
@@ -242,6 +237,31 @@ impl<R: Rules> Sequencer<R> {
             head: self.head,
             duplicate: false,
         })
+    }
+
+    fn store_command(
+        &self,
+        n: u64,
+        stamp: &Stamp,
+        command: &R::Command,
+        ack: &R::Ack,
+    ) -> Result<(), RpcError> {
+        let command_json = serde_json::to_string(command).map_err(|e| json_err(&e))?;
+        let ack_json = serde_json::to_string(ack).map_err(|e| json_err(&e))?;
+        self.store.conn().execute(
+            "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            (
+                sql(n),
+                &stamp.cid,
+                stamp.at_ms,
+                &stamp.actor,
+                R::VERSION,
+                command_json,
+                ack_json,
+            ),
+        )?;
+        Ok(())
     }
 
     /// Write the current state as a checkpoint.

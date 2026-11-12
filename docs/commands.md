@@ -12,8 +12,19 @@ Commands:
   dispatch-core core stop         Stop the core.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
   dispatch-core project add       Register a folder as a project.
+  dispatch-core project import    Copy a project's board from today's Dispatch.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core task append       Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task claim        Claim a task for a holder, declaring the paths it will change.
+  dispatch-core task comment      Comment on a task.
+  dispatch-core task create       Create a task.
+  dispatch-core task get          Show a task, with its records.
+  dispatch-core task list         List tasks, open ones unless --all.
+  dispatch-core task next         What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task release      Release a claim. Only its holder can.
+  dispatch-core task remove       Remove a task. Its id is never reused.
+  dispatch-core task set          Change a task's fields.
 
 Also:
   dispatch-core core run                       Run the core in this terminal instead of the background.
@@ -136,6 +147,22 @@ Inputs:
 Calls `project.add`. Add --json for the raw result.
 ```
 
+## `dispatch-core project import`
+
+```text
+Usage: dispatch-core project import [--project <string>] [--from <string>]
+
+Copy a project's board from today's Dispatch.
+
+Reads `.dispatch/` (its SQLite database or its task files) read-only. Importing again changes nothing.
+
+Inputs:
+  --project        optional. The project to import into (its id, name or folder).
+  --from           optional. The folder to read `.dispatch/` from. Defaults to the project's own.
+
+Calls `project.import`. Add --json for the raw result.
+```
+
 ## `dispatch-core project list`
 
 ```text
@@ -165,4 +192,190 @@ Calls `project.remove`. Add --json for the raw result.
 Usage: dispatch-core schema
 
 Print the API as an OpenRPC document.
+```
+
+## `dispatch-core task append`
+
+```text
+Usage: dispatch-core task append [--project <string>] --id <string> --kind <string> --entry <json> [--cid <string>]
+
+Append a record to a task: a comment, finding, ledger entry or evidence.
+
+Inputs:
+  --project        optional. 
+  --id             required. 
+  --kind           required. `comment`, `finding`, `ledger` or `evidence`.
+  --entry          required. The record, as JSON.
+  --cid            optional. 
+
+Calls `task.append`. Add --json for the raw result.
+```
+
+## `dispatch-core task claim`
+
+```text
+Usage: dispatch-core task claim <id> [--project <string>] --holder <string> [--writes <array>] [--cid <string>]
+
+Claim a task for a holder, declaring the paths it will change.
+
+Refused when someone else holds the task or another claim declares an overlapping path.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  --holder         required. Who holds it: a session id, or a name.
+  --writes         optional. Paths the holder will change. Refused if another claim declares an overlapping path. None: the claim holds only its task.
+  --cid            optional. 
+
+Calls `task.claim`. Add --json for the raw result.
+```
+
+## `dispatch-core task comment`
+
+```text
+Usage: dispatch-core task comment <id> <text> [--project <string>] [--cid <string>]
+
+Comment on a task.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <text>           required. 
+  --cid            optional. 
+
+Calls `task.comment`. Add --json for the raw result.
+```
+
+## `dispatch-core task create`
+
+```text
+Usage: dispatch-core task create <title> [--project <string>] [--body <string>] [--status <string>] [--kind <string>] [--priority <string>] [--parent <string>] [--labels <array>] [--blocked-by <array>] [--writes <array>] [--assignee <string>] [--fields <object>] [--id <string>] [--cid <string>]
+
+Create a task.
+
+Unnamed fields take the project's defaults; the status starts at the first backlog status unless given.
+
+Inputs:
+  --project        optional. The project: its id, name or folder (or any path inside it). The CLI fills in the working directory.
+  <title>          required. 
+  --body           optional. The description, in Markdown.
+  --status         optional. 
+  --kind           optional. `task` (the default), `milestone`, `project` or `initiative`.
+  --priority       optional. `urgent`, `high`, `medium`, `low` or `none`.
+  --parent         optional. 
+  --labels         optional. 
+  --blocked-by     optional. 
+  --writes         optional. Paths the work is expected to change; `dir/**` covers a folder.
+  --assignee       optional. 
+  --fields         optional. Any other task fields, by name.
+  --id             optional. The id to use. Taken ids are renamed and the answer says so.
+  --cid            optional. A command id; sending the same one again is applied once.
+
+Calls `task.create`. Add --json for the raw result.
+```
+
+## `dispatch-core task get`
+
+```text
+Usage: dispatch-core task get <id> [--project <string>]
+
+Show a task, with its records.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `task.get`. Add --json for the raw result.
+```
+
+## `dispatch-core task list`
+
+```text
+Usage: dispatch-core task list [--project <string>] [--status <string>] [--kind <string>] [--parent <string>] [--label <string>] [--assignee <string>] [--milestone <string>] [--all]
+
+List tasks, open ones unless --all.
+
+Filters combine; each names one value.
+
+Inputs:
+  --project        optional. 
+  --status         optional. 
+  --kind           optional. 
+  --parent         optional. 
+  --label          optional. 
+  --assignee       optional. 
+  --milestone      optional. 
+  --all            optional. Include done and canceled tasks (left out by default).
+
+Calls `task.list`. Add --json for the raw result.
+```
+
+## `dispatch-core task next`
+
+```text
+Usage: dispatch-core task next [--project <string>] [--limit <integer>]
+
+What to work on next: ready, unblocked, unclaimed work, best first.
+
+The score is the weighted mean of urgency, unblocking value and age; each factor says why.
+
+Inputs:
+  --project        optional. 
+  --limit          optional. At most this many (default 10).
+
+Calls `task.next`. Add --json for the raw result.
+```
+
+## `dispatch-core task release`
+
+```text
+Usage: dispatch-core task release <id> [--project <string>] --holder <string> [--cid <string>]
+
+Release a claim. Only its holder can.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  --holder         required. 
+  --cid            optional. 
+
+Calls `task.release`. Add --json for the raw result.
+```
+
+## `dispatch-core task remove`
+
+```text
+Usage: dispatch-core task remove <id> [--project <string>] [--cid <string>]
+
+Remove a task. Its id is never reused.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  --cid            optional. 
+
+Calls `task.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core task set`
+
+```text
+Usage: dispatch-core task set <id> [--project <string>] [--status <string>] [--title <string>] [--priority <string>] [--assignee <string>] [--fields <object>] [--base <object>] [--cid <string>]
+
+Change a task's fields.
+
+With `base`, a field someone changed since you read it is not applied and comes back in `stale`.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  --status         optional. 
+  --title          optional. 
+  --priority       optional. 
+  --assignee       optional. 
+  --fields         optional. Any task fields, by name.
+  --base           optional. Per field, the rev you last saw. A field changed since is not applied and comes back in `stale` with what won.
+  --cid            optional. 
+
+Calls `task.set`. Add --json for the raw result.
 ```

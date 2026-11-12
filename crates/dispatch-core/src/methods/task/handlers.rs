@@ -1,0 +1,149 @@
+//! What each task method does once its params are read.
+
+use home::model;
+use home::{Ack, Command, Record, Refusal};
+use kernel::methods::Ctx;
+use kernel::rpc::RpcError;
+use serde_json::Value;
+
+use super::board::{Board, applied, cid_or_new, put, random_hex, refused};
+use super::types::{CreateParams, Created, ListParams, SetParams, SetResult, TaskView};
+use crate::homes::status_model;
+use crate::methods::import::{ImportParams, Imported};
+
+pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, RpcError> {
+    let project = Board::project(ctx, &p.project)?;
+    let model = status_model(std::path::Path::new(&project.path))?;
+    let mut fields = p.fields.unwrap_or_default();
+    fields.insert("title".into(), p.title.into());
+    put(&mut fields, "body", p.body);
+    put(
+        &mut fields,
+        "status",
+        p.status.map(|s| model::canonical_status(&s).to_owned()),
+    );
+    put(&mut fields, "kind", p.kind);
+    put(&mut fields, "priority", p.priority);
+    put(&mut fields, "parent", p.parent);
+    put(&mut fields, "labels", p.labels);
+    put(&mut fields, "blockedBy", p.blocked_by);
+    put(&mut fields, "writes", p.writes);
+    put(&mut fields, "assignee", p.assignee);
+    model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    let mut full = model::defaults(&model);
+    full.extend(fields);
+    let container = full.get("kind").and_then(Value::as_str) != Some("task");
+    let id =
+        p.id.unwrap_or_else(|| format!("{}-{}", if container { "e" } else { "t" }, random_hex()));
+    let command = Command::Create {
+        id: id.clone(),
+        fields: full,
+    };
+    let (renamed, _) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
+    let task = board.task(&project, renamed.as_deref().unwrap_or(&id))?;
+    Ok(Created { task, renamed })
+}
+
+pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcError> {
+    let project = Board::project(ctx, &p.project)?;
+    let model = status_model(std::path::Path::new(&project.path))?;
+    let mut fields = p.fields.unwrap_or_default();
+    put(
+        &mut fields,
+        "status",
+        p.status.map(|s| model::canonical_status(&s).to_owned()),
+    );
+    put(&mut fields, "title", p.title);
+    put(&mut fields, "priority", p.priority);
+    put(&mut fields, "assignee", p.assignee);
+    if fields.is_empty() {
+        return Err(
+            RpcError::invalid_params("nothing to set").hint("Pass --status, --title, or --fields.")
+        );
+    }
+    model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    let command = Command::Set {
+        id: p.id.clone(),
+        fields,
+        base: p.base.unwrap_or_default(),
+    };
+    let (_, stale) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
+    Ok(SetResult {
+        task: board.task(&project, &p.id)?,
+        stale,
+    })
+}
+
+pub fn append(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &str,
+    id: &str,
+    kind: &str,
+    entry: Value,
+    cid: Option<String>,
+) -> Result<Record, RpcError> {
+    let project = Board::project(ctx, project)?;
+    let command = Command::Append {
+        id: id.to_owned(),
+        kind: kind.to_owned(),
+        entry,
+    };
+    applied(board.submit(ctx, &project, &cid_or_new(cid), &command)?)?;
+    board.read(&project, |log| {
+        let task = log
+            .state()
+            .live(id)
+            .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
+        task.records
+            .last()
+            .cloned()
+            .ok_or_else(|| RpcError::internal("the record was not kept"))
+    })
+}
+
+/// Run an import: every command in order, as the actor `import`. A record
+/// whose task does not exist is counted as skipped, not dropped silently.
+pub fn import(board: &Board, ctx: &Ctx<'_>, p: ImportParams) -> Result<Imported, RpcError> {
+    let project = Board::project(ctx, &p.project)?;
+    let from = p.from.unwrap_or_else(|| project.path.clone());
+    let (mut summary, steps) = crate::methods::import::plan(std::path::Path::new(&from))?;
+    for (cid, command) in steps {
+        let ack = board.submit_as(ctx, &project, &cid, "import", &command)?;
+        if let (Ack::Refused(_), Command::Append { kind, .. }) = (&ack, &command) {
+            let count = match kind.as_str() {
+                "comment" => &mut summary.comments,
+                "finding" => &mut summary.findings,
+                _ => &mut summary.ledger,
+            };
+            *count -= 1;
+            summary.skipped += 1;
+        }
+    }
+    Ok(summary)
+}
+
+pub fn matches(task: &TaskView, p: &ListParams, model: &model::StatusModel) -> bool {
+    let text = |k: &str| task.fields.get(k).and_then(Value::as_str);
+    let status = text("status").unwrap_or("");
+    (p.all || !model.is_done(status))
+        && p.status
+            .as_deref()
+            .is_none_or(|s| model::canonical_status(s) == status)
+        && p.kind.as_deref().is_none_or(|k| text("kind") == Some(k))
+        && p.parent
+            .as_deref()
+            .is_none_or(|v| text("parent") == Some(v))
+        && p.milestone
+            .as_deref()
+            .is_none_or(|v| text("milestone") == Some(v))
+        && p.assignee
+            .as_deref()
+            .is_none_or(|v| text("assignee") == Some(v))
+        && p.label.as_deref().is_none_or(|l| {
+            task.fields
+                .get("labels")
+                .and_then(Value::as_array)
+                .is_some_and(|a| a.iter().any(|x| x == l))
+        })
+}

@@ -310,10 +310,15 @@ impl Step<'_> {
             id = mint(asked, &self.stamp.cid, attempt);
             attempt += 1;
         }
+        // `created` and `updated` are the command's time, unless the command
+        // carries them (an import keeps a task's own history); admission
+        // refuses them from ordinary callers.
         let mut fields = fields.clone();
         let now = Value::from(iso(self.stamp.at_ms));
-        fields.insert("created".into(), now.clone());
-        fields.insert("updated".into(), now);
+        fields
+            .entry("created".into())
+            .or_insert_with(|| now.clone());
+        fields.entry("updated".into()).or_insert(now);
         let task = Task {
             fields: fields
                 .iter()

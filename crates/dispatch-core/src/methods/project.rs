@@ -78,8 +78,9 @@ struct ProjectRemoved {
     id: String,
 }
 
-/// Add the project methods, events, snapshot part and migrations.
-pub fn register(table: &mut MethodTable) {
+/// Add the project methods, events, snapshot part and migrations. Removing a
+/// project closes its board in `homes`.
+pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Homes>) {
     table.add_migrations(MIGRATIONS);
     table.add_event(event::<ProjectAdded>(
         "project.added",
@@ -126,7 +127,11 @@ pub fn register(table: &mut MethodTable) {
         method(
             "project.remove",
             "Unregister a project. Its folder is left untouched.",
-            |ctx, p: RemoveParams| ctx.kernel.write(|w| remove(w, &p.project)),
+            move |ctx, p: RemoveParams| {
+                let removed = ctx.kernel.write(|w| remove(w, &p.project))?;
+                homes.close(&removed.id);
+                Ok(removed)
+            },
         )
         .positional(&["project"])
         .render(render_one),
@@ -193,6 +198,30 @@ fn list(conn: &Connection) -> Result<Vec<Project>, RpcError> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM projects ORDER BY name"))?;
     let projects = stmt.query_map([], from_row)?.collect::<Result<_, _>>()?;
     Ok(projects)
+}
+
+/// Every registered project.
+pub fn all(conn: &Connection) -> Result<Vec<Project>, RpcError> {
+    list(conn)
+}
+
+/// The project `key` names: its id, name or folder, or any path inside its
+/// folder (the deepest project wins).
+pub fn resolve(conn: &Connection, key: &str) -> Result<Project, RpcError> {
+    if let Some(project) = find(conn, key)? {
+        return Ok(project);
+    }
+    let inside = Path::new(key).canonicalize().ok().and_then(|path| {
+        list(conn)
+            .ok()?
+            .into_iter()
+            .filter(|p| path.starts_with(&p.path))
+            .max_by_key(|p| p.path.len())
+    });
+    inside.ok_or_else(|| {
+        RpcError::not_found(format!("no project `{key}`"))
+            .hint("Run `dispatch-core project list`, or `project add` the folder.")
+    })
 }
 
 fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcError> {
@@ -331,7 +360,8 @@ mod tests {
             version: "0".into(),
             session: "t".into(),
         };
-        Kernel::in_memory(info, super::super::table(), EventConfig::default()).unwrap()
+        let dir = std::env::temp_dir().join("dispatch-core-project-tests");
+        Kernel::in_memory(info, super::super::table(dir), EventConfig::default()).unwrap()
     }
 
     fn call(k: &Kernel, method: &str, params: Value) -> Result<Value, kernel::rpc::RpcError> {

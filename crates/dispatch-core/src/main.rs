@@ -8,6 +8,7 @@ mod commands;
 mod connect;
 #[cfg(test)]
 mod generated;
+mod homes;
 mod lifecycle;
 mod methods;
 mod output;
@@ -112,6 +113,7 @@ fn help(api: &kernel::Kernel, words: &[&str]) -> Result<(), RpcError> {
 fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcError> {
     let mut params = kernel::cli::parse_args(def, args)?;
     resolve_paths(def, &mut params)?;
+    default_project(def, &mut params)?;
     let paths = Paths::from_env()?;
 
     match def.name {
@@ -161,6 +163,18 @@ fn resolve_paths(def: &MethodDef, params: &mut Value) -> Result<(), RpcError> {
         {
             *raw = cwd.join(raw.as_str()).to_string_lossy().into_owned();
         }
+    }
+    Ok(())
+}
+
+/// A method that names a project gets the working directory when the caller
+/// names none, so commands run inside a project folder act on it.
+fn default_project(def: &MethodDef, params: &mut Value) -> Result<(), RpcError> {
+    let takes_project = def.cli_fills.contains(&"project");
+    if takes_project && params.get("project").is_none() {
+        let cwd = std::env::current_dir()
+            .map_err(|err| RpcError::internal(format!("read the working directory: {err}")))?;
+        params["project"] = Value::from(cwd.to_string_lossy().into_owned());
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 # Dispatch core, phase 2: home and tasks — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 2 of
+2026-11-12. Status: **built** (2026-11-12). Phase 2 of
 [the design](../spec.md). Needs phase 1.
 
 ## Goal
@@ -74,3 +74,24 @@ claim's holder is whatever the caller names.
   will show which.
 - How today's task comments, findings and ledger entries are shaped in the
   SQLite backend versus the files backend. Step 11 has to read both.
+
+## What was built, and where it differs
+
+- `sequence` is generic over a `Rules` type, so the server can use it
+  without `home`. The log is the truth; the state is a checkpoint (every 200
+  commands) plus replay. A command that changes nothing takes no seq.
+- Statuses, kinds and field shapes are checked when a command is admitted,
+  against `.dispatch/config.yml`; the rules never read config, so a replay
+  never depends on it.
+- A taken id is renamed to the same prefix plus eight hex digits drawn from
+  the command's own id, so every replay picks the same one.
+- `task.next` scores urgency, unblocking and age. Readiness needs a judgment
+  this core does not make yet and is left out of the mean, as the old code
+  does when it has no readings.
+- Import keeps each task's own `created` and `updated`, is idempotent, and
+  counts what it cannot attach: run evidence (keyed by run, phase 4) and
+  ledger entries that name no task. Wyat's board: 375 of 375 tasks, 72 of
+  72 comments, 366 of 366 findings, 302 ledger entries plus 34 that name no
+  task, and 169 evidence rows, in 2.6 s on a debug build.
+- The CLI fills `--project` from the working directory (`cli_fills` on the
+  method), so `dispatch-core task list` inside a project folder just works.

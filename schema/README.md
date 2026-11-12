@@ -76,8 +76,14 @@ phases add rows, never a second mechanism.
 <!-- events:start -->
 | Event | Fields | Apply to the snapshot |
 | --- | --- | --- |
+| `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
+| `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
+| `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |
+| `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
+| `task.created` | `project`, `id`, `rev`, `actor`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |
+| `task.removed` | `project`, `id`, `rev` | Remove task {project, id}. |
 <!-- events:end -->
 
 ## Only grows

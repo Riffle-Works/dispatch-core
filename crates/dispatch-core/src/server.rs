@@ -45,7 +45,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
     let kernel = Arc::new(Kernel::open(
         info(paths),
-        methods::table(),
+        methods::table(paths.dir.join("projects")),
         &paths.db,
         EventConfig::default(),
     )?);
