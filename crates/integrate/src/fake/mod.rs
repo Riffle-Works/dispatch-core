@@ -1,13 +1,18 @@
 //! An in-memory tracker and board for tests: no network, no core.
 
+mod workspace;
+
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
 use crate::engine::{Incoming, Local, LocalComment, LocalTask, iso};
 use crate::merge::{Values, millis};
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
+use crate::workspace::{Container, DocTarget, Document, Viewer};
+
+pub use workspace::FakeAs;
 
 /// A tracker whose issues live in memory, with its own clock: every write
 /// moves `now` on by a second.
@@ -21,6 +26,24 @@ pub struct FakeTracker {
     pub calls: RefCell<Vec<String>>,
     /// The next call fails with this.
     pub fail_next: RefCell<Option<TrackerError>>,
+    /// Who the current call acts as: `app` (the connection's token), or a
+    /// person (see [`FakeTracker::as_person`]).
+    pub acting: RefCell<String>,
+    /// Every field written, as (issue, field, who wrote it).
+    pub edits: RefCell<Vec<(String, String, String)>>,
+    /// The team's labels.
+    pub labels: RefCell<BTreeSet<String>>,
+    /// Projects and milestones, by id.
+    pub containers: RefCell<BTreeMap<String, Container>>,
+    /// Documents made: the document, its title, content and target.
+    pub documents: RefCell<Vec<(Document, String, String, DocTarget)>>,
+    /// Who the token belongs to.
+    pub viewer: RefCell<Viewer>,
+    /// The plan: `Some(true)` is Free.
+    pub free: RefCell<Option<bool>>,
+    /// Tokens the service refuses: every call acting as one of these
+    /// fails as unauthorized.
+    pub refuse: RefCell<BTreeSet<String>>,
 }
 
 impl FakeTracker {
@@ -32,16 +55,50 @@ impl FakeTracker {
             now: RefCell::new(now),
             calls: RefCell::new(Vec::new()),
             fail_next: RefCell::new(None),
+            acting: RefCell::new("app".into()),
+            edits: RefCell::new(Vec::new()),
+            labels: RefCell::new(BTreeSet::new()),
+            containers: RefCell::new(BTreeMap::new()),
+            documents: RefCell::new(Vec::new()),
+            viewer: RefCell::new(Viewer {
+                id: "u-app".into(),
+                name: "Dispatch".into(),
+                organization_id: "org-1".into(),
+                organization_name: "Acme".into(),
+            }),
+            free: RefCell::new(Some(true)),
+            refuse: RefCell::new(BTreeSet::new()),
         }
     }
 
-    fn tick(&self) -> String {
+    /// Who wrote `field` of an issue last, as recorded.
+    pub fn editor(&self, id: &str, field: &str) -> Option<String> {
+        self.edits
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(i, f, _)| i == id && f == field)
+            .map(|(_, _, w)| w.clone())
+    }
+
+    fn record(&self, id: &str, values: &Values) {
+        let who = self.acting.borrow().clone();
+        let mut edits = self.edits.borrow_mut();
+        for field in values.keys() {
+            edits.push((id.to_owned(), field.clone(), who.clone()));
+        }
+    }
+
+    pub(crate) fn tick(&self) -> String {
         *self.now.borrow_mut() += 1000;
         iso(*self.now.borrow())
     }
 
-    fn call(&self, name: &str) -> Result<()> {
+    pub(crate) fn call(&self, name: &str) -> Result<()> {
         self.calls.borrow_mut().push(name.to_owned());
+        if self.refuse.borrow().contains(self.acting.borrow().as_str()) {
+            return Err(TrackerError::new(ErrorKind::Auth, "token refused"));
+        }
         self.fail_next.borrow_mut().take().map_or(Ok(()), Err)
     }
 
@@ -67,7 +124,10 @@ impl FakeTracker {
             id.clone(),
             Issue {
                 id: id.clone(),
-                key: format!("#{n}"),
+                key: match self.provider {
+                    Provider::Github => format!("#{n}"),
+                    Provider::Linear => format!("ENG-{n}"),
+                },
                 url: format!("https://example.invalid/{n}"),
                 updated_at: at,
                 values,
@@ -135,6 +195,7 @@ impl Tracker for FakeTracker {
     fn create(&self, values: &Values) -> Result<Issue> {
         self.call("create")?;
         let id = self.open(values.clone());
+        self.record(&id, values);
         Ok(self.issues.borrow()[&id].clone())
     }
 
@@ -147,7 +208,10 @@ impl Tracker for FakeTracker {
             .ok_or_else(|| TrackerError::new(ErrorKind::Api, "no such issue"))?;
         issue.values.extend(values.clone());
         issue.updated_at = at;
-        Ok(issue.clone())
+        let issue = issue.clone();
+        drop(issues);
+        self.record(id, values);
+        Ok(issue)
     }
 
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
@@ -162,10 +226,23 @@ impl Tracker for FakeTracker {
         let c = Comment {
             id: format!("c-{id}-{}", list.len() + 1),
             body: body.to_owned(),
-            author: "sync-bot".into(),
+            author: match self.acting.borrow().as_str() {
+                "app" => "sync-bot".into(),
+                who => who.to_owned(),
+            },
         };
         list.push(c.clone());
         Ok(c)
+    }
+
+    fn ensure_labels(&self, names: &[String]) -> Result<Vec<String>> {
+        self.call("ensure_labels")?;
+        let mut labels = self.labels.borrow_mut();
+        Ok(names
+            .iter()
+            .filter(|n| labels.insert((*n).clone()))
+            .cloned()
+            .collect())
     }
 }
 
@@ -198,6 +275,13 @@ impl FakeBoard {
         task.updated = at;
     }
 
+    /// `actor` edits a task.
+    pub fn edit_as(&mut self, id: &str, field: &str, value: Value, actor: &str) {
+        self.edit(id, field, value);
+        let task = self.tasks.get_mut(id).expect("a task");
+        task.authors.insert(field.to_owned(), actor.to_owned());
+    }
+
     pub fn add(&mut self, id: &str, fields: Values) {
         let at = self.tick();
         let mut fields = fields;
@@ -211,6 +295,7 @@ impl FakeBoard {
                 fields,
                 updated: at,
                 comments: Vec::new(),
+                authors: BTreeMap::new(),
             },
         );
     }
@@ -238,6 +323,10 @@ impl Local for FakeBoard {
     fn set(&mut self, id: &str, fields: Values) -> std::result::Result<(), String> {
         let at = self.tick();
         let task = self.tasks.get_mut(id).ok_or("no task")?;
+        for field in fields.keys() {
+            task.authors
+                .insert(field.clone(), "agent:dispatch-sync".into());
+        }
         task.fields.extend(fields);
         task.updated = at;
         Ok(())

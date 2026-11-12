@@ -6331,6 +6331,16 @@
                       "type": "boolean",
                       "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
                       "default": false
+                    },
+                    "createLabels": {
+                      "type": "boolean",
+                      "description": "Linear: make the labels a task carries that the team lacks,\ninstead of reporting them.",
+                      "default": false
+                    },
+                    "containers": {
+                      "type": "boolean",
+                      "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
+                      "default": false
                     }
                   },
                   "description": "How a project's words map to the service's."
@@ -6458,6 +6468,73 @@
                 },
                 "rateLimited": {
                   "type": "boolean"
+                },
+                "changed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id."
+                },
+                "asPerson": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Writes made with the signed-in person's own token.",
+                  "default": 0
+                },
+                "createdLabels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Labels the service lacked and the sync made there."
+                },
+                "containers": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "baseline": {
+                      "type": "boolean"
+                    },
+                    "pulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "pushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdLocal": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdRemote": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "baseline",
+                    "pulled",
+                    "pushed",
+                    "createdLocal",
+                    "createdRemote",
+                    "errors"
+                  ],
+                  "description": "Linear projects and milestones, when the connection syncs them."
                 }
               },
               "required": [
@@ -6664,6 +6741,16 @@
                             "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
                             "type": "boolean",
                             "default": false
+                          },
+                          "createLabels": {
+                            "description": "Linear: make the labels a task carries that the team lacks,\ninstead of reporting them.",
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "containers": {
+                            "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
+                            "type": "boolean",
+                            "default": false
                           }
                         }
                       },
@@ -6790,6 +6877,73 @@
                       },
                       "rateLimited": {
                         "type": "boolean"
+                      },
+                      "changed": {
+                        "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "asPerson": {
+                        "description": "Writes made with the signed-in person's own token.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "default": 0
+                      },
+                      "createdLabels": {
+                        "description": "Labels the service lacked and the sync made there.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "containers": {
+                        "description": "Linear projects and milestones, when the connection syncs them.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "boolean"
+                          },
+                          "pulled": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "pushed": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdLocal": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdRemote": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "baseline",
+                          "pulled",
+                          "pushed",
+                          "createdLocal",
+                          "createdRemote",
+                          "errors"
+                        ]
                       }
                     },
                     "required": [
@@ -6979,6 +7133,16 @@
                             "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
                             "type": "boolean",
                             "default": false
+                          },
+                          "createLabels": {
+                            "description": "Linear: make the labels a task carries that the team lacks,\ninstead of reporting them.",
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "containers": {
+                            "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
+                            "type": "boolean",
+                            "default": false
                           }
                         }
                       },
@@ -7105,6 +7269,73 @@
                       },
                       "rateLimited": {
                         "type": "boolean"
+                      },
+                      "changed": {
+                        "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "asPerson": {
+                        "description": "Writes made with the signed-in person's own token.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "default": 0
+                      },
+                      "createdLabels": {
+                        "description": "Labels the service lacked and the sync made there.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "containers": {
+                        "description": "Linear projects and milestones, when the connection syncs them.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "boolean"
+                          },
+                          "pulled": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "pushed": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdLocal": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdRemote": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "baseline",
+                          "pulled",
+                          "pushed",
+                          "createdLocal",
+                          "createdRemote",
+                          "errors"
+                        ]
                       }
                     },
                     "required": [
@@ -7347,6 +7578,73 @@
             },
             "rateLimited": {
               "type": "boolean"
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id."
+            },
+            "asPerson": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Writes made with the signed-in person's own token.",
+              "default": 0
+            },
+            "createdLabels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Labels the service lacked and the sync made there."
+            },
+            "containers": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "baseline": {
+                  "type": "boolean"
+                },
+                "pulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdLocal": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdRemote": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "baseline",
+                "pulled",
+                "pushed",
+                "createdLocal",
+                "createdRemote",
+                "errors"
+              ],
+              "description": "Linear projects and milestones, when the connection syncs them."
             }
           },
           "required": [

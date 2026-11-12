@@ -46,7 +46,7 @@ impl World {
                     .chain(["Blocked".into()])
                     .collect(),
                 people: [("human:wyat".to_owned(), "u-wyat".to_owned())].into(),
-                push_comments: false,
+                ..Mapping::default()
             },
             model: StatusModel::default(),
         }
@@ -68,6 +68,7 @@ impl World {
             mapping: &self.mapping,
             state: &mut self.state,
             now_ms: now,
+            person: None,
         }
         .run(import)
     }

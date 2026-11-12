@@ -915,11 +915,13 @@ dependencies = [
 name = "integrate"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "home",
  "integrate",
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "time",
  "ureq",
 ]

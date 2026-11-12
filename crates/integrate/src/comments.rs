@@ -71,6 +71,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                             .comments
                             .insert(c.id.clone(), format!("{}/pulled", task.id));
                         s.comments_pulled += 1;
+                        if !s.changed.contains(&issue) {
+                            s.changed.push(issue.clone());
+                        }
                     }
                     Err(e) => s.errors.push(e),
                 }

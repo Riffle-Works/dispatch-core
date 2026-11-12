@@ -156,6 +156,8 @@ fn connect(ctx: &Ctx<'_>, p: ConnectParams) -> Result<ConnectionView, RpcError> 
             states: p.states,
             people: p.people,
             push_comments: p.push_comments,
+            create_labels: false,
+            containers: false,
         },
         interval_sec: p
             .interval_sec

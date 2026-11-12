@@ -237,8 +237,7 @@ fn priorities_and_statuses_map_and_an_unmapped_status_is_not_guessed() {
             "Review".into(),
             "Done".into(),
         ],
-        people: std::collections::BTreeMap::default(),
-        push_comments: false,
+        ..Mapping::default()
     };
     assert_eq!(
         state_for(&mapping, "review").as_deref(),

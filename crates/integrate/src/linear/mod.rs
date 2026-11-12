@@ -1,8 +1,12 @@
 //! Linear's GraphQL API as a [`Tracker`]. One team per connection.
 //!
 //! Canonical values become Linear's: a state name becomes the team's state
-//! id, label names become label ids (a label Linear does not have is an
-//! error, not created), the assignee is a user id.
+//! id, label names become label ids (a label the team lacks is made first
+//! when the connection says so, see [`Tracker::ensure_labels`]; otherwise
+//! it is an error), the assignee is a user id, and `container` becomes the
+//! issue's project and milestone.
+
+pub mod workspace;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -14,13 +18,13 @@ use crate::merge::Values;
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
 
 const API: &str = "https://api.linear.app/graphql";
-const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } }";
+const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id }";
 /// Pages walked per pull, at 100 issues each.
 const MAX_PAGES: usize = 50;
 
 #[derive(Debug)]
 pub struct Linear<H: Http> {
-    http: H,
+    pub(crate) http: H,
     key: String,
     team: String,
     /// Names to ids, read once per client.
@@ -28,12 +32,12 @@ pub struct Linear<H: Http> {
     labels: RefCell<Option<BTreeMap<String, String>>>,
 }
 
-fn api(message: impl Into<String>) -> TrackerError {
+pub(crate) fn api(message: impl Into<String>) -> TrackerError {
     TrackerError::new(ErrorKind::Api, message)
 }
 
 /// An issue node as the sync sees it.
-fn issue(node: &Value) -> Issue {
+pub(crate) fn issue(node: &Value) -> Issue {
     let mut labels: Vec<String> = node["labels"]["nodes"]
         .as_array()
         .map(|a| {
@@ -55,6 +59,10 @@ fn issue(node: &Value) -> Issue {
     );
     values.insert("labels".into(), Value::from(labels));
     values.insert("assignee".into(), node["assignee"]["id"].clone());
+    values.insert(
+        "container".into(),
+        json!({ "project": node["project"]["id"], "milestone": node["projectMilestone"]["id"] }),
+    );
     Issue {
         id: node["id"].as_str().unwrap_or("").to_owned(),
         key: node["identifier"].as_str().unwrap_or("").to_owned(),
@@ -66,7 +74,8 @@ fn issue(node: &Value) -> Issue {
 }
 
 impl<H: Http> Linear<H> {
-    /// A client for one team, with a personal API key.
+    /// A client for one team. `key` is the `Authorization` header: a
+    /// personal API key as it is, an OAuth token as `Bearer <token>`.
     pub fn new(http: H, key: &str, team: &str) -> Self {
         Linear {
             http,
@@ -77,8 +86,13 @@ impl<H: Http> Linear<H> {
         }
     }
 
+    /// The team this client works in.
+    pub fn team(&self) -> &str {
+        &self.team
+    }
+
     /// Run a query and return its `data`.
-    fn query(&self, query: &str, variables: &Value) -> Result<Value> {
+    pub(crate) fn query(&self, query: &str, variables: &Value) -> Result<Value> {
         let body = json!({ "query": query, "variables": variables }).to_string();
         let answer = self.http.send(&Request {
             method: "POST",
@@ -124,7 +138,7 @@ impl<H: Http> Linear<H> {
     }
 
     /// The team's names to ids for states or labels, read once.
-    fn names(&self, which: &str) -> Result<BTreeMap<String, String>> {
+    pub(crate) fn names(&self, which: &str) -> Result<BTreeMap<String, String>> {
         let cache = if which == "states" {
             &self.states
         } else {
@@ -158,20 +172,6 @@ impl<H: Http> Linear<H> {
             .collect();
         *cache.borrow_mut() = Some(map.clone());
         Ok(map)
-    }
-
-    /// The team's workflow state names, for mapping statuses.
-    pub fn state_names(&self) -> Result<Vec<String>> {
-        let data = self.query(
-            "query($f: WorkflowStateFilter) { workflowStates(filter: $f, first: 250) { nodes { name } } }",
-            &json!({ "f": { "team": { "id": { "eq": self.team } } } }),
-        )?;
-        Ok(data["workflowStates"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|n| n["name"].as_str().map(str::to_owned))
-            .collect())
     }
 
     /// Canonical values as Linear's issue input.
@@ -214,6 +214,10 @@ impl<H: Http> Linear<H> {
                         })
                         .collect::<Result<_>>()?;
                     input.insert("labelIds".into(), Value::from(ids));
+                }
+                "container" => {
+                    input.insert("projectId".into(), value["project"].clone());
+                    input.insert("projectMilestoneId".into(), value["milestone"].clone());
                 }
                 _ => {}
             }
@@ -316,63 +320,28 @@ impl<H: Http> Tracker for Linear<H> {
             author: "dispatch".into(),
         })
     }
+
+    /// Make the labels the team lacks, by name, and say which were made.
+    fn ensure_labels(&self, names: &[String]) -> Result<Vec<String>> {
+        let known = self.names("labels")?;
+        let mut made = Vec::new();
+        for name in names.iter().filter(|n| !known.contains_key(n.as_str())) {
+            let data = self.query(
+                "mutation($i: IssueLabelCreateInput!) { issueLabelCreate(input: $i) { issueLabel { id name } } }",
+                &json!({ "i": { "name": name, "teamId": self.team } }),
+            )?;
+            let id = data["issueLabelCreate"]["issueLabel"]["id"]
+                .as_str()
+                .ok_or_else(|| api(format!("Linear made no label `{name}`")))?;
+            self.labels
+                .borrow_mut()
+                .get_or_insert_with(BTreeMap::new)
+                .insert(name.clone(), id.to_owned());
+            made.push(name.clone());
+        }
+        Ok(made)
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::http::Canned;
-
-    const NODE: &str = r#"{"id":"u-1","identifier":"ENG-1","url":"https://linear.app/x/ENG-1","updatedAt":"2026-07-05T00:00:00.000Z","archivedAt":null,"title":"T","description":"D\n","priority":2,"state":{"name":"In Progress"},"assignee":{"id":"user-9"},"labels":{"nodes":[{"name":"Web"}]}}"#;
-
-    #[test]
-    fn a_pull_reads_issues_into_canonical_values() {
-        let page = format!(
-            r#"{{"data":{{"issues":{{"nodes":[{NODE}],"pageInfo":{{"hasNextPage":false}}}}}}}}"#
-        );
-        let http = Canned::new([(200, page)]);
-        let client = Linear::new(http, "lin_api_test", "team-1");
-        let issues = client.changed_since(Some("2026-07-01T00:00:00Z")).unwrap();
-        assert_eq!(issues[0].key, "ENG-1");
-        assert_eq!(issues[0].values["status"], "In Progress");
-        assert_eq!(issues[0].values["labels"], json!(["web"]));
-        assert_eq!(issues[0].values["body"], "D");
-        let sent = &client.http.sent.borrow()[0];
-        assert_eq!(
-            sent.headers[0],
-            ("Authorization".into(), "lin_api_test".into()),
-            "a personal key has no Bearer"
-        );
-        assert!(
-            sent.body
-                .as_ref()
-                .unwrap()
-                .contains("\"gte\":\"2026-07-01T00:00:00Z\"")
-        );
-    }
-
-    #[test]
-    fn an_update_sends_ids_for_names_and_a_rate_limit_is_its_own_error() {
-        let states = r#"{"data":{"workflowStates":{"nodes":[{"id":"s-done","name":"Done"}]}}}"#;
-        let updated = format!(r#"{{"data":{{"issueUpdate":{{"success":true,"issue":{NODE}}}}}}}"#);
-        let http = Canned::new([(200, states.to_owned()), (200, updated)]);
-        let client = Linear::new(http, "k", "team-1");
-        let values: Values = [("status".to_owned(), json!("Done"))].into();
-        client.update("u-1", &values).unwrap();
-        assert!(
-            client.http.sent.borrow()[1]
-                .body
-                .as_ref()
-                .unwrap()
-                .contains("\"stateId\":\"s-done\"")
-        );
-        let limited = Canned::new([(
-            400,
-            r#"{"errors":[{"message":"slow","extensions":{"code":"RATELIMITED"}}]}"#,
-        )]);
-        let err = Linear::new(limited, "k", "t")
-            .get(&["u-1".into()])
-            .unwrap_err();
-        assert!(matches!(err.kind, ErrorKind::RateLimit { .. }));
-    }
-}
+mod tests;

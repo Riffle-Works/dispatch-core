@@ -33,6 +33,14 @@ pub struct Mapping {
     /// on: a comment there is readable by everyone the service shows it to.
     #[serde(default)]
     pub push_comments: bool,
+    /// Linear: make the labels a task carries that the team lacks,
+    /// instead of reporting them.
+    #[serde(default)]
+    pub create_labels: bool,
+    /// Linear: keep projects and milestones in step with the board's
+    /// `project` and `milestone` tasks, and each issue's place in them.
+    #[serde(default)]
+    pub containers: bool,
 }
 
 /// A value that could not be mapped.

@@ -119,6 +119,7 @@ pub fn pass_with(
         mapping: &linked.settings.mapping,
         state: &mut linked.state,
         now_ms: now,
+        person: None,
     }
     .run(import);
     ctx.kernel
