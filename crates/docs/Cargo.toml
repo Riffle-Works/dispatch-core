@@ -1,0 +1,19 @@
+[package]
+name = "docs"
+description = "Docs and their revisions: sections, links, proposals and review."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+schemars = { workspace = true }
+sequence = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

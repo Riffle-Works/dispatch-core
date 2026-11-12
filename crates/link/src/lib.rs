@@ -44,7 +44,10 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Append { id, .. }
         | Command::Remove { id } => id,
         Command::Claim { task, .. } | Command::Release { task, .. } => task,
-        Command::MoveHome { .. } => "",
+        Command::MoveHome { .. }
+        | Command::Doc { .. }
+        | Command::Memory { .. }
+        | Command::Syncer { .. } => "",
     }
 }
 
@@ -91,7 +94,10 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::Appended { id, .. } => id,
         HomeEvent::ClaimGranted { claim } => &claim.task,
         HomeEvent::ClaimReleased { task, .. } => task,
-        HomeEvent::HomeMoved { .. } => "",
+        HomeEvent::HomeMoved { .. }
+        | HomeEvent::Doc { .. }
+        | HomeEvent::Memory { .. }
+        | HomeEvent::SyncerChanged { .. } => "",
     }
 }
 
@@ -146,6 +152,10 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
         }
         Refusal::NotHolder => "only the holder can release it".to_owned(),
         Refusal::UnknownRecordKind { kind } => format!("`{kind}` is not a record kind"),
+        Refusal::SyncHeld { syncer } => match syncer {
+            Some(s) => format!("core `{}` already syncs this project", s.core),
+            None => "the syncing core changed first".to_owned(),
+        },
     };
     format!(
         "An offline change by {} was not applied: {what}.",

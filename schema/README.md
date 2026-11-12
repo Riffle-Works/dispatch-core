@@ -81,14 +81,19 @@ phases add rows, never a second mechanism.
 | `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
 | `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
+| `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |
+| `doc.removed` | `project`, `id` | Remove the doc {project, id} from `docs`. |
 | `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
+| `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |
+| `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |
 | `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
 | `session.removed` | `id` | Remove the session whose `id` matches from `sessions`. |
 | `session.started` | `session` | Append `session` to `sessions`. |
+| `sync.role` | `project`, `syncer`, `rev` | Set the project's syncer to `syncer`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |
 | `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
 | `task.created` | `project`, `id`, `rev`, `actor`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |

@@ -1,0 +1,293 @@
+//! Doc methods: team docs in the project's line, personal docs on this
+//! machine, one API for both.
+//!
+//! The MCP (phase 3) maps its tools onto these: `doc_list` → `doc.list`,
+//! `doc_read` → `doc.get`, `doc_search` → `doc.search`, `doc_save` →
+//! `doc.create` (no doc), `doc.edit` (ops) or `doc.save` (a whole body),
+//! and `doc_link` → `doc.link`. A run's prompt takes `doc.prompt`.
+
+mod handlers;
+mod render;
+mod review;
+mod shelf;
+mod types;
+
+use docs::Scope;
+use docs::rules::Op;
+use kernel::methods::{MethodDef, MethodTable, event, method, snapshot};
+use kernel::rpc::RpcError;
+
+use crate::methods::project;
+use crate::methods::task::board::Board;
+pub use shelf::emit;
+use types::{
+    AttachParams, DocChangedEvent, DocList, DocRemovedEvent, DocSummary, EditParams, GetParams,
+    HitList, LinkParams, ListParams, Prompt, PromptParams, RenameParams, SaveParams, SearchParams,
+    summary,
+};
+
+pub(super) fn add(table: &mut MethodTable, def: MethodDef) {
+    table.add(def.cli_fills(&["project"]));
+}
+
+/// Add the doc methods, events, snapshot part and migrations.
+pub fn register(table: &mut MethodTable, board: &Board) {
+    let homes = board.homes.clone();
+    table.add_migrations(shelf::MIGRATIONS);
+    table.add_event(event::<DocChangedEvent>(
+        "doc.changed",
+        "A doc was created or changed.",
+        "Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it.",
+    ));
+    table.add_event(event::<DocRemovedEvent>(
+        "doc.removed",
+        "A doc was deleted.",
+        "Remove the doc {project, id} from `docs`.",
+    ));
+    let h = homes.clone();
+    table.add_snapshot(snapshot("docs", move |conn| {
+        let mut all: Vec<DocSummary> = Vec::new();
+        for p in project::all(conn)? {
+            h.with(&p.id, |log| {
+                all.extend(log.state().docs.docs.values().map(|d| summary(&p.id, d)));
+                Ok(())
+            })?;
+            all.extend(
+                shelf::personal(conn, &p.id)?
+                    .docs
+                    .values()
+                    .map(|d| summary(&p.id, d)),
+            );
+        }
+        Ok(all)
+    }));
+    let board = board.clone();
+    register_reads(table, &board);
+    register_writes(table, &board);
+    register_links(table, &board);
+    review::register(table, &board);
+}
+
+fn register_reads(table: &mut MethodTable, board: &Board) {
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.list",
+            "List docs, team and personal. Archived ones only with --include-archived.",
+            move |ctx, p: ListParams| {
+                let project = Board::project(ctx, &p.project)?;
+                let mut docs = Vec::new();
+                for scope in [Scope::Team, Scope::Personal] {
+                    if p.scope.is_some_and(|s| s != scope) {
+                        continue;
+                    }
+                    let target = p.task.as_ref().map(|t| format!("task:{t}"));
+                    shelf::read(&b, ctx, &project, scope, |lib| {
+                        docs.extend(
+                            lib.docs
+                                .values()
+                                .filter(|d| {
+                                    p.status.map_or(
+                                        p.include_archived || d.status != docs::Status::Archived,
+                                        |s| d.status == s,
+                                    )
+                                })
+                                .filter(|d| {
+                                    target
+                                        .as_ref()
+                                        .is_none_or(|t| d.links.iter().any(|l| l.target == *t))
+                                })
+                                .map(|d| summary(&project.id, d)),
+                        );
+                        Ok(())
+                    })?;
+                }
+                Ok(DocList { docs })
+            },
+        )
+        .render(render::list),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.get",
+            "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
+            move |ctx, p: GetParams| {
+                let project = Board::project(ctx, &p.project)?;
+                handlers::get(&b, ctx, &project, &p)
+            },
+        )
+        .positional(&["doc"])
+        .render(|v| v["text"].as_str().unwrap_or("").to_owned()),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.search",
+            "Search docs by words: titles count most, then headings, then text.",
+            move |ctx, p: SearchParams| {
+                let project = Board::project(ctx, &p.project)?;
+                let limit = p.limit.unwrap_or(10).min(50) as usize;
+                let mut hits = Vec::new();
+                for scope in [Scope::Team, Scope::Personal] {
+                    shelf::read(&b, ctx, &project, scope, |lib| {
+                        hits.extend(docs::search::search(
+                            lib.docs.values(),
+                            &p.query,
+                            p.include_archived,
+                            limit,
+                        ));
+                        Ok(())
+                    })?;
+                }
+                hits.sort_by_key(|h| std::cmp::Reverse(h.score));
+                hits.truncate(limit);
+                Ok(HitList { hits })
+            },
+        )
+        .positional(&["query"]),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.prompt",
+            "The `## Docs` section of a task's prompt: the docs it and its parents link.",
+            move |ctx, p: PromptParams| {
+                let project = Board::project(ctx, &p.project)?;
+                Ok(Prompt {
+                    text: handlers::prompt(&b, ctx, &project, &p.task, p.tools.unwrap_or(true))?,
+                })
+            },
+        )
+        .positional(&["task"])
+        .render(|v| v["text"].as_str().unwrap_or("(no linked docs)").to_owned()),
+    );
+}
+
+fn register_writes(table: &mut MethodTable, board: &Board) {
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.create",
+            "Create a doc. Team docs travel with the project; personal ones stay here.",
+            move |ctx, p: types::CreateParams| {
+                let project = Board::project(ctx, &p.project)?;
+                handlers::create(&b, ctx, &project, p)
+            },
+        )
+        .positional(&["title"])
+        .render(render::saved),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.edit",
+            "Edit a doc's sections: replace, insert or append, all or none.\n\nAn edit to an \
+             accepted team doc by anyone but a person is proposed for review.",
+            move |ctx, p: EditParams| {
+                let project = Board::project(ctx, &p.project)?;
+                let op = Op::Edit {
+                    doc: p.doc.clone(),
+                    ops: p.ops,
+                    base: p.base,
+                };
+                handlers::write_ref(&b, ctx, &project, &p.doc, (p.cid, p.author), op)
+            },
+        )
+        .positional(&["doc"])
+        .render(render::saved),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.save",
+            "Save a doc's whole body against the revision you read.\n\nIf the head moved, your \
+             text is merged with it; overlapping changes are refused and shown.",
+            move |ctx, p: SaveParams| {
+                let project = Board::project(ctx, &p.project)?;
+                let body = docs::model::normalize(&p.body);
+                docs::model::check_body(&body).map_err(RpcError::invalid_params)?;
+                let title = p
+                    .title
+                    .as_deref()
+                    .map(docs::model::check_title)
+                    .transpose()
+                    .map_err(RpcError::invalid_params)?;
+                let op = Op::Save {
+                    doc: p.doc.clone(),
+                    body,
+                    title,
+                    base: p.base,
+                };
+                handlers::write_ref(&b, ctx, &project, &p.doc, (p.cid, p.author), op)
+            },
+        )
+        .positional(&["doc"])
+        .render(render::saved),
+    );
+}
+
+fn register_links(table: &mut MethodTable, board: &Board) {
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.link",
+            "Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.",
+            move |ctx, p: LinkParams| {
+                let project = Board::project(ctx, &p.project)?;
+                let op = Op::Link {
+                    doc: p.doc.clone(),
+                    target: p.target,
+                    rel: p.rel.unwrap_or(docs::Rel::Context),
+                    remove: p.remove,
+                    replace: p.replace,
+                };
+                handlers::write_ref(&b, ctx, &project, &p.doc, (p.cid, p.author), op)
+            },
+        )
+        .positional(&["doc", "target"])
+        .render(render::saved),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.attach",
+            "Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.",
+            move |ctx, p: AttachParams| {
+                let project = Board::project(ctx, &p.project)?;
+                handlers::attach(&b, ctx, &project, p)
+            },
+        )
+        .positional(&["doc", "file"])
+        .paths(&["file"])
+        .render(render::saved),
+    );
+    let b = board.clone();
+    add(
+        table,
+        method(
+            "doc.rename",
+            "Give a doc a new slug. The old one keeps resolving and is never reused.",
+            move |ctx, p: RenameParams| {
+                let project = Board::project(ctx, &p.project)?;
+                docs::model::check_slug(&p.slug).map_err(RpcError::invalid_params)?;
+                let op = Op::Rename {
+                    doc: p.doc.clone(),
+                    slug: p.slug,
+                };
+                handlers::write_ref(&b, ctx, &project, &p.doc, (p.cid, None), op)
+            },
+        )
+        .positional(&["doc", "slug"])
+        .render(render::saved),
+    );
+}

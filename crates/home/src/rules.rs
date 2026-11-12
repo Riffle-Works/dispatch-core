@@ -73,6 +73,27 @@ pub struct Board {
     /// still on the core that created it.
     #[serde(default)]
     pub home: Option<HomeAt>,
+    /// Team docs. Added after the first release of these rules; an old
+    /// checkpoint reads as having none.
+    #[serde(default)]
+    pub docs: docs::Library,
+    /// Team memory, likewise added later.
+    #[serde(default)]
+    pub memory: memory::Shelf,
+    /// The one core that syncs this project with Linear or GitHub.
+    #[serde(default)]
+    pub syncer: Option<Syncer>,
+}
+
+/// The core that does a project's syncing. One at a time: two cores
+/// syncing one board would write every change twice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Syncer {
+    pub core: String,
+    /// Who named it.
+    pub by: String,
+    pub since_ms: i64,
 }
 
 /// A project's home: a core, by its machine id, and the project's id there.
@@ -130,6 +151,20 @@ pub enum Command {
     MoveHome {
         home: HomeAt,
     },
+    /// A change to the project's team docs.
+    Doc {
+        op: docs::Op,
+    },
+    /// A change to the project's team memory.
+    Memory {
+        op: memory::Op,
+    },
+    /// Name the core that syncs (or none), replacing `previous`, which must
+    /// be the one named now.
+    Syncer {
+        core: Option<String>,
+        previous: Option<String>,
+    },
 }
 
 /// Why a command was refused.
@@ -157,6 +192,10 @@ pub enum Refusal {
     UnknownRecordKind {
         kind: String,
     },
+    /// Another core syncs this project; name it to take over.
+    SyncHeld {
+        syncer: Option<Syncer>,
+    },
 }
 
 /// The answer to a command, as the log stores it. The method layer turns it
@@ -175,6 +214,10 @@ pub enum Ack {
         stale: BTreeMap<String, FieldState>,
     },
     Refused(Refusal),
+    /// The answer to a `Doc` command.
+    Doc(docs::Ack),
+    /// The answer to a `Memory` command.
+    Memory(memory::Ack),
 }
 
 /// Why a claim ended.
@@ -218,6 +261,14 @@ pub enum HomeEvent {
     },
     #[serde(rename = "home.moved")]
     HomeMoved { home: HomeAt, rev: u64 },
+    /// A team doc changed; the event names it.
+    #[serde(rename = "doc")]
+    Doc { event: docs::Event },
+    /// Team memory changed; the event names the entry or proposal.
+    #[serde(rename = "memory")]
+    Memory { event: memory::Event },
+    #[serde(rename = "sync.role")]
+    SyncerChanged { syncer: Option<Syncer>, rev: u64 },
 }
 
 /// `home`'s rules for the sequencer.
@@ -306,6 +357,17 @@ impl Step<'_> {
             } => self.claim(task, holder, writes),
             Command::Release { task, holder } => self.release(task, holder),
             Command::MoveHome { home } => self.move_home(home),
+            Command::Doc { op } => crate::shared::doc(self.board, self.stamp, op, &mut self.events),
+            Command::Memory { op } => {
+                crate::shared::memory(self.board, self.stamp, op, &mut self.events)
+            }
+            Command::Syncer { core, previous } => crate::shared::syncer(
+                self.board,
+                self.stamp,
+                core.as_deref(),
+                previous.as_deref(),
+                &mut self.events,
+            ),
         }
     }
 

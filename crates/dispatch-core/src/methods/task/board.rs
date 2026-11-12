@@ -27,12 +27,6 @@ use crate::links::outbox;
 use crate::links::worker::BoardReset;
 use crate::methods::project::{self, Project};
 
-/// Who is acting. Phase 1 trusts the socket, so it is this machine's user.
-pub fn actor() -> String {
-    let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
-    format!("human:{user}")
-}
-
 /// Eight random hex digits, from the standard library's seeded hasher.
 pub fn random_hex() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -76,6 +70,11 @@ pub fn refused(refusal: Refusal) -> RpcError {
         ))
         .hint("Narrow `writes`, or wait for that claim to end."),
         Refusal::NotHolder => RpcError::conflict("only the holder can release a claim"),
+        Refusal::SyncHeld { syncer } => RpcError::conflict(match syncer {
+            Some(s) => format!("core `{}` syncs this project (named by {})", s.core, s.by),
+            None => "no core syncs this project".to_owned(),
+        })
+        .hint("Name the core that syncs now as `from` to take over from it."),
         Refusal::UnknownRecordKind { kind } => RpcError::invalid_params(format!(
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
@@ -84,7 +83,12 @@ pub fn refused(refusal: Refusal) -> RpcError {
 }
 
 /// Re-emit a project's events into the kernel's log.
-pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<(), RpcError> {
+pub fn emit(
+    w: &mut Write<'_>,
+    project: &str,
+    events: Vec<HomeEvent>,
+    state: &home::Board,
+) -> Result<(), RpcError> {
     let p = project.to_owned();
     for event in events {
         match event {
@@ -164,6 +168,22 @@ pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<
                     rev,
                 },
             )?,
+            HomeEvent::Doc { event } => {
+                crate::methods::doc::emit(w, project, vec![event], &state.docs)?;
+                0
+            }
+            HomeEvent::SyncerChanged { syncer, rev } => w.emit(
+                "sync.role",
+                &crate::methods::sync::RoleEvent {
+                    project: p.clone(),
+                    syncer,
+                    rev,
+                },
+            )?,
+            HomeEvent::Memory { event } => {
+                crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
+                0
+            }
         };
     }
     Ok(())
@@ -190,7 +210,13 @@ impl Board {
         cid: &str,
         command: &Command,
     ) -> Result<Ack, RpcError> {
-        self.submit_as(ctx, project, cid, &actor(), command)
+        self.submit_as(
+            ctx,
+            project,
+            cid,
+            &crate::methods::caller::principal(ctx),
+            command,
+        )
     }
 
     /// The same, as a given actor (an import acts as `import`). A project
@@ -208,11 +234,11 @@ impl Board {
             return self.queue(ctx, project, &home.machine, cid, actor, command);
         }
         ctx.kernel.write(|w| {
-            let out = self.homes.with(&project.id, |log| {
-                log.submit(cid, actor, kernel::now_ms(), command)
-            })?;
-            emit(w, &project.id, out.events)?;
-            Ok(out.ack)
+            self.homes.with(&project.id, |log| {
+                let out = log.submit(cid, actor, kernel::now_ms(), command)?;
+                emit(w, &project.id, out.events, log.state())?;
+                Ok(out.ack)
+            })
         })
     }
 
@@ -279,6 +305,16 @@ impl Board {
         Ok(ack)
     }
 
+    /// Read a project's log as this machine holds it (for a linked project,
+    /// the home's state without changes still queued here).
+    pub fn read_replica<T>(
+        &self,
+        project: &Project,
+        f: impl FnOnce(&crate::homes::Log) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        self.homes.with(&project.id, |log| f(log))
+    }
+
     /// Read a project's board as this machine shows it, with the tasks that
     /// carry unsynced changes. `conn` is the machine database (the outbox).
     pub fn read<T>(
@@ -318,6 +354,9 @@ pub fn applied(ack: Ack) -> Result<(Option<String>, BTreeMap<String, FieldState>
     match ack {
         Ack::Applied { renamed, stale, .. } => Ok((renamed, stale)),
         Ack::Refused(refusal) => Err(refused(refusal)),
+        Ack::Doc(_) | Ack::Memory(_) => Err(RpcError::internal(
+            "a task command was answered as a doc or memory command",
+        )),
     }
 }
 

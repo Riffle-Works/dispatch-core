@@ -54,6 +54,12 @@ impl Homes {
         f(log)
     }
 
+    /// Where a project's doc images are kept, beside its log: named by
+    /// their hash, so the line records only the name.
+    pub fn attachments(&self, project: &str) -> PathBuf {
+        self.dir.join(format!("{project}.attachments"))
+    }
+
     /// Close a project's log (its file stays, so nothing is lost).
     pub fn close(&self, project: &str) {
         if let Some(log) = self.lock().remove(project) {

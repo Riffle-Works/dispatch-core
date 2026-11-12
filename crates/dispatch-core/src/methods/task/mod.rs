@@ -9,7 +9,7 @@
 pub(crate) mod board;
 mod handlers;
 mod render;
-mod types;
+pub(crate) mod types;
 
 use std::sync::Arc;
 

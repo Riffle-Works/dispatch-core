@@ -2,11 +2,15 @@
 //! parts and migrations to the one table.
 
 pub mod auth;
+mod caller;
+mod doc;
 mod import;
 mod link;
 pub(crate) mod machine;
+mod memory;
 pub mod project;
 mod remote;
+pub mod sync;
 pub(crate) mod task;
 
 use std::path::{Path, PathBuf};
@@ -86,6 +90,15 @@ pub fn table() -> MethodTable {
     table_for(&Modules::idle())
 }
 
+/// The method table over idle modules, but with projects' logs in `homes`,
+/// for in-process tests that read those logs.
+#[cfg(test)]
+pub fn table_with(homes: Arc<Homes>) -> MethodTable {
+    let mut modules = Modules::idle();
+    modules.homes = homes;
+    table_for(&modules)
+}
+
 /// The core's whole method table (the kernel adds its own methods to it).
 pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
@@ -106,6 +119,9 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         homes: modules.homes.clone(),
     };
     crate::team::member::register(&mut table, &member);
+    doc::register(&mut table, &board);
+    memory::register(&mut table, &board);
+    sync::register(&mut table, &board);
     table
 }
 

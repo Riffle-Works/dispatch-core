@@ -14,6 +14,10 @@ home = { workspace = true }
 link = { workspace = true }
 keys = { workspace = true }
 zeroize = { workspace = true }
+docs = { workspace = true }
+memory = { workspace = true }
+integrate = { workspace = true }
+sha2 = { workspace = true }
 sequence = { workspace = true }
 serde_norway = { workspace = true }
 terminals.workspace = true
@@ -29,6 +33,7 @@ schemars = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+integrate = { workspace = true, features = ["fake"] }
 rusqlite = { workspace = true }
 tempfile = { workspace = true }
 

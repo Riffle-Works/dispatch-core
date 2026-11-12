@@ -344,7 +344,7 @@ async fn pull(
             // describe exactly what changed. Otherwise the view moved in a
             // way only a fresh snapshot shows.
             if quiet {
-                emit(w, local, events)
+                homes.with(local, |log| emit(w, local, events, log.state()))
             } else {
                 w.emit(
                     "board.reset",
