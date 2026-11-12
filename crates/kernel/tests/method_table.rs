@@ -74,11 +74,17 @@ fn a_declared_method_is_callable() {
 #[test]
 fn a_declared_method_is_in_the_schema() {
     let doc = schema::openrpc("test", kernel().table());
-    let m = &doc["methods"][0];
+    let names: Vec<_> = doc["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].clone())
+        .collect();
     assert_eq!(
-        doc["methods"][1]["name"], "events.subscribe",
-        "the kernel's own method"
+        names,
+        ["core.status", "core.stop", "echo.say", "events.subscribe"]
     );
+    let m = &doc["methods"][2];
     assert_eq!(m["name"], "echo.say");
     assert_eq!(m["summary"], "Say something back.");
     let params = m["params"].as_array().unwrap();

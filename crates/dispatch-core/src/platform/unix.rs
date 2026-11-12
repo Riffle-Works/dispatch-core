@@ -4,7 +4,9 @@ use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 
 use kernel::rpc::{ErrorKind, RpcError};
 
@@ -88,5 +90,28 @@ pub async fn stop_requested() {
     tokio::select! {
         _ = term.recv() => {}
         _ = int.recv() => {}
+    }
+}
+
+/// Start `cmd` detached from this terminal: in its own process group, so a
+/// Ctrl-C meant for the command that started it does not reach the core.
+pub fn detach(cmd: &mut Command) -> &mut Command {
+    cmd.process_group(0)
+}
+
+/// Close every descriptor this process inherited beyond stdin, stdout and
+/// stderr. A background core lives for hours; holding a pipe its starter's
+/// parent is reading would keep that parent waiting for an end of file that
+/// never comes. Called first thing, before this process opens anything.
+pub fn close_inherited_fds() {
+    let Ok(entries) = fs::read_dir("/dev/fd") else {
+        return;
+    };
+    let fds: Vec<i32> = entries
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .collect();
+    for fd in fds.into_iter().filter(|fd| *fd > 2) {
+        // The directory's own descriptor is already closed: EBADF is fine.
+        let _ = nix::unistd::close(fd);
     }
 }

@@ -2,6 +2,7 @@
 
 mod client;
 mod connect;
+mod lifecycle;
 mod methods;
 mod paths;
 mod platform;
@@ -9,8 +10,8 @@ mod server;
 
 use std::process::ExitCode;
 
-use kernel::rpc::RpcError;
-use serde_json::Value;
+use kernel::rpc::{ErrorKind, RpcError};
+use serde_json::{Value, json};
 
 use crate::paths::Paths;
 
@@ -32,8 +33,50 @@ fn run(args: &[String]) -> Result<(), RpcError> {
             println!("dispatch-core {}", kernel::VERSION);
             Ok(())
         }
-        ["core", "run"] => server::run(&Paths::from_env()?),
-        ["connect"] => connect::run(&Paths::from_env()?),
+        ["core", "run"] => {
+            platform::close_inherited_fds();
+            server::run(&Paths::from_env()?)
+        }
+        ["core", "status"] => {
+            let paths = Paths::from_env()?;
+            let mut client = client::Client::connect(&paths).map_err(|err| {
+                RpcError::new(
+                    ErrorKind::Unavailable,
+                    format!("no core runs for session `{}`", paths.session),
+                )
+                .hint(format!("Any command starts it. ({})", err.message))
+            })?;
+            println!("{}", client.call("core.status", &json!({}))?);
+            Ok(())
+        }
+        ["core", "stop"] => {
+            let stopped = lifecycle::stop(&Paths::from_env()?)?;
+            println!("{}", json!({ "stopped": stopped }));
+            Ok(())
+        }
+        ["core", "restart"] => {
+            let paths = Paths::from_env()?;
+            lifecycle::stop(&paths)?;
+            let mut client = lifecycle::connect_or_start(&paths)?;
+            println!("{}", client.call("core.status", &json!({}))?);
+            Ok(())
+        }
+        ["core", "logs", rest @ ..] => {
+            let lines = match rest {
+                [] => 50,
+                ["--lines", n] => n
+                    .parse()
+                    .map_err(|_| RpcError::invalid_params("--lines expects a whole number"))?,
+                _ => return Err(RpcError::invalid_params("usage: core logs [--lines <n>]")),
+            };
+            println!("{}", lifecycle::log_tail(&Paths::from_env()?, lines)?);
+            Ok(())
+        }
+        ["connect"] => {
+            let paths = Paths::from_env()?;
+            drop(lifecycle::connect_or_start(&paths)?);
+            connect::run(&paths)
+        }
         ["call", method, rest @ ..] => {
             let params: Value = match rest {
                 [] => Value::Object(serde_json::Map::new()),
@@ -46,9 +89,8 @@ fn run(args: &[String]) -> Result<(), RpcError> {
                     ));
                 }
             };
-            let mut client = client::Client::connect(&Paths::from_env()?)?;
-            let result = client.call(method, &params)?;
-            println!("{result}");
+            let mut client = lifecycle::connect_or_start(&Paths::from_env()?)?;
+            println!("{}", client.call(method, &params)?);
             Ok(())
         }
         _ => Err(RpcError::invalid_params(format!(

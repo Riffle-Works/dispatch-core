@@ -73,9 +73,10 @@ fn the_state_directory_is_private() {
 }
 
 #[test]
-fn connect_without_a_core_says_so() {
+fn connect_starts_the_core_when_none_runs() {
     let session = Session::new();
-    let out = session.run_with_stdin(&["connect"], "");
-    assert_eq!(out.status.code(), Some(69), "unavailable");
-    assert!(String::from_utf8_lossy(&out.stderr).contains("no core at"));
+    let out = session.run_with_stdin(&["connect"], "core.status\n");
+    let answers = json_lines(&out.stdout);
+    assert_eq!(answers[0]["result"]["session"], "test", "{answers:?}");
+    session.run(&["core", "stop"]);
 }

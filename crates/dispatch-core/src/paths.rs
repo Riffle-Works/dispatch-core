@@ -15,6 +15,11 @@ pub struct Paths {
     pub dir: PathBuf,
     pub socket: PathBuf,
     pub db: PathBuf,
+    /// Held by the one core serving this session.
+    pub lock: PathBuf,
+    pub pid: PathBuf,
+    /// The background core's stderr.
+    pub log: PathBuf,
 }
 
 impl Paths {
@@ -40,6 +45,9 @@ impl Paths {
             session: session.to_owned(),
             socket: dir.join("core.sock"),
             db: dir.join("machine.db"),
+            lock: dir.join("core.lock"),
+            pid: dir.join("core.pid"),
+            log: dir.join("core.log"),
             dir,
         })
     }

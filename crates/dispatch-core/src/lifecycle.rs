@@ -1,0 +1,142 @@
+//! Starting, finding and stopping the session's one core.
+//!
+//! Any command that needs the core starts it when none runs. Exactly one
+//! core serves a session: the one holding `core.lock`. Two commands that
+//! race to start it each spawn a core; the loser finds the lock taken and
+//! exits, and both commands connect to the winner.
+
+use std::fs::{File, OpenOptions, TryLockError};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use kernel::rpc::{ErrorKind, RpcError};
+
+use crate::client::Client;
+use crate::paths::Paths;
+use crate::platform;
+
+/// How long a command waits for a core it started, or for one to stop.
+const WAIT: Duration = Duration::from_secs(10);
+const POLL: Duration = Duration::from_millis(20);
+/// While waiting, start another core this often if none holds the lock (the
+/// first may have lost a race with a core that was shutting down).
+const RESTART_EVERY: Duration = Duration::from_millis(250);
+
+/// Connect to the session's core, starting it first if none runs.
+pub fn connect_or_start(paths: &Paths) -> Result<Client, RpcError> {
+    match Client::connect(paths) {
+        Err(err) if err.kind == ErrorKind::Unavailable => {}
+        connected => return connected,
+    }
+    start(paths)?;
+    let deadline = Instant::now() + WAIT;
+    let mut last_start = Instant::now();
+    loop {
+        match Client::connect(paths) {
+            Err(err) if err.kind == ErrorKind::Unavailable && Instant::now() < deadline => {
+                if last_start.elapsed() >= RESTART_EVERY && try_lock(paths)?.is_some() {
+                    start(paths)?;
+                    last_start = Instant::now();
+                }
+                std::thread::sleep(POLL);
+            }
+            Err(err) if err.kind == ErrorKind::Unavailable => {
+                return Err(RpcError::new(
+                    ErrorKind::Unavailable,
+                    format!(
+                        "started a core but it did not answer within {}s",
+                        WAIT.as_secs()
+                    ),
+                )
+                .hint(format!("Read {}.", paths.log.display())));
+            }
+            connected => return connected,
+        }
+    }
+}
+
+/// Spawn `dispatch-core core run` in the background, its output appended
+/// to `core.log`.
+fn start(paths: &Paths) -> Result<(), RpcError> {
+    platform::make_private_dir(&paths.dir)
+        .map_err(|err| RpcError::internal(format!("create {}: {err}", paths.dir.display())))?;
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&paths.log)
+        .map_err(|err| RpcError::internal(format!("open {}: {err}", paths.log.display())))?;
+    let exe = std::env::current_exe()
+        .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
+    let mut cmd = Command::new(exe);
+    cmd.args(["core", "run"])
+        .env("DISPATCH_SESSION", &paths.session)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log);
+    platform::detach(&mut cmd)
+        .spawn()
+        .map_err(|err| RpcError::internal(format!("start the core: {err}")))?;
+    Ok(())
+}
+
+/// The lock that makes a core the session's one core. `None` when another
+/// process holds it.
+pub fn try_lock(paths: &Paths) -> Result<Option<File>, RpcError> {
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&paths.lock)
+        .map_err(|err| RpcError::internal(format!("open {}: {err}", paths.lock.display())))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(err)) => Err(RpcError::internal(format!(
+            "lock {}: {err}",
+            paths.lock.display()
+        ))),
+    }
+}
+
+/// Wait until no core holds the session's lock.
+pub fn wait_until_stopped(paths: &Paths) -> Result<(), RpcError> {
+    let deadline = Instant::now() + WAIT;
+    while try_lock(paths)?.is_none() {
+        if Instant::now() > deadline {
+            return Err(
+                RpcError::new(ErrorKind::Unavailable, "the core did not stop in time")
+                    .hint(format!("Read {}.", paths.log.display())),
+            );
+        }
+        std::thread::sleep(POLL);
+    }
+    Ok(())
+}
+
+/// Stop the session's core if one runs. Returns whether one did.
+pub fn stop(paths: &Paths) -> Result<bool, RpcError> {
+    let mut client = match Client::connect(paths) {
+        Ok(client) => client,
+        Err(err) if err.kind == ErrorKind::Unavailable => return Ok(false),
+        Err(err) => return Err(err),
+    };
+    client.call("core.stop", &serde_json::json!({}))?;
+    wait_until_stopped(paths)?;
+    Ok(true)
+}
+
+/// The last `lines` lines of the core's log.
+pub fn log_tail(paths: &Paths, lines: usize) -> Result<String, RpcError> {
+    let text = match std::fs::read_to_string(&paths.log) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => {
+            return Err(RpcError::internal(format!(
+                "read {}: {err}",
+                paths.log.display()
+            )));
+        }
+    };
+    let all: Vec<&str> = text.lines().collect();
+    Ok(all[all.len().saturating_sub(lines)..].join("\n"))
+}

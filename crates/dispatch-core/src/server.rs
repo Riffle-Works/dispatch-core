@@ -9,7 +9,7 @@ use kernel::rpc::RpcError;
 use kernel::{CoreInfo, Kernel};
 
 use crate::paths::Paths;
-use crate::{methods, platform};
+use crate::{lifecycle, methods, platform};
 
 /// What this build calls itself.
 pub fn info(paths: &Paths) -> CoreInfo {
@@ -29,9 +29,20 @@ pub fn run(paths: &Paths) -> Result<(), RpcError> {
     runtime.block_on(serve(paths))
 }
 
+/// How long a stopping core keeps running so the answer to `core.stop`
+/// (and anything else in flight) reaches its client.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
+
 async fn serve(paths: &Paths) -> Result<(), RpcError> {
     platform::make_private_dir(&paths.dir)
         .map_err(|err| RpcError::internal(format!("create {}: {err}", paths.dir.display())))?;
+    // The lock is held until this function returns and `_lock` drops.
+    let Some(_lock) = lifecycle::try_lock(paths)? else {
+        log("another core already serves this session; exiting");
+        return Ok(());
+    };
+    std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
+        .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
     let kernel = Arc::new(Kernel::open(
         info(paths),
         methods::table(),
@@ -58,9 +69,14 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
                 Err(err) => log(&format!("accept failed: {err}")),
             },
             () = &mut stop => break,
+            () = kernel.stop_requested() => {
+                tokio::time::sleep(STOP_GRACE).await;
+                break;
+            }
         }
     }
     let _ = std::fs::remove_file(&paths.socket);
+    let _ = std::fs::remove_file(&paths.pid);
     log("core stopped");
     Ok(())
 }

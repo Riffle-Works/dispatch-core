@@ -7,7 +7,7 @@ use rusqlite::{Connection, Transaction};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::events::{self, Event, EventConfig, Subscription};
 use crate::methods::{Caller, Ctx, MethodTable, method};
@@ -33,6 +33,8 @@ pub struct Kernel {
     store: Mutex<Store>,
     bus: broadcast::Sender<Arc<Event>>,
     config: EventConfig,
+    started_at_ms: i64,
+    stop: watch::Sender<bool>,
 }
 
 /// A write in progress: the open transaction and the events it will emit.
@@ -108,13 +110,17 @@ impl Kernel {
         config: EventConfig,
     ) -> Self {
         add_subscribe(&mut table);
+        add_core_methods(&mut table);
         let (bus, _) = broadcast::channel(config.buffer.max(1));
+        let (stop, _) = watch::channel(false);
         Kernel {
             info,
             table,
             store: Mutex::new(store),
             bus,
             config,
+            started_at_ms: crate::now_ms(),
+            stop,
         }
     }
 
@@ -128,6 +134,17 @@ impl Kernel {
 
     pub fn config(&self) -> EventConfig {
         self.config
+    }
+
+    /// Ask whatever serves this kernel to stop. `core.stop` calls it.
+    pub fn request_stop(&self) {
+        self.stop.send_replace(true);
+    }
+
+    /// Resolves once a stop has been requested.
+    pub async fn stop_requested(&self) {
+        let mut rx = self.stop.subscribe();
+        let _ = rx.wait_for(|stop| *stop).await;
     }
 
     fn lock(&self) -> MutexGuard<'_, Store> {
@@ -234,6 +251,81 @@ impl Kernel {
             Err(error) => rpc::response_err(Some(&id), &error),
         })
     }
+}
+
+/// What `core.status` reports.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct CoreStatus {
+    /// The program serving this API.
+    name: String,
+    version: String,
+    /// The `DISPATCH_SESSION` it serves.
+    session: String,
+    /// Its process id.
+    pid: u32,
+    /// When it started, in milliseconds since the Unix epoch.
+    started_at_ms: i64,
+    /// The last event in its log.
+    seq: u64,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Stopping {
+    /// Always true: the core answers, then stops.
+    stopping: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NoParams {}
+
+/// `core.status` and `core.stop`, which every kernel serves.
+fn add_core_methods(table: &mut MethodTable) {
+    table.add(
+        method(
+            "core.status",
+            "Show what is running and since when.",
+            |ctx, _: NoParams| {
+                let k = ctx.kernel;
+                Ok(CoreStatus {
+                    name: k.info.name.clone(),
+                    version: k.info.version.clone(),
+                    session: k.info.session.clone(),
+                    pid: std::process::id(),
+                    started_at_ms: k.started_at_ms,
+                    seq: k.seq()?,
+                })
+            },
+        )
+        .render(render_status),
+    );
+    table.add(
+        method(
+            "core.stop",
+            "Stop the core.\n\nIt answers first, then closes every connection and exits. \
+             The next command starts it again.",
+            |ctx, _: NoParams| {
+                ctx.kernel.request_stop();
+                Ok(Stopping { stopping: true })
+            },
+        )
+        .render(|_| "Stopping.".into()),
+    );
+}
+
+fn render_status(v: &Value) -> String {
+    let up_s = (crate::now_ms() - v["startedAtMs"].as_i64().unwrap_or(0)) / 1000;
+    format!(
+        "{} {} is running (session {}, pid {}, up {}s, seq {})",
+        v["name"].as_str().unwrap_or("?"),
+        v["version"].as_str().unwrap_or("?"),
+        v["session"].as_str().unwrap_or("?"),
+        v["pid"],
+        up_s,
+        v["seq"],
+    )
 }
 
 fn last_seq(conn: &Connection) -> Result<u64, RpcError> {

@@ -48,6 +48,32 @@ impl Session {
         cmd
     }
 
+    /// Run a command to completion.
+    pub fn run(&self, args: &[&str]) -> Output {
+        self.command()
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+
+    /// Run a command and parse its stdout as one JSON value.
+    pub fn run_json(&self, args: &[&str]) -> Value {
+        let out = self.run(args);
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)))
+    }
+
+    /// The core's log so far.
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(self.dir().join("core.log")).unwrap_or_default()
+    }
+
     /// Run a command with `stdin` and return what it printed.
     pub fn run_with_stdin(&self, args: &[&str], stdin: &str) -> Output {
         let mut child = self
@@ -90,6 +116,19 @@ impl Session {
         let mut answer = String::new();
         BufReader::new(stream).read_line(&mut answer).unwrap();
         serde_json::from_str(&answer).unwrap()
+    }
+}
+
+impl Drop for Session {
+    /// Stop a background core this session may have started.
+    fn drop(&mut self) {
+        if self.socket().exists() {
+            let _ = self
+                .command()
+                .args(["core", "stop"])
+                .stdin(Stdio::null())
+                .output();
+        }
     }
 }
 
