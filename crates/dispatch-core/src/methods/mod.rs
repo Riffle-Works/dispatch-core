@@ -1,6 +1,7 @@
 //! The core's own methods. Each module adds its methods, events, snapshot
 //! parts and migrations to the one table.
 
+mod caller;
 mod doc;
 mod import;
 pub mod project;

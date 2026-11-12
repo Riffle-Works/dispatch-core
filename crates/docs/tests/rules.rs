@@ -462,3 +462,27 @@ fn an_archived_doc_is_read_only_until_restored() {
     );
     assert_eq!(l.ok(OWNER, &save(&id, 1, "y\n")).2, Outcome::Saved);
 }
+
+#[test]
+fn changing_an_accepted_specs_rel_is_a_persons_call() {
+    let mut l = Lib::new();
+    let spec = l.accepted_spec();
+    let demote = Op::Link {
+        doc: spec.clone(),
+        target: "task:t-1".into(),
+        rel: Rel::Context,
+        remove: false,
+        replace: false,
+    };
+    assert!(matches!(
+        l.run(RUN, &demote),
+        Ack::Refused(Refusal::Forbidden { .. })
+    ));
+    assert_eq!(
+        l.lib.docs[&spec].links[0].rel,
+        Rel::Spec,
+        "the spec link stayed"
+    );
+    l.ok(OWNER, &demote);
+    assert_eq!(l.lib.docs[&spec].links[0].rel, Rel::Context);
+}

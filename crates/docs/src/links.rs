@@ -10,6 +10,38 @@ use crate::review::is_person;
 use crate::rules::{Ack, Event, Known, Outcome, Refusal, Step, done, forbidden, invalid, refuse};
 
 impl Step<'_> {
+    /// A link target checked and written canonically (`doc:<id>`), with
+    /// its kind.
+    fn target(
+        &self,
+        id: &str,
+        target: &str,
+        known: Known<'_>,
+    ) -> Result<(&'static str, String), Ack> {
+        let (kind, tid) = check_target(target).map_err(invalid)?;
+        let kind = match kind {
+            "task" => "task",
+            "doc" => "doc",
+            _ => "memory",
+        };
+        if kind == "doc" {
+            return match self.lib.resolve(tid) {
+                Some(d) if d.id != id => Ok((kind, format!("doc:{}", d.id))),
+                Some(_) => Err(invalid("a doc does not link to itself")),
+                None => Err(refuse(Refusal::NotFound {
+                    what: format!("doc `{tid}`"),
+                })),
+            };
+        }
+        if known(kind, tid) {
+            Ok((kind, target.to_owned()))
+        } else {
+            Err(refuse(Refusal::NotFound {
+                what: format!("{kind} `{tid}`"),
+            }))
+        }
+    }
+
     pub(crate) fn link(
         &mut self,
         reference: &str,
@@ -30,26 +62,9 @@ impl Step<'_> {
                 doc.handle()
             ));
         }
-        let (kind, tid) = match check_target(target) {
+        let (kind, target) = match self.target(&id, target, known) {
             Ok(t) => t,
-            Err(message) => return invalid(message),
-        };
-        let target = if kind == "doc" {
-            match self.lib.resolve(tid) {
-                Some(d) if d.id != id => format!("doc:{}", d.id),
-                Some(_) => return invalid("a doc does not link to itself"),
-                None => {
-                    return refuse(Refusal::NotFound {
-                        what: format!("doc `{tid}`"),
-                    });
-                }
-            }
-        } else if known(kind, tid) {
-            target.to_owned()
-        } else {
-            return refuse(Refusal::NotFound {
-                what: format!("{kind} `{tid}`"),
-            });
+            Err(ack) => return ack,
         };
         if rel != Rel::Context && kind != "task" {
             return invalid(format!("a {} link points at a task", rel.word()));
@@ -73,6 +88,16 @@ impl Step<'_> {
         }
         if doc.links.iter().any(|l| l.target == target && l.rel == rel) {
             return done(doc, Outcome::Unchanged);
+        }
+        // Changing the rel of an existing link removes the old one, so the
+        // same rule as removing it applies.
+        if let Some(existing) = doc.links.iter().find(|l| l.target == target)
+            && guarded(doc.status, existing.rel)
+            && !person
+        {
+            return forbidden(
+                "only a person (decide-tier) changes an accepted doc's spec or plan link",
+            );
         }
         if doc.links.len() >= LINKS_PER_DOC {
             return invalid(format!("a doc has at most {LINKS_PER_DOC} links"));

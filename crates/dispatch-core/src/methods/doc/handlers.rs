@@ -12,13 +12,9 @@ use kernel::rpc::RpcError;
 
 use super::shelf::{self, locate};
 use super::types::{DocSaved, DocView, ProposalInfo, RevisionInfo, summary};
+use crate::methods::caller::{acting_as, principal};
 use crate::methods::project::Project;
-use crate::methods::task::board::{Board, actor, cid_or_new};
-
-/// Who acts: the author named, or this machine's user.
-pub fn author(named: Option<String>) -> String {
-    named.unwrap_or_else(actor)
-}
+use crate::methods::task::board::{Board, cid_or_new};
 
 /// A refusal as the caller sees it.
 pub fn refused(refusal: Refusal) -> RpcError {
@@ -103,7 +99,7 @@ pub fn write_ref(
     op: Op,
 ) -> Result<DocSaved, RpcError> {
     let scope = locate(board, ctx, project, reference)?;
-    let (cid, author) = (cid_or_new(who.0), author(who.1));
+    let (cid, author) = (cid_or_new(who.0), acting_as(ctx, who.1)?);
     write(board, ctx, project, scope, (&cid, &author), op)
 }
 
@@ -129,7 +125,7 @@ pub fn create(
         links: p.links,
         origin: None,
     });
-    let (cid, author) = (cid_or_new(p.cid), author(p.author));
+    let (cid, author) = (cid_or_new(p.cid), acting_as(ctx, p.author)?);
     write(board, ctx, project, scope, (&cid, &author), op)
 }
 
@@ -354,7 +350,7 @@ pub fn publish(
         ctx,
         project,
         Scope::Team,
-        (&format!("{cid}/link"), &actor()),
+        (&format!("{cid}/link"), &principal(ctx)),
         link,
     )?;
     board.task(project, &task)

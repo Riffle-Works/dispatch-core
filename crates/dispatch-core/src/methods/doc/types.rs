@@ -140,9 +140,9 @@ pub struct DocRemoved {
 
 // ---- params ----
 
-/// Who is writing. Until sessions arrive the core trusts what the caller
-/// names: `human:<name>` is a person; a run passes `run:<id>`, an agent
-/// `agent:<name>`. Defaults to this machine's user.
+/// Who is writing, when the caller acts for a run (`run:<id>`) or an
+/// agent (`agent:<name>`). Left out, it is the caller as the core knows
+/// it. A person cannot be named here.
 pub type Author = Option<String>;
 
 #[derive(Debug, Deserialize, JsonSchema)]

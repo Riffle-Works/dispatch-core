@@ -22,12 +22,6 @@ use super::types::{
 use crate::homes::{Homes, Log};
 use crate::methods::project::{self, Project};
 
-/// Who is acting. Phase 1 trusts the socket, so it is this machine's user.
-pub fn actor() -> String {
-    let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
-    format!("human:{user}")
-}
-
 /// Eight random hex digits, from the standard library's seeded hasher.
 pub fn random_hex() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -185,7 +179,13 @@ impl Board {
         cid: &str,
         command: &Command,
     ) -> Result<Ack, RpcError> {
-        self.submit_as(ctx, project, cid, &actor(), command)
+        self.submit_as(
+            ctx,
+            project,
+            cid,
+            &crate::methods::caller::principal(ctx),
+            command,
+        )
     }
 
     /// The same, as a given actor (an import acts as `import`).

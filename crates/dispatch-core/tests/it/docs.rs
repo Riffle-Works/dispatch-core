@@ -224,3 +224,31 @@ fn an_agents_edit_to_an_accepted_doc_waits_for_a_person() {
         "# Spec\n## API\nv2\n"
     );
 }
+
+#[test]
+fn a_person_cannot_be_claimed_in_params() {
+    let session = Session::new();
+    let (folder, _) = project(&session, "p");
+    let out = session
+        .command()
+        .current_dir(folder.path())
+        .args([
+            "doc",
+            "create",
+            "Spec",
+            "--body",
+            "x",
+            "--author",
+            "human:bob",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(said.contains("cannot be claimed"), "{said}");
+}

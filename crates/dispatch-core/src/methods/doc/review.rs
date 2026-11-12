@@ -91,7 +91,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     ctx,
                     &project,
                     scope,
-                    (&cid, &handlers::author(None)),
+                    (&cid, &crate::methods::caller::principal(ctx)),
                     op,
                 )? {
                     docs::Ack::Done { doc, .. } => Ok(DocRemoved { id: doc }),

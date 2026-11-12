@@ -130,13 +130,15 @@ pub fn line(pick: &Pick<'_>) -> String {
     out
 }
 
-/// A fence of tildes longer than any run in `body`.
+/// A fence of tildes longer than any run of tildes anywhere in `body`, so
+/// nothing in the body (an indented fence included) can close it early.
 fn fenced(label: &str, body: &str) -> String {
-    let longest = body
-        .lines()
-        .map(|l| l.len() - l.trim_start_matches('~').len())
-        .max()
-        .unwrap_or(0);
+    let mut longest = 0;
+    let mut run = 0;
+    for c in body.chars() {
+        run = if c == '~' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
     let fence = "~".repeat(longest.max(3) + 1);
     let body = if body.ends_with('\n') || body.is_empty() {
         body.to_owned()
