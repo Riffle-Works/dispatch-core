@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::first::{fail_a_run, wait_line, wait_turns};
+use super::talk::{open, text};
 use crate::runs::{FAKE, Repo};
 
 /// A project whose `claude` is the fake.
@@ -84,4 +86,80 @@ fn what_waits_carries_what_the_agent_asks_as_one_labeled_line() {
         &json!({ "gate": gate["item"], "choice": "deny" }),
     );
     repo.wait_run(&run, |r| r["state"] != "working");
+}
+
+/// The conversation as it is now.
+fn conversation(repo: &Repo, id: &str) -> Value {
+    repo.call("overseer.conversation", &json!({ "conversation": id }))
+}
+
+#[test]
+fn a_burst_of_flags_is_one_turn_of_its_own() {
+    let repo = repo();
+    let id = open(
+        &repo,
+        &json!({ "echoPrompt": true, "work": [{ "say": "noted" }] }),
+    );
+    // Spread past a sweep each, so each lands as its own report.
+    let mut runs = Vec::new();
+    for title in ["One", "Two", "Three"] {
+        let run = fail_a_run(&repo, title);
+        wait_line(&repo, &id, "report", &run);
+        std::thread::sleep(Duration::from_secs(3));
+        runs.push(run);
+    }
+    let woke = wait_turns(&repo, &id, 1);
+    let said = text(&woke);
+    for run in &runs {
+        assert!(
+            said.contains("prompt: ") && said.matches(run.as_str()).count() >= 2,
+            "the one turn was told of {run}: {said}"
+        );
+    }
+    // Past another quiet window and a tick: still the one turn.
+    std::thread::sleep(Duration::from_secs(14));
+    let t = conversation(&repo, &id);
+    assert_eq!(t["conversation"]["turns"], 1, "{}", text(&t));
+}
+
+#[test]
+fn a_flag_answered_before_its_turn_starts_wakes_nobody() {
+    let repo = repo();
+    let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
+    let task = repo.task("Ask and wait", &[]);
+    let me = format!(
+        "human:{}",
+        std::env::var("USER").unwrap_or_default().to_lowercase()
+    );
+    let script = json!({ "work": [
+        { "mcp": "msg_send", "arguments": {
+            "to": [me], "kind": "question", "blocking": true, "body": "Which cache?" } },
+        { "sleepMs": 30000 },
+    ] });
+    let run = repo.start(&task, "claude", &script, &json!({}));
+    let items = wait_items(&repo, |items| {
+        items
+            .iter()
+            .any(|i| i["kind"] == "question" && i["run"] == run.as_str())
+    });
+    let question = items
+        .iter()
+        .find(|i| i["kind"] == "question" && i["run"] == run.as_str())
+        .unwrap()["item"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    wait_line(&repo, &id, "report", &question);
+    repo.call(
+        "message.reply",
+        &json!({ "message": question, "body": "Use the disk cache." }),
+    );
+    // The quiet window passes, and a tick after it: no turn for it.
+    std::thread::sleep(Duration::from_secs(15));
+    let t = conversation(&repo, &id);
+    assert_eq!(t["conversation"]["turns"], 0, "{}", text(&t));
+    assert_eq!(t["conversation"]["spentUsd"], 0.0);
+    repo.call("run.stop", &json!({ "run": run }));
+    repo.wait_run(&run, |r| r["state"] != "working");
+    repo.call("overseer.willing", &json!({ "willing": false }));
 }

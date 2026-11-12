@@ -121,7 +121,8 @@ pub fn warn_past_cap(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<()
 }
 
 /// Make the conversation ready for a turn, inside one write: `false` when
-/// there is nothing to say or a turn is already running. Its spend cap
+/// there is nothing to say or a turn is already running. Flag reports
+/// whose items the person has answered since are left out. Its spend cap
 /// never holds it: past the cap it says so once and goes on. A turn whose
 /// lines include the person's own is asked (`consent`); one the Overseer
 /// was `woken` for, with no line of theirs, never is.
@@ -131,6 +132,7 @@ fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>, woken: bool) -> Result
         return Ok(false);
     }
     warn_past_cap(w, id, cap)?;
+    super::flag_api::drop_answered(w.conn(), id)?;
     let pending: Vec<Line> = store::lines(w.conn(), id)?
         .into_iter()
         .filter(|l| !l.delivered)

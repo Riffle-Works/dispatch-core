@@ -21,7 +21,8 @@ use super::flag::{self, RunRef, Waiting};
 use super::live::say;
 use super::{store, wake};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
     id: "overseer/0009-flags",
     sql: "CREATE TABLE overseer_flagged (key TEXT PRIMARY KEY);
           CREATE TABLE overseer_flag (only INTEGER PRIMARY KEY CHECK (only = 1), since_ms INTEGER NOT NULL);
@@ -30,7 +31,13 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
           CREATE TABLE overseer_dismissed (item TEXT PRIMARY KEY, at_ms INTEGER NOT NULL);
           CREATE TABLE overseer_wake (conversation TEXT PRIMARY KEY, since_ms INTEGER NOT NULL);
           CREATE TABLE overseer_wakes (at_ms INTEGER NOT NULL);",
-}];
+    },
+    Migration {
+        id: "overseer/0010-wake-quiet",
+        sql: "ALTER TABLE overseer_wake ADD COLUMN last_ms INTEGER NOT NULL DEFAULT 0;
+              UPDATE overseer_wake SET last_ms = since_ms;",
+    },
+];
 
 /// How long a failed run stays listed as waiting.
 const FAILED_FOR_MS: i64 = 7 * 24 * 3_600_000;
@@ -192,6 +199,40 @@ pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
         }
         Ok(plan.reports)
     })
+}
+
+/// Leave out of the next turn every flag report the agent has not been
+/// given whose item no longer waits: the person answered it already, so
+/// there is nothing to tell them. Answers how many were left out.
+pub fn drop_answered(conn: &Connection, conversation: &str) -> Result<usize, RpcError> {
+    let live: BTreeSet<String> = waiting(conn)?.iter().map(report_key).collect();
+    let mut stmt = conn.prepare(
+        "SELECT key FROM overseer_lines
+         WHERE conversation = ?1 AND delivered = 0 AND key LIKE 'flag:%'",
+    )?;
+    let keys: Vec<String> = stmt
+        .query_map([conversation], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut dropped = 0;
+    for key in keys.iter().filter(|k| !live.contains(*k)) {
+        dropped += conn.execute(
+            "UPDATE overseer_lines SET delivered = 1 WHERE conversation = ?1 AND key = ?2",
+            (conversation, key),
+        )?;
+    }
+    Ok(dropped)
+}
+
+/// Whether the agent has flag reports in `conversation` not yet given to
+/// it: only those are worth a turn of its own.
+pub fn untold(conn: &Connection, conversation: &str) -> Result<bool, RpcError> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM overseer_lines
+         WHERE conversation = ?1 AND delivered = 0 AND key LIKE 'flag:%'",
+        [conversation],
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
 }
 
 /// The key a flag's report line carries in the conversation, so an answer
