@@ -33,7 +33,21 @@ pub struct LocalTask {
 pub struct LocalComment {
     pub key: String,
     pub text: String,
+    /// Who wrote it on the service, for a comment that came from there.
+    pub author: Option<String>,
     pub external: Option<String>,
+}
+
+/// A comment arriving from the service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Incoming {
+    /// The service's word: `linear` or `github`.
+    pub source: String,
+    /// The remote comment's id, as `<source>-comment:<id>`.
+    pub external: String,
+    /// Who wrote it there, as the service names them.
+    pub author: String,
+    pub body: String,
 }
 
 /// The board, as the sync changes it.
@@ -41,7 +55,10 @@ pub trait Local {
     fn tasks(&mut self) -> Result<Vec<LocalTask>, String>;
     fn create(&mut self, fields: Values) -> Result<String, String>;
     fn set(&mut self, id: &str, fields: Values) -> Result<(), String>;
-    fn comment(&mut self, id: &str, text: &str, external: &str) -> Result<(), String>;
+    /// Add a comment that came from the service. Its author and body stay
+    /// apart and it is marked as outside text, so nothing reads it as said
+    /// by someone on the board.
+    fn comment(&mut self, id: &str, comment: &Incoming) -> Result<(), String>;
     /// A line on the task's history (a conflict, say).
     fn note(&mut self, id: &str, text: &str) -> Result<(), String>;
 }

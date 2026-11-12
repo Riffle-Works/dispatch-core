@@ -11,8 +11,12 @@ mod comments;
 pub mod engine;
 #[cfg(feature = "fake")]
 pub mod fake;
+pub mod github;
+pub mod http;
+pub mod linear;
 pub mod map;
 pub mod merge;
+pub mod pr;
 mod reconcile;
 pub mod state;
 pub mod tracker;

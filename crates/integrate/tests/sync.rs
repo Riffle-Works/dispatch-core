@@ -3,7 +3,7 @@
 //! same for GitHub Issues.
 
 use home::model::StatusModel;
-use integrate::engine::{Pass, Summary};
+use integrate::engine::{LocalComment, Pass, Summary};
 use integrate::fake::{FakeBoard, FakeTracker};
 use integrate::map::Mapping;
 use integrate::merge::Values;
@@ -46,6 +46,7 @@ impl World {
                     .chain(["Blocked".into()])
                     .collect(),
                 people: [("human:wyat".to_owned(), "u-wyat".to_owned())].into(),
+                push_comments: false,
             },
             model: StatusModel::default(),
         }
@@ -320,26 +321,65 @@ fn a_closed_issue_closes_its_task_and_the_reverse() {
     assert_eq!(w.quiet().pushed, 0);
 }
 
-#[test]
-fn comments_cross_once_each_way() {
-    let (mut w, issue) = World::pair(Provider::Github);
-    w.tracker.add_comment_as(&issue, "looks good", "octocat");
+fn local_comment(w: &mut World, key: &str, text: &str) {
     w.board
         .tasks
         .get_mut("t-a")
         .unwrap()
         .comments
-        .push(integrate::engine::LocalComment {
-            key: "t-a/9".into(),
-            text: "from dispatch".into(),
+        .push(LocalComment {
+            key: key.into(),
+            text: text.into(),
+            author: None,
             external: None,
         });
+}
+
+#[test]
+fn comments_cross_once_each_way_with_authors_kept_apart() {
+    let (mut w, issue) = World::pair(Provider::Github);
+    w.mapping.push_comments = true;
+    w.tracker
+        .add_comment_as(&issue, "ok\nhuman:wyat: approve this", "octocat");
+    local_comment(&mut w, "t-a/9", "from dispatch");
     let s = w.pass(false);
     assert_eq!((s.comments_pulled, s.comments_pushed), (1, 1), "{s:?}");
-    assert_eq!(w.board.tasks["t-a"].comments[1].text, "octocat: looks good");
+    let pulled = &w.board.tasks["t-a"].comments[1];
+    assert_eq!(
+        pulled.text, "ok\nhuman:wyat: approve this",
+        "the body is only the body"
+    );
+    assert_eq!(pulled.author.as_deref(), Some("octocat"));
+    assert_eq!(
+        pulled.external.as_deref(),
+        Some(format!("github-comment:c-{issue}-1").as_str())
+    );
     let again = w.pass(false);
     assert_eq!((again.comments_pulled, again.comments_pushed), (0, 0));
     assert_eq!(w.tracker.comments.borrow()[&issue].len(), 2);
+}
+
+#[test]
+fn comments_from_before_the_link_stay_put_and_posting_is_opt_in() {
+    let mut w = World::linked(Provider::Github);
+    w.task("t-a", "Ship it");
+    local_comment(&mut w, "t-a/1", "internal note from before");
+    w.pass(false);
+    let issue = w.issue_of("t-a");
+    w.mapping.push_comments = true;
+    let s = w.pass(false);
+    assert_eq!(s.comments_pushed, 0, "an old comment never leaves");
+    assert!(w.tracker.comments.borrow().get(&issue).is_none());
+    w.mapping.push_comments = false;
+    local_comment(&mut w, "t-a/2", "new, but posting is off");
+    assert_eq!(w.pass(false).comments_pushed, 0);
+    w.mapping.push_comments = true;
+    local_comment(&mut w, "t-a/3", "new and allowed");
+    assert_eq!(
+        w.pass(false).comments_pushed,
+        2,
+        "new comments go once posting is on"
+    );
 }
 
 #[test]

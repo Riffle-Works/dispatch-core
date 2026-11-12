@@ -29,6 +29,10 @@ pub struct Mapping {
     /// Dispatch assignee (`human:wyat`) → the service's user id or login.
     #[serde(default)]
     pub people: BTreeMap<String, String>,
+    /// Post the board's new comments to the service. Off unless turned
+    /// on: a comment there is readable by everyone the service shows it to.
+    #[serde(default)]
+    pub push_comments: bool,
 }
 
 /// A value that could not be mapped.

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::engine::{Local, LocalComment, LocalTask, iso};
+use crate::engine::{Incoming, Local, LocalComment, LocalTask, iso};
 use crate::merge::{Values, millis};
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
 
@@ -239,13 +239,14 @@ impl Local for FakeBoard {
         Ok(())
     }
 
-    fn comment(&mut self, id: &str, text: &str, external: &str) -> std::result::Result<(), String> {
+    fn comment(&mut self, id: &str, comment: &Incoming) -> std::result::Result<(), String> {
         let task = self.tasks.get_mut(id).ok_or("no task")?;
         let key = format!("{id}/{}", task.comments.len() + 1);
         task.comments.push(LocalComment {
             key,
-            text: text.to_owned(),
-            external: Some(external.to_owned()),
+            text: comment.body.clone(),
+            author: Some(comment.author.clone()),
+            external: Some(comment.external.clone()),
         });
         Ok(())
     }

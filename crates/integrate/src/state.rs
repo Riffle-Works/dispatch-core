@@ -49,6 +49,13 @@ pub struct SyncState {
     pub echoes: Vec<Echo>,
     /// Remote comment id → the local record it is (`<task>/<seq>`).
     pub comments: BTreeMap<String, String>,
+    /// Tasks whose comments were already there when the sync first looked:
+    /// those were marked seen, never copied.
+    #[serde(default)]
+    pub comment_tasks: std::collections::BTreeSet<String>,
+    /// Local comment keys that predate the link and are never posted.
+    #[serde(default)]
+    pub held_comments: std::collections::BTreeSet<String>,
     /// No calls before this time (a rate limit).
     pub backoff_until_ms: Option<i64>,
     /// The latest conflicts, newest last.

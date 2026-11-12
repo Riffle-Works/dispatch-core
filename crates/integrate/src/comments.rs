@@ -1,10 +1,16 @@
 //! Carrying comments between a task and its issue. Appends are never
 //! edited in Dispatch, so a comment is copied once each way and later edits
 //! on the service are not followed.
+//!
+//! Only comments made after the sync first looks at a task cross: what was
+//! there already, on either side, is marked seen and stays put. Posting the
+//! board's comments to the service is off unless the connection turns it
+//! on. A comment that comes in keeps its author apart from its body and is
+//! marked as outside text.
 
 use std::collections::BTreeMap;
 
-use crate::engine::{Halt, Local, Pass, Summary};
+use crate::engine::{Halt, Incoming, Local, Pass, Summary};
 use crate::tracker::Tracker;
 
 impl<L: Local, T: Tracker> Pass<'_, L, T> {
@@ -23,11 +29,28 @@ impl<L: Local, T: Tracker> Pass<'_, L, T> {
                     continue;
                 }
             };
+            if self.state.comment_tasks.insert(task.id.clone()) {
+                // First look: everything already there counts as synced.
+                for c in &remote {
+                    self.state
+                        .comments
+                        .entry(c.id.clone())
+                        .or_insert_with(|| format!("{}/before", task.id));
+                }
+                for c in task.comments.iter().filter(|c| c.external.is_none()) {
+                    self.state.held_comments.insert(c.key.clone());
+                }
+                continue;
+            }
             let posted: BTreeMap<&String, &String> =
                 self.state.comments.iter().map(|(r, l)| (l, r)).collect();
             let mut to_post = Vec::new();
             for c in &task.comments {
-                if c.external.is_none() && !posted.contains_key(&c.key) {
+                if self.mapping.push_comments
+                    && c.external.is_none()
+                    && !posted.contains_key(&c.key)
+                    && !self.state.held_comments.contains(&c.key)
+                {
                     to_post.push(c.clone());
                 }
             }
@@ -36,11 +59,13 @@ impl<L: Local, T: Tracker> Pass<'_, L, T> {
                 .filter(|c| !self.state.comments.contains_key(&c.id))
                 .collect();
             for c in fresh {
-                let text = format!("{}: {}", c.author, c.body);
-                match self
-                    .local
-                    .comment(&task.id, &text, &format!("{provider}-comment:{}", c.id))
-                {
+                let incoming = Incoming {
+                    source: provider.to_owned(),
+                    external: format!("{provider}-comment:{}", c.id),
+                    author: c.author.clone(),
+                    body: c.body.clone(),
+                };
+                match self.local.comment(&task.id, &incoming) {
                     Ok(()) => {
                         self.state
                             .comments
