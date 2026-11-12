@@ -862,7 +862,7 @@
       "summary": "Approve or reject a proposed edit. Approving merges it over the current head.",
       "description": "Approve or reject a proposed edit. Approving merges it over the current head.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "decide",
       "params": [
         {
           "name": "project",
@@ -1573,7 +1573,7 @@
       "summary": "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
       "description": "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -1983,7 +1983,7 @@
       "summary": "Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.",
       "description": "Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -2293,7 +2293,7 @@
       "summary": "List docs, team and personal. Archived ones only with --include-archived.",
       "description": "List docs, team and personal. Archived ones only with --include-archived.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -3169,7 +3169,7 @@
       "summary": "Save a doc's whole body against the revision you read.",
       "description": "Save a doc's whole body against the revision you read.\n\nIf the head moved, your text is merged with it; overlapping changes are refused and shown.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -3453,7 +3453,7 @@
       "summary": "Search docs by words: titles count most, then headings, then text.",
       "description": "Search docs by words: titles count most, then headings, then text.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -7270,7 +7270,7 @@
       "summary": "Approve or reject a memory proposal. Only a person can.",
       "description": "Approve or reject a memory proposal. Only a person can.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "decide",
       "params": [
         {
           "name": "project",
@@ -7888,7 +7888,7 @@
       "summary": "Read one memory entry by `#handle` or id.",
       "description": "Read one memory entry by `#handle` or id.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -8163,7 +8163,7 @@
       "summary": "List memory entries, active ones unless --all.",
       "description": "List memory entries, active ones unless --all.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -8662,7 +8662,7 @@
       "summary": "Save a lesson.",
       "description": "Save a lesson.\n\nA person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -9026,7 +9026,7 @@
       "summary": "Find memory by words; every word must appear.",
       "description": "Find memory by words; every word must appear.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "project",
@@ -10312,7 +10312,7 @@
       "summary": "What needs a person: open gates and tasks in review.",
       "description": "What needs a person: open gates and tasks in review.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [],
       "result": {
         "name": "result",
@@ -10366,7 +10366,7 @@
       "summary": "Open tasks that declare paths a claim already writes.",
       "description": "Open tasks that declare paths a claim already writes.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [],
       "result": {
         "name": "result",
@@ -10460,7 +10460,7 @@
       "summary": "The grants in force.",
       "description": "The grants in force.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [],
       "result": {
         "name": "result",
@@ -10564,11 +10564,34 @@
       }
     },
     {
+      "name": "overseer.status",
+      "summary": "Whether this core's Overseer is on and willing to lead.",
+      "description": "Whether this core's Overseer is on and willing to lead.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "willing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "willing"
+          ],
+          "title": "Willing"
+        }
+      }
+    },
+    {
       "name": "overseer.stuck",
       "summary": "Claimed work whose holder stalled, ended or is blocked.",
       "description": "Claimed work whose holder stalled, ended or is blocked.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [],
       "result": {
         "name": "result",
@@ -10607,6 +10630,38 @@
             "items"
           ],
           "title": "Items"
+        }
+      }
+    },
+    {
+      "name": "overseer.willing",
+      "summary": "Say whether this core's Overseer is on and may lead. A core that is not willing is never named.",
+      "description": "Say whether this core's Overseer is on and may lead. A core that is not willing is never named.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "willing",
+          "required": true,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether this core's Overseer is on and may be named lead."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "willing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "willing"
+          ],
+          "title": "Willing"
         }
       }
     },

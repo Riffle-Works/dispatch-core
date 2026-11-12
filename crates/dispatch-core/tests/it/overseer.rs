@@ -35,6 +35,23 @@ fn naming_a_lead_is_compare_and_set_and_grants_expire_on_revoke() {
     ]);
     assert_eq!(moved["lead"], "other");
 
+    // A core whose Overseer is off is never named.
+    session.run_json(&["call", "overseer.willing", r#"{"willing":false}"#]);
+    assert_eq!(
+        session.run_json(&["call", "overseer.status"])["willing"],
+        false
+    );
+    let unwilling = session.run(&[
+        "call",
+        "overseer.lead",
+        &format!(r#"{{"project":"{project}","previous":"other"}}"#),
+        "--json",
+    ]);
+    assert!(
+        !unwilling.status.success(),
+        "an unwilling core is not named"
+    );
+
     // Nothing is stuck or colliding on an empty board.
     assert_eq!(
         session.run_json(&["call", "overseer.stuck"])["items"],

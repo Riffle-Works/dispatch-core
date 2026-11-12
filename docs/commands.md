@@ -69,7 +69,9 @@ Commands:
   dispatch-core overseer grants       The grants in force.
   dispatch-core overseer lead         Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer revoke       Withdraw a grant: that action asks again.
+  dispatch-core overseer status       Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck        Claimed work whose holder stalled, ended or is blocked.
+  dispatch-core overseer willing      Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
   dispatch-core pr comment            Comment on a pull request.
   dispatch-core pr diff               Read a pull request's diff.
   dispatch-core pr list               List the repository's open pull requests.
@@ -1156,6 +1158,16 @@ Inputs:
 Calls `overseer.revoke`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer status`
+
+```text
+Usage: dispatch-core overseer status
+
+Whether this core's Overseer is on and willing to lead.
+
+Calls `overseer.status`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer stuck`
 
 ```text
@@ -1164,6 +1176,19 @@ Usage: dispatch-core overseer stuck
 Claimed work whose holder stalled, ended or is blocked.
 
 Calls `overseer.stuck`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer willing`
+
+```text
+Usage: dispatch-core overseer willing --willing
+
+Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
+
+Inputs:
+  --willing        required. Whether this core's Overseer is on and may be named lead.
+
+Calls `overseer.willing`. Add --json for the raw result.
 ```
 
 ## `dispatch-core pr comment`

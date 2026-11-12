@@ -23,10 +23,16 @@ use super::machine::machine_id;
 use super::project;
 use super::task::board::{Board, applied, cid_or_new};
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    id: "overseer/0001-grants",
-    sql: "CREATE TABLE overseer_grants (kind TEXT PRIMARY KEY, until_ms INTEGER NOT NULL, by TEXT NOT NULL);",
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "overseer/0001-grants",
+        sql: "CREATE TABLE overseer_grants (kind TEXT PRIMARY KEY, until_ms INTEGER NOT NULL, by TEXT NOT NULL);",
+    },
+    Migration {
+        id: "overseer/0002-willing",
+        sql: "CREATE TABLE overseer_willing (only INTEGER PRIMARY KEY CHECK (only = 1), willing INTEGER NOT NULL);",
+    },
+];
 
 /// The kinds of action an Overseer may take, each asking first unless granted.
 pub const ACTIONS: &[&str] = &["requeue", "reassign", "split", "start-run"];
@@ -86,6 +92,19 @@ struct GrantParams {
     kind: String,
     /// For how long, in minutes.
     minutes: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WillingParams {
+    /// Whether this core's Overseer is on and may be named lead.
+    willing: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Willing {
+    willing: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -242,13 +261,41 @@ fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcError> {
     Ok(Attention { gates, reviews })
 }
 
+/// Whether this core's Overseer is on and willing to lead; it is until
+/// its person says otherwise.
+fn willing(conn: &rusqlite::Connection) -> Result<bool, RpcError> {
+    let row: Option<bool> = rusqlite::OptionalExtension::optional(conn.query_row(
+        "SELECT willing FROM overseer_willing WHERE only = 1",
+        [],
+        |r| r.get(0),
+    ))?;
+    Ok(row.unwrap_or(true))
+}
+
+fn set_willing(ctx: &Ctx<'_>, p: &WillingParams) -> Result<Willing, RpcError> {
+    ctx.kernel.write(|w| {
+        w.conn().execute(
+            "INSERT OR REPLACE INTO overseer_willing (only, willing) VALUES (1, ?1)",
+            [p.willing],
+        )?;
+        Ok(())
+    })?;
+    Ok(Willing { willing: p.willing })
+}
+
 fn name_lead(board: &Board, ctx: &Ctx<'_>, p: LeadParams) -> Result<Value, RpcError> {
     let project = Board::project(ctx, &p.project)?;
+    let me = ctx.kernel.read(machine_id)?;
     let core = match p.core {
         Some(c) if c.is_empty() => None,
         Some(c) => Some(c),
-        None => Some(ctx.kernel.read(machine_id)?),
+        None => Some(me.clone()),
     };
+    if core.as_deref() == Some(me.as_str()) && !ctx.kernel.read(willing)? {
+        return Err(RpcError::conflict(
+            "this core's Overseer is off or unwilling to lead; `overseer.willing` turns it on",
+        ));
+    }
     let command = Command::Lead {
         core: core.clone(),
         previous: p.previous,
@@ -337,6 +384,21 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 Ok(())
             })?;
             grants(ctx)
+        },
+    ));
+    table.add(method(
+        "overseer.willing",
+        "Say whether this core's Overseer is on and may lead. A core that is not \
+         willing is never named.",
+        |ctx, p: WillingParams| set_willing(ctx, &p),
+    ));
+    table.add(method(
+        "overseer.status",
+        "Whether this core's Overseer is on and willing to lead.",
+        |ctx, _: NoParams| {
+            Ok(Willing {
+                willing: ctx.kernel.read(willing)?,
+            })
         },
     ));
     table.add(method(
