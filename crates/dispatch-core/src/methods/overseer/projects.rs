@@ -4,6 +4,7 @@
 //! never has to guess a project's name.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use home::lead::Lead;
 use kernel::methods::{Access, MethodTable, method};
@@ -66,6 +67,15 @@ pub fn known(conn: &Connection, homes: &Homes) -> Result<Vec<Known>, RpcError> {
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
+}
+
+/// The folders of this core's projects, symlinks resolved; one that cannot
+/// be read is left out.
+pub fn folders(conn: &Connection) -> Result<Vec<PathBuf>, RpcError> {
+    Ok(project::all(conn)?
+        .into_iter()
+        .filter_map(|p| std::fs::canonicalize(&p.path).ok())
+        .collect())
 }
 
 /// The projects as a fresh session's instructions list them. Names and

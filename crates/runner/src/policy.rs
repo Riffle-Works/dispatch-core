@@ -70,6 +70,16 @@ const WRITE_TOOLS: &[&str] = &[
 /// Tools that run a shell command.
 const SHELL_TOOLS: &[&str] = &["Bash", "codex.commandExecution"];
 
+/// Whether `tool` writes the files its input names.
+pub fn writes_files(tool: &str) -> bool {
+    WRITE_TOOLS.contains(&tool)
+}
+
+/// Whether `tool` runs a shell command.
+pub fn runs_shell(tool: &str) -> bool {
+    SHELL_TOOLS.contains(&tool)
+}
+
 /// The command a shell call runs, as one string.
 fn command_of(input: &Value) -> Option<String> {
     match &input["command"] {

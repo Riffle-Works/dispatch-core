@@ -6,8 +6,10 @@
 //! `_dispatch`, `_answer`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
 //! person's own words useless.
-//! Every other tool, a Dispatch tool that writes included, is decided as
-//! usual.
+//! Besides those, it may read code inside a project's folder; every other
+//! built-in tool, a shell or an edit above all, is refused at once
+//! (`look`), never asked about. A Dispatch tool that writes is decided as
+//! usual, and may ask its person.
 
 use std::sync::Arc;
 
@@ -20,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::live::{Live, say};
-use super::role;
 use super::store::{self, Conversation};
+use super::{look, role};
 
 /// The Dispatch tools the Overseer calls without asking, by the exact names
 /// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
@@ -141,6 +143,15 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
             )));
         }
     };
+    let folders = ctx.kernel.read(super::projects::folders)?;
+    match look::rule(&p.tool, &p.input, stage, &folders) {
+        Some(Ok(())) => return Ok(decided("allow", None, None)),
+        Some(Err(why)) => {
+            note(ctx, &c, &format!("{}: refused, {why}", p.tool))?;
+            return Ok(decided("deny", Some(why), None));
+        }
+        None => {}
+    }
     if let Some(gate) = &p.gate {
         return answered(ctx, &c, &p.tool, gate);
     }
