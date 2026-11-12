@@ -143,10 +143,11 @@ where
     }
 }
 
-/// Every method, by name.
+/// Every method, by name, and the migrations the modules behind them need.
 #[derive(Debug, Default)]
 pub struct MethodTable {
     methods: BTreeMap<&'static str, MethodDef>,
+    migrations: Vec<crate::store::Migration>,
 }
 
 impl MethodTable {
@@ -167,6 +168,15 @@ impl MethodTable {
             self.methods.insert(name, def).is_none(),
             "method `{name}` declared twice"
         );
+    }
+
+    /// Add a module's migrations, in the order they apply.
+    pub fn add_migrations(&mut self, migrations: &[crate::store::Migration]) {
+        self.migrations.extend_from_slice(migrations);
+    }
+
+    pub fn migrations(&self) -> &[crate::store::Migration] {
+        &self.migrations
     }
 
     pub fn get(&self, name: &str) -> Option<&MethodDef> {

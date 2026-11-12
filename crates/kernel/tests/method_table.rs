@@ -48,7 +48,7 @@ fn kernel() -> Kernel {
         version: "0".into(),
         session: "t".into(),
     };
-    Kernel::new(info, table)
+    Kernel::in_memory(info, table).unwrap()
 }
 
 fn wire(kernel: &Kernel, text: &str) -> Value {

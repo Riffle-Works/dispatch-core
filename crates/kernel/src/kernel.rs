@@ -1,10 +1,14 @@
 //! The running kernel: the method table plus the state handlers share.
 
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::methods::{Caller, Ctx, MethodTable};
 use crate::rpc::{self, RpcError};
+use crate::store::Store;
 
 /// What this core is, for `core.status` and the schema.
 #[derive(Debug, Clone, Serialize)]
@@ -22,11 +26,36 @@ pub struct CoreInfo {
 pub struct Kernel {
     info: CoreInfo,
     table: MethodTable,
+    store: Mutex<Store>,
 }
 
 impl Kernel {
-    pub fn new(info: CoreInfo, table: MethodTable) -> Self {
-        Kernel { info, table }
+    /// Open the kernel over the database at `path`, applying the table's
+    /// migrations.
+    pub fn open(info: CoreInfo, table: MethodTable, path: &Path) -> Result<Self, RpcError> {
+        let store = Store::open(path, table.migrations())?;
+        Ok(Self::with_store(info, table, store))
+    }
+
+    /// A kernel over an in-memory database, for tests.
+    pub fn in_memory(info: CoreInfo, table: MethodTable) -> Result<Self, RpcError> {
+        let store = Store::open_in_memory(table.migrations())?;
+        Ok(Self::with_store(info, table, store))
+    }
+
+    fn with_store(info: CoreInfo, table: MethodTable, store: Store) -> Self {
+        Kernel {
+            info,
+            table,
+            store: Mutex::new(store),
+        }
+    }
+
+    /// The store, locked. Hold it briefly: every call waits on it.
+    pub fn store(&self) -> MutexGuard<'_, Store> {
+        self.store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn info(&self) -> &CoreInfo {
