@@ -137,6 +137,33 @@ start_run() {
   fi
 }
 
+# Free runs for what the Overseer dispatches: the project names the fake as
+# its `claude`, and `script` is what each such run plays (edit a file,
+# commit). `free_overseer_runs <repo> <script>`.
+free_overseer_runs() {
+  local repo=$1 script=$2
+  mkdir -p "$repo/.dispatch"
+  printf 'runner:\n  agents:\n    claude:\n      program: %s\n' "$FAKE" >"$repo/.dispatch/config.yml"
+  (cd "$repo" && git add .dispatch/config.yml &&
+    git -c user.name=Demo -c user.email=demo@example.invalid commit -qm "Use the free agent" &&
+    git push -q origin main)
+  fake_script "$script" src/forecast.py "$(printf 'def today(city: str) -> str:\n    return f"{city}: sunny, 21C (cached)"\n')" \
+    "Cache the last forecast" 10
+}
+
+# Open a conversation with the Overseer as `home`: the scripted fake
+# (demo/overseer-script.json), or real Claude Code (Haiku) with
+# DISPATCH_DEMO_REAL=1.
+open_overseer() {
+  local home=$1
+  if [ "${DISPATCH_DEMO_REAL:-}" = 1 ]; then
+    as_core "$home" overseer open --agent claude --model claude-haiku-5-5
+  else
+    as_core "$home" overseer open --agent claude --program "$FAKE" \
+      --env "{\"DISPATCH_FAKE_SCRIPT\":\"$HERE/overseer-script.json\"}"
+  fi
+}
+
 # The board everyone starts with: a milestone, its tasks, and a doc.
 seed_board() {
   local home=$1 project=$2
