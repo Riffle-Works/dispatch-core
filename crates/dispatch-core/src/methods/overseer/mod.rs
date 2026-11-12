@@ -10,6 +10,7 @@
 mod cost;
 mod decide;
 mod grants;
+mod host_api;
 pub mod live;
 mod reads;
 pub mod role;
