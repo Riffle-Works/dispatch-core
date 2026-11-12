@@ -1,6 +1,6 @@
 # Dispatch core, phase 3: sessions, terminals and messages — plan
 
-2026-11-12. Status: **built on branch `phase-3`**, awaiting merge. Phase 3 of
+2026-11-12. Status: **built**, merged into main. Phase 3 of
 [the design](../spec.md). Needs phase 1; can run beside
 phase 2.
 

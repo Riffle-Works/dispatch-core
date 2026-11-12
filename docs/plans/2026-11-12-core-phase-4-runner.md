@@ -1,6 +1,6 @@
 # Dispatch core, phase 4: the runner — plan
 
-2026-11-12. Status: **built on branch `phase-4`** (parts A, B and C),
+2026-11-12. Status: **built** and merged into main (parts A, B and C),
 awaiting merge and a live check with real agents. Phase 4 of
 [the design](../spec.md). Needs phases 2 and 3.
 

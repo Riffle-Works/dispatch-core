@@ -1,6 +1,6 @@
 # Dispatch server, phase 7 — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 7 of
+2026-11-12. Status: **built** in `wsoule/dispatch-server` (local repo; not yet on GitHub), with the core's side merged here. Open: sealed session records and run logs (its `docs/core-changes.md` 5 and 6), publishing crates, and Wyat's OAuth apps, Stripe, domain and deploy. Phase 7 of
 [the design](../spec.md). Needs phase 6.
 
 ## Goal
