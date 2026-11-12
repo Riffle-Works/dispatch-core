@@ -7,6 +7,8 @@
 //! a person allow a kind of action for a while; anything outside a grant
 //! asks first.
 
+mod act;
+mod act_api;
 mod care;
 mod care_api;
 mod cost;
@@ -243,7 +245,7 @@ fn register_grants(table: &mut MethodTable) {
 
 /// Start the Overseer's worker: every few seconds it looks after this
 /// machine's sessions and settles the actions people have answered.
-pub fn start(kernel: &Arc<kernel::Kernel>) {
+pub fn start(kernel: &Arc<kernel::Kernel>, board: Board) {
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
         loop {
@@ -252,6 +254,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>) {
                 return;
             };
             let _ = care_api::sweep(&kernel);
+            let _ = act_api::settle(&board, &kernel);
         }
     });
 }
@@ -280,6 +283,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     decide::register(table, live);
     cost::register(table);
     care_api::register(table);
+    act_api::register(table, board);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());
 }

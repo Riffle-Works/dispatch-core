@@ -10956,6 +10956,236 @@
       }
     },
     {
+      "name": "overseer.act",
+      "summary": "Ask to requeue, reassign or split a task, or start a run on it.",
+      "description": "Ask to requeue, reassign or split a task, or start a run on it.\n\nTaken at once when its person granted that kind (or is the one asking); otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split` or `start-run`."
+          }
+        },
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `reassign`: who the task goes to."
+          }
+        },
+        {
+          "name": "parts",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "One part of a task being split.",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "writes": {
+                  "description": "Paths this part will change.",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "title"
+              ]
+            },
+            "description": "For `split`: the tasks it becomes, two or more."
+          }
+        },
+        {
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `start-run`: the agent (`claude` by default)."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
+      "name": "overseer.actions",
+      "summary": "The actions the Overseer asked for, and what came of each.",
+      "description": "The actions the Overseer asked for, and what came of each.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "actions": {
+              "type": "array",
+              "items": {
+                "description": "An action the Overseer asked for, and what came of it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead).",
+                    "type": "string"
+                  },
+                  "gate": {
+                    "description": "The gate its person answers, when it asked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "What came of it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "done": {
+                    "description": "Whether it has happened: report it as done only when this is set.",
+                    "type": "boolean"
+                  },
+                  "queued": {
+                    "description": "Whether it waits on a person: report it as asked, never as done.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "summary",
+                  "state",
+                  "done",
+                  "queued"
+                ]
+              }
+            }
+          },
+          "required": [
+            "actions"
+          ],
+          "title": "Actions"
+        }
+      }
+    },
+    {
       "name": "overseer.attention",
       "summary": "What needs a person: open gates and tasks in review.",
       "description": "What needs a person: open gates and tasks in review.",
@@ -25379,6 +25609,71 @@
         ],
         "description": "What `message.send` answers and `message.sent` carries.",
         "title": "Sent"
+      }
+    },
+    {
+      "name": "overseer.action",
+      "summary": "An action the Overseer asked for was taken, denied or refused.",
+      "description": "An action the Overseer asked for was taken, denied or refused.",
+      "apply": "Replace the action you hold with `action`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              },
+              "gate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The gate its person answers, when it asked."
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What came of it."
+              },
+              "done": {
+                "type": "boolean",
+                "description": "Whether it has happened: report it as done only when this is set."
+              },
+              "queued": {
+                "type": "boolean",
+                "description": "Whether it waits on a person: report it as asked, never as done."
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "summary",
+              "state",
+              "done",
+              "queued"
+            ],
+            "description": "An action the Overseer asked for, and what came of it."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "description": "What `overseer.action` carries.",
+        "title": "ActionEvent"
       }
     },
     {

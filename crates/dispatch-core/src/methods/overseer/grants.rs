@@ -60,3 +60,14 @@ pub(super) fn grants(ctx: &Ctx<'_>) -> Result<Grants, RpcError> {
         })
     })
 }
+
+/// Whether a grant for `kind` is in force now: an action of that kind is
+/// taken without asking.
+pub(super) fn granted(conn: &rusqlite::Connection, kind: &str) -> Result<bool, RpcError> {
+    let n: i64 = conn.query_row(
+        "SELECT count(*) FROM overseer_grants WHERE kind = ?1 AND until_ms > ?2",
+        (kind, kernel::now_ms()),
+        |r| r.get(0),
+    )?;
+    Ok(n > 0)
+}

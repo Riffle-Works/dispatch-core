@@ -116,7 +116,12 @@ impl Modules {
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
         self.runner.start(kernel);
-        overseer::start(kernel);
+        let board = task::board::Board {
+            homes: self.homes.clone(),
+            links: self.links.clone(),
+            sessions: self.sessions.clone(),
+        };
+        overseer::start(kernel, board);
         Ok(())
     }
 }

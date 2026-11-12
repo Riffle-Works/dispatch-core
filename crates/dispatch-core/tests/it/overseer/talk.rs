@@ -214,3 +214,27 @@ fn an_overseer_at_its_cap_stops_thinking_and_says_so() {
     assert_eq!(again["conversation"]["state"], "idle", "{again}");
     assert_eq!(again["conversation"]["turns"], 2);
 }
+
+#[test]
+fn a_codex_overseer_answers_and_resumes_its_thread() {
+    let repo = Repo::new("");
+    let file = repo.session.home.path().join("codex-script.json");
+    std::fs::write(&file, json!({ "work": [{ "say": "noted" }] }).to_string()).unwrap();
+    let id = repo.call(
+        "overseer.open",
+        &json!({ "agent": "codex", "program": FAKE, "env": { "DISPATCH_FAKE_SCRIPT": file } }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let first = say(&repo, &id, "who is stuck?");
+    assert!(text(&first).contains("[assistant] noted"), "{first}");
+    let thread = first["conversation"]["agentSession"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(thread.starts_with("th-"), "{first}");
+    let second = say(&repo, &id, "and now?");
+    assert_eq!(second["conversation"]["agentSession"], thread.as_str());
+    assert_eq!(second["conversation"]["state"], "idle");
+}

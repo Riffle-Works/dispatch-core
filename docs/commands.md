@@ -65,6 +65,8 @@ Commands:
   dispatch-core message unread          Count unread mail, and say who it is from.
   dispatch-core milestone land          Land a finished milestone: merge its branch onto the default branch.
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
+  dispatch-core overseer act            Ask to requeue, reassign or split a task, or start a run on it.
+  dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
   dispatch-core overseer attention      What needs a person: open gates and tasks in review.
   dispatch-core overseer cap            Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
@@ -1139,6 +1141,37 @@ Inputs:
   <milestone>      required. The milestone's task id.
 
 Calls `milestone.progress`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer act`
+
+```text
+Usage: dispatch-core overseer act --kind <string> --project <string> --task <string> [--assignee <string>] [--parts <array>] [--agent <string>] [--why <string>]
+
+Ask to requeue, reassign or split a task, or start a run on it.
+
+Taken at once when its person granted that kind (or is the one asking); otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
+
+Inputs:
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split` or `start-run`.
+  --project        required. The project: its id or name.
+  --task           required. 
+  --assignee       optional. For `reassign`: who the task goes to.
+  --parts          optional. For `split`: the tasks it becomes, two or more.
+  --agent          optional. For `start-run`: the agent (`claude` by default).
+  --why            optional. Why, for the person deciding.
+
+Calls `overseer.act`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer actions`
+
+```text
+Usage: dispatch-core overseer actions
+
+The actions the Overseer asked for, and what came of each.
+
+Calls `overseer.actions`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer attention`

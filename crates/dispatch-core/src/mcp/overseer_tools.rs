@@ -1,5 +1,5 @@
 //! The Overseer's tools: its reads across every project, its spending, and
-//! (with step 5) its actions. Listed only to the Overseer's own agent,
+//! its actions. Listed only to the Overseer's own agent,
 //! whose terminal says so (`DISPATCH_OVERSEER`); the core refuses them to
 //! every other session anyway.
 
@@ -22,5 +22,7 @@ pub fn all() -> Vec<Tool> {
         method_tool("overseer_grants", "overseer.grants"),
         method_tool("overseer_cost", "overseer.cost"),
         method_tool("overseer_reports", "overseer.reports"),
+        method_tool("overseer_act", "overseer.act"),
+        method_tool("overseer_actions", "overseer.actions"),
     ]
 }
