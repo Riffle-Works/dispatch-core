@@ -1,5 +1,6 @@
 //! GitHub's REST API for one repository: its issues as a [`Tracker`], and
-//! its pull requests (list, diff, comment, review).
+//! its pull requests (list, diff, comment, review; and for landing runs:
+//! open, describe, read feedback and CI, merge).
 //!
 //! An issue's status is `open` or `closed`; its assignee is the first
 //! assignee's login. Pull requests come back from the issues endpoint too
@@ -9,10 +10,11 @@ use serde_json::{Value, json};
 
 use crate::http::{Http, Request, Response};
 use crate::merge::Values;
-use crate::pr::{PullRequest, Review};
+use crate::pr::{Feedback, MergeMethod, NewPull, PullRequest, Review};
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
 
-const API: &str = "https://api.github.com";
+/// GitHub's API, unless a client is made for another (GitHub Enterprise).
+pub const API: &str = "https://api.github.com";
 const MAX_PAGES: usize = 50;
 
 #[derive(Debug)]
@@ -21,6 +23,8 @@ pub struct Github<H: Http> {
     token: String,
     /// `owner/name`.
     repo: String,
+    /// The API's root, without a trailing slash.
+    api: String,
 }
 
 fn api(message: impl Into<String>) -> TrackerError {
@@ -95,10 +99,17 @@ fn number(id: &str) -> Result<u64> {
 
 impl<H: Http> Github<H> {
     pub fn new(http: H, token: &str, repo: &str) -> Self {
+        Self::with_api(http, token, repo, API)
+    }
+
+    /// A client for an API at another root, such as a GitHub Enterprise
+    /// server's `https://host/api/v3`.
+    pub fn with_api(http: H, token: &str, repo: &str, api: &str) -> Self {
         Github {
             http,
             token: token.to_owned(),
             repo: repo.to_owned(),
+            api: api.trim_end_matches('/').to_owned(),
         }
     }
 
@@ -111,7 +122,7 @@ impl<H: Http> Github<H> {
     ) -> Result<Response> {
         let answer = self.http.send(&Request {
             method,
-            url: format!("{API}/repos/{}{path}", self.repo),
+            url: format!("{}/repos/{}{path}", self.api, self.repo),
             headers: vec![
                 ("Authorization".into(), format!("Bearer {}", self.token)),
                 ("Accept".into(), accept.into()),
@@ -221,6 +232,183 @@ impl<H: Http> Github<H> {
         )?;
         Ok(())
     }
+
+    /// Open a pull request.
+    pub fn open_pull(&self, new: &NewPull) -> Result<PullRequest> {
+        let v = self.json(
+            "POST",
+            "/pulls",
+            Some(
+                json!({ "title": new.title, "head": new.head, "base": new.base,
+                         "body": new.body }),
+            ),
+        )?;
+        if v["number"].as_u64().is_none() {
+            return Err(api("GitHub opened a pull request without a number"));
+        }
+        Ok(PullRequest::from_json(&v))
+    }
+
+    /// The open pull request from branch `head` of this repository, if
+    /// there is one: a landing that stopped after opening it finds it again.
+    pub fn open_pull_from(&self, head: &str) -> Result<Option<PullRequest>> {
+        if !branch_ok(head) {
+            return Err(api(format!("`{head}` is not a branch name to look up")));
+        }
+        let owner = self.repo.split('/').next().unwrap_or_default();
+        let list = self.json(
+            "GET",
+            &format!("/pulls?state=open&head={owner}:{head}&per_page=100"),
+            None,
+        )?;
+        let items = list
+            .as_array()
+            .ok_or_else(|| api("GitHub did not answer with a list of pull requests"))?;
+        Ok(items
+            .iter()
+            .map(PullRequest::from_json)
+            .find(|p| p.head == head && p.number > 0))
+    }
+
+    /// Replace a pull request's description.
+    pub fn describe_pull(&self, number: u64, body: &str) -> Result<()> {
+        self.json(
+            "PATCH",
+            &format!("/pulls/{number}"),
+            Some(json!({ "body": body })),
+        )?;
+        Ok(())
+    }
+
+    /// What people said on a pull request: its reviews with words or a
+    /// verdict, its line comments and its conversation, oldest first within
+    /// each. An approval with nothing written is not feedback. One page of
+    /// each (100).
+    pub fn feedback(&self, number: u64) -> Result<Vec<Feedback>> {
+        let list = |path: String| -> Result<Vec<Value>> {
+            let v = self.json("GET", &path, None)?;
+            v.as_array()
+                .cloned()
+                .ok_or_else(|| api(format!("GitHub did not answer {path} with a list")))
+        };
+        let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_owned();
+        let id = |v: &Value| v["id"].as_u64().map_or_else(String::new, |n| n.to_string());
+        let mut out = Vec::new();
+        for r in list(format!("/pulls/{number}/reviews?per_page=100"))? {
+            let state = text(&r, "state");
+            let body = text(&r, "body");
+            let kind = match state.as_str() {
+                "CHANGES_REQUESTED" => "changes-requested",
+                "COMMENTED" | "APPROVED" if !body.trim().is_empty() => "review",
+                _ => continue,
+            };
+            out.push(Feedback {
+                id: format!("review:{}", id(&r)),
+                kind: kind.into(),
+                author: text(&r["user"], "login"),
+                body,
+                path: None,
+                line: None,
+            });
+        }
+        for c in list(format!("/pulls/{number}/comments?per_page=100"))? {
+            out.push(Feedback {
+                id: format!("line:{}", id(&c)),
+                kind: "line".into(),
+                author: text(&c["user"], "login"),
+                body: text(&c, "body"),
+                path: c["path"].as_str().map(str::to_owned),
+                line: c["line"].as_u64().or_else(|| c["original_line"].as_u64()),
+            });
+        }
+        for c in list(format!("/issues/{number}/comments?per_page=100"))? {
+            out.push(Feedback {
+                id: format!("comment:{}", id(&c)),
+                kind: "comment".into(),
+                author: text(&c["user"], "login"),
+                body: text(&c, "body"),
+                path: None,
+                line: None,
+            });
+        }
+        Ok(out)
+    }
+
+    /// CI on a commit, from its statuses and check runs together:
+    /// `failure` when any failed, `pending` while any runs, `success` when
+    /// all passed, and `None` when there is none.
+    pub fn ci(&self, sha: &str) -> Result<Option<String>> {
+        if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(api(format!("`{sha}` is not a commit")));
+        }
+        let status = self.json("GET", &format!("/commits/{sha}/status"), None)?;
+        let checks = self.json("GET", &format!("/commits/{sha}/check-runs"), None)?;
+        let mut words: Vec<&str> = status["statuses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| match s["state"].as_str() {
+                Some("success") => "success",
+                Some("pending") => "pending",
+                _ => "failure",
+            })
+            .collect();
+        words.extend(
+            checks["check_runs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|c| match (c["status"].as_str(), c["conclusion"].as_str()) {
+                    (Some("completed"), Some("success" | "neutral" | "skipped")) => "success",
+                    (Some("completed"), _) => "failure",
+                    _ => "pending",
+                }),
+        );
+        Ok(["failure", "pending", "success"]
+            .into_iter()
+            .find(|w| words.contains(w))
+            .map(str::to_owned))
+    }
+
+    /// How the repository lets pull requests merge: a merge commit, else a
+    /// squash, else a rebase; `None` when it allows none of them.
+    pub fn merge_method(&self) -> Result<Option<MergeMethod>> {
+        let repo = self.json("GET", "", None)?;
+        let allows = |k: &str| repo[k].as_bool().unwrap_or(true);
+        Ok([
+            ("allow_merge_commit", MergeMethod::Merge),
+            ("allow_squash_merge", MergeMethod::Squash),
+            ("allow_rebase_merge", MergeMethod::Rebase),
+        ]
+        .into_iter()
+        .find(|(k, _)| allows(k))
+        .map(|(_, m)| m))
+    }
+
+    /// Merge a pull request. GitHub refuses one its branch protection or
+    /// its checks do not allow, with its reason as the error. The commit it
+    /// made, on success.
+    pub fn merge_pull(&self, number: u64, method: MergeMethod) -> Result<String> {
+        let v = self.json(
+            "PUT",
+            &format!("/pulls/{number}/merge"),
+            Some(json!({ "merge_method": method.word() })),
+        )?;
+        if v["merged"] != true {
+            let why = v["message"].as_str().unwrap_or("it did not say why");
+            return Err(api(format!("GitHub did not merge #{number}: {why}")));
+        }
+        Ok(v["sha"].as_str().unwrap_or_default().to_owned())
+    }
+}
+
+/// Whether a branch name is plain enough to put in a query.
+fn branch_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'/'))
 }
 
 impl<H: Http> Tracker for Github<H> {

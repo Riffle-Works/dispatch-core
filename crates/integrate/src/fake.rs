@@ -260,3 +260,297 @@ impl Local for FakeBoard {
         Ok(())
     }
 }
+
+/// One pull request on a [`FakeGithub`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FakePull {
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub head: String,
+    pub base: String,
+    pub head_sha: String,
+    /// `open` or `closed`.
+    pub state: String,
+    pub merged: bool,
+    pub merge_sha: Option<String>,
+}
+
+/// What a [`FakeGithub`] holds and what it was asked.
+#[derive(Debug, Clone, Default)]
+pub struct GithubState {
+    pub pulls: Vec<FakePull>,
+    /// Reviews, line comments and conversation comments by pull request,
+    /// as GitHub's JSON.
+    pub reviews: BTreeMap<u64, Vec<Value>>,
+    pub line_comments: BTreeMap<u64, Vec<Value>>,
+    pub comments: BTreeMap<u64, Vec<Value>>,
+    /// CI by commit: `success`, `pending` or `failure`.
+    pub ci: BTreeMap<String, String>,
+    /// Merge methods the repository allows; all of them when empty.
+    pub disallow: Vec<String>,
+    /// The next merge is refused with this (branch protection, say).
+    pub refuse_merge: Option<String>,
+    /// Every request: method, path after the repository, and body.
+    pub requests: Vec<(String, String, Option<Value>)>,
+    pub next_id: u64,
+}
+
+/// GitHub's pull-request API for one repository, in memory: what landing a
+/// run uses. Answers requests from [`Github`](crate::github::Github), in
+/// process or behind a test's HTTP server, and lets a test act as people
+/// on GitHub (merge, close, review, comment).
+#[derive(Debug, Default)]
+pub struct FakeGithub {
+    pub state: std::sync::Mutex<GithubState>,
+}
+
+fn answer(status: u16, body: &Value) -> crate::http::Response {
+    crate::http::Response {
+        status,
+        headers: Vec::new(),
+        body: body.to_string(),
+    }
+}
+
+/// What one of a pull request's lists holds, as GitHub's JSON.
+fn listed(lists: &BTreeMap<u64, Vec<Value>>, n: Option<u64>) -> crate::http::Response {
+    let list = n.and_then(|n| lists.get(&n).cloned()).unwrap_or_default();
+    answer(200, &Value::from(list))
+}
+
+fn pull_json(p: &FakePull) -> Value {
+    serde_json::json!({
+        "number": p.number, "title": p.title, "body": p.body, "state": p.state,
+        "html_url": format!("https://github.example/pull/{}", p.number),
+        "user": { "login": "dispatch-bot" },
+        "head": { "ref": p.head, "sha": p.head_sha }, "base": { "ref": p.base },
+        "merged_at": if p.merged { Value::from("2026-11-12T00:00:00Z") } else { Value::Null },
+        "merge_commit_sha": p.merge_sha,
+    })
+}
+
+impl FakeGithub {
+    pub fn state(&self) -> std::sync::MutexGuard<'_, GithubState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn id(s: &mut GithubState) -> u64 {
+        s.next_id += 1;
+        s.next_id
+    }
+
+    /// A person merges pull request `number` on GitHub.
+    pub fn merge(&self, number: u64) {
+        let mut s = self.state();
+        if let Some(p) = s.pulls.iter_mut().find(|p| p.number == number) {
+            p.state = "closed".into();
+            p.merged = true;
+            p.merge_sha = Some(format!("{:040x}", 0xfeed_u64 + number));
+        }
+    }
+
+    /// A person closes it without merging.
+    pub fn close(&self, number: u64) {
+        let mut s = self.state();
+        if let Some(p) = s.pulls.iter_mut().find(|p| p.number == number) {
+            p.state = "closed".into();
+        }
+    }
+
+    /// A person reviews it: `CHANGES_REQUESTED`, `COMMENTED` or `APPROVED`.
+    pub fn review(&self, number: u64, state: &str, body: &str, author: &str) {
+        let mut s = self.state();
+        let id = Self::id(&mut s);
+        s.reviews
+            .entry(number)
+            .or_default()
+            .push(serde_json::json!({
+            "id": id, "state": state, "body": body, "user": { "login": author } }));
+    }
+
+    /// A person comments on a line of its diff.
+    pub fn line_comment(&self, number: u64, path: &str, line: u64, body: &str, author: &str) {
+        let mut s = self.state();
+        let id = Self::id(&mut s);
+        s.line_comments
+            .entry(number)
+            .or_default()
+            .push(serde_json::json!({
+            "id": id, "path": path, "line": line, "body": body, "user": { "login": author } }));
+    }
+
+    /// A person comments in its conversation.
+    pub fn comment(&self, number: u64, body: &str, author: &str) {
+        let mut s = self.state();
+        let id = Self::id(&mut s);
+        s.comments
+            .entry(number)
+            .or_default()
+            .push(serde_json::json!({
+            "id": id, "body": body, "user": { "login": author } }));
+    }
+
+    pub fn pull(&self, number: u64) -> Option<FakePull> {
+        self.state()
+            .pulls
+            .iter()
+            .find(|p| p.number == number)
+            .cloned()
+    }
+
+    fn open(s: &mut GithubState, body: &Value) -> crate::http::Response {
+        let text = |k: &str| body[k].as_str().unwrap_or("").to_owned();
+        if s.pulls
+            .iter()
+            .any(|p| p.state == "open" && p.head == text("head"))
+        {
+            return answer(
+                422,
+                &serde_json::json!({ "message": "A pull request already exists" }),
+            );
+        }
+        let number = Self::id(s);
+        let p = FakePull {
+            number,
+            title: text("title"),
+            body: text("body"),
+            head: text("head"),
+            base: text("base"),
+            head_sha: String::new(),
+            state: "open".into(),
+            merged: false,
+            merge_sha: None,
+        };
+        s.pulls.push(p.clone());
+        answer(201, &pull_json(&p))
+    }
+
+    fn merged(s: &mut GithubState, n: Option<u64>, method: &str) -> crate::http::Response {
+        if let Some(why) = s.refuse_merge.take() {
+            return answer(405, &serde_json::json!({ "message": why }));
+        }
+        if s.disallow.iter().any(|d| d == method) {
+            return answer(
+                405,
+                &serde_json::json!({ "message": "Merge method not allowed" }),
+            );
+        }
+        match s
+            .pulls
+            .iter_mut()
+            .find(|p| Some(p.number) == n && p.state == "open")
+        {
+            Some(p) => {
+                p.state = "closed".into();
+                p.merged = true;
+                let sha = format!("{:040x}", 0xbeef_u64 + p.number);
+                p.merge_sha = Some(sha.clone());
+                answer(200, &serde_json::json!({ "merged": true, "sha": sha }))
+            }
+            None => answer(
+                405,
+                &serde_json::json!({ "message": "Pull Request is not mergeable" }),
+            ),
+        }
+    }
+
+    /// Answer one request as GitHub would.
+    pub fn handle(&self, req: &crate::http::Request) -> crate::http::Response {
+        let Some(at) = req.url.find("/repos/") else {
+            return answer(404, &serde_json::json!({ "message": "Not Found" }));
+        };
+        // `/repos/<owner>/<name>` and what follows.
+        let rest = &req.url[at + "/repos/".len()..];
+        let tail = rest.splitn(3, '/').nth(2).unwrap_or("");
+        let (path, query) = tail.split_once('?').unwrap_or((tail, ""));
+        let body: Option<Value> = req
+            .body
+            .as_deref()
+            .and_then(|b| serde_json::from_str(b).ok());
+        let mut s = self.state();
+        s.requests
+            .push((req.method.to_owned(), format!("/{tail}"), body.clone()));
+        let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+        let number = |i: usize| parts.get(i).and_then(|n| n.parse::<u64>().ok());
+        let body = body.unwrap_or(Value::Null);
+        let text = |k: &str| body[k].as_str().unwrap_or("").to_owned();
+        match (req.method, parts.as_slice()) {
+            ("GET", []) => {
+                let allows = |m: &str| !s.disallow.iter().any(|d| d == m);
+                answer(
+                    200,
+                    &serde_json::json!({ "allow_merge_commit": allows("merge"),
+                        "allow_squash_merge": allows("squash"), "allow_rebase_merge": allows("rebase") }),
+                )
+            }
+            ("POST", ["pulls"]) => Self::open(&mut s, &body),
+            ("GET", ["pulls"]) => {
+                let head = query
+                    .split('&')
+                    .find_map(|kv| kv.strip_prefix("head="))
+                    .and_then(|h| h.split_once(':'))
+                    .map(|(_, b)| b.to_owned());
+                let list: Vec<Value> = s
+                    .pulls
+                    .iter()
+                    .filter(|p| p.state == "open")
+                    .filter(|p| head.as_ref().is_none_or(|h| *h == p.head))
+                    .map(pull_json)
+                    .collect();
+                answer(200, &Value::from(list))
+            }
+            ("GET", ["pulls", _]) => {
+                match number(1).and_then(|n| s.pulls.iter().find(|p| p.number == n)) {
+                    Some(p) => answer(200, &pull_json(p)),
+                    None => answer(404, &serde_json::json!({ "message": "Not Found" })),
+                }
+            }
+            ("PATCH", ["pulls", _]) => {
+                let n = number(1);
+                match s.pulls.iter_mut().find(|p| Some(p.number) == n) {
+                    Some(p) => {
+                        if let Some(b) = body["body"].as_str() {
+                            b.clone_into(&mut p.body);
+                        }
+                        let v = pull_json(p);
+                        answer(200, &v)
+                    }
+                    None => answer(404, &serde_json::json!({ "message": "Not Found" })),
+                }
+            }
+            ("PUT", ["pulls", _, "merge"]) => {
+                Self::merged(&mut s, number(1), &text("merge_method"))
+            }
+            ("GET", ["pulls", _, "reviews"]) => listed(&s.reviews, number(1)),
+            ("GET", ["pulls", _, "comments"]) => listed(&s.line_comments, number(1)),
+            ("GET", ["issues", _, "comments"]) => listed(&s.comments, number(1)),
+            ("GET", ["commits", sha, "status"]) => {
+                let statuses: Vec<Value> =
+                    s.ci.get(*sha)
+                        .map(|state| serde_json::json!({ "state": state, "context": "ci" }))
+                        .into_iter()
+                        .collect();
+                answer(200, &serde_json::json!({ "statuses": statuses }))
+            }
+            ("GET", ["commits", _, "check-runs"]) => {
+                answer(200, &serde_json::json!({ "check_runs": [] }))
+            }
+            _ => answer(404, &serde_json::json!({ "message": "Not Found" })),
+        }
+    }
+}
+
+impl crate::http::Http for FakeGithub {
+    fn send(&self, request: &crate::http::Request) -> Result<crate::http::Response> {
+        Ok(self.handle(request))
+    }
+}
+
+impl crate::http::Http for std::sync::Arc<FakeGithub> {
+    fn send(&self, request: &crate::http::Request) -> Result<crate::http::Response> {
+        Ok(self.handle(request))
+    }
+}

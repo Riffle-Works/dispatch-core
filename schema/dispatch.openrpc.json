@@ -15230,6 +15230,24 @@
                   "head": {
                     "description": "The branch it merges from.",
                     "type": "string"
+                  },
+                  "base": {
+                    "description": "The branch it merges into.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "headSha": {
+                    "description": "The commit at the tip of `head`.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "mergeSha": {
+                    "description": "Once merged: the commit GitHub made (or moved the base to).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -15356,6 +15374,24 @@
                   "head": {
                     "description": "The branch it merges from.",
                     "type": "string"
+                  },
+                  "base": {
+                    "description": "The branch it merges into.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "headSha": {
+                    "description": "The commit at the tip of `head`.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "mergeSha": {
+                    "description": "Once merged: the commit GitHub made (or moved the base to).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -15482,6 +15518,24 @@
                   "head": {
                     "description": "The branch it merges from.",
                     "type": "string"
+                  },
+                  "base": {
+                    "description": "The branch it merges into.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "headSha": {
+                    "description": "The commit at the tip of `head`.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "mergeSha": {
+                    "description": "Once merged: the commit GitHub made (or moved the base to).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -15608,6 +15662,24 @@
                   "head": {
                     "description": "The branch it merges from.",
                     "type": "string"
+                  },
+                  "base": {
+                    "description": "The branch it merges into.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "headSha": {
+                    "description": "The commit at the tip of `head`.",
+                    "type": "string",
+                    "default": ""
+                  },
+                  "mergeSha": {
+                    "description": "Once merged: the commit GitHub made (or moved the base to).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
