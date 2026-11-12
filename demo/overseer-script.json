@@ -43,16 +43,14 @@
       "contains": "Nobody has spoken",
       "steps": [
         { "mcp": "overseer_attention", "arguments": {} },
-        { "say": "Something needs you; the report above says what. Say \"merge it\" or \"approve it\" and I will pass it on." }
+        {
+          "say": "Something needs you; the flag above says what. An agent's tool approval is yours to answer under Needs you; when a run is ready, say \"merge it\" and I will merge it."
+        }
       ]
     },
     {
       "contains": "merge it",
       "steps": [{ "mcp": "overseer_answer", "arguments": { "choice": "merge" } }]
-    },
-    {
-      "contains": "approve it",
-      "steps": [{ "mcp": "overseer_answer", "arguments": { "choice": "approve" } }]
     }
   ],
   "work": [{ "say": "Tell me what you want built; for example: add offline mode." }]
