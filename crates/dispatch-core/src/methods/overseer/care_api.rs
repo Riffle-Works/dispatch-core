@@ -155,6 +155,18 @@ fn keep(w: &mut kernel::Write<'_>, plan: &Plan, since: i64) -> Result<Vec<Report
     Ok(kept)
 }
 
+/// This machine's sessions in a `session.list` answer. Teammates' sessions
+/// in shared projects come with the `machine` and `device` that published
+/// them; their own core looks after them, so care neither reports them here
+/// nor mails them a nudge.
+fn this_machines(sessions: &Value) -> impl Iterator<Item = &Value> {
+    sessions
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["machine"].is_null() && s["device"].is_null())
+}
+
 /// Look at this machine's sessions once. Nothing happens while this core's
 /// Overseer is off.
 pub fn sweep(kernel: &Kernel) -> Result<Vec<Reported>, RpcError> {
@@ -164,10 +176,7 @@ pub fn sweep(kernel: &Kernel) -> Result<Vec<Reported>, RpcError> {
     let listed = kernel.call(runner::operator(), "session.list", json!({ "ended": true }))?;
     let (skip, (noticed, since)) = kernel.read(|c| Ok((left_out(c)?, noticed(c)?)))?;
     let since = since.unwrap_or_else(kernel::now_ms);
-    let all: Vec<Seen> = listed["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let all: Vec<Seen> = this_machines(&listed["sessions"])
         .map(seen)
         .filter(|s| !skip.contains(&s.id))
         .collect();
@@ -235,4 +244,20 @@ pub fn register(table: &mut MethodTable) {
         )
         .access(Access::Overseer),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn care_leaves_teammates_sessions_to_their_own_core() {
+        let listed = json!([
+            { "id": "t1", "state": "blocked" },
+            { "id": "dev-a/t3", "state": "blocked", "machine": "m-a", "device": "dev-a" },
+            { "id": "dev-b/t4", "state": "stalled", "device": "dev-b" },
+        ]);
+        let ids: Vec<&Value> = this_machines(&listed).map(|s| &s["id"]).collect();
+        assert_eq!(ids, [&json!("t1")]);
+    }
 }
