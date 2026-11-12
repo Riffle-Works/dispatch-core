@@ -143,6 +143,9 @@ pub fn apply(
     (cid, author): (&str, &str),
     op: memory::Op,
 ) -> Result<memory::Ack, RpcError> {
+    if scope == Scope::Personal && crate::methods::caller::is_session(ctx) {
+        return Err(crate::methods::caller::personal_refused());
+    }
     if scope == Scope::Team {
         return match board.submit_as(ctx, project, cid, author, &Command::Memory { op })? {
             Ack::Memory(ack) => Ok(ack),
@@ -174,6 +177,9 @@ pub fn entries(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<Vec<En
     let mut all: Vec<Entry> = board.read_replica(project, |log| {
         Ok(log.state().memory.entries.values().cloned().collect())
     })?;
+    if crate::methods::caller::is_session(ctx) {
+        return Ok(all);
+    }
     let mine = ctx.kernel.read(personal)?;
     all.extend(
         mine.entries
@@ -195,6 +201,11 @@ pub fn locate(
     })?;
     if team {
         return Ok(Scope::Team);
+    }
+    if crate::methods::caller::is_session(ctx) {
+        return Err(RpcError::not_found(format!(
+            "no memory entry `{reference}`"
+        )));
     }
     let mine = ctx
         .kernel

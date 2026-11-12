@@ -238,7 +238,11 @@ pub fn prompt(
     task: &str,
     tools: bool,
 ) -> Result<Option<String>, RpcError> {
-    let mine = ctx.kernel.read(|conn| shelf::personal(conn, &project.id))?;
+    let mine = if crate::methods::caller::is_session(ctx) {
+        docs::Library::default()
+    } else {
+        ctx.kernel.read(|conn| shelf::personal(conn, &project.id))?
+    };
     board.read_replica(project, |log| {
         let state = log.state();
         if state.live(task).is_none() {

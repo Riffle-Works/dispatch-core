@@ -129,40 +129,40 @@ fn the_cli_inside_a_session_never_falls_back_to_the_operator_token() {
 }
 
 #[test]
-fn a_run_reads_docs_and_memory_but_never_decides() {
+fn a_run_reaches_only_its_own_projects_team_docs_and_memory() {
     let session = Session::new();
     let _core = session.start_foreground();
-    let folder = tempfile::tempdir().unwrap();
-    let project = session.run_json(&["project", "add", folder.path().to_str().unwrap()])["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (_, token) = session.token_terminal();
-    let params = format!(r#"{{"project":"{project}"}}"#);
+    let add = |dir: &tempfile::TempDir| {
+        session.run_json(&["project", "add", dir.path().to_str().unwrap()])["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (mine_dir, other_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mine, other) = (add(&mine_dir), add(&other_dir));
+    let (_, token) = session.token_terminal_in(Some(mine_dir.path()));
+    let call =
+        |method: &str, params: String| session.run_as(&token, &["call", method, &params, "--json"]);
 
-    let docs = json(&session.run_as(&token, &["call", "doc.list", &params, "--json"]));
+    // Its own project's team docs and memory.
+    let docs = json(&call("doc.list", format!(r#"{{"project":"{mine}"}}"#)));
     assert!(docs["docs"].is_array(), "{docs}");
-    let found = json(&session.run_as(
-        &token,
-        &[
-            "call",
-            "memory.search",
-            &format!(r#"{{"project":"{project}","query":"x"}}"#),
-            "--json",
-        ],
+    json(&call(
+        "memory.search",
+        format!(r#"{{"project":"{mine}","query":"x"}}"#),
     ));
-    assert!(found.is_object(), "{found}");
-    json(&session.run_as(&token, &["call", "overseer.attention", "--json"]));
 
-    let decide = format!(r#"{{"project":"{project}","id":"d-1","accept":true}}"#);
-    refused(&session.run_as(&token, &["call", "doc.decide", &decide, "--json"]));
-    refused(&session.run_as(
-        &token,
-        &[
-            "call",
-            "overseer.grant",
-            r#"{"kind":"requeue","minutes":5}"#,
-            "--json",
-        ],
+    // Not another project, nor its person's personal docs, nor deciding.
+    refused(&call("doc.list", format!(r#"{{"project":"{other}"}}"#)));
+    let personal = format!(r#"{{"project":"{mine}","doc":"~notes","body":"x","base":0}}"#);
+    refused(&call("doc.save", personal));
+    refused(&call(
+        "doc.decide",
+        format!(r#"{{"project":"{mine}","id":"d-1","accept":true}}"#),
+    ));
+    refused(&call("overseer.attention", "{}".into()));
+    refused(&call(
+        "overseer.grant",
+        r#"{"kind":"requeue","minutes":5}"#.into(),
     ));
 }

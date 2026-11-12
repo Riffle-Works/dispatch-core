@@ -166,6 +166,11 @@ impl Session {
     /// Start `exec sleep 1000` in a terminal that first writes its session
     /// token to a file. Returns the terminal's id and the token.
     pub fn token_terminal(&self) -> (String, String) {
+        self.token_terminal_in(None)
+    }
+
+    /// [`Session::token_terminal`], working in `cwd`.
+    pub fn token_terminal_in(&self, cwd: Option<&std::path::Path>) -> (String, String) {
         let file = self
             .home
             .path()
@@ -174,7 +179,12 @@ impl Session {
             "printf %s \"$DISPATCH_SESSION_TOKEN\" > {}.tmp && mv {0}.tmp {0}; exec sleep 1000",
             file.display()
         );
-        let t = self.run_json(&["terminal", "run", &script]);
+        let mut args = vec!["terminal", "run", &script];
+        let cwd = cwd.map(|c| c.to_str().unwrap().to_owned());
+        if let Some(c) = &cwd {
+            args.extend(["--cwd", c]);
+        }
+        let t = self.run_json(&args);
         wait_for(|| file.exists());
         let token = std::fs::read_to_string(&file).unwrap();
         std::fs::remove_file(&file).unwrap();

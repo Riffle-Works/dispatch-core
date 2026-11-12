@@ -106,6 +106,9 @@ pub fn apply(
     (cid, author): (&str, &str),
     op: docs::Op,
 ) -> Result<docs::Ack, RpcError> {
+    if scope == Scope::Personal && crate::methods::caller::is_session(ctx) {
+        return Err(crate::methods::caller::personal_refused());
+    }
     if scope == Scope::Team {
         return match board.submit_as(ctx, project, cid, author, &Command::Doc { op })? {
             Ack::Doc(ack) => Ok(ack),
@@ -143,6 +146,8 @@ pub fn read<T>(
 ) -> Result<T, RpcError> {
     match scope {
         Scope::Team => board.read_replica(project, |log| f(&log.state().docs)),
+        // A session's listings simply leave personal docs out.
+        Scope::Personal if crate::methods::caller::is_session(ctx) => f(&Library::default()),
         Scope::Personal => ctx.kernel.read(|conn| f(&personal(conn, &project.id)?)),
     }
 }

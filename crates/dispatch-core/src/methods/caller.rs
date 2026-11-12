@@ -6,7 +6,10 @@
 //! person, whatever its params say.
 
 use kernel::methods::{Ctx, Tier};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
+use rusqlite::OptionalExtension;
+
+use super::project::Project;
 
 /// The identity the core gives this call.
 pub fn principal(ctx: &Ctx<'_>) -> String {
@@ -17,6 +20,48 @@ pub fn principal(ctx: &Ctx<'_>) -> String {
         }
         Tier::Session(row) => format!("session:{row}"),
         Tier::Anonymous => "anonymous".into(),
+    }
+}
+
+/// Whether the caller is a session (an agent), not the operator.
+pub fn is_session(ctx: &Ctx<'_>) -> bool {
+    ctx.caller.session_row().is_some()
+}
+
+/// The refusal a session gets for this machine's personal docs and memory,
+/// which are its person's alone.
+pub fn personal_refused() -> RpcError {
+    RpcError::new(
+        ErrorKind::Forbidden,
+        "a session may not read or write personal docs or memory; they are its person's",
+    )
+}
+
+/// Refuse a session reaching a project its working folder is not inside.
+/// The operator reaches every project.
+pub fn check_project(
+    ctx: &Ctx<'_>,
+    conn: &rusqlite::Connection,
+    project: &Project,
+) -> Result<(), RpcError> {
+    let Some(n) = ctx.caller.session_row() else {
+        return Ok(());
+    };
+    let cwd: Option<String> = conn
+        .query_row("SELECT cwd FROM sessions WHERE n = ?1", [n], |r| r.get(0))
+        .optional()?
+        .flatten();
+    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    if cwd.is_some_and(|c| real(&c).starts_with(real(&project.path))) {
+        Ok(())
+    } else {
+        Err(RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "this session works outside project `{}`; a session reaches only the project its folder is in",
+                project.name
+            ),
+        ))
     }
 }
 

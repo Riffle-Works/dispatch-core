@@ -10312,7 +10312,7 @@
       "summary": "What needs a person: open gates and tasks in review.",
       "description": "What needs a person: open gates and tasks in review.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -10366,7 +10366,7 @@
       "summary": "Open tasks that declare paths a claim already writes.",
       "description": "Open tasks that declare paths a claim already writes.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -10460,7 +10460,7 @@
       "summary": "The grants in force.",
       "description": "The grants in force.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -10568,7 +10568,7 @@
       "summary": "Whether this core's Overseer is on and willing to lead.",
       "description": "Whether this core's Overseer is on and willing to lead.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -10591,7 +10591,7 @@
       "summary": "Claimed work whose holder stalled, ended or is blocked.",
       "description": "Claimed work whose holder stalled, ended or is blocked.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",

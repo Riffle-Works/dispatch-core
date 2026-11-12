@@ -212,8 +212,13 @@ pub struct Board {
 }
 
 impl Board {
+    /// The project `key` names, if the caller may reach it.
     pub fn project(ctx: &Ctx<'_>, key: &str) -> Result<Project, RpcError> {
-        ctx.kernel.read(|conn| project::resolve(conn, key))
+        ctx.kernel.read(|conn| {
+            let project = project::resolve(conn, key)?;
+            crate::methods::caller::check_project(ctx, conn, &project)?;
+            Ok(project)
+        })
     }
 
     /// Submit one command and re-emit its events, under the kernel's lock so

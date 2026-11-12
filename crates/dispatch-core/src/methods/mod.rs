@@ -129,10 +129,12 @@ pub fn table_for(modules: &Modules) -> MethodTable {
 }
 
 /// What a run's session may call besides the session-tier methods its own
-/// crates declare: read, search and save docs and memory (a run's edit to an
-/// accepted doc, or its lesson, becomes a proposal), and the Overseer's
-/// reads. Deciding a proposal needs a person; everything else stays with
-/// the operator.
+/// crates declare: read, search and save the team docs and memory of the
+/// project its folder is in (a run's edit to an accepted doc, or its lesson,
+/// becomes a proposal). `Board::project` keeps it to that project and the
+/// shelves keep personal entries from it. Deciding a proposal needs a
+/// person; everything else, the Overseer's cross-project reads included,
+/// stays with the operator.
 fn open_to_runs(table: &mut MethodTable) {
     for name in [
         "doc.list",
@@ -144,11 +146,6 @@ fn open_to_runs(table: &mut MethodTable) {
         "memory.search",
         "memory.get",
         "memory.save",
-        "overseer.stuck",
-        "overseer.collisions",
-        "overseer.attention",
-        "overseer.status",
-        "overseer.grants",
     ] {
         table.set_access(name, Access::Session);
     }
