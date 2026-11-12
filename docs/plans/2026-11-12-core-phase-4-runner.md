@@ -201,3 +201,28 @@ are in [the decision](../decisions/agent-protocols.md).
   Not built: the milestone PR, `startDependents` and the fan-out.
 - **Worktrees** live under the core's state directory (`worktrees/<run>`),
   with a 20 GiB budget across all of them (`runner.worktreeBudget`).
+- **A run that asks waits** (live check, 2026-11-12: real Claude Code on
+  "Add offline mode" asked its person and ended its turn, and the run went
+  to review with no diff and so to "gave up and needs a person"). A turn
+  that ends cleanly while a blocking question or gate its session asked is
+  open (tool-approval and scope gates aside: those are answered while the
+  call waits) makes the run `waiting`: it keeps its claim, spends no fix
+  round, lists the questions in `asked` and is flagged by them, never as a
+  failure. Once every one is answered the pipeline worker resumes the
+  agent's own session (`--resume` / `thread/resume`; a one-shot starts over
+  with the task) in phase `answer`, with each question and its answer as the
+  prompt, in the state it asked from. Unanswered, it waits. Not built:
+  stopping a waiting run leaves its question open in attention.
+- **Context size is the last model call** (same live check: a five-line
+  Overseer conversation rolled over twice). Claude's `result.usage` sums
+  every call in the turn, cached prompt included; the context is now the
+  last main-conversation `assistant` message's own input (fresh, cache
+  write, cache read; not output, not a subagent's). Codex reports
+  `last.inputTokens`, not the thread's cumulative total. A run's `tokens`
+  is the same measure. The fake reports per-call usage (`calls`).
+- **A malformed own call does not ask.** A `task_comment` or `msg_send` with
+  a key its method does not take goes through unasked: the core refuses it
+  whole (`deny_unknown_fields`) with the fields it takes, so the agent learns
+  the right shape and the person is not asked about noise. A well-formed one
+  beyond the run still asks; a test keeps the runner's key lists equal to the
+  methods' params.

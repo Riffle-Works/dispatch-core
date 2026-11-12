@@ -226,6 +226,16 @@ worked out on every core by phase 2's rules; nothing here adds to them.
     merges. `actions.rs` now reaches the gate through a turn of the
     Overseer's own, since the person asking no longer gates.
 
+**From the first live check** (real Claude Code, solo demo, "add offline
+mode"): a run that asks its person and ends its turn is `waiting`, flagged
+as its question (kind `question` or `gate`, with the run), never as
+"gave up"; answering it, here or through `overseer_answer`, resumes the
+run's agent. The Overseer's context is the size of its agent's last model
+call, so a short conversation no longer rolls over on its cached prompt
+(phase 4's notes have both). Not verified on a real model: that Claude
+Code's per-message `usage` and Codex's `last` are per call, as their docs
+and schema say.
+
 **Not built:** refusals waiting on a person in `overseer.attention`;
 restarting sessions; a spend cap per period (the cap is over everything
 spent until raised); a care report (a stall, a finish) waking the
