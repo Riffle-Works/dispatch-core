@@ -196,7 +196,6 @@ fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         round: run.round,
         base: &run.worktree.base_sha,
         head: &head,
-        writes: &run.writes,
         diff: &diff,
     });
     set_prompt(cx, &run.id, prompt)?;
@@ -232,7 +231,6 @@ fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         }
     };
     let changed = changed_files(&run.worktree)?;
-    findings.extend(review::undeclared_finding(&run.writes, &changed));
     findings.extend(review::scan_destructive(
         Path::new(&run.worktree.path),
         &changed,

@@ -125,6 +125,12 @@ fn a_write_outside_the_declared_files_proceeds_and_is_recorded_on_the_task() {
             json!(["src/**", "README.md"]),
             "{agent}: the task declares what the run wrote"
         );
+        assert!(
+            !view["records"].to_string().contains("declared"),
+            "{agent}: no finding, so no fix round: {}",
+            view["records"]
+        );
+        assert_eq!(run["round"], 0, "{agent}");
         let gates = repo.call("overseer.attention", &json!({}))["gates"].clone();
         assert_eq!(gates, json!([]), "{agent}: nobody was asked");
         assert!(

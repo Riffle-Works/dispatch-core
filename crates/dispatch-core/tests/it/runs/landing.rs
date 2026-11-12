@@ -212,6 +212,11 @@ fn two_finished_runs_touching_one_file_land_in_order() {
         json!(["README.md"]),
         "a task that declared nothing declares what it wrote"
     );
+    let records = repo.task_view(&t1)["records"].to_string();
+    assert!(
+        !records.contains("outside declared writes"),
+        "writing undeclared files is never a finding: {records}"
+    );
 }
 
 #[test]
