@@ -192,3 +192,72 @@ fn a_late_follower_gets_the_log_from_the_start_then_live() {
     assert_eq!(numbers, expected, "from the start, in order, none twice");
     assert!(seen.iter().any(|e| e["text"] == "first"));
 }
+
+/// A run's own Dispatch tools never ask, even in manual mode: the core
+/// already scopes them to its session and project. Only their exact names
+/// count; anything else still follows the run's mode.
+#[test]
+fn a_runs_own_dispatch_tools_never_ask_while_bash_and_near_misses_do() {
+    let repo = Repo::new("");
+    let task = repo.task("Look around", &["made.txt"]);
+    let own = ["run_list", "task_get", "inbox_read", "whoami"]
+        .map(|t| json!({ "mcp": t, "arguments": {}, "ask": true }));
+    let mut work: Vec<Value> = own.to_vec();
+    work.push(json!({ "mcp": "task_comment", "arguments": { "text": "looking" }, "ask": true }));
+    for tool in [
+        "mcp__dispatch__run_list_x",
+        "mcp__dispatchx__run_list",
+        "Bash",
+    ] {
+        work.push(json!({ "tool": tool, "input": { "command": "ls" }, "ask": true }));
+    }
+    work.push(json!({ "commit": "Nothing" }));
+    let id = repo.start(&task, "claude", &json!({ "work": work }), &json!({}));
+    for asked in [
+        "mcp__dispatch__run_list_x",
+        "mcp__dispatchx__run_list",
+        "Bash",
+    ] {
+        let gate = repo.wait_run(&id, |r| {
+            let s = repo.call("session.get", &json!({ "session": r["session"] }));
+            s["waitingOn"].as_str().is_some_and(|g| {
+                repo.call("gate.get", &json!({ "gate": g }))["gate"]["data"]["tool"] == asked
+            })
+        });
+        let gate = repo.call("session.get", &json!({ "session": gate["session"] }))["waitingOn"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
+    }
+    repo.wait_run(&id, |r| r["state"] != "working");
+    let log = repo.log_text(&id);
+    for tool in [
+        "run_list",
+        "task_get",
+        "inbox_read",
+        "whoami",
+        "task_comment",
+    ] {
+        assert!(log.contains(&format!("{tool} said:")), "{tool}: {log}");
+        assert!(!log.contains(&format!("{tool} was refused")), "{log}");
+    }
+    let asked: Vec<&str> = log
+        .lines()
+        .filter(|l| l.contains("asked a person"))
+        .collect();
+    assert_eq!(asked.len(), 3, "only the three that are not its own: {log}");
+    assert!(
+        !asked
+            .iter()
+            .any(|l| l.contains("use mcp__dispatch__run_list:")
+                || l.contains("mcp__dispatch__task")
+                || l.contains("mcp__dispatch__inbox")),
+        "{log}"
+    );
+    let comments = repo.task_view(&task)["records"].to_string();
+    assert!(
+        comments.contains("looking"),
+        "the comment landed: {comments}"
+    );
+}

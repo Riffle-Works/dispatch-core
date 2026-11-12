@@ -55,6 +55,14 @@ pub fn object(properties: &Value, required: &[&str]) -> Value {
 
 /// Every tool, in the order `tools/list` shows them.
 pub fn all() -> Vec<Tool> {
+    for_runs()
+        .into_iter()
+        .chain(super::overseer_tools::all())
+        .collect()
+}
+
+/// The tools every session gets, a run's agent included.
+fn for_runs() -> Vec<Tool> {
     [
         Tool {
             name: "whoami",
@@ -121,7 +129,6 @@ pub fn all() -> Vec<Tool> {
     ]
     .into_iter()
     .chain(super::run_tools::all())
-    .chain(super::overseer_tools::all())
     .collect()
 }
 
@@ -170,4 +177,31 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
         )
     });
     Ok(json!({ "team": null, "agents": agents }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// The runner lets a run call its own Dispatch tools without asking, by
+    /// a list it keeps itself: it must name exactly what this MCP gives a
+    /// run, its permission prompt aside.
+    #[test]
+    fn the_runners_allow_list_is_exactly_a_runs_tools() {
+        let given: BTreeSet<String> = super::for_runs()
+            .iter()
+            .filter(|t| t.name != "approve")
+            .map(|t| format!("mcp__dispatch__{}", t.name))
+            .collect();
+        let allowed: BTreeSet<String> = runner::policy::OWN_TOOLS
+            .iter()
+            .map(|t| (*t).to_owned())
+            .collect();
+        assert_eq!(given, allowed);
+        assert_eq!(
+            runner::claude::PROMPT_TOOL,
+            "mcp__dispatch__approve",
+            "the server is named `dispatch`"
+        );
+    }
 }

@@ -184,7 +184,7 @@ pub(crate) fn decide(
         approved: &run.approved_tools,
         rung,
     };
-    let decision = policy::decide(&call);
+    let decision = policy::decide_run(&call);
     // Declared files are advisory: a write they do not cover, once it may
     // go ahead, is recorded onto the task. One a person is asked about is
     // recorded when the run's diff is known.

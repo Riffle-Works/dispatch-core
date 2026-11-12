@@ -3,7 +3,8 @@
 //! The same decision answers Claude Code's `PreToolUse` hook (which sees
 //! every call), its permission prompt tool, and Codex's approval requests.
 //! The floor and the worktree are checked at every stage; the mode and the
-//! autonomy rung only decide calls the agent asked about. The task's
+//! autonomy rung only decide calls the agent asked about, except a run's
+//! own Dispatch tools ([`OWN_TOOLS`], [`decide_run`]), which never ask. The task's
 //! declared files decide nothing: they are advisory, and a write outside
 //! them is recorded onto the task (`scope`), never held.
 
@@ -68,6 +69,39 @@ const WRITE_TOOLS: &[&str] = &[
 ];
 /// Tools that run a shell command.
 const SHELL_TOOLS: &[&str] = &["Bash", "codex.commandExecution"];
+
+/// The Dispatch tools a run's agent calls without asking anyone, by the
+/// exact names Claude Code gives them (`mcp__dispatch__<tool>`): every tool
+/// `dispatch-core mcp` lists to a run except its permission prompt. The
+/// core scopes each to the run's session and project. Exact names only:
+/// another server's tool, or a name that merely starts like one, still asks.
+pub const OWN_TOOLS: &[&str] = &[
+    "mcp__dispatch__whoami",
+    "mcp__dispatch__session_label",
+    "mcp__dispatch__agent_list",
+    "mcp__dispatch__session_get",
+    "mcp__dispatch__msg_send",
+    "mcp__dispatch__msg_reply",
+    "mcp__dispatch__msg_thread",
+    "mcp__dispatch__gate_ask",
+    "mcp__dispatch__gate_get",
+    "mcp__dispatch__channel_join",
+    "mcp__dispatch__doc_list",
+    "mcp__dispatch__doc_read",
+    "mcp__dispatch__doc_search",
+    "mcp__dispatch__doc_save",
+    "mcp__dispatch__doc_link",
+    "mcp__dispatch__memory_search",
+    "mcp__dispatch__memory_read",
+    "mcp__dispatch__memory_save",
+    "mcp__dispatch__inbox_read",
+    "mcp__dispatch__task_get",
+    "mcp__dispatch__task_list",
+    "mcp__dispatch__task_comment",
+    "mcp__dispatch__run_list",
+    "mcp__dispatch__record_evidence",
+    "mcp__dispatch__record_mutation",
+];
 
 /// The command a shell call runs, as one string.
 fn command_of(input: &Value) -> Option<String> {
@@ -211,6 +245,16 @@ pub fn decide(c: &Call<'_>) -> Decision {
     )
 }
 
+/// Decide one call a run's agent makes: as [`decide`], except that its own
+/// Dispatch tools never ask. The Overseer's agent is decided by [`decide`]
+/// alone: its Dispatch tools that write ask its person.
+pub fn decide_run(c: &Call<'_>) -> Decision {
+    if c.stage == Stage::Approval && c.phase != Phase::Review && OWN_TOOLS.contains(&c.tool) {
+        return Decision::Allow;
+    }
+    decide(c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +339,46 @@ mod tests {
         let mut r = call("Write", &ls, Stage::Hook);
         r.phase = Phase::Review;
         assert!(matches!(decide(&r), Decision::Deny(_)));
+    }
+
+    #[test]
+    fn a_runs_own_dispatch_tools_never_ask_and_near_misses_do() {
+        let none = json!({});
+        for tool in ["mcp__dispatch__run_list", "mcp__dispatch__task_comment"] {
+            assert_eq!(
+                decide_run(&call(tool, &none, Stage::Approval)),
+                Decision::Allow
+            );
+            assert!(
+                matches!(
+                    decide(&call(tool, &none, Stage::Approval)),
+                    Decision::Gate { .. }
+                ),
+                "only a run's own: {tool}"
+            );
+        }
+        for tool in [
+            "mcp__dispatch__run_list_x",
+            "mcp__dispatchx__run_list",
+            "mcp__other__run_list",
+            "mcp__dispatch__approve",
+            "mcp__dispatch__overseer_act",
+            "mcp__dispatch__",
+            "run_list",
+        ] {
+            assert!(
+                matches!(
+                    decide_run(&call(tool, &none, Stage::Approval)),
+                    Decision::Gate { .. }
+                ),
+                "{tool}"
+            );
+        }
+        let mut review = call("mcp__dispatch__run_list", &none, Stage::Approval);
+        review.phase = Phase::Review;
+        assert!(
+            matches!(decide(&review), Decision::Deny(_)),
+            "a review asks nothing"
+        );
     }
 }
