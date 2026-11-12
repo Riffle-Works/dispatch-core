@@ -95,7 +95,7 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::Changed { id, .. }
         | HomeEvent::Removed { id, .. }
         | HomeEvent::Appended { id, .. } => id,
-        HomeEvent::ClaimGranted { claim } => &claim.task,
+        HomeEvent::ClaimGranted { claim, .. } => &claim.task,
         HomeEvent::ClaimReleased { task, .. } => task,
         HomeEvent::HomeMoved { .. }
         | HomeEvent::Doc { .. }
@@ -147,9 +147,10 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
         }
         Refusal::UnknownTask { .. } => "the task no longer exists".to_owned(),
         Refusal::Held { holder } => format!("`{}` holds the task", holder.holder),
+        // Only an older build refuses this way; overlap is advisory now.
         Refusal::Overlap { holder, paths } => {
             format!(
-                "task {} declares the same paths: {}",
+                "an older core refused it because task {} declares the same paths: {}",
                 holder.task,
                 paths.join(", ")
             )

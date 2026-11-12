@@ -128,7 +128,7 @@ Commands:
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
   dispatch-core sync take               Make this core the one that syncs the project.
   dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
-  dispatch-core task claim              Claim a task for a holder, declaring the paths it will change.
+  dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
   dispatch-core task get                Show a task, with its records.
@@ -2062,15 +2062,15 @@ Calls `task.append`. Add --json for the raw result.
 ```text
 Usage: dispatch-core task claim <id> [--project <string>] --holder <string> [--writes <array>] [--cid <string>]
 
-Claim a task for a holder, declaring the paths it will change.
+Claim a task for a holder, declaring the paths it expects to change.
 
-Refused when someone else holds the task or another claim declares an overlapping path.
+Refused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.
 
 Inputs:
   --project        optional. 
   <id>             required. 
   --holder         required. Who holds it: a session id, or a name.
-  --writes         optional. Paths the holder will change. Refused if another claim declares an overlapping path. None: the claim holds only its task.
+  --writes         optional. Paths the holder expects to change. Advisory: another claim declaring an overlapping path is reported in `overlaps`, never refused. None: the claim holds only its task.
   --cid            optional. 
 
 Calls `task.claim`. Add --json for the raw result.

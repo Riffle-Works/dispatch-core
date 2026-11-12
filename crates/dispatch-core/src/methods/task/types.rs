@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use home::model::Fields;
 use home::next::Ranked;
 use home::rules::ReleaseReason;
-use home::{Claim, FieldState, Record};
+use home::{Claim, ClaimOverlap, FieldState, Record};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -162,8 +162,9 @@ pub struct ClaimParams {
     pub id: String,
     /// Who holds it: a session id, or a name.
     pub holder: String,
-    /// Paths the holder will change. Refused if another claim declares an
-    /// overlapping path. None: the claim holds only its task.
+    /// Paths the holder expects to change. Advisory: another claim declaring
+    /// an overlapping path is reported in `overlaps`, never refused. None: the
+    /// claim holds only its task.
     pub writes: Option<Vec<String>>,
     pub cid: Option<String>,
 }
@@ -263,6 +264,21 @@ pub struct TaskRemovedEvent {
 pub struct ClaimGrantedEvent {
     pub project: String,
     pub claim: Claim,
+    /// Other claims whose declared paths overlap this one's: those tasks may
+    /// conflict when they merge. Information only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub overlaps: Vec<ClaimOverlap>,
+}
+
+/// A granted claim, with the other claims its declared paths overlap.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Claimed {
+    #[serde(flatten)]
+    pub claim: Claim,
+    /// Other claims whose declared paths overlap this one's: those tasks may
+    /// conflict when they merge. Information only.
+    pub overlaps: Vec<ClaimOverlap>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

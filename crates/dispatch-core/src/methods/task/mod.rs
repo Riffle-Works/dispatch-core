@@ -28,10 +28,10 @@ use board::{Board, applied, cid_or_new};
 use handlers::{append, create, import, matches, set};
 use render::{render_full, render_list, render_next, render_one};
 use types::{
-    AppendParams, ClaimGrantedEvent, ClaimParams, ClaimReleasedEvent, CommentParams, CreateParams,
-    GetParams, HomeMovedEvent, ListParams, NextList, NextParams, ProjectClaim, ReleaseParams,
-    Released, RemoveParams, Removed, SetParams, TaskAppendedEvent, TaskFieldsEvent, TaskList,
-    TaskRemovedEvent, TaskView, view,
+    AppendParams, ClaimGrantedEvent, ClaimParams, ClaimReleasedEvent, Claimed, CommentParams,
+    CreateParams, GetParams, HomeMovedEvent, ListParams, NextList, NextParams, ProjectClaim,
+    ReleaseParams, Released, RemoveParams, Removed, SetParams, TaskAppendedEvent, TaskFieldsEvent,
+    TaskList, TaskRemovedEvent, TaskView, view,
 };
 
 /// Every task method takes a project, which the CLI fills from the working
@@ -212,6 +212,33 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
     );
 }
 
+/// A claim as the CLI prints it: who holds it, then each overlap.
+fn render_claimed(v: &Value) -> String {
+    let strs = |v: &Value| -> String {
+        let all: Vec<&str> = v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        all.join(", ")
+    };
+    let mut lines = vec![format!(
+        "{} holds {}.",
+        v["holder"].as_str().unwrap_or(""),
+        v["task"].as_str().unwrap_or("")
+    )];
+    lines.extend(v["overlaps"].as_array().into_iter().flatten().map(|o| {
+        format!(
+            "May conflict with {} (held by {}): {}",
+            o["task"].as_str().unwrap_or(""),
+            o["holder"].as_str().unwrap_or(""),
+            strs(&o["paths"])
+        )
+    }));
+    lines.join("\n")
+}
+
 /// Claims, and copying an old board in.
 fn register_claims(table: &mut MethodTable, board: &Board) {
     let b = board.clone();
@@ -219,8 +246,10 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
         table,
         method(
             "task.claim",
-            "Claim a task for a holder, declaring the paths it will change.\n\nRefused when \
-             someone else holds the task or another claim declares an overlapping path.",
+            "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused \
+             only when someone else holds the task. Declared paths are advisory: other claims \
+             whose paths overlap are listed in `overlaps`, so their Overseers know the tasks \
+             may conflict when they merge.",
             move |ctx, p: ClaimParams| {
                 let project = Board::project(ctx, &p.project)?;
                 b.check_holder(ctx, &p.holder)?;
@@ -232,23 +261,19 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
                 applied(b.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
                 ctx.kernel.read(|conn| {
                     b.read(conn, &project, |state, _| {
-                        state
+                        let claim = state
                             .claims
                             .get(&p.id)
                             .cloned()
-                            .ok_or_else(|| RpcError::internal("the claim was not kept"))
+                            .ok_or_else(|| RpcError::internal("the claim was not kept"))?;
+                        let overlaps = state.overlaps(&claim.task, &claim.writes);
+                        Ok(Claimed { claim, overlaps })
                     })
                 })
             },
         )
         .positional(&["id"])
-        .render(|v| {
-            format!(
-                "{} holds {}.",
-                v["holder"].as_str().unwrap_or(""),
-                v["task"].as_str().unwrap_or("")
-            )
-        }),
+        .render(render_claimed),
     );
     let b = board.clone();
     add_open(

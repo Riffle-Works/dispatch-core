@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use home::model::Fields;
 use home::rules::ReleaseReason;
-use home::{Ack, Command, HomeEvent, HomeRules, Refusal};
+use home::{Ack, ClaimOverlap, Command, HomeEvent, HomeRules, Refusal};
 use sequence::{Sequencer, Submitted};
 use serde_json::{Value, json};
 
@@ -269,21 +269,35 @@ fn the_first_claim_wins_and_the_second_is_told_who_holds_it() {
 }
 
 #[test]
-fn a_claim_whose_paths_overlap_another_task_is_refused_with_the_paths() {
+fn a_claim_whose_paths_overlap_another_task_is_granted_and_names_the_overlap() {
     let mut b = claims_board();
     b.claim("t-12", "a1", &["src/team/**"]);
     let ack = b.claim("t-15", "b1", &["src/team/routes.ts", "docs/a.md"]);
-    let Ack::Refused(Refusal::Overlap { holder, paths }) = ack else {
-        panic!("{ack:?}")
+    assert!(matches!(ack, Ack::Applied { .. }), "{ack:?}");
+    let Some(HomeEvent::ClaimGranted { claim, overlaps }) = b.events.last() else {
+        panic!("{:?}", b.events.last())
     };
+    assert_eq!(claim.task, "t-15");
     assert_eq!(
-        (holder.task.as_str(), paths),
-        ("t-12", vec!["src/team/routes.ts".to_owned()])
+        overlaps,
+        &vec![ClaimOverlap {
+            task: "t-12".into(),
+            holder: "a1".into(),
+            paths: vec!["src/team/routes.ts".into()],
+        }]
     );
     assert!(matches!(
         b.claim("t-20", "b1", &["docs/**"]),
         Ack::Applied { .. }
     ));
+    let Some(HomeEvent::ClaimGranted { overlaps, .. }) = b.events.last() else {
+        panic!()
+    };
+    assert_eq!(overlaps[0].task, "t-15", "docs/a.md overlaps docs/**");
+    assert!(
+        b.log.check_replay().is_ok(),
+        "replay reaches the same board"
+    );
 }
 
 #[test]

@@ -63,13 +63,15 @@ pub fn refused(refusal: Refusal) -> RpcError {
             holder.holder, holder.task
         ))
         .hint("Wait for it to be released, or pick other work."),
+        // Retired: only an ack stored by an older build carries it.
         Refusal::Overlap { holder, paths } => RpcError::conflict(format!(
-            "task {} (held by `{}`) declares paths you would write: {}",
+            "an older core refused this claim: task {} (held by `{}`) declares paths you would \
+             write: {}",
             holder.task,
             holder.holder,
             paths.join(", ")
         ))
-        .hint("Narrow `writes`, or wait for that claim to end."),
+        .hint("Claim again: overlapping paths no longer refuse a claim."),
         Refusal::NotHolder => RpcError::conflict("only the holder can release a claim"),
         Refusal::NotLead { lead } => RpcError::conflict(match lead {
             Some(l) => format!("core `{}` leads this project, not this one", l.core),
@@ -167,11 +169,12 @@ pub fn emit(
                     rev,
                 },
             )?,
-            HomeEvent::ClaimGranted { claim } => w.emit(
+            HomeEvent::ClaimGranted { claim, overlaps } => w.emit(
                 "claim.granted",
                 &ClaimGrantedEvent {
                     project: p.clone(),
                     claim,
+                    overlaps,
                 },
             )?,
             HomeEvent::ClaimReleased {

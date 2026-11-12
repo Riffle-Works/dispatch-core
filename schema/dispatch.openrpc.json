@@ -20898,8 +20898,8 @@
     },
     {
       "name": "task.claim",
-      "summary": "Claim a task for a holder, declaring the paths it will change.",
-      "description": "Claim a task for a holder, declaring the paths it will change.\n\nRefused when someone else holds the task or another claim declares an overlapping path.",
+      "summary": "Claim a task for a holder, declaring the paths it expects to change.",
+      "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -20936,7 +20936,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Paths the holder will change. Refused if another claim declares an\noverlapping path. None: the claim holds only its task."
+            "description": "Paths the holder expects to change. Advisory: another claim declaring\nan overlapping path is reported in `overlaps`, never refused. None: the\nclaim holds only its task."
           }
         },
         {
@@ -20979,6 +20979,34 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
+            },
+            "overlaps": {
+              "type": "array",
+              "items": {
+                "description": "Another claim whose declared paths overlap a claim's: the two tasks may\nconflict when they merge. Information only; it never refuses a claim.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "holder": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "description": "This claim's paths that can touch a path the other declares.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "task",
+                  "holder",
+                  "paths"
+                ]
+              },
+              "description": "Other claims whose declared paths overlap this one's: those tasks may\nconflict when they merge. Information only."
             }
           },
           "required": [
@@ -20987,10 +21015,11 @@
             "actor",
             "writes",
             "sinceMs",
-            "seq"
+            "seq",
+            "overlaps"
           ],
-          "description": "Who holds a task, and which paths they declared they will write.",
-          "title": "Claim"
+          "description": "A granted claim, with the other claims its declared paths overlap.",
+          "title": "Claimed"
         }
       }
     },
@@ -25081,11 +25110,40 @@
               "seq"
             ],
             "description": "Who holds a task, and which paths they declared they will write."
+          },
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "description": "Another claim whose declared paths overlap a claim's: the two tasks may\nconflict when they merge. Information only; it never refuses a claim.",
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "holder": {
+                  "type": "string"
+                },
+                "paths": {
+                  "description": "This claim's paths that can touch a path the other declares.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "task",
+                "holder",
+                "paths"
+              ]
+            },
+            "description": "Other claims whose declared paths overlap this one's: those tasks may\nconflict when they merge. Information only."
           }
         },
         "required": [
           "project",
-          "claim"
+          "claim",
+          "overlaps"
         ],
         "title": "ClaimGrantedEvent"
       }

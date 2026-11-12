@@ -12,6 +12,6 @@ pub mod rules;
 mod shared;
 
 pub use rules::{
-    Ack, Board, Claim, Command, FieldState, HomeAt, HomeEvent, HomeRules, Record, Refusal, Syncer,
-    Task,
+    Ack, Board, Claim, ClaimOverlap, Command, FieldState, HomeAt, HomeEvent, HomeRules, Record,
+    Refusal, Syncer, Task,
 };
