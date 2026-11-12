@@ -183,25 +183,9 @@ pub async fn pull(
             return Ok(());
         }
         for entry in entries {
-            let sealed: Sealed = serde_json::from_value(entry.command.clone())
-                .map_err(|e| RpcError::internal(format!("entry: {e}")))?;
-            let plain =
-                open_sealed(pipe, secrets, &me, list, project, &sealed, entry.at_ms).await?;
-            let payload: Payload = serde_json::from_slice(&plain)
-                .map_err(|e| RpcError::internal(format!("payload: {e}")))?;
-            if payload.rules > HomeRules::VERSION {
-                mark_newer(kernel, &project.local, payload.rules)?;
-                return Err(RpcError::new(
-                    ErrorKind::Incompatible,
-                    "this project has changes from newer rules",
-                ));
-            }
-            let opened = Entry {
-                n: entry.n,
-                cid: payload.cid,
-                at_ms: entry.at_ms,
-                actor: payload.actor,
-                command: payload.command,
+            let opened = match clear_fact(&entry) {
+                Some(kept) => kept,
+                None => open_entry(pipe, secrets, &me, list, project, kernel, &entry).await?,
             };
             apply(kernel, homes, &project.local, &opened)?;
             if entry.n.is_multiple_of(SNAPSHOT_EVERY) {
@@ -209,6 +193,48 @@ pub async fn pull(
             }
         }
     }
+}
+
+/// A fact the server wrote in the clear (`{"clear": …}`) rather than a
+/// sealed change: kept in its place as a `Clear` command, never opened.
+fn clear_fact(entry: &Entry) -> Option<Entry> {
+    let fact = entry.command.as_object()?.get("clear")?;
+    let command = serde_json::to_value(Command::Clear { fact: fact.clone() }).ok()?;
+    Some(Entry {
+        command,
+        ..entry.clone()
+    })
+}
+
+/// Open one sealed entry into the change it carries.
+async fn open_entry(
+    pipe: &mut Pipe,
+    secrets: &Secrets,
+    me: &DeviceKeys,
+    list: &Roster,
+    project: &SealedProject,
+    kernel: &Kernel,
+    entry: &Entry,
+) -> Result<Entry, RpcError> {
+    let sealed: Sealed = serde_json::from_value(entry.command.clone())
+        .map_err(|e| RpcError::internal(format!("entry: {e}")))?;
+    let plain = open_sealed(pipe, secrets, me, list, project, &sealed, entry.at_ms).await?;
+    let payload: Payload =
+        serde_json::from_slice(&plain).map_err(|e| RpcError::internal(format!("payload: {e}")))?;
+    if payload.rules > HomeRules::VERSION {
+        mark_newer(kernel, &project.local, payload.rules)?;
+        return Err(RpcError::new(
+            ErrorKind::Incompatible,
+            "this project has changes from newer rules",
+        ));
+    }
+    Ok(Entry {
+        n: entry.n,
+        cid: payload.cid,
+        at_ms: entry.at_ms,
+        actor: payload.actor,
+        command: payload.command,
+    })
 }
 
 fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(), RpcError> {
@@ -372,4 +398,34 @@ pub async fn sync(
         )
         .map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clear_entry_is_kept_unopened_and_a_sealed_one_is_not_taken_for_it() {
+        let entry = Entry {
+            n: 7,
+            cid: "fact-1".into(),
+            at_ms: 5,
+            actor: "server".into(),
+            command: json!({ "clear": { "kind": "device.silent", "devices": ["k1"] } }),
+        };
+        let kept = clear_fact(&entry).unwrap();
+        assert_eq!((kept.n, kept.at_ms, kept.cid.as_str()), (7, 5, "fact-1"));
+        let command: Command = serde_json::from_value(kept.command).unwrap();
+        assert_eq!(
+            command,
+            Command::Clear {
+                fact: json!({ "kind": "device.silent", "devices": ["k1"] })
+            }
+        );
+        let sealed = Entry {
+            command: json!({ "header": {}, "nonce": "", "ct": "", "sig": "" }),
+            ..entry
+        };
+        assert!(clear_fact(&sealed).is_none());
+    }
 }

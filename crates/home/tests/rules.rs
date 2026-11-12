@@ -415,3 +415,23 @@ fn replaying_any_recorded_log_reproduces_the_stored_state() {
     assert_eq!(reopened.state(), &state);
     reopened.check_replay().unwrap();
 }
+
+#[test]
+fn a_clear_fact_keeps_its_place_in_the_line_and_changes_nothing() {
+    let mut b = Board::new();
+    b.create("t-1", json!({ "title": "A" }));
+    let before = b.log.state().clone();
+    let events = b.events.len();
+    let out = b.send_as(
+        "fact-1",
+        "server",
+        &Command::Clear {
+            fact: json!({ "kind": "device.silent", "devices": ["k1"] }),
+        },
+    );
+    assert!(matches!(out.ack, Ack::Applied { .. }), "{:?}", out.ack);
+    assert_eq!(b.log.state(), &before);
+    assert_eq!(b.events.len(), events, "no events");
+    assert_eq!(b.log.last(), 2, "it holds its number");
+    b.log.check_replay().unwrap();
+}
