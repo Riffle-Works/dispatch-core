@@ -1,0 +1,414 @@
+{
+  "openrpc": "1.3.2",
+  "info": {
+    "title": "Dispatch core",
+    "version": "1"
+  },
+  "methods": [
+    {
+      "name": "core.status",
+      "summary": "Show what is running and since when.",
+      "description": "Show what is running and since when.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The program serving this API."
+            },
+            "version": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string",
+              "description": "The `DISPATCH_SESSION` it serves."
+            },
+            "pid": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Its process id."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The last event in its log."
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "session",
+            "pid",
+            "startedAtMs",
+            "seq"
+          ],
+          "description": "What `core.status` reports.",
+          "title": "CoreStatus"
+        }
+      }
+    },
+    {
+      "name": "core.stop",
+      "summary": "Stop the core.",
+      "description": "Stop the core.\n\nIt answers first, then closes every connection and exits. The next command starts it again.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "stopping": {
+              "type": "boolean",
+              "description": "Always true: the core answers, then stops."
+            }
+          },
+          "required": [
+            "stopping"
+          ],
+          "title": "Stopping"
+        }
+      }
+    },
+    {
+      "name": "events.subscribe",
+      "summary": "Follow every change: a snapshot now, then each event in order.",
+      "description": "Follow every change: a snapshot now, then each event in order.\n\nAnswers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The last event the snapshot includes."
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "A registered project.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Stable id, such as `p-3f9a1c`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Unique on this machine. Defaults to the folder's name.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "The folder, absolute and with symlinks resolved.",
+                    "type": "string"
+                  },
+                  "addedAtMs": {
+                    "description": "When it was added, in milliseconds since the Unix epoch.",
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "path",
+                  "addedAtMs"
+                ]
+              },
+              "title": "Array_of_Project"
+            }
+          },
+          "required": [
+            "seq",
+            "projects"
+          ]
+        }
+      }
+    },
+    {
+      "name": "project.add",
+      "summary": "Register a folder as a project.",
+      "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's folder. Relative paths are resolved against the\ncaller's working directory before they are sent."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A name for it. Defaults to the folder's name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `p-3f9a1c`."
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique on this machine. Defaults to the folder's name."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder, absolute and with symlinks resolved."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it was added, in milliseconds since the Unix epoch."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "addedAtMs"
+          ],
+          "description": "A registered project.",
+          "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.list",
+      "summary": "List registered projects.",
+      "description": "List registered projects.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "A registered project.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Stable id, such as `p-3f9a1c`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Unique on this machine. Defaults to the folder's name.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "The folder, absolute and with symlinks resolved.",
+                    "type": "string"
+                  },
+                  "addedAtMs": {
+                    "description": "When it was added, in milliseconds since the Unix epoch.",
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "path",
+                  "addedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "title": "ProjectList"
+        }
+      }
+    },
+    {
+      "name": "project.remove",
+      "summary": "Unregister a project. Its folder is left untouched.",
+      "description": "Unregister a project. Its folder is left untouched.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id, name or path."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `p-3f9a1c`."
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique on this machine. Defaults to the folder's name."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder, absolute and with symlinks resolved."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it was added, in milliseconds since the Unix epoch."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "addedAtMs"
+          ],
+          "description": "A registered project.",
+          "title": "Project"
+        }
+      }
+    }
+  ],
+  "x-events": [
+    {
+      "name": "project.added",
+      "summary": "A project was registered.",
+      "description": "A project was registered.",
+      "apply": "Append `project` to `projects`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable id, such as `p-3f9a1c`."
+              },
+              "name": {
+                "type": "string",
+                "description": "Unique on this machine. Defaults to the folder's name."
+              },
+              "path": {
+                "type": "string",
+                "description": "The folder, absolute and with symlinks resolved."
+              },
+              "addedAtMs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "When it was added, in milliseconds since the Unix epoch."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path",
+              "addedAtMs"
+            ],
+            "description": "A registered project."
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "ProjectAdded"
+      }
+    },
+    {
+      "name": "project.removed",
+      "summary": "A project was unregistered.",
+      "description": "A project was unregistered.",
+      "apply": "Remove the project whose `id` matches from `projects`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The removed project's id."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ProjectRemoved"
+      }
+    }
+  ],
+  "x-error-kinds": [
+    {
+      "kind": "parse",
+      "code": -32700,
+      "exitCode": 65
+    },
+    {
+      "kind": "invalid_request",
+      "code": -32600,
+      "exitCode": 65
+    },
+    {
+      "kind": "method_not_found",
+      "code": -32601,
+      "exitCode": 64
+    },
+    {
+      "kind": "invalid_params",
+      "code": -32602,
+      "exitCode": 64
+    },
+    {
+      "kind": "not_found",
+      "code": -32001,
+      "exitCode": 66
+    },
+    {
+      "kind": "conflict",
+      "code": -32002,
+      "exitCode": 73
+    },
+    {
+      "kind": "unavailable",
+      "code": -32003,
+      "exitCode": 69
+    },
+    {
+      "kind": "incompatible",
+      "code": -32004,
+      "exitCode": 78
+    },
+    {
+      "kind": "internal",
+      "code": -32603,
+      "exitCode": 70
+    }
+  ]
+}

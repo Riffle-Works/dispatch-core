@@ -2,6 +2,8 @@
 
 mod client;
 mod connect;
+#[cfg(test)]
+mod generated;
 mod lifecycle;
 mod methods;
 mod paths;
@@ -70,6 +72,11 @@ fn run(args: &[String]) -> Result<(), RpcError> {
                 _ => return Err(RpcError::invalid_params("usage: core logs [--lines <n>]")),
             };
             println!("{}", lifecycle::log_tail(&Paths::from_env()?, lines)?);
+            Ok(())
+        }
+        ["schema"] => {
+            let doc = methods::openrpc();
+            println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
             Ok(())
         }
         ["connect"] => {
