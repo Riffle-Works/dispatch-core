@@ -1,4 +1,5 @@
-//! `overseer.editTask`, `overseer.messageRun` and `overseer.sendAsPerson`:
+//! `overseer.editTask`, `overseer.messageRun`, `overseer.sendAsPerson` and
+//! `overseer.sendBack`:
 //! the Overseer doing what its person can about work. Each is an action
 //! like `overseer.act`'s, with its own inputs, so the agent's tools say
 //! exactly what each takes; consent and gates are the same (`consent`).
@@ -36,6 +37,18 @@ struct MessageRunParams {
     body: String,
     /// Why, for the person deciding when it asks them.
     why: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SendBackParams {
+    /// The project: its id or name.
+    project: String,
+    /// The run whose agent goes back to work.
+    run: String,
+    /// What to fix. Its agent is given this, with what failed when its
+    /// checks did.
+    why: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -113,6 +126,27 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     body: Some(p.body),
                     why: p.why,
                     ..ActParams::of("send-as-person", &p.project)
+                };
+                ask_to_act(&b, ctx, &asked)
+            },
+        )
+        .access(Access::Overseer),
+    );
+    let b = board.clone();
+    table.add(
+        method(
+            "overseer.sendBack",
+            "Send a run's agent back to fix something: for a run whose checks failed, or \
+             whose pull request is open or that is ready. Its session resumes with `why`, \
+             and what failed when its checks did; its new commits go through the checks \
+             again and update its pull request.\n\nTaken at once when its person is the \
+             one asking, asked for it in their own words this turn, or granted `send-back`; \
+             otherwise it waits on them through a gate: `queued`, not done.",
+            move |ctx, p: SendBackParams| {
+                let asked = ActParams {
+                    run: Some(p.run),
+                    why: Some(p.why),
+                    ..ActParams::of("send-back", &p.project)
                 };
                 ask_to_act(&b, ctx, &asked)
             },

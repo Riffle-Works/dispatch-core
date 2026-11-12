@@ -97,16 +97,11 @@ pub(crate) fn resume_answered(runner: &Runner, kernel: &Kernel) -> Result<(), Rp
             spec.current = prompt;
             store::save_spec(w.conn(), &run.id, &spec)
         })?;
-        // What an answer leads to does not depend on the project's policy.
-        let policy = crate::model::Policy {
-            fix_cap: 0,
-            auto_merge: false,
-        };
         runner.update(kernel, &run.id, |r| {
             if r.state != RunState::Waiting {
                 return Ok(());
             }
-            let (state, action) = crate::model::advance(r, &Step::Answered, policy);
+            let (state, action) = crate::model::advance(r, &Step::Answered);
             r.state = state;
             r.pending = Some(action);
             r.asked.clear();

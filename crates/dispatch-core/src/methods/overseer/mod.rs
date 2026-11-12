@@ -82,6 +82,7 @@ pub const ACTIONS: &[&str] = &[
     "edit-task",
     "message-run",
     "send-as-person",
+    "send-back",
 ];
 
 #[derive(Debug, Serialize, JsonSchema)]

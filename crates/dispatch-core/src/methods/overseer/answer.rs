@@ -29,10 +29,13 @@ struct AnswerParams {
     /// waiting that takes `choice` ("merge it" with one run ready); refused
     /// when more than one does.
     item: Option<String>,
-    /// One of its `choices`: a gate's own (`approve`, `deny`, …), `merge`
-    /// or `dismiss` for a run ready to merge, `retry` or `dismiss` for a
-    /// failed one, `reply` for a question, `approve` or `deny` for a
-    /// departure.
+    /// One of its `choices`: a gate's own (`approve`, `deny`, …); `merge`
+    /// or `dismiss` for a run's open pull request or a run ready to merge
+    /// (GitHub merges a pull request when its protection allows; otherwise
+    /// tell your person to merge it on GitHub); `send-back` or `dismiss` for
+    /// a run whose checks failed (`body` says what to fix); `retry` or
+    /// `dismiss` for a failed run or a closed pull request; `dismiss` for
+    /// news; `reply` for a question; `approve` or `deny` for a departure.
     choice: String,
     /// A note with the answer; the reply itself for a question.
     body: Option<String>,
@@ -84,11 +87,31 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("{} is answered", w.item))
         }
-        ("review", _) => {
-            kernel.call(operator(), "run.merge", json!({ "run": w.item }))?;
-            Ok(format!("run {} is merging", w.item))
+        ("review" | "pr", _) => {
+            let run = kernel.call(operator(), "run.merge", json!({ "run": w.item }))?;
+            if run["state"] == "landed" {
+                Ok(format!("run {} merged", w.item))
+            } else {
+                Ok(format!(
+                    "run {} is opening its pull request or merging",
+                    w.item
+                ))
+            }
         }
-        ("failed", _) => {
+        ("checks-failed", _) => {
+            let why = p
+                .body
+                .as_deref()
+                .filter(|b| !b.trim().is_empty())
+                .unwrap_or("its checks failed; make them pass");
+            kernel.call(
+                operator(),
+                "run.sendBack",
+                json!({ "run": w.item, "why": why }),
+            )?;
+            Ok(format!("run {} is sent back", w.item))
+        }
+        ("failed" | "closed", _) => {
             let old = kernel.read(|c| runner::store::find(c, &w.item))?;
             let run = start_run(
                 kernel,
@@ -138,10 +161,17 @@ fn whose(ctx: &Ctx<'_>) -> Result<(Consent, Option<String>), RpcError> {
 fn pick(items: Vec<Waiting>, p: &AnswerParams) -> Result<Waiting, RpcError> {
     let listed = || "`overseer.attention` lists what is, by `item`.";
     if let Some(item) = &p.item {
-        return items.into_iter().find(|w| w.item == *item).ok_or_else(|| {
-            RpcError::not_found(format!("nothing waiting on your person is `{item}`"))
-                .hint(listed())
-        });
+        // One run can wait in more than one way: take the one that takes
+        // the choice, else the first.
+        let mine: Vec<Waiting> = items.into_iter().filter(|w| w.item == *item).collect();
+        let takes = mine.iter().position(|w| w.choices.contains(&p.choice));
+        return takes
+            .or((!mine.is_empty()).then_some(0))
+            .map(|i| mine[i].clone())
+            .ok_or_else(|| {
+                RpcError::not_found(format!("nothing waiting on your person is `{item}`"))
+                    .hint(listed())
+            });
     }
     let mut takes: Vec<Waiting> = items
         .into_iter()
@@ -243,8 +273,8 @@ pub fn register(table: &mut MethodTable) {
     table.add(
         method(
             "overseer.answer",
-            "Answer something waiting on the person: a gate, a question, a run ready to \
-             merge or that failed, a teammate's departure.\n\nThe person's own answer: the \
+            "Answer something waiting on the person: a gate, a question, a run's pull \
+             request or failed checks, a run that failed, a teammate's departure.\n\nThe person's own answer: the \
              operator calls it, or the Overseer passes on what they said in this turn. It \
              never answers on the Overseer's own initiative, and never a gate the Overseer \
              raised.",

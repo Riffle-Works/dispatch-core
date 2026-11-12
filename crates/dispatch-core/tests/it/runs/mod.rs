@@ -41,12 +41,40 @@ pub struct Repo {
     pub session: Session,
     pub dir: PathBuf,
     pub origin: PathBuf,
+    /// The fake GitHub its project is connected to, when it is.
+    pub github: Option<crate::fake_github::GithubServer>,
 }
 
 impl Repo {
     /// `config` is written to `.dispatch/config.yml` and committed.
     pub fn new(config: &str) -> Repo {
-        let session = Session::new();
+        Repo::make(config, None)
+    }
+
+    /// The same, connected to a fake GitHub (`acme/app`), whose pull
+    /// requests are pushed to the bare `origin`.
+    pub fn with_github(config: &str) -> Repo {
+        let server = crate::fake_github::GithubServer::start();
+        let repo = Repo::make(config, Some(server));
+        repo.call(
+            "integrate.connect",
+            &json!({ "project": "p", "provider": "github", "token": "ghp_fake", "repo": "acme/app" }),
+        );
+        repo
+    }
+
+    /// The fake GitHub.
+    pub fn gh(&self) -> &integrate::fake::FakeGithub {
+        &self.github.as_ref().expect("a repo with GitHub").fake
+    }
+
+    fn make(config: &str, github: Option<crate::fake_github::GithubServer>) -> Repo {
+        let mut session = Session::new();
+        if let Some(g) = &github {
+            session
+                .env
+                .push(("DISPATCH_GITHUB_API".into(), g.url.clone()));
+        }
         let root = session.home.path().to_path_buf();
         let origin = root.join("origin.git");
         let dir = root.join("project");
@@ -75,6 +103,7 @@ impl Repo {
             session,
             dir,
             origin,
+            github,
         }
     }
 

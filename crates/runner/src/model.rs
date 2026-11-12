@@ -7,6 +7,14 @@ use serde::{Deserialize, Serialize};
 use crate::worktree::Worktree;
 
 /// Where a run is.
+///
+/// working → checking (the project's checks) → on a pass, `pr-open` (or
+/// `ready` when no pull request could be opened); on a failure,
+/// `checks-failed`, until the agent is sent back or a person takes it. An
+/// optional review sits between checking and opening. GitHub merges; the
+/// watch moves the run to `landed` or `closed`. Older states load as
+/// today's: `verifying` as `checking`, `queued` and `merging` as `ready`,
+/// `needs-person` as `stopped`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunState {
@@ -14,29 +22,36 @@ pub enum RunState {
     Starting,
     /// The agent is working on the task.
     Working,
-    /// A separate review of the diff is running.
-    Reviewing,
-    /// The agent is fixing what review or verify found.
+    /// The agent is resumed to fix something: it was sent back, or its pull
+    /// request had feedback.
     Fixing,
-    /// The project's verify steps are running against the worktree.
-    Verifying,
-    /// Reviewed and verified; waiting for a person to merge it.
-    Ready,
-    /// In the merge queue.
-    Queued,
-    /// Being rebased, verified and landed.
-    Merging,
-    /// On the origin branch; the task is closed.
-    Landed,
-    /// The agent failed, or a step could not run.
-    Failed,
-    /// Stopped by a person or by a cap.
-    Stopped,
-    /// The loop gave up; a person has the task.
-    NeedsPerson,
     /// The agent asked its person something and ended its turn; it goes on,
     /// resumed with the answer, once every question in `asked` is answered.
     Waiting,
+    /// The project's checks (`verifySteps`) are running in the worktree.
+    #[serde(alias = "verifying")]
+    Checking,
+    /// The checks failed. The Overseer sends the agent back
+    /// (`run.sendBack`) or brings it to its person; nothing happens alone.
+    ChecksFailed,
+    /// An optional review of the diff is running. Its verdict goes in the
+    /// pull request's description; it never blocks.
+    Reviewing,
+    /// Checks passed but no pull request is open: the project has no GitHub
+    /// connection, or opening one failed (`reason` says which).
+    #[serde(alias = "queued", alias = "merging")]
+    Ready,
+    /// Its pull request is open; the core watches it.
+    PrOpen,
+    /// Merged; the task is closed.
+    Landed,
+    /// Its pull request closed without merging; the task is ready again.
+    Closed,
+    /// The agent failed, or a step could not run.
+    Failed,
+    /// Stopped by a person.
+    #[serde(alias = "needs-person")]
+    Stopped,
 }
 
 impl RunState {
@@ -44,7 +59,7 @@ impl RunState {
     pub fn is_over(self) -> bool {
         matches!(
             self,
-            RunState::Landed | RunState::Failed | RunState::Stopped | RunState::NeedsPerson
+            RunState::Landed | RunState::Failed | RunState::Stopped | RunState::Closed
         )
     }
 }
@@ -57,7 +72,8 @@ pub enum Phase {
     Work,
     /// A separate agent reviewing the diff, read-only.
     Review,
-    /// The same agent, resumed, fixing findings (rounds 1 and up).
+    /// The same agent, resumed to fix what it was sent back for or what
+    /// its pull request's reviewers said (rounds 1 and up).
     Fix,
     /// The same agent, resumed with its person's answers to what it asked.
     Answer,
@@ -159,6 +175,19 @@ pub struct Run {
     pub landed_base: Option<String>,
     /// What the pipeline has yet to do for it; kept so a restart picks it up.
     pub pending: Option<Action>,
+    /// Its pull request, once opened.
+    #[serde(default)]
+    pub pr: Option<Pull>,
+    /// What the project's checks found the last time they ran.
+    #[serde(default)]
+    pub checks: Vec<Check>,
+    /// A person asked for a review (`run.review`); it runs after the next
+    /// checks pass, or now when the run is between turns.
+    #[serde(default)]
+    pub review_asked: bool,
+    /// The reviewer's verdict, for the pull request's description.
+    #[serde(default)]
+    pub verdict: Option<String>,
     /// What each agent session reported, behind `costUsd`, `turns` and
     /// `tokens`.
     pub usage: Usages,
@@ -166,6 +195,48 @@ pub struct Run {
     pub model: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+/// A run's pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Pull {
+    pub number: u64,
+    pub url: String,
+    /// The branch it merges into: the project's base, or a milestone's.
+    pub base: String,
+    /// `open`, `merged` or `closed`.
+    pub state: String,
+    /// The commit last pushed to it: what the checks ran on, and the head a
+    /// merge is pinned to.
+    pub pushed: String,
+    /// CI on `pushed`, as GitHub reports it: `pending`, `success` or
+    /// `failure`; none until there is any.
+    #[serde(default)]
+    pub ci: Option<String>,
+    /// The commit GitHub merged it as.
+    #[serde(default)]
+    pub merged_as: Option<String>,
+    /// Feedback (review, comment ids) already given to the agent.
+    #[serde(default)]
+    pub seen: Vec<String>,
+    pub opened_at_ms: i64,
+    /// When feedback last reached the agent.
+    #[serde(default)]
+    pub feedback_at_ms: Option<i64>,
+    /// Set when a merge was refused because the head moved since it was
+    /// looked at: the new head, until it is pushed through the checks again.
+    #[serde(default)]
+    pub moved_to: Option<String>,
+}
+
+/// One check's outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Check {
+    pub name: String,
+    pub command: String,
+    pub ok: bool,
 }
 
 /// What one agent session reported using, in total.
@@ -267,16 +338,23 @@ pub enum Step {
     Answered,
     /// Its person said something to the agent between turns.
     PersonSaid,
-    /// Review ended with this many findings that block the merge.
-    Reviewed { blocking: usize },
-    /// The verify steps ran.
-    Verified { ok: bool, failed: Option<String> },
-    /// A person approved the merge.
-    Approved,
-    /// The merge queue landed it.
-    Landed,
-    /// The merge queue could not rebase it cleanly.
-    Conflict { files: Vec<String> },
+    /// It was sent back to fix something (by the Overseer or a person), or
+    /// its pull request had feedback.
+    SentBack,
+    /// The checks ran; `review` when a review runs next.
+    Checked { ok: bool, review: bool },
+    /// The agent's turn left nothing new for its open pull request.
+    Unchanged,
+    /// The review ended; its verdict is on the run.
+    Reviewed,
+    /// Its pull request is open, opened or updated just now.
+    Opened,
+    /// No pull request could be opened.
+    NotOpened,
+    /// It merged: its pull request on GitHub, or into its base here.
+    Merged,
+    /// Its pull request closed without merging.
+    PrClosed,
 }
 
 /// What the pipeline does next.
@@ -284,109 +362,84 @@ pub enum Step {
 #[serde(rename_all = "camelCase", tag = "do")]
 pub enum Action {
     Nothing,
+    /// Run the project's checks (`verify` is its old name).
+    #[serde(alias = "verify")]
+    Check,
     Review,
-    /// Resume the agent with what to fix, as round `round`.
-    Fix {
-        round: u32,
-        why: String,
-    },
-    /// Read the finished review's findings and add the runner's own checks.
+    /// Read the finished review's verdict.
     Judge,
-    Verify,
-    /// Rebase, verify and land it (the merge queue's turn for this run).
-    Merge,
+    /// Push the branch, and open its pull request or update it.
+    Open,
+    /// Merge it into its base here, with no GitHub (`landing.local`).
+    MergeLocal,
+    /// Resume the agent with its person's answers or words.
+    Resume,
+    /// Resume the agent with what it was sent back to fix.
+    Rework,
     /// The run stopped: say why on the task and free its claim.
     Release {
         why: String,
     },
     /// Close the task and remove the worktree.
     Close,
-    /// Hand the task to a person, saying why.
-    ToPerson {
-        why: String,
-    },
-    /// Resume the agent with its person's answers (the phase's prompt).
-    Resume,
-}
-
-/// The settings [`advance`] needs.
-#[derive(Debug, Clone, Copy)]
-pub struct Policy {
-    pub fix_cap: u32,
-    /// Land on green without a person (rung 4).
-    pub auto_merge: bool,
+    /// Its pull request closed unmerged: the task is ready again.
+    Reopen,
+    /// Something the old review loop and merge queue had pending. Nothing
+    /// is done for it.
+    #[serde(other)]
+    Retired,
 }
 
 /// The next state and action once `step` happened to `run`.
-pub fn advance(run: &Run, step: &Step, policy: Policy) -> (RunState, Action) {
-    let send_back = |why: String| {
-        if run.round < policy.fix_cap {
-            (
-                RunState::Fixing,
-                Action::Fix {
-                    round: run.round + 1,
-                    why,
-                },
-            )
-        } else {
-            let why = format!(
-                "the fix loop stopped at its limit of {} rounds: {why}",
-                policy.fix_cap
-            );
-            (RunState::NeedsPerson, Action::ToPerson { why })
-        }
+pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
+    use RunState as S;
+    // A resumed agent is working on the task until it first finished, and
+    // fixing after.
+    let resumed = if run.round == 0 && run.pr.is_none() {
+        S::Working
+    } else {
+        S::Fixing
     };
     match (run.state, step) {
-        (RunState::Working | RunState::Fixing, Step::AgentDone { ok: true, .. }) => {
-            (RunState::Reviewing, Action::Review)
+        (S::Working | S::Fixing, Step::AgentDone { ok: true, .. }) => (S::Checking, Action::Check),
+        // Waiting is not a failure: the agent goes on where it was once
+        // answered.
+        (S::Working | S::Fixing, Step::Asked { questions }) if !questions.is_empty() => {
+            (S::Waiting, Action::Nothing)
         }
-        // Waiting is not a failure and spends no fix round: the agent goes
-        // on where it was once answered.
-        (RunState::Working | RunState::Fixing, Step::Asked { questions })
-            if !questions.is_empty() =>
-        {
-            (RunState::Waiting, Action::Nothing)
+        (S::Waiting, Step::Answered)
+        | (S::Waiting | S::Ready | S::PrOpen | S::ChecksFailed, Step::PersonSaid) => {
+            (resumed, Action::Resume)
         }
-        // A person's word between turns resumes the agent as an answer does;
-        // a ready run whose agent changes things goes back through review.
-        (RunState::Waiting, Step::Answered)
-        | (RunState::Waiting | RunState::Ready, Step::PersonSaid)
-            if run.round == 0 =>
-        {
-            (RunState::Working, Action::Resume)
+        (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
+        (S::Working | S::Fixing | S::Reviewing, Step::AgentDone { ok: false, .. }) => {
+            (S::Failed, Action::Nothing)
         }
-        (RunState::Waiting, Step::Answered)
-        | (RunState::Waiting | RunState::Ready, Step::PersonSaid) => {
-            (RunState::Fixing, Action::Resume)
-        }
+        (S::Checking, Step::Checked { ok: false, .. }) => (S::ChecksFailed, Action::Nothing),
         (
-            RunState::Working | RunState::Fixing | RunState::Reviewing,
-            Step::AgentDone { ok: false, .. },
-        ) => (RunState::Failed, Action::Nothing),
-        (RunState::Reviewing, Step::Reviewed { blocking: 0 }) => {
-            (RunState::Verifying, Action::Verify)
+            S::Checking,
+            Step::Checked {
+                ok: true,
+                review: true,
+            },
+        ) => (S::Reviewing, Action::Review),
+        (
+            S::Checking,
+            Step::Checked {
+                ok: true,
+                review: false,
+            },
+        )
+        | (S::Reviewing, Step::Reviewed) => (run.state, Action::Open),
+        (S::Checking, Step::Unchanged) => (S::PrOpen, Action::Nothing),
+        (S::Checking | S::Reviewing | S::Ready | S::PrOpen, Step::Opened) => {
+            (S::PrOpen, Action::Nothing)
         }
-        (RunState::Reviewing, Step::Reviewed { blocking }) => {
-            send_back(format!("review found {blocking} blocking finding(s)"))
+        (S::Checking | S::Reviewing | S::Ready | S::PrOpen, Step::NotOpened) => {
+            (S::Ready, Action::Nothing)
         }
-        (RunState::Verifying | RunState::Merging, Step::Verified { ok: false, failed }) => {
-            send_back(format!(
-                "verify step `{}` failed",
-                failed.as_deref().unwrap_or("?")
-            ))
-        }
-        (RunState::Verifying, Step::Verified { ok: true, .. }) if policy.auto_merge => {
-            (RunState::Queued, Action::Merge)
-        }
-        (RunState::Verifying, Step::Verified { ok: true, .. }) => {
-            (RunState::Ready, Action::Nothing)
-        }
-        (RunState::Ready, Step::Approved) => (RunState::Queued, Action::Merge),
-        (RunState::Merging, Step::Landed) => (RunState::Landed, Action::Close),
-        (RunState::Merging, Step::Conflict { files }) => send_back(format!(
-            "it no longer applies to its base: conflicts in {}",
-            files.join(", ")
-        )),
+        (state, Step::Merged) if !state.is_over() => (S::Landed, Action::Close),
+        (state, Step::PrClosed) if !state.is_over() => (S::Closed, Action::Reopen),
         (state, _) => (state, Action::Nothing),
     }
 }

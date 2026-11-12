@@ -1,7 +1,8 @@
-//! The run's rules: the fix loop's limit, the path to landing, and caps.
+//! The run's rules: checks, then a pull request; what sends it back; caps;
+//! and runs stored before landing went through pull requests.
 
 use runner::model::{
-    Action, Adapter, Caps, Mode, Policy, Run, RunState, Step, Usage, Usages, advance, reached,
+    Action, Adapter, Caps, Mode, Pull, Run, RunState, Step, Usage, Usages, advance, reached,
 };
 use runner::worktree::Worktree;
 
@@ -35,6 +36,10 @@ fn run(state: RunState, round: u32) -> Run {
         landed: None,
         landed_base: None,
         pending: None,
+        pr: None,
+        checks: Vec::new(),
+        review_asked: false,
+        verdict: None,
         usage: Usages::default(),
         model: None,
         created_at_ms: 0,
@@ -42,78 +47,123 @@ fn run(state: RunState, round: u32) -> Run {
     }
 }
 
-const POLICY: Policy = Policy {
-    fix_cap: 2,
-    auto_merge: false,
+fn pull() -> Pull {
+    Pull {
+        number: 7,
+        url: "u".into(),
+        base: "main".into(),
+        state: "open".into(),
+        pushed: "abc".into(),
+        ci: None,
+        merged_as: None,
+        seen: Vec::new(),
+        opened_at_ms: 0,
+        feedback_at_ms: None,
+        moved_to: None,
+    }
+}
+
+const DONE: Step = Step::AgentDone {
+    ok: true,
+    reason: None,
 };
 
 #[test]
-fn the_fix_loop_stops_at_its_limit_and_hands_the_task_to_a_person() {
-    let found = Step::Reviewed { blocking: 1 };
-    let (state, action) = advance(&run(RunState::Reviewing, 0), &found, POLICY);
-    assert_eq!(state, RunState::Fixing);
-    assert!(matches!(action, Action::Fix { round: 1, .. }));
-    let (state, _) = advance(&run(RunState::Reviewing, 1), &found, POLICY);
-    assert_eq!(state, RunState::Fixing);
-    let (state, action) = advance(&run(RunState::Reviewing, 2), &found, POLICY);
-    assert_eq!(state, RunState::NeedsPerson);
-    assert!(matches!(action, Action::ToPerson { why } if why.contains("limit of 2 rounds")));
-}
-
-#[test]
-fn a_clean_run_goes_review_verify_ready_and_lands_once_approved() {
-    let done = Step::AgentDone {
+fn a_finished_turn_is_checked_and_a_pass_opens_a_pull_request() {
+    assert_eq!(
+        advance(&run(RunState::Working, 0), &DONE),
+        (RunState::Checking, Action::Check)
+    );
+    let pass = Step::Checked {
         ok: true,
-        reason: None,
+        review: false,
     };
     assert_eq!(
-        advance(&run(RunState::Working, 0), &done, POLICY).0,
-        RunState::Reviewing
-    );
-    let clean = Step::Reviewed { blocking: 0 };
-    assert_eq!(
-        advance(&run(RunState::Reviewing, 0), &clean, POLICY).1,
-        Action::Verify
-    );
-    let green = Step::Verified {
-        ok: true,
-        failed: None,
-    };
-    assert_eq!(
-        advance(&run(RunState::Verifying, 0), &green, POLICY).0,
-        RunState::Ready
-    );
-    let auto = Policy {
-        auto_merge: true,
-        ..POLICY
-    };
-    assert_eq!(
-        advance(&run(RunState::Verifying, 0), &green, auto).1,
-        Action::Merge
+        advance(&run(RunState::Checking, 0), &pass),
+        (RunState::Checking, Action::Open)
     );
     assert_eq!(
-        advance(&run(RunState::Ready, 0), &Step::Approved, POLICY).1,
-        Action::Merge
+        advance(&run(RunState::Checking, 0), &Step::Opened),
+        (RunState::PrOpen, Action::Nothing)
     );
     assert_eq!(
-        advance(&run(RunState::Merging, 0), &Step::Landed, POLICY).1,
-        Action::Close
-    );
-    let conflict = Step::Conflict {
-        files: vec!["a".into()],
-    };
-    assert_eq!(
-        advance(&run(RunState::Merging, 0), &conflict, POLICY).0,
-        RunState::Fixing
+        advance(&run(RunState::Checking, 0), &Step::NotOpened),
+        (RunState::Ready, Action::Nothing)
     );
     assert_eq!(
-        advance(&run(RunState::Landed, 0), &Step::Approved, POLICY).1,
+        advance(&run(RunState::PrOpen, 0), &Step::Merged),
+        (RunState::Landed, Action::Close)
+    );
+    assert_eq!(
+        advance(&run(RunState::PrOpen, 0), &Step::PrClosed),
+        (RunState::Closed, Action::Reopen)
+    );
+    assert!(RunState::Closed.is_over());
+    assert_eq!(
+        advance(&run(RunState::Landed, 0), &Step::Merged).1,
         Action::Nothing
     );
 }
 
-/// A turn that ends on a question waits, neither failed nor a fix round,
-/// and an answer resumes it in the state it asked from.
+#[test]
+fn a_review_runs_only_when_wanted_and_never_blocks() {
+    let wanted = Step::Checked {
+        ok: true,
+        review: true,
+    };
+    assert_eq!(
+        advance(&run(RunState::Checking, 0), &wanted),
+        (RunState::Reviewing, Action::Review)
+    );
+    assert_eq!(
+        advance(&run(RunState::Reviewing, 0), &Step::Reviewed),
+        (RunState::Reviewing, Action::Open)
+    );
+}
+
+#[test]
+fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
+    let fail = Step::Checked {
+        ok: false,
+        review: true,
+    };
+    assert_eq!(
+        advance(&run(RunState::Checking, 0), &fail),
+        (RunState::ChecksFailed, Action::Nothing)
+    );
+    assert!(!RunState::ChecksFailed.is_over(), "it keeps its claim");
+    for round in [0, 5, 50] {
+        assert_eq!(
+            advance(&run(RunState::ChecksFailed, round), &Step::SentBack),
+            (RunState::Fixing, Action::Rework)
+        );
+    }
+    assert_eq!(
+        advance(&run(RunState::Fixing, 3), &DONE),
+        (RunState::Checking, Action::Check)
+    );
+    assert_eq!(
+        advance(&run(RunState::Working, 0), &Step::SentBack).1,
+        Action::Nothing
+    );
+}
+
+#[test]
+fn pull_request_feedback_resumes_the_agent_and_a_turn_with_nothing_new_goes_back() {
+    let mut open = run(RunState::PrOpen, 0);
+    open.pr = Some(pull());
+    assert_eq!(
+        advance(&open, &Step::SentBack),
+        (RunState::Fixing, Action::Rework)
+    );
+    assert_eq!(
+        advance(&run(RunState::Checking, 1), &Step::Unchanged),
+        (RunState::PrOpen, Action::Nothing)
+    );
+}
+
+/// A turn that ends on a question waits, and an answer resumes it in the
+/// state it asked from.
 #[test]
 fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
     let asked = Step::Asked {
@@ -121,7 +171,7 @@ fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
     };
     for from in [RunState::Working, RunState::Fixing] {
         assert_eq!(
-            advance(&run(from, 1), &asked, POLICY),
+            advance(&run(from, 1), &asked),
             (RunState::Waiting, Action::Nothing)
         );
     }
@@ -129,7 +179,7 @@ fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
         questions: Vec::new(),
     };
     assert_eq!(
-        advance(&run(RunState::Working, 0), &nothing, POLICY).0,
+        advance(&run(RunState::Working, 0), &nothing).0,
         RunState::Working
     );
     assert!(
@@ -137,40 +187,84 @@ fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
         "a waiting run keeps its claim"
     );
     assert_eq!(
-        advance(&run(RunState::Waiting, 0), &Step::Answered, POLICY),
+        advance(&run(RunState::Waiting, 0), &Step::Answered),
         (RunState::Working, Action::Resume)
     );
-    // Round 2 is the cap: a resumed fix round is still round 2, not 3.
     assert_eq!(
-        advance(&run(RunState::Waiting, 2), &Step::Answered, POLICY),
+        advance(&run(RunState::Waiting, 2), &Step::Answered),
         (RunState::Fixing, Action::Resume)
     );
     assert_eq!(
-        advance(&run(RunState::Ready, 0), &Step::Answered, POLICY).1,
+        advance(&run(RunState::Ready, 0), &Step::Answered).1,
         Action::Nothing
     );
 }
 
 #[test]
 fn a_persons_word_resumes_a_run_between_turns_only() {
-    for state in [RunState::Waiting, RunState::Ready] {
+    for state in [RunState::Waiting, RunState::Ready, RunState::ChecksFailed] {
         assert_eq!(
-            advance(&run(state, 0), &Step::PersonSaid, POLICY),
+            advance(&run(state, 0), &Step::PersonSaid),
             (RunState::Working, Action::Resume),
             "{state:?}"
         );
     }
+    let mut open = run(RunState::PrOpen, 0);
+    open.pr = Some(pull());
     assert_eq!(
-        advance(&run(RunState::Ready, 1), &Step::PersonSaid, POLICY),
+        advance(&open, &Step::PersonSaid),
         (RunState::Fixing, Action::Resume)
     );
     for state in [RunState::Working, RunState::Reviewing, RunState::Landed] {
         assert_eq!(
-            advance(&run(state, 0), &Step::PersonSaid, POLICY).1,
+            advance(&run(state, 0), &Step::PersonSaid).1,
             Action::Nothing,
             "{state:?}"
         );
     }
+}
+
+/// Runs stored by the old review loop and merge queue still load: their
+/// states read as today's, and what they had pending is dropped.
+#[test]
+fn old_stored_runs_in_retired_states_still_load() {
+    let mut stored = serde_json::to_value(run(RunState::Working, 0)).unwrap();
+    for (old, now) in [
+        ("verifying", RunState::Checking),
+        ("queued", RunState::Ready),
+        ("merging", RunState::Ready),
+        ("needs-person", RunState::Stopped),
+        ("reviewing", RunState::Reviewing),
+        ("fixing", RunState::Fixing),
+    ] {
+        stored["state"] = serde_json::json!(old);
+        let loaded: Run = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(loaded.state, now, "{old}");
+    }
+    for (old, now) in [
+        (serde_json::json!({ "do": "merge" }), Action::Retired),
+        (
+            serde_json::json!({ "do": "fix", "round": 2, "why": "x" }),
+            Action::Retired,
+        ),
+        (
+            serde_json::json!({ "do": "toPerson", "why": "x" }),
+            Action::Retired,
+        ),
+        (serde_json::json!({ "do": "verify" }), Action::Check),
+        (serde_json::json!({ "do": "close" }), Action::Close),
+    ] {
+        stored["pending"] = old.clone();
+        let loaded: Run = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(loaded.pending, Some(now), "{old}");
+    }
+    // A run stored before pull requests has none of their fields.
+    let map = stored.as_object_mut().unwrap();
+    for k in ["pr", "checks", "reviewAsked", "verdict"] {
+        map.remove(k);
+    }
+    let loaded: Run = serde_json::from_value(stored).unwrap();
+    assert!(loaded.pr.is_none() && loaded.checks.is_empty() && !loaded.review_asked);
 }
 
 #[test]

@@ -17,6 +17,8 @@ pub const BIN: &str = env!("CARGO_BIN_EXE_dispatch-core");
 pub struct Session {
     pub home: tempfile::TempDir,
     pub name: String,
+    /// Extra environment for every command, and so for the core it starts.
+    pub env: Vec<(String, String)>,
 }
 
 impl Session {
@@ -28,6 +30,7 @@ impl Session {
         Session {
             home,
             name: "test".into(),
+            env: Vec::new(),
         }
     }
 
@@ -46,7 +49,8 @@ impl Session {
             .env("DISPATCH_SESSION", &self.name)
             // Shells in terminals start without anyone's dotfiles.
             .env("SHELL", "/bin/sh")
-            .env_remove("NO_COLOR");
+            .env_remove("NO_COLOR")
+            .envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
     }
 

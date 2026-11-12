@@ -1,16 +1,16 @@
-//! Landing a run: rebase its branch onto the base as the origin has it now,
-//! then put it on the origin's base branch. The pipeline runs one landing
-//! at a time, so two runs never land at once; the second rebases onto the
-//! first.
+//! Git for landing a run: committing what the agent left, pushing its
+//! branch to the project's remote for a pull request, and, with no GitHub,
+//! merging a branch into its base here. Every git call runs without a
+//! shell, and nothing here force-pushes.
 
 use std::path::Path;
 
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 
 use crate::git::{git, git_lines, git_ok};
 use crate::worktree::Worktree;
 
-/// The committer the runner's rebases record.
+/// The committer the runner's own commits record.
 const IDENTITY: [&str; 4] = [
     "-c",
     "user.name=Dispatch",
@@ -18,85 +18,75 @@ const IDENTITY: [&str; 4] = [
     "user.email=dispatch@localhost",
 ];
 
-/// What became of a rebase.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Rebased {
-    /// The branch now sits on the base's tip, this commit.
-    Clean { onto: String },
-    /// These files conflict; the rebase was undone.
-    Conflict(Vec<String>),
-}
-
-/// Where a run lands: the origin's base branch, or the local one when the
-/// project has no `origin`.
-fn upstream(dir: &Path, wt: &Worktree) -> Result<(bool, String), RpcError> {
-    let has_origin = git_ok(dir, &["remote", "get-url", "origin"]);
-    if has_origin {
-        git(dir, &["fetch", "-q", "origin", &wt.base])?;
-        Ok((true, format!("origin/{}", wt.base)))
-    } else {
-        Ok((false, wt.base.clone()))
-    }
-}
-
-/// Rebase the run's branch onto its base as it stands now.
-pub fn rebase(wt: &Worktree) -> Result<Rebased, RpcError> {
+/// Push the run's branch, as it stands, to `remote` under its own name.
+/// Never forced: a branch someone else moved is refused, not overwritten.
+pub fn push(wt: &Worktree, remote: &str) -> Result<String, RpcError> {
     let dir = Path::new(&wt.path);
-    let (_, onto) = upstream(dir, wt)?;
-    let mut args = IDENTITY.to_vec();
-    args.extend(["rebase", "-q", onto.as_str()]);
-    if git(dir, &args).is_ok() {
-        let onto = git(dir, &["rev-parse", &onto])?;
-        return Ok(Rebased::Clean { onto });
+    if !git_ok(dir, &["remote", "get-url", remote]) {
+        return Err(RpcError::new(
+            ErrorKind::NotFound,
+            format!("the project has no git remote `{remote}`"),
+        )
+        .hint("Add one, or name it with `landing.remote` in .dispatch/config.yml."));
     }
-    let files = git_lines(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
-    let _ = git(dir, &["rebase", "--abort"]);
-    Ok(Rebased::Conflict(files))
-}
-
-/// Put the rebased branch on the base. With an origin, a push that the
-/// origin rejects (someone landed meanwhile) is an error for the caller to
-/// retry from the rebase. Without one, the project's checkout of the base
-/// fast-forwards, and only when it is clean.
-pub fn publish(project: &Path, wt: &Worktree) -> Result<String, RpcError> {
-    let dir = Path::new(&wt.path);
     let head = git(dir, &["rev-parse", "HEAD"])?;
-    let (has_origin, _) = upstream(dir, wt)?;
-    if has_origin {
-        git(
-            dir,
-            &[
-                "push",
-                "-q",
-                "origin",
-                &format!("HEAD:refs/heads/{}", wt.base),
-            ],
-        )?;
-        // The project's view of the origin follows.
-        let _ = git(project, &["fetch", "-q", "origin", &wt.base]);
-        return Ok(head);
-    }
-    let on_base = git(project, &["symbolic-ref", "--short", "HEAD"]).ok() == Some(wt.base.clone());
-    if on_base {
-        if !git_lines(project, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-            return Err(RpcError::new(
-                kernel::rpc::ErrorKind::Conflict,
-                format!(
-                    "{} has uncommitted changes on {}",
-                    project.display(),
-                    wt.base
-                ),
-            ));
-        }
-        git(project, &["merge", "-q", "--ff-only", &head])?;
-    } else {
-        git(project, &["branch", "-f", &wt.base, &head])?;
-    }
+    git(
+        dir,
+        &[
+            "push",
+            "-q",
+            remote,
+            &format!("HEAD:refs/heads/{}", wt.branch),
+        ],
+    )?;
     Ok(head)
 }
 
-/// Commit anything the agent left uncommitted, so it can be reviewed and
-/// landed. Whether there was anything.
+/// Merge `tip` into branch `base` of `repo` as one `--no-ff` merge, made in
+/// a scratch worktree at `scratch`, and move `base` to it: the project's
+/// checkout fast-forwards when it is on `base` and clean; otherwise only
+/// the branch moves. Nothing is pushed. The merge commit.
+pub fn merge_into(
+    repo: &Path,
+    scratch: &Path,
+    tip: &str,
+    base: &str,
+    message: &str,
+) -> Result<String, RpcError> {
+    if let Some(parent) = scratch.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| RpcError::internal(format!("create {}: {e}", parent.display())))?;
+    }
+    let at = scratch.to_string_lossy().into_owned();
+    git(repo, &["worktree", "add", "-q", "--detach", &at, base])?;
+    let mut args = IDENTITY.to_vec();
+    args.extend(["merge", "-q", "--no-ff", "-m", message, tip]);
+    let merged = git(scratch, &args).and_then(|_| git(scratch, &["rev-parse", "HEAD"]));
+    if merged.is_err() {
+        let _ = git(scratch, &["merge", "--abort"]);
+    }
+    let _ = git(repo, &["worktree", "remove", "--force", &at]);
+    let sha = merged?;
+    let on_base = git(repo, &["symbolic-ref", "--short", "HEAD"])
+        .ok()
+        .as_deref()
+        == Some(base);
+    if on_base {
+        if !git_lines(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+            return Err(RpcError::new(
+                ErrorKind::Conflict,
+                format!("{} has uncommitted changes on {base}", repo.display()),
+            ));
+        }
+        git(repo, &["merge", "-q", "--ff-only", &sha])?;
+    } else {
+        git(repo, &["branch", "-f", base, &sha])?;
+    }
+    Ok(sha)
+}
+
+/// Commit anything the agent left uncommitted, so it can be checked and
+/// pushed. Whether there was anything.
 pub fn commit_leftovers(wt: &Worktree, run: &str) -> Result<bool, RpcError> {
     let dir = Path::new(&wt.path);
     if git_lines(dir, &["status", "--porcelain"])?.is_empty() {

@@ -16,7 +16,7 @@ fn file<'a>(diff: &'a Value, path: &str) -> &'a Value {
 
 #[test]
 fn a_runs_diff_lists_each_file_with_counts_and_hunks_before_and_after_landing() {
-    let repo = Repo::new("");
+    let repo = Repo::new("landing:\n  local: true\n");
     let task = repo.task("Edit two files", &[]);
     let script = json!({ "work": [
         { "write": "README.md", "content": "one\nTWO\nthree\n" },

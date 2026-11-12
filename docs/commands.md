@@ -63,11 +63,11 @@ Commands:
   dispatch-core message send            Send a message to sessions, people or channels.
   dispatch-core message thread          Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread          Count unread mail, and say who it is from.
-  dispatch-core milestone land          Land a finished milestone: merge its branch onto the default branch.
+  dispatch-core milestone land          Land a finished milestone: open its one pull request from its branch into the default branch.
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
   dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
   dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
-  dispatch-core overseer answer         Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.
+  dispatch-core overseer answer         Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
   dispatch-core overseer attention      What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
@@ -96,6 +96,7 @@ Commands:
   dispatch-core overseer revoke         Withdraw a grant: that action asks again.
   dispatch-core overseer say            Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson   Send mail or a channel message as its person.
+  dispatch-core overseer sendBack       Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
@@ -119,10 +120,12 @@ Commands:
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
   dispatch-core run list                List runs: live ones unless --all.
   dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
-  dispatch-core run merge               Merge a reviewed, verified run: it joins the merge queue and lands.
+  dispatch-core run merge               Merge a run.
   dispatch-core run message             Say something to a run's agent, as its person.
   dispatch-core run record              Record verification evidence on the run's task.
   dispatch-core run report              Report a run's log entries and what its agent has used.
+  dispatch-core run review              Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+  dispatch-core run sendBack            Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
   dispatch-core run start               Dispatch a task: start its agent in a worktree, in a held terminal.
   dispatch-core run stop                Stop a run: end its agent and free its task. Its worktree stays.
   dispatch-core sealed create           Make a sealed project for a hosted team.
@@ -1135,9 +1138,9 @@ Calls `message.unread`. Add --json for the raw result.
 ```text
 Usage: dispatch-core milestone land <milestone> [--project <string>]
 
-Land a finished milestone: merge its branch onto the default branch.
+Land a finished milestone: open its one pull request from its branch into the default branch.
 
-Refused while any child is not done. One merge commit, so the milestone reverts as a unit; its branch is removed.
+Refused while any child is not done. It opens on its own once the last child lands; this opens it now, or answers the one it has. With no GitHub and `landing.local: true`, its branch merges into the default branch here as one merge commit instead.
 
 Inputs:
   --project        optional. 
@@ -1170,7 +1173,7 @@ Ask to requeue, reassign or split a task, dispatch a run on it, or create a task
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task`, `create-plan`, `edit-task`, `message-run` or `send-as-person`.
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person` or `send-back` (resume a run's agent to fix what `why` says).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -1181,10 +1184,10 @@ Inputs:
   --plan           optional. For `create-plan`: the milestone and its tasks.
   --dispatch       optional. For `create-task` and `create-plan`: start runs on what is made.
   --edit           optional. For `edit-task`: the fields it changes and the revs it read.
-  --run            optional. For `message-run`: the run whose agent it reaches.
+  --run            optional. For `message-run` and `send-back`: the run whose agent it reaches.
   --to             optional. For `send-as-person`: who it reaches, as `message.send` addresses them (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`).
   --body           optional. For `message-run` and `send-as-person`: the message.
-  --why            optional. Why, for the person deciding.
+  --why            optional. Why, for the person deciding; for `send-back`, what to fix, which its agent is given.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -1204,13 +1207,13 @@ Calls `overseer.actions`. Add --json for the raw result.
 ```text
 Usage: dispatch-core overseer answer [--item <string>] --choice <string> [--body <string>]
 
-Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.
+Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
 
 The person's own answer: the operator calls it, or the Overseer passes on what they said in this turn. It never answers on the Overseer's own initiative, and never a gate the Overseer raised.
 
 Inputs:
   --item           optional. What waits, as `overseer.attention` names it in `item`: a gate's id, a run's id, or `departure:<team>:<device>`. Left out, the one thing waiting that takes `choice` ("merge it" with one run ready); refused when more than one does.
-  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …), `merge` or `dismiss` for a run ready to merge, `retry` or `dismiss` for a failed one, `reply` for a question, `approve` or `deny` for a departure.
+  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …); `merge` or `dismiss` for a run's open pull request or a run ready to merge (GitHub merges a pull request when its protection allows; otherwise tell your person to merge it on GitHub); `send-back` or `dismiss` for a run whose checks failed (`body` says what to fix); `retry` or `dismiss` for a failed run or a closed pull request; `dismiss` for news; `reply` for a question; `approve` or `deny` for a departure.
   --body           optional. A note with the answer; the reply itself for a question.
 
 Calls `overseer.answer`. Add --json for the raw result.
@@ -1617,6 +1620,23 @@ Inputs:
 Calls `overseer.sendAsPerson`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer sendBack`
+
+```text
+Usage: dispatch-core overseer sendBack --project <string> --run <string> --why <string>
+
+Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
+
+Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-back`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --run            required. The run whose agent goes back to work.
+  --why            required. What to fix. Its agent is given this, with what failed when its checks did.
+
+Calls `overseer.sendBack`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer status`
 
 ```text
@@ -1929,7 +1949,7 @@ Usage: dispatch-core run list [--all]
 List runs: live ones unless --all.
 
 Inputs:
-  --all            optional. Include runs that are over (landed, failed, stopped, with a person).
+  --all            optional. Include runs that are over (landed, closed, failed, stopped).
 
 Calls `run.list`. Add --json for the raw result.
 ```
@@ -1955,7 +1975,9 @@ Calls `run.log`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run merge <run>
 
-Merge a reviewed, verified run: it joins the merge queue and lands.
+Merge a run.
+
+With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.
 
 Inputs:
   <run>            required. The run's id.
@@ -1970,7 +1992,7 @@ Usage: dispatch-core run message <run> <text>
 
 Say something to a run's agent, as its person.
 
-Between turns (the run waits on you, or is ready) it resumes the agent with it as the next turn; a ready run then goes back through review and verify. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.
+Between turns (the run waits on you, its checks failed, it is ready, or its pull request is open) it resumes the agent with it as the next turn; what it commits then goes through the checks again and updates its pull request. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.
 
 Inputs:
   <run>            required. The run's id.
@@ -2012,6 +2034,37 @@ Inputs:
 Calls `run.report`. Add --json for the raw result.
 ```
 
+## `dispatch-core run review`
+
+```text
+Usage: dispatch-core run review <run>
+
+Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+
+Runs now when the run's checks passed and it waits between turns, else once its checks next pass.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.review`. Add --json for the raw result.
+```
+
+## `dispatch-core run sendBack`
+
+```text
+Usage: dispatch-core run sendBack <run> <why>
+
+Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
+
+For a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks again and update its pull request.
+
+Inputs:
+  <run>            required. The run's id.
+  <why>            required. What to fix, for its agent.
+
+Calls `run.sendBack`. Add --json for the raw result.
+```
+
 ## `dispatch-core run start`
 
 ```text
@@ -2019,7 +2072,7 @@ Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [-
 
 Dispatch a task: start its agent in a worktree, in a held terminal.
 
-Claims the task for the run, then carries it through approval, review, verify and, once a person merges it (or at rung 4, on its own), landing.
+Claims the task for the run, then carries it through approval and the project's checks to a pull request on GitHub, which lands the task once it merges.
 
 Inputs:
   --project        optional. The project: its id, name or folder.

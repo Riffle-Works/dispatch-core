@@ -149,11 +149,13 @@ start_run() {
 
 # Free runs for what the Overseer dispatches: the project names the fake as
 # its `claude`, and `script` is what each such run plays (edit a file, ask
-# to run the tests, commit). `free_overseer_runs <repo> <script>`.
+# to run the tests, commit). The demo has no GitHub, so a run that passes
+# its checks merges here when you say so (`landing.local`), not through a
+# pull request. `free_overseer_runs <repo> <script>`.
 free_overseer_runs() {
   local repo=$1 script=$2
   mkdir -p "$repo/.dispatch"
-  printf 'runner:\n  agents:\n    claude:\n      program: %s\n' "$FAKE" >"$repo/.dispatch/config.yml"
+  printf 'runner:\n  agents:\n    claude:\n      program: %s\nlanding:\n  local: true\n' "$FAKE" >"$repo/.dispatch/config.yml"
   (cd "$repo" && git add .dispatch/config.yml &&
     git -c user.name=Demo -c user.email=demo@example.invalid commit -qm "Use the free agent" &&
     git push -q origin main)

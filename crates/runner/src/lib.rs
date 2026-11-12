@@ -1,6 +1,7 @@
 //! The runner: dispatching a task starts that agent's own command-line
 //! program in a worktree, inside a held terminal, and carries the work
-//! through approval, review, verify and merge.
+//! through approval and the project's checks to a pull request, which
+//! GitHub merges.
 //!
 //! Deciding code (`model`, `policy`, `floor`, `prompt`, `review`, the
 //! protocol codecs) takes values and returns values. The rest does the IO:
@@ -17,8 +18,10 @@ pub mod diff;
 pub mod diff_git;
 pub mod floor;
 mod follow;
+pub mod forge;
 pub mod git;
 mod host_api;
+mod land_api;
 mod landing;
 pub mod merge;
 pub mod milestone;
@@ -31,6 +34,7 @@ mod plan_api;
 pub mod policy;
 pub mod prompt;
 pub mod protocol;
+pub mod pull;
 pub mod real;
 pub mod review;
 mod runtime;
@@ -39,6 +43,7 @@ pub mod start;
 pub mod store;
 pub mod text;
 pub mod verify;
+mod watch;
 pub mod worktree;
 
 use std::sync::Arc;

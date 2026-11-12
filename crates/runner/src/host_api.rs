@@ -3,7 +3,6 @@
 //! the hook) asking for a decision on a tool call.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -183,17 +182,11 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
 
 fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcError> {
     let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
-    let project = crate::start::project(runner, ctx.kernel, &run.project)?;
-    let config = crate::config::RunnerConfig::read(Path::new(&project.path))?;
     if let Some(text) = &p.result {
         let key = format!("result-{}", run.session.as_deref().unwrap_or(""));
         ctx.kernel
             .write(|w| runner.log_in(w, &run.id, Some(&key), "result", text, Some(phase)))?;
     }
-    let policy = model::Policy {
-        fix_cap: config.fix_cap,
-        auto_merge: config.rung >= 4,
-    };
     // A turn that ended on a question to its person waits for the answer.
     let asked = if p.ok && phase != Phase::Review {
         ctx.kernel
@@ -214,12 +207,18 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             if p.ok {
                 r.pending = Some(model::Action::Judge);
             } else {
-                r.state = model::RunState::Failed;
+                // A review never blocks: one that did not finish says so in
+                // the pull request and the run goes on.
                 let said = p.error.as_deref().unwrap_or("no reason given");
-                r.reason = Some(
-                    crate::protocol::signed_out(r.adapter, said)
-                        .unwrap_or_else(|| format!("its review did not finish: {said}")),
-                );
+                let why =
+                    crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
+                r.verdict = Some(format!(
+                    "A reviewer agent ({}) started but did not finish: {}.",
+                    r.agent,
+                    crate::text::inline(&why)
+                ));
+                r.review_asked = false;
+                r.pending = Some(model::Action::Open);
             }
             return Ok(());
         }
@@ -233,7 +232,7 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
                 questions: asked.clone(),
             }
         };
-        let (state, action) = advance(r, &step, policy);
+        let (state, action) = advance(r, &step);
         r.state = state;
         if state == model::RunState::Failed {
             let said = p.error.clone().unwrap_or_else(|| "the agent failed".into());

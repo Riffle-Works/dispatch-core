@@ -192,9 +192,11 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add(
         method(
             "milestone.land",
-            "Land a finished milestone: merge its branch onto the default branch.\n\n\
-             Refused while any child is not done. One merge commit, so the milestone \
-             reverts as a unit; its branch is removed.",
+            "Land a finished milestone: open its one pull request from its branch into \
+             the default branch.\n\nRefused while any child is not done. It opens on its \
+             own once the last child lands; this opens it now, or answers the one it has. \
+             With no GitHub and `landing.local: true`, its branch merges into the default \
+             branch here as one merge commit instead.",
             move |ctx, p: MilestoneParams| {
                 let project = project(&r, ctx.kernel, &p.project)?;
                 crate::start::terminals_blocking(|| {

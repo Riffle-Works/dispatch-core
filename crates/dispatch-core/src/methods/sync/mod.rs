@@ -4,9 +4,11 @@
 //! (`sync.role`, `sync.take`, `sync.release`). Connections live in the
 //! machine database (`integrate.connect`, `integrate.status`); passes run
 //! on a timer while the core runs (`run_due`), or now (`integrate.sync`).
-//! Pull requests are read and reviewed through `pr.*`.
+//! Pull requests are read and reviewed through `pr.*`; runs open and
+//! watch theirs through [`GithubForge`].
 
 mod connect;
+mod forge;
 mod local;
 mod role;
 mod run;
@@ -17,6 +19,7 @@ mod tests;
 use kernel::methods::MethodTable;
 
 use crate::methods::task::board::Board;
+pub use forge::GithubForge;
 pub use role::RoleEvent;
 pub use run::run_due;
 

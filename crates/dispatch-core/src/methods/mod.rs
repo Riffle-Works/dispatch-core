@@ -135,6 +135,8 @@ impl Modules {
         });
         self.sessions.set_teammates(shared.clone());
         self.runner.set_remote(shared);
+        self.runner
+            .set_forge(std::sync::Arc::new(sync::GithubForge));
         Ok(())
     }
 }

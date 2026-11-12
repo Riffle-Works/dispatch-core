@@ -166,6 +166,10 @@ fn new_run(
         landed: None,
         landed_base: None,
         pending: None,
+        pr: None,
+        checks: Vec::new(),
+        review_asked: false,
+        verdict: None,
         usage: crate::model::Usages::default(),
         model: p.model.clone(),
         created_at_ms: now,
@@ -191,12 +195,15 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
         &task,
         agent.adapter.abilities().gates,
     );
-    let milestone = crate::milestone::parent_milestone(runner, kernel, &project.id, &task);
+    // A milestone's tasks work on its branch, unless its pull requests go
+    // straight to the default branch.
+    let milestone = crate::milestone::parent_milestone(runner, kernel, &project.id, &task)
+        .filter(|_| config.milestone_prs == crate::config::MilestonePrs::Branch);
     let worktree = terminals_blocking(|| {
         let repo = Path::new(&project.path);
         let base = milestone
             .as_deref()
-            .map(|m| crate::milestone::ensure_branch(repo, m))
+            .map(|m| crate::milestone::ensure_branch(repo, m, &config.remote))
             .transpose()?;
         runner
             .worktrees

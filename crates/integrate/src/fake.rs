@@ -494,7 +494,7 @@ impl FakeGithub {
             .iter()
             .find(|p| Some(p.number) == n)
             .map(|p| p.head_sha.clone());
-        if head.is_some_and(|h| !sha.is_empty() && h != sha) {
+        if head.is_some_and(|h| !h.is_empty() && !sha.is_empty() && h != sha) {
             return answer(
                 409,
                 &serde_json::json!({ "message": "Head branch was modified. Review and try the merge again." }),

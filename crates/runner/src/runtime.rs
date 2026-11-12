@@ -46,6 +46,8 @@ pub struct Runner {
     pub(crate) entries: broadcast::Sender<Arc<EntryEvent>>,
     /// Where a teammate's run's log is read from.
     remote: OnceLock<Arc<dyn RemoteLog>>,
+    /// Where pull requests are opened and watched.
+    forge: OnceLock<Arc<dyn crate::forge::Forge>>,
 }
 
 /// A teammate's run's log, read from where their core sends it.
@@ -87,6 +89,7 @@ impl Runner {
             woken: Condvar::new(),
             entries,
             remote: OnceLock::new(),
+            forge: OnceLock::new(),
         })
     }
 
@@ -106,11 +109,22 @@ impl Runner {
         self.remote.get().cloned()
     }
 
+    /// Open and watch pull requests through `forge`.
+    pub fn set_forge(&self, forge: Arc<dyn crate::forge::Forge>) {
+        let _ = self.forge.set(forge);
+    }
+
+    pub(crate) fn forge(&self) -> Option<Arc<dyn crate::forge::Forge>> {
+        self.forge.get().cloned()
+    }
+
     /// Start the pipeline worker over `kernel`.
     pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>) {
         let _ = self.kernel.set(Arc::downgrade(kernel));
         let runner = Arc::downgrade(self);
         std::thread::spawn(move || crate::pipeline::work(&runner));
+        let runner = Arc::downgrade(self);
+        std::thread::spawn(move || crate::watch::work(&runner));
         self.poke();
     }
 
