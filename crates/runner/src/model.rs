@@ -34,6 +34,9 @@ pub enum RunState {
     Stopped,
     /// The loop gave up; a person has the task.
     NeedsPerson,
+    /// The agent asked its person something and ended its turn; it goes on,
+    /// resumed with the answer, once every question in `asked` is answered.
+    Waiting,
 }
 
 impl RunState {
@@ -56,6 +59,8 @@ pub enum Phase {
     Review,
     /// The same agent, resumed, fixing findings (rounds 1 and up).
     Fix,
+    /// The same agent, resumed with its person's answers to what it asked.
+    Answer,
 }
 
 /// How an agent CLI is driven.
@@ -138,8 +143,12 @@ pub struct Run {
     /// plus every file it has written since that they did not cover.
     /// Advisory: they show other tasks where merges may conflict.
     pub writes: Vec<String>,
-    /// Why the run stopped, failed or went to a person.
+    /// Why the run stopped, failed, went to a person or is waiting.
     pub reason: Option<String>,
+    /// While `waiting`: the blocking questions (their message ids) it asked
+    /// and waits on.
+    #[serde(default)]
+    pub asked: Vec<String>,
     /// Tools a person approved for the rest of the run.
     pub approved_tools: Vec<String>,
     /// The landed commit, once landed.
@@ -246,6 +255,11 @@ pub fn reached(total: Usage, caps: Caps) -> Vec<(&'static str, String)> {
 pub enum Step {
     /// An agent phase ended; `ok` when it finished its turn cleanly.
     AgentDone { ok: bool, reason: Option<String> },
+    /// The agent ended its turn cleanly while blocking questions it asked
+    /// (their message ids) are unanswered.
+    Asked { questions: Vec<String> },
+    /// Every question a waiting run asked is answered.
+    Answered,
     /// Review ended with this many findings that block the merge.
     Reviewed { blocking: usize },
     /// The verify steps ran.
@@ -284,6 +298,8 @@ pub enum Action {
     ToPerson {
         why: String,
     },
+    /// Resume the agent with its person's answers (the phase's prompt).
+    Resume,
 }
 
 /// The settings [`advance`] needs.
@@ -317,6 +333,17 @@ pub fn advance(run: &Run, step: &Step, policy: Policy) -> (RunState, Action) {
         (RunState::Working | RunState::Fixing, Step::AgentDone { ok: true, .. }) => {
             (RunState::Reviewing, Action::Review)
         }
+        // Waiting is not a failure and spends no fix round: the agent goes
+        // on where it was once answered.
+        (RunState::Working | RunState::Fixing, Step::Asked { questions })
+            if !questions.is_empty() =>
+        {
+            (RunState::Waiting, Action::Nothing)
+        }
+        (RunState::Waiting, Step::Answered) if run.round == 0 => {
+            (RunState::Working, Action::Resume)
+        }
+        (RunState::Waiting, Step::Answered) => (RunState::Fixing, Action::Resume),
         (
             RunState::Working | RunState::Fixing | RunState::Reviewing,
             Step::AgentDone { ok: false, .. },

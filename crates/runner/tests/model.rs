@@ -30,6 +30,7 @@ fn run(state: RunState, round: u32) -> Run {
         caps: Caps::default(),
         writes: Vec::new(),
         reason: None,
+        asked: Vec::new(),
         approved_tools: Vec::new(),
         landed: None,
         pending: None,
@@ -106,6 +107,45 @@ fn a_clean_run_goes_review_verify_ready_and_lands_once_approved() {
     );
     assert_eq!(
         advance(&run(RunState::Landed, 0), &Step::Approved, POLICY).1,
+        Action::Nothing
+    );
+}
+
+/// A turn that ends on a question waits, neither failed nor a fix round,
+/// and an answer resumes it in the state it asked from.
+#[test]
+fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
+    let asked = Step::Asked {
+        questions: vec!["m-1".into()],
+    };
+    for from in [RunState::Working, RunState::Fixing] {
+        assert_eq!(
+            advance(&run(from, 1), &asked, POLICY),
+            (RunState::Waiting, Action::Nothing)
+        );
+    }
+    let nothing = Step::Asked {
+        questions: Vec::new(),
+    };
+    assert_eq!(
+        advance(&run(RunState::Working, 0), &nothing, POLICY).0,
+        RunState::Working
+    );
+    assert!(
+        !RunState::Waiting.is_over(),
+        "a waiting run keeps its claim"
+    );
+    assert_eq!(
+        advance(&run(RunState::Waiting, 0), &Step::Answered, POLICY),
+        (RunState::Working, Action::Resume)
+    );
+    // Round 2 is the cap: a resumed fix round is still round 2, not 3.
+    assert_eq!(
+        advance(&run(RunState::Waiting, 2), &Step::Answered, POLICY),
+        (RunState::Fixing, Action::Resume)
+    );
+    assert_eq!(
+        advance(&run(RunState::Ready, 0), &Step::Answered, POLICY).1,
         Action::Nothing
     );
 }

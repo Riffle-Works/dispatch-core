@@ -107,7 +107,7 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
     };
     // A review is its own conversation; work and fix rounds are one.
     let (resume, spent) = match phase {
-        Phase::Fix => (run.agent_session.clone(), run.usage.reviews),
+        Phase::Fix | Phase::Answer => (run.agent_session.clone(), run.usage.reviews),
         Phase::Work => (None, run.usage.reviews),
         Phase::Review => (None, run.usage.work),
     };
@@ -134,7 +134,7 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
         let mut run = store::find(w.conn(), &run.id)?;
         let slot = match phase {
             Phase::Review => &mut run.usage.review,
-            Phase::Work | Phase::Fix => &mut run.usage.work,
+            Phase::Work | Phase::Fix | Phase::Answer => &mut run.usage.work,
         };
         if let Some(v) = p.cost_usd {
             slot.cost_usd = v;
@@ -193,6 +193,16 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
         fix_cap: config.fix_cap,
         auto_merge: config.rung >= 4,
     };
+    // A turn that ended on a question to its person waits for the answer.
+    let asked = if p.ok && phase != Phase::Review {
+        ctx.kernel
+            .read(|c| match runner.sessions.caller(c, ctx.caller)? {
+                Some(me) => crate::asked::open_from(c, &me.address),
+                None => Ok(Vec::new()),
+            })?
+    } else {
+        Vec::new()
+    };
     let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
         r.phase = None;
         if r.state.is_over() {
@@ -212,9 +222,15 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             }
             return Ok(());
         }
-        let step = Step::AgentDone {
-            ok: p.ok,
-            reason: p.error.clone(),
+        let step = if asked.is_empty() {
+            Step::AgentDone {
+                ok: p.ok,
+                reason: p.error.clone(),
+            }
+        } else {
+            Step::Asked {
+                questions: asked.clone(),
+            }
         };
         let (state, action) = advance(r, &step, policy);
         r.state = state;
@@ -222,9 +238,27 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             let said = p.error.clone().unwrap_or_else(|| "the agent failed".into());
             r.reason = Some(crate::protocol::signed_out(r.adapter, &said).unwrap_or(said));
         }
+        if state == model::RunState::Waiting {
+            r.reason = Some(format!(
+                "waiting for its person to answer {}",
+                asked.join(", ")
+            ));
+            r.asked.clone_from(&asked);
+        }
         r.pending = (action != model::Action::Nothing).then_some(action);
         Ok(())
     })?;
+    if run.state == model::RunState::Waiting {
+        runner.log(
+            ctx.kernel,
+            &run.id,
+            "system",
+            &format!(
+                "{}; the answer resumes the agent",
+                run.reason.as_deref().unwrap_or("waiting")
+            ),
+        )?;
+    }
     runner.poke();
     Ok(run)
 }

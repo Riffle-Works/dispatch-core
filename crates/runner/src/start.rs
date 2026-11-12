@@ -161,6 +161,7 @@ fn new_run(
         },
         writes,
         reason: None,
+        asked: Vec::new(),
         approved_tools: Vec::new(),
         landed: None,
         pending: None,

@@ -304,6 +304,8 @@ mod tests {
             "Run r-1 on task t-1 (project p-1) is ready to merge. Answer: merge, or dismiss."
         );
         assert!(run(&r(), "working", 10).is_none());
+        // A waiting run is flagged by its question, never as a failure.
+        assert!(run(&r(), "waiting", 10).is_none());
         let mut noticed = BTreeSet::new();
         let first = plan(std::slice::from_ref(&ready), &noticed, 0);
         assert_eq!(first.reports, vec![ready.clone()]);

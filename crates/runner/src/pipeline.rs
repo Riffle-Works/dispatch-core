@@ -26,6 +26,9 @@ pub fn work(runner: &Weak<Runner>) {
     while let Some(r) = runner.upgrade() {
         r.wait();
         let Ok(kernel) = r.kernel() else { continue };
+        // A run whose person answered goes on; one that fails to is tried
+        // again on the next wake.
+        let _ = crate::asked::resume_answered(&r, &kernel);
         while let Some(run) = next(&kernel) {
             let id = run.id.clone();
             if let Err(err) = carry_out(&r, &kernel, &run) {
@@ -146,6 +149,7 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
         Action::Verify => verify(&cx, run).map(|_| ()),
         Action::Merge => crate::landing::land(&cx, run),
         Action::Close => crate::landing::close(&cx, run),
+        Action::Resume => crate::asked::resume(&cx, run),
         Action::ToPerson { why } => {
             cx.comment(run, &format!("Run {} needs a person: {why}", run.id));
             let _ = cx.op(

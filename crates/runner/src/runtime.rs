@@ -249,6 +249,7 @@ pub fn phase_word(phase: Phase) -> &'static str {
         Phase::Work => "work",
         Phase::Review => "review",
         Phase::Fix => "fix",
+        Phase::Answer => "answer",
     }
 }
 

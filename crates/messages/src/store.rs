@@ -328,6 +328,35 @@ pub fn open_questions(conn: &Connection) -> Result<Vec<Message>, RpcError> {
     Ok(rows)
 }
 
+/// The blocking questions `from` asked that no one has answered yet, oldest
+/// first.
+pub fn open_questions_from(conn: &Connection, from: &str) -> Result<Vec<Message>, RpcError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {MESSAGE_COLUMNS} FROM messages q
+         WHERE q.kind = 'question' AND q.blocking = 1 AND q.sender = ?1 AND NOT EXISTS
+             (SELECT 1 FROM messages a WHERE a.reply_to = q.id AND a.kind = 'answer')
+         ORDER BY q.n"
+    ))?;
+    let rows = stmt
+        .query_map([from], message_row)?
+        .collect::<Result<_, _>>()?;
+    Ok(rows)
+}
+
+/// The answer to `question`, once someone gave one.
+pub fn answer_to(conn: &Connection, question: &str) -> Result<Option<Message>, RpcError> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {MESSAGE_COLUMNS} FROM messages
+                 WHERE reply_to = ?1 AND kind = 'answer' ORDER BY n LIMIT 1"
+            ),
+            [question],
+            message_row,
+        )
+        .optional()?)
+}
+
 pub fn channel_members(conn: &Connection, name: &str) -> Result<Option<Vec<String>>, RpcError> {
     let exists: Option<i64> = conn
         .query_row("SELECT 1 FROM channels WHERE name = ?1", [name], |r| {
