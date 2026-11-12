@@ -30,6 +30,9 @@ Commands:
   dispatch-core message send        Send a message to sessions, people or channels.
   dispatch-core message thread      Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread      Count unread mail, and say who it is from.
+  dispatch-core milestone land      Land a finished milestone: merge its branch onto the default branch.
+  dispatch-core milestone progress  Show a milestone's children: each one's wave and where it stands.
+  dispatch-core plan apply          Create a plan's milestone and tasks.
   dispatch-core project add         Register a folder as a project.
   dispatch-core project home        Show which machine a project's home is on, or move it here with --here.
   dispatch-core project import      Copy a project's board from today's Dispatch.
@@ -499,6 +502,52 @@ Inputs:
   --session        optional. The session to ask about. A session asks about itself and leaves this out; the operator names one, or gets their own.
 
 Calls `message.unread`. Add --json for the raw result.
+```
+
+## `dispatch-core milestone land`
+
+```text
+Usage: dispatch-core milestone land <milestone> [--project <string>]
+
+Land a finished milestone: merge its branch onto the default branch.
+
+Refused while any child is not done. One merge commit, so the milestone reverts as a unit; its branch is removed.
+
+Inputs:
+  --project        optional. 
+  <milestone>      required. The milestone's task id.
+
+Calls `milestone.land`. Add --json for the raw result.
+```
+
+## `dispatch-core milestone progress`
+
+```text
+Usage: dispatch-core milestone progress <milestone> [--project <string>]
+
+Show a milestone's children: each one's wave and where it stands.
+
+Inputs:
+  --project        optional. 
+  <milestone>      required. The milestone's task id.
+
+Calls `milestone.progress`. Add --json for the raw result.
+```
+
+## `dispatch-core plan apply`
+
+```text
+Usage: dispatch-core plan apply [--project <string>] --proposal <json>
+
+Create a plan's milestone and tasks.
+
+The plan is checked first: every field, dependency indices in range, no task waiting on itself, no cycle. Tasks are created ready, under the milestone, with their declared files.
+
+Inputs:
+  --project        optional. The project: its id, name or folder.
+  --proposal       required. The plan: `{milestone?: {title, description}, tasks: [{title, description, acceptanceCriteria, blockedByIndices, priority, writes?, risk?}]}`, as a planner proposes it.
+
+Calls `plan.apply`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project add`

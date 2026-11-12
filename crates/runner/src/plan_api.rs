@@ -1,0 +1,209 @@
+//! `plan.apply`, `milestone.progress` and `milestone.land`.
+
+use std::sync::Arc;
+
+use kernel::Kernel;
+use kernel::methods::{Access, MethodTable, method};
+use kernel::rpc::RpcError;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::config::RunnerConfig;
+use crate::plan::{self, Proposal};
+use crate::runtime::Runner;
+use crate::start::{project, text};
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ApplyParams {
+    /// The project: its id, name or folder.
+    project: String,
+    /// The plan: `{milestone?: {title, description}, tasks: [{title,
+    /// description, acceptanceCriteria, blockedByIndices, priority, writes?,
+    /// risk?}]}`, as a planner proposes it.
+    proposal: Value,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Applied {
+    /// The milestone created, when the plan named one.
+    milestone: Option<String>,
+    /// The tasks created, in the plan's order.
+    tasks: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MilestoneParams {
+    project: String,
+    /// The milestone's task id.
+    milestone: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Child {
+    id: String,
+    title: String,
+    status: String,
+    /// How far down the plan's dependencies it sits: 0 waits on nothing.
+    wave: usize,
+    /// Its status once done, else its latest run's state, else `waiting`.
+    phase: String,
+    run: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    milestone: String,
+    /// Its integration branch, `milestone/<id>`.
+    branch: String,
+    children: Vec<Child>,
+}
+
+fn create(runner: &Runner, kernel: &Kernel, fields: &Value) -> Result<String, RpcError> {
+    let made = runner.op(kernel, "task.create", fields.clone())?;
+    Ok(made["task"]["id"].as_str().unwrap_or_default().to_owned())
+}
+
+fn apply(runner: &Runner, kernel: &Kernel, p: &ApplyParams) -> Result<Applied, RpcError> {
+    let proposal: Proposal = plan::validate(&p.proposal).map_err(RpcError::invalid_params)?;
+    let project = project(runner, kernel, &p.project)?;
+    let config = RunnerConfig::read(std::path::Path::new(&project.path))?;
+    let ready = config.statuses.roles.ready.clone();
+    let milestone = proposal
+        .milestone
+        .as_ref()
+        .map(|m| {
+            create(
+                runner,
+                kernel,
+                &json!({ "project": project.id, "title": m.title,
+                "body": format!("## Description\n\n{}\n", m.description.trim()),
+                "kind": "milestone", "status": ready }),
+            )
+        })
+        .transpose()?;
+    let mut ids: Vec<String> = Vec::new();
+    for (i, t) in proposal.tasks.iter().enumerate() {
+        // Earlier tasks exist already; later ones are wired once they do.
+        let blocked: Vec<&String> = t
+            .blocked_by_indices
+            .iter()
+            .filter(|d| **d < i)
+            .map(|d| &ids[*d])
+            .collect();
+        let mut fields = json!({ "project": project.id, "title": t.title, "body": plan::body(t),
+            "priority": t.priority, "status": ready, "blockedBy": blocked,
+            "writes": t.writes.clone().unwrap_or_default() });
+        if let Some(m) = &milestone {
+            fields["parent"] = Value::from(m.clone());
+        }
+        if let Some(risk) = &t.risk {
+            fields["fields"] = json!({ "risk": risk });
+        }
+        ids.push(create(runner, kernel, &fields)?);
+    }
+    for (i, t) in proposal.tasks.iter().enumerate() {
+        if t.blocked_by_indices.iter().any(|d| *d > i) {
+            let all: Vec<&String> = t.blocked_by_indices.iter().map(|d| &ids[*d]).collect();
+            runner.op(
+                kernel,
+                "task.set",
+                json!({ "project": project.id, "id": ids[i], "fields": { "blockedBy": all } }),
+            )?;
+        }
+    }
+    Ok(Applied {
+        milestone,
+        tasks: ids,
+    })
+}
+
+fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Progress, RpcError> {
+    let project = project(runner, kernel, &p.project)?;
+    let config = RunnerConfig::read(std::path::Path::new(&project.path))?;
+    let kids = crate::milestone::children(runner, kernel, &project.id, &p.milestone)?;
+    let ids: Vec<&str> = kids.iter().filter_map(|c| c["id"].as_str()).collect();
+    let deps: Vec<Vec<usize>> = kids
+        .iter()
+        .map(|c| {
+            c["fields"]["blockedBy"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|b| ids.iter().position(|id| Some(*id) == b.as_str()))
+                .collect()
+        })
+        .collect();
+    let waves = plan::waves(&deps);
+    let runs = kernel.read(crate::store::list)?;
+    let children = kids
+        .iter()
+        .zip(waves)
+        .map(|(c, wave)| {
+            let id = c["id"].as_str().unwrap_or_default();
+            let status = text(c, "status");
+            let run = runs.iter().rev().find(|r| r.task == id);
+            Child {
+                id: id.to_owned(),
+                title: text(c, "title").to_owned(),
+                status: status.to_owned(),
+                wave,
+                phase: crate::milestone::phase(config.statuses.is_done(status), status, run),
+                run: run.map(|r| r.id.clone()),
+            }
+        })
+        .collect();
+    Ok(Progress {
+        branch: crate::milestone::branch(&p.milestone),
+        milestone: p.milestone.clone(),
+        children,
+    })
+}
+
+pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
+    let r = runner.clone();
+    table.add(
+        method(
+            "plan.apply",
+            "Create a plan's milestone and tasks.\n\nThe plan is checked first: every \
+             field, dependency indices in range, no task waiting on itself, no cycle. \
+             Tasks are created ready, under the milestone, with their declared files.",
+            move |ctx, p: ApplyParams| apply(&r, ctx.kernel, &p),
+        )
+        .cli_fills(&["project"]),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "milestone.progress",
+            "Show a milestone's children: each one's wave and where it stands.",
+            move |ctx, p: MilestoneParams| progress(&r, ctx.kernel, &p),
+        )
+        .positional(&["milestone"])
+        .cli_fills(&["project"])
+        .access(Access::Session),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "milestone.land",
+            "Land a finished milestone: merge its branch onto the default branch.\n\n\
+             Refused while any child is not done. One merge commit, so the milestone \
+             reverts as a unit; its branch is removed.",
+            move |ctx, p: MilestoneParams| {
+                let project = project(&r, ctx.kernel, &p.project)?;
+                crate::start::terminals_blocking(|| {
+                    crate::milestone::land(&r, ctx.kernel, &project, &p.milestone)
+                })
+            },
+        )
+        .positional(&["milestone"])
+        .cli_fills(&["project"])
+        .access(Access::Decide),
+    );
+}

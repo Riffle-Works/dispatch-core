@@ -104,11 +104,26 @@ impl Worktrees {
         run: &str,
         budget: u64,
     ) -> Result<Worktree, RpcError> {
+        self.create_on(repo, task, run, budget, None)
+    }
+
+    /// The same, cut from `base` (a milestone's branch) instead of the
+    /// branch the project's checkout is on.
+    pub fn create_on(
+        &self,
+        repo: &Path,
+        task: &str,
+        run: &str,
+        budget: u64,
+        base: Option<&str>,
+    ) -> Result<Worktree, RpcError> {
         std::fs::create_dir_all(&self.root)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.root.display())))?;
         check_budget(dir_size(&self.root).0, budget)?;
-        let base = base_branch(repo)?;
-        let base_sha = git(repo, &["rev-parse", "HEAD"])?;
+        let (base, base_sha) = match base {
+            Some(b) => (b.to_owned(), git(repo, &["rev-parse", b])?),
+            None => (base_branch(repo)?, git(repo, &["rev-parse", "HEAD"])?),
+        };
         let path = self.root.join(run);
         let branch = branch_name(task, run);
         let shown = path.to_string_lossy().into_owned();

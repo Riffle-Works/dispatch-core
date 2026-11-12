@@ -187,13 +187,16 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
         &task,
         agent.adapter.abilities().gates,
     );
+    let milestone = crate::milestone::parent_milestone(runner, kernel, &project.id, &task);
     let worktree = terminals_blocking(|| {
-        runner.worktrees.create(
-            Path::new(&project.path),
-            &p.task,
-            &id,
-            config.worktree_budget,
-        )
+        let repo = Path::new(&project.path);
+        let base = milestone
+            .as_deref()
+            .map(|m| crate::milestone::ensure_branch(repo, m))
+            .transpose()?;
+        runner
+            .worktrees
+            .create_on(repo, &p.task, &id, config.worktree_budget, base.as_deref())
     })?;
     let run = new_run(
         &id,

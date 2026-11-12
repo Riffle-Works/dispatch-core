@@ -3586,6 +3586,171 @@
       }
     },
     {
+      "name": "milestone.land",
+      "summary": "Land a finished milestone: merge its branch onto the default branch.",
+      "description": "Land a finished milestone: merge its branch onto the default branch.\n\nRefused while any child is not done. One merge commit, so the milestone reverts as a unit; its branch is removed.",
+      "paramStructure": "by-name",
+      "x-access": "decide",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "milestone.progress",
+      "summary": "Show a milestone's children: each one's wave and where it stands.",
+      "description": "Show a milestone's children: each one's wave and where it stands.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "milestone": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string",
+              "description": "Its integration branch, `milestone/<id>`."
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "wave": {
+                    "description": "How far down the plan's dependencies it sits: 0 waits on nothing.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "phase": {
+                    "description": "Its status once done, else its latest run's state, else `waiting`.",
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "status",
+                  "wave",
+                  "phase"
+                ]
+              }
+            }
+          },
+          "required": [
+            "milestone",
+            "branch",
+            "children"
+          ],
+          "title": "Progress"
+        }
+      }
+    },
+    {
+      "name": "plan.apply",
+      "summary": "Create a plan's milestone and tasks.",
+      "description": "Create a plan's milestone and tasks.\n\nThe plan is checked first: every field, dependency indices in range, no task waiting on itself, no cycle. Tasks are created ready, under the milestone, with their declared files.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder."
+          }
+        },
+        {
+          "name": "proposal",
+          "required": true,
+          "schema": {
+            "description": "The plan: `{milestone?: {title, description}, tasks: [{title,\ndescription, acceptanceCriteria, blockedByIndices, priority, writes?,\nrisk?}]}`, as a planner proposes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "milestone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The milestone created, when the plan named one."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks created, in the plan's order."
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "Applied"
+        }
+      }
+    },
+    {
       "name": "project.add",
       "summary": "Register a folder as a project.",
       "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",

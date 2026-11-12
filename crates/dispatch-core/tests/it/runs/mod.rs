@@ -3,6 +3,7 @@
 mod agents;
 mod approvals;
 mod landing;
+mod milestones;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};

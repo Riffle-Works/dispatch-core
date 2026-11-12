@@ -18,8 +18,11 @@ pub mod git;
 mod host_api;
 mod landing;
 pub mod merge;
+pub mod milestone;
 pub mod model;
 mod pipeline;
+pub mod plan;
+mod plan_api;
 pub mod policy;
 pub mod prompt;
 pub mod protocol;
@@ -42,5 +45,6 @@ pub use runtime::{Runner, operator};
 pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     api::register(table, runner);
     host_api::register(table, runner);
+    plan_api::register(table, runner);
     runner.terminals.observe(runner.clone());
 }
