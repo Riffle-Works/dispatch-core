@@ -1,0 +1,276 @@
+//! The runner's live side: the kernel it works through, the terminals its
+//! hosts run in, and the helpers every run method shares.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
+
+use kernel::methods::{Caller, Transport};
+use kernel::rpc::{ErrorKind, RpcError};
+use kernel::{Kernel, Write};
+use serde::Serialize;
+use serde_json::Value;
+use tokio::sync::broadcast;
+
+use crate::model::{Phase, Run, RunState};
+use crate::store::{self, Entry};
+use crate::worktree::Worktrees;
+
+/// What `run.started` and `run.changed` carry.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunEvent {
+    pub run: Run,
+}
+
+/// What `run.entry` carries: one new line in a run's log.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryEvent {
+    pub run: String,
+    pub entry: Entry,
+}
+
+/// The runner.
+#[derive(Debug)]
+pub struct Runner {
+    pub(crate) kernel: OnceLock<Weak<Kernel>>,
+    pub sessions: Arc<sessions::Sessions>,
+    pub terminals: Arc<terminals::Terminals>,
+    pub worktrees: Worktrees,
+    /// This program, which hosts each run as `<exe> run-host <run>`.
+    pub exe: PathBuf,
+    /// Set when there is pipeline work; the worker waits on it.
+    wake: Mutex<bool>,
+    woken: Condvar,
+    /// Every new log entry, for `run.log` followers.
+    pub(crate) entries: broadcast::Sender<Arc<EntryEvent>>,
+}
+
+fn unavailable() -> RpcError {
+    RpcError::new(
+        ErrorKind::Unavailable,
+        "the runner is not running in this process",
+    )
+    .hint("Runs are started by the background core.")
+}
+
+/// The operator, in process: how the runner acts on tasks and gates.
+pub fn operator() -> Caller {
+    Caller::new(Transport::InProcess)
+}
+
+impl Runner {
+    pub fn new(
+        sessions: Arc<sessions::Sessions>,
+        terminals: Arc<terminals::Terminals>,
+        worktrees: PathBuf,
+        exe: PathBuf,
+    ) -> Arc<Runner> {
+        let (entries, _) = broadcast::channel(1024);
+        Arc::new(Runner {
+            kernel: OnceLock::new(),
+            sessions,
+            terminals,
+            worktrees: Worktrees { root: worktrees },
+            exe,
+            wake: Mutex::new(false),
+            woken: Condvar::new(),
+            entries,
+        })
+    }
+
+    pub fn kernel(&self) -> Result<Arc<Kernel>, RpcError> {
+        self.kernel
+            .get()
+            .and_then(Weak::upgrade)
+            .ok_or_else(unavailable)
+    }
+
+    /// Start the pipeline worker over `kernel`.
+    pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>) {
+        let _ = self.kernel.set(Arc::downgrade(kernel));
+        let runner = Arc::downgrade(self);
+        std::thread::spawn(move || crate::pipeline::work(&runner));
+        self.poke();
+    }
+
+    /// Tell the worker there is something to do.
+    pub fn poke(&self) {
+        *self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        self.woken.notify_all();
+    }
+
+    /// Wait until poked, or a second passes.
+    pub(crate) fn wait(&self) {
+        let guard = self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (mut guard, _) = self
+            .woken
+            .wait_timeout_while(guard, std::time::Duration::from_secs(1), |w| !*w)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard = false;
+    }
+
+    /// Call a method as the operator, from outside any write.
+    pub fn op(&self, kernel: &Kernel, method: &str, params: Value) -> Result<Value, RpcError> {
+        kernel.call(operator(), method, params)
+    }
+
+    /// Change a run and say so, in one write.
+    pub fn update<T>(
+        &self,
+        kernel: &Kernel,
+        id: &str,
+        f: impl FnOnce(&mut Run) -> Result<T, RpcError>,
+    ) -> Result<(Run, T), RpcError> {
+        kernel.write(|w| {
+            let mut run = store::find(w.conn(), id)?;
+            let out = f(&mut run)?;
+            run.updated_at_ms = kernel::now_ms();
+            store::save(w.conn(), &run)?;
+            w.emit("run.changed", &RunEvent { run: run.clone() })?;
+            Ok((run, out))
+        })
+    }
+
+    /// Add a line to a run's log inside `w`.
+    pub fn log_in(
+        &self,
+        w: &mut Write<'_>,
+        run: &str,
+        key: Option<&str>,
+        kind: &str,
+        text: &str,
+        phase: Option<Phase>,
+    ) -> Result<(), RpcError> {
+        let entry = Entry {
+            n: 0,
+            kind: kind.to_owned(),
+            text: text.to_owned(),
+            phase,
+            at_ms: kernel::now_ms(),
+        };
+        if let Some(entry) = store::add_entry(w.conn(), run, key, entry)? {
+            let event = EntryEvent {
+                run: run.to_owned(),
+                entry,
+            };
+            w.emit("run.entry", &event)?;
+            let _ = self.entries.send(Arc::new(event));
+        }
+        Ok(())
+    }
+
+    /// Add a line to a run's log.
+    pub fn log(&self, kernel: &Kernel, run: &str, kind: &str, text: &str) -> Result<(), RpcError> {
+        kernel.write(|w| self.log_in(w, run, None, kind, text, None))
+    }
+
+    /// The run a session works for, and its phase; refused for anyone else.
+    pub fn mine(&self, kernel: &Kernel, caller: Caller) -> Result<(Run, Phase), RpcError> {
+        kernel.read(|c| {
+            let Some(me) = self.sessions.caller(c, caller)? else {
+                return Err(RpcError::invalid_params(
+                    "only a run's own session calls this; the operator uses `run.get`",
+                ));
+            };
+            let (id, phase) = store::run_of_session(c, &me.id)?.ok_or_else(|| {
+                RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("session `{}` is not running any run", me.id),
+                )
+            })?;
+            let run = store::find(c, &id)?;
+            if run.session.as_deref() != Some(me.id.as_str()) {
+                return Err(RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("session `{}` no longer runs {}", me.id, run.id),
+                ));
+            }
+            Ok((run, phase))
+        })
+    }
+
+    /// Start a phase of `run` in a new terminal, hosted by this program.
+    pub fn start_phase(&self, kernel: &Kernel, id: &str, phase: Phase) -> Result<Run, RpcError> {
+        let run = kernel.read(|c| store::find(c, id))?;
+        let new = terminals::store::New {
+            name: Some(format!("{}-{}{}", run.id, phase_word(phase), run.round)),
+            argv: vec![
+                self.exe.to_string_lossy().into_owned(),
+                "run-host".into(),
+                run.id.clone(),
+            ],
+            cwd: run.worktree.path.clone(),
+            keep: false,
+            parent: None,
+            outlive: false,
+        };
+        let t = self
+            .terminals
+            .run(kernel, &new, vec![("DISPATCH_RUN".into(), run.id.clone())])?;
+        let (run, ()) = self.update(kernel, id, |r| {
+            r.session = Some(t.id.clone());
+            r.phase = Some(phase);
+            Ok(())
+        })?;
+        kernel.write(|w| store::bind_session(w.conn(), &t.id, id, phase))?;
+        Ok(run)
+    }
+}
+
+pub fn phase_word(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Work => "work",
+        Phase::Review => "review",
+        Phase::Fix => "fix",
+    }
+}
+
+impl terminals::observe::Observer for Runner {
+    /// A phase's terminal ended without the host saying the phase was over:
+    /// the run failed, and says so.
+    fn terminal(
+        &self,
+        w: &mut Write<'_>,
+        change: terminals::observe::Change,
+        t: &terminals::store::Terminal,
+    ) -> Result<(), RpcError> {
+        if change != terminals::observe::Change::Ended {
+            return Ok(());
+        }
+        let Some((id, phase)) = store::run_of_session(w.conn(), &t.id)? else {
+            return Ok(());
+        };
+        let Some(mut run) = store::get(w.conn(), &id)? else {
+            return Ok(());
+        };
+        let live = matches!(
+            run.state,
+            RunState::Starting | RunState::Working | RunState::Fixing | RunState::Reviewing
+        );
+        if run.session.as_deref() != Some(t.id.as_str()) || !live || run.phase != Some(phase) {
+            return Ok(());
+        }
+        let reason = format!(
+            "its {} terminal ended before the agent finished ({})",
+            phase_word(phase),
+            t.reason.map_or_else(
+                || "?".into(),
+                |r| store::text_of(&serde_json::to_value(r).unwrap_or_default())
+            )
+        );
+        run.state = RunState::Failed;
+        run.phase = None;
+        run.reason = Some(reason.clone());
+        run.updated_at_ms = kernel::now_ms();
+        store::save(w.conn(), &run)?;
+        w.emit("run.changed", &RunEvent { run: run.clone() })?;
+        self.log_in(w, &id, None, "error", &reason, Some(phase))
+    }
+}

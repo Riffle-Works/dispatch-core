@@ -10,6 +10,7 @@ mod mail;
 mod mcp;
 mod parents;
 mod projects;
+mod runs;
 mod sessions;
 mod socket_and_stdio;
 mod tasks;

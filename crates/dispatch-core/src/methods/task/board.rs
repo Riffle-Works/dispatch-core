@@ -27,7 +27,7 @@ use crate::links::outbox;
 use crate::links::worker::BoardReset;
 use crate::methods::project::{self, Project};
 
-/// Who is acting. Phase 1 trusts the socket, so it is this machine's user.
+/// The operator, acting: this machine's user.
 pub fn actor() -> String {
     let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
     format!("human:{user}")
@@ -174,6 +174,7 @@ pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<
 pub struct Board {
     pub homes: Arc<Homes>,
     pub links: Arc<Links>,
+    pub sessions: Arc<sessions::Sessions>,
 }
 
 impl Board {
@@ -190,7 +191,8 @@ impl Board {
         cid: &str,
         command: &Command,
     ) -> Result<Ack, RpcError> {
-        self.submit_as(ctx, project, cid, &actor(), command)
+        let actor = self.actor(ctx)?;
+        self.submit_as(ctx, project, cid, &actor, command)
     }
 
     /// The same, as a given actor (an import acts as `import`). A project

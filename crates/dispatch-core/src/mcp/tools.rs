@@ -20,6 +20,9 @@ pub struct Tool {
     pub description: String,
     pub input_schema: Value,
     pub call: Call,
+    /// Answer with the bare result text: no structured copy, no unread
+    /// footer (Claude Code's permission prompt tool reads exactly one block).
+    pub plain: bool,
 }
 
 impl std::fmt::Debug for Tool {
@@ -42,16 +45,17 @@ pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
         description: def.doc.to_owned(),
         input_schema: def.params.clone(),
         call: Box::new(move |client, input| client.call(method, &input)),
+        plain: false,
     }
 }
 
-fn object(properties: &Value, required: &[&str]) -> Value {
+pub fn object(properties: &Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
 
 /// Every tool, in the order `tools/list` shows them.
 pub fn all() -> Vec<Tool> {
-    vec![
+    [
         Tool {
             name: "whoami",
             description: "Who you are in Dispatch: your session's address, label and state, \
@@ -59,6 +63,7 @@ pub fn all() -> Vec<Tool> {
                 .into(),
             input_schema: object(&json!({}), &[]),
             call: Box::new(|client, _| whoami(client)),
+            plain: false,
         },
         Tool {
             name: "session_label",
@@ -72,6 +77,7 @@ pub fn all() -> Vec<Tool> {
                 let s = client.call("session.label", &json!({ "label": input["label"] }))?;
                 Ok(json!({ "address": s["address"], "label": s["label"] }))
             }),
+            plain: false,
         },
         Tool {
             name: "agent_list",
@@ -80,6 +86,7 @@ pub fn all() -> Vec<Tool> {
                 .into(),
             input_schema: object(&json!({}), &[]),
             call: Box::new(|client, _| agent_list(client)),
+            plain: false,
         },
         method_tool("session_get", "session.get"),
         method_tool("msg_send", "message.send"),
@@ -101,8 +108,12 @@ pub fn all() -> Vec<Tool> {
                     &json!({ "limit": input.get("limit").cloned().unwrap_or(json!(50)), "markRead": true }),
                 )
             }),
+            plain: false,
         },
     ]
+    .into_iter()
+    .chain(super::run_tools::all())
+    .collect()
 }
 
 fn whoami(client: &mut Client) -> Result<Value, RpcError> {

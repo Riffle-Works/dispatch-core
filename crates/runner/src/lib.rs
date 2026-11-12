@@ -3,22 +3,44 @@
 //! through approval, review, verify and merge.
 //!
 //! Deciding code (`model`, `policy`, `floor`, `prompt`, `review`, the
-//! protocol codecs) takes values and returns values; `git`, `worktree`,
-//! `merge` and `verify` do the IO.
+//! protocol codecs) takes values and returns values. The rest does the IO:
+//! git, terminals, the database.
 
 pub mod agents;
+mod api;
 pub mod claude;
 pub mod codex;
 pub mod config;
+mod decide;
 pub mod floor;
+mod follow;
 pub mod git;
+mod host_api;
+mod landing;
 pub mod merge;
 pub mod model;
+mod pipeline;
 pub mod policy;
 pub mod prompt;
 pub mod protocol;
 pub mod review;
+mod runtime;
+pub mod start;
 pub mod store;
 pub mod text;
 pub mod verify;
 pub mod worktree;
+
+use std::sync::Arc;
+
+use kernel::methods::MethodTable;
+
+pub use runtime::{Runner, operator};
+
+/// Add the run methods, events, snapshot part and migrations, and follow
+/// the terminals runs are hosted in.
+pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
+    api::register(table, runner);
+    host_api::register(table, runner);
+    runner.terminals.observe(runner.clone());
+}

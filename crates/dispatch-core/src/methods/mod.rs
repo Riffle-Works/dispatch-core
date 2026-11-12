@@ -34,6 +34,8 @@ pub struct Modules {
     pub links: Arc<Links>,
     /// Sealed projects this core hosts without their key.
     pub blind: Arc<BlindLogs>,
+    /// Runs: agents working tasks in worktrees.
+    pub runner: Arc<runner::Runner>,
 }
 
 impl Modules {
@@ -41,12 +43,21 @@ impl Modules {
     pub fn for_paths(paths: &Paths) -> Result<Modules, RpcError> {
         let exe = std::env::current_exe()
             .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
+        let terminals = terminals::Terminals::new(paths.terminals.clone(), exe.clone());
+        let sessions = sessions::Sessions::new(
+            sessions::operator_from_env(),
+            sessions::stall_after_from_env(),
+        );
+        let runner = runner::Runner::new(
+            sessions.clone(),
+            terminals.clone(),
+            paths.dir.join("worktrees"),
+            exe,
+        );
         Ok(Modules {
-            terminals: terminals::Terminals::new(paths.terminals.clone(), exe),
-            sessions: sessions::Sessions::new(
-                sessions::operator_from_env(),
-                sessions::stall_after_from_env(),
-            ),
+            terminals,
+            sessions,
+            runner,
             operator: Arc::default(),
             homes: Arc::new(Homes::new(paths.dir.join("projects"))),
             links: Links::new(&paths.dir),
@@ -58,9 +69,18 @@ impl Modules {
     /// method runs over them, so nothing under `scratch` is ever opened.
     fn idle() -> Modules {
         let scratch = std::env::temp_dir().join("dispatch-core-schema");
+        let terminals = terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core"));
+        let sessions = sessions::Sessions::new("me".into(), sessions::STALL_AFTER);
+        let runner = runner::Runner::new(
+            sessions.clone(),
+            terminals.clone(),
+            scratch.join("worktrees"),
+            PathBuf::from("dispatch-core"),
+        );
         Modules {
-            terminals: terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core")),
-            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
+            terminals,
+            sessions,
+            runner,
             operator: Arc::default(),
             homes: Arc::new(Homes::new(scratch.join("projects"))),
             links: Links::new(Path::new(&scratch)),
@@ -75,6 +95,7 @@ impl Modules {
         self.sessions.start(kernel)?;
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
+        self.runner.start(kernel);
         Ok(())
     }
 }
@@ -95,7 +116,13 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     messages::register(&mut table, &modules.sessions, &modules.terminals);
     machine::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
-    let board = task::register(&mut table, modules.homes.clone(), modules.links.clone());
+    let board = task::register(
+        &mut table,
+        modules.homes.clone(),
+        modules.links.clone(),
+        modules.sessions.clone(),
+    );
+    runner::register(&mut table, &modules.runner);
     link::register(&mut table, &board, &modules.links);
     crate::team::blind::register(&mut table, &modules.blind);
     let member = crate::team::member::Member {

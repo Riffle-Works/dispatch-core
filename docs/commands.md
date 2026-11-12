@@ -37,6 +37,17 @@ Commands:
   dispatch-core project list        List registered projects.
   dispatch-core project remove      Unregister a project. Its folder is left untouched.
   dispatch-core project share       Share a project into a team: its board moves, sealed, to the team's home.
+  dispatch-core run decide          Decide a tool call the run's agent wants to make.
+  dispatch-core run finish          Say the run's current agent phase is over.
+  dispatch-core run get             Show one run.
+  dispatch-core run hello           What a run's host starts: its phase, agent, prompt and caps.
+  dispatch-core run list            List runs: live ones unless --all.
+  dispatch-core run log             Follow a run's log: every entry so far, then each new one as it comes.
+  dispatch-core run merge           Merge a reviewed, verified run: it joins the merge queue and lands.
+  dispatch-core run record          Record verification evidence on the run's task.
+  dispatch-core run report          Report a run's log entries and what its agent has used.
+  dispatch-core run start           Dispatch a task: start its agent in a worktree, in a held terminal.
+  dispatch-core run stop            Stop a run: end its agent and free its task. Its worktree stays.
   dispatch-core sealed create       Make a sealed project for a hosted team.
   dispatch-core sealed hello        A sealed project's entries after `after`, and its snapshot when behind it.
   dispatch-core sealed putSnapshot  Keep a sealed snapshot of a project at entry `n`.
@@ -592,6 +603,177 @@ Inputs:
   --team           required. 
 
 Calls `project.share`. Add --json for the raw result.
+```
+
+## `dispatch-core run decide`
+
+```text
+Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>]
+
+Decide a tool call the run's agent wants to make.
+
+Allows, denies, has no opinion, or asks a person through a gate and answers `wait`; call again with the gate once it is answered.
+
+Inputs:
+  --tool           required. The tool, as the agent names it (`Bash`, `Write`, `codex.fileChange`).
+  --input          optional. Its input, as the agent sent it.
+  --stage          required. `hook` (before every call: only the floor and declared files) or `approval` (the agent asked).
+  --gate           optional. A gate this call is waiting on: the decision once it is answered.
+
+Calls `run.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core run finish`
+
+```text
+Usage: dispatch-core run finish --ok [--result <string>] [--error <string>]
+
+Say the run's current agent phase is over.
+
+Called by the run's own session.
+
+Inputs:
+  --ok             required. Whether the agent finished its turn cleanly.
+  --result         optional. Its final message.
+  --error          optional. 
+
+Calls `run.finish`. Add --json for the raw result.
+```
+
+## `dispatch-core run get`
+
+```text
+Usage: dispatch-core run get <run>
+
+Show one run.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.get`. Add --json for the raw result.
+```
+
+## `dispatch-core run hello`
+
+```text
+Usage: dispatch-core run hello
+
+What a run's host starts: its phase, agent, prompt and caps.
+
+Called by the run's own session.
+
+Calls `run.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core run list`
+
+```text
+Usage: dispatch-core run list [--all]
+
+List runs: live ones unless --all.
+
+Inputs:
+  --all            optional. Include runs that are over (landed, failed, stopped, with a person).
+
+Calls `run.list`. Add --json for the raw result.
+```
+
+## `dispatch-core run log`
+
+```text
+Usage: dispatch-core run log <run> [--after <integer>]
+
+Follow a run's log: every entry so far, then each new one as it comes.
+
+Answers with the entries so far, then sends `run.entry` notifications `{run, entry}` on this connection, in order, until you disconnect. Needs a connection that can stream (the socket, `connect`, a WebSocket).
+
+Inputs:
+  <run>            required. The run's id.
+  --after          optional. Only entries after this one (default: from the start).
+
+Calls `run.log`. Add --json for the raw result.
+```
+
+## `dispatch-core run merge`
+
+```text
+Usage: dispatch-core run merge <run>
+
+Merge a reviewed, verified run: it joins the merge queue and lands.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.merge`. Add --json for the raw result.
+```
+
+## `dispatch-core run record`
+
+```text
+Usage: dispatch-core run record --kind <string> --entry <json>
+
+Record verification evidence on the run's task.
+
+Inputs:
+  --kind           required. `evidence` (a command and what it showed) or `mutation` (a guard reverted, and how many tests then failed).
+  --entry          required. 
+
+Calls `run.record`. Add --json for the raw result.
+```
+
+## `dispatch-core run report`
+
+```text
+Usage: dispatch-core run report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--turns <integer>] [--tokens <integer>]
+
+Report a run's log entries and what its agent has used.
+
+Called by the run's own session. Answers `stop` when a cap is reached.
+
+Inputs:
+  --entries        optional. 
+  --agent-session  optional. The agent's own session or thread id.
+  --cost-usd       optional. This phase's totals so far, as the agent reported them.
+  --turns          optional. 
+  --tokens         optional. 
+
+Calls `run.report`. Add --json for the raw result.
+```
+
+## `dispatch-core run start`
+
+```text
+Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <json>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>]
+
+Dispatch a task: start its agent in a worktree, in a held terminal.
+
+Claims the task for the run, then carries it through approval, review, verify and, once a person merges it (or at rung 4, on its own), landing.
+
+Inputs:
+  --project        optional. The project: its id, name or folder.
+  <task>           required. The task to work on.
+  --agent          optional. `claude` (the default), `codex`, or a one-shot preset such as `gemini`.
+  --program        optional. The agent's program, instead of the one on `PATH` or in the project's config.
+  --mode           optional. Who answers tool calls: `manual` (the default for agents that can ask), `acceptEdits` or `bypassPermissions`.
+  --max-usd        optional. Stop the run once it has spent this many dollars.
+  --max-turns      optional. Stop the run after this many agent turns.
+  --model          optional. The model, for agents that take one.
+  --env            optional. Extra environment for the agent.
+
+Calls `run.start`. Add --json for the raw result.
+```
+
+## `dispatch-core run stop`
+
+```text
+Usage: dispatch-core run stop <run>
+
+Stop a run: end its agent and free its task. Its worktree stays.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.stop`. Add --json for the raw result.
 ```
 
 ## `dispatch-core schema`

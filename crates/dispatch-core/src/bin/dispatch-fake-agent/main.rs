@@ -1,0 +1,196 @@
+//! A stand-in for `claude` and `codex` in tests: it speaks their protocols
+//! as `docs/decisions/agent-protocols.md` describes them, and plays a script
+//! instead of calling a model. It never reaches the network.
+//!
+//! Started as `… -p … --output-format stream-json …` it is Claude Code: it
+//! calls the `PreToolUse` hook from `--settings` before each tool, and the
+//! permission prompt tool on the MCP server from `--mcp-config` when a step
+//! asks. Started as `… app-server` it is Codex. Anything else is a one-shot
+//! agent whose last argument is the prompt.
+//!
+//! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
+//! steps), `reviews` (the findings object per review round), `cost`,
+//! `turns`, `fail`. A step is `{"say"}`, `{"write", "content", "ask"}`,
+//! `{"tool", "input", "ask"}`, `{"commit"}` or `{"sleepMs"}`.
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use serde_json::{Value, json};
+
+fn script() -> Value {
+    std::env::var("DISPATCH_FAKE_SCRIPT")
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| json!({ "work": [{ "say": "nothing to do" }] }))
+}
+
+fn arg_after(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1).cloned())
+}
+
+/// Which steps the prompt calls for, and the review's answer if it is one.
+fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
+    if prompt.starts_with("# Adversarial review") {
+        let round: usize = prompt
+            .split("Round ")
+            .nth(1)
+            .and_then(|r| r.split('.').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        let findings = script["reviews"]
+            .get(round)
+            .cloned()
+            .unwrap_or_else(|| json!({ "findings": [] }));
+        let text = format!("I checked the diff.\n\n```json\n{findings}\n```\n");
+        return (vec![json!({ "say": text })], Some(text));
+    }
+    let key = if prompt.contains("## Fix round") {
+        "fix"
+    } else {
+        "work"
+    };
+    let steps = script[key].as_array().cloned().unwrap_or_default();
+    (steps, None)
+}
+
+fn sh(command: &str) -> (bool, String) {
+    match Command::new("/bin/sh").arg("-c").arg(command).output() {
+        Ok(out) => (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ),
+        Err(err) => (false, err.to_string()),
+    }
+}
+
+/// Do what a tool step does, once it is allowed.
+fn perform(step: &Value) {
+    if let Some(path) = step["write"].as_str() {
+        if let Some(dir) = std::path::Path::new(path).parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, step["content"].as_str().unwrap_or_default());
+    } else if step["tool"] == "Bash" {
+        sh(step["input"]["command"].as_str().unwrap_or_default());
+    }
+}
+
+fn commit(message: &str) {
+    sh(&format!(
+        "git add -A && git -c user.name=Fake -c user.email=fake@localhost commit -q -m '{}'",
+        message.replace('\'', "")
+    ));
+}
+
+/// A tool step as the agent would name it.
+fn tool_of(step: &Value) -> (String, Value) {
+    if let Some(path) = step["write"].as_str() {
+        let full = std::env::current_dir().unwrap_or_default().join(path);
+        let input = json!({ "file_path": full, "content": step["content"] });
+        return ("Write".into(), input);
+    }
+    (
+        step["tool"].as_str().unwrap_or("Bash").to_owned(),
+        step["input"].clone(),
+    )
+}
+
+fn emit(line: &Value) {
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "app-server") {
+        codex::run(&script());
+    } else if args.iter().any(|a| a == "--output-format") {
+        claude::run(&args, &script());
+    } else {
+        one_shot(&args, &script());
+    }
+}
+
+fn one_shot(args: &[String], script: &Value) {
+    let prompt = args.last().cloned().unwrap_or_default();
+    let (steps, review) = plan(script, &prompt);
+    for step in &steps {
+        if let Some(text) = step["say"].as_str() {
+            println!("{text}");
+        }
+        perform(step);
+        if let Some(m) = step["commit"].as_str() {
+            commit(m);
+        }
+    }
+    if review.is_none()
+        && let Some(why) = script["fail"].as_str()
+    {
+        eprintln!("{why}");
+        std::process::exit(1);
+    }
+}
+
+/// A minimal MCP client for the permission prompt tool.
+struct Mcp {
+    _child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    id: u64,
+}
+
+impl Mcp {
+    fn start(config: &Value) -> Option<Mcp> {
+        let server = &config["mcpServers"]["dispatch"];
+        let mut child = Command::new(server["command"].as_str()?)
+            .args(server["args"].as_array()?.iter().filter_map(Value::as_str))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?;
+        let stdin = child.stdin.take()?;
+        let stdout = BufReader::new(child.stdout.take()?);
+        let mut mcp = Mcp {
+            _child: child,
+            stdin,
+            stdout,
+            id: 0,
+        };
+        mcp.call(
+            "initialize",
+            &json!({ "protocolVersion": "2025-06-18",
+            "clientInfo": { "name": "claude-code" }, "capabilities": {} }),
+        )?;
+        let _ = writeln!(
+            mcp.stdin,
+            "{}",
+            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })
+        );
+        Some(mcp)
+    }
+
+    fn call(&mut self, method: &str, params: &Value) -> Option<Value> {
+        self.id += 1;
+        let req = json!({ "jsonrpc": "2.0", "id": self.id, "method": method, "params": params });
+        writeln!(self.stdin, "{req}").ok()?;
+        self.stdin.flush().ok()?;
+        loop {
+            let mut line = String::new();
+            if self.stdout.read_line(&mut line).ok()? == 0 {
+                return None;
+            }
+            let msg: Value = serde_json::from_str(&line).ok()?;
+            if msg["id"] == self.id {
+                return Some(msg["result"].clone());
+            }
+        }
+    }
+}
+
+mod claude;
+mod codex;
