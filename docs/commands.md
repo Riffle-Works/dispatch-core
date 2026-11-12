@@ -112,6 +112,7 @@ Commands:
   dispatch-core project remove          Unregister a project. Its folder is left untouched.
   dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core run decide              Decide a tool call the run's agent wants to make.
+  dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
   dispatch-core run get                 Show one run.
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
@@ -1847,6 +1848,21 @@ Inputs:
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
 
 Calls `run.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core run diff`
+
+```text
+Usage: dispatch-core run diff <run>
+
+A run's changes against its base: each file with its status, counts and hunks.
+
+Read from its worktree while it has one, and from its recorded commits once it landed. Binary files are marked without content; past about 2 MB or 20,000 lines the hunks stop and `truncated` is set. A run's own session may read its own.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.diff`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run finish`

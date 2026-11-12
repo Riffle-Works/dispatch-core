@@ -53,6 +53,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__task_get",
     "mcp__dispatch__task_list",
     "mcp__dispatch__run_list",
+    "mcp__dispatch__run_diff",
     "mcp__dispatch__doc_list",
     "mcp__dispatch__doc_read",
     "mcp__dispatch__doc_search",
@@ -228,6 +229,7 @@ mod tests {
         assert!(allowed_outright("mcp__dispatch__overseer_edit_task"));
         assert!(allowed_outright("mcp__dispatch__overseer_message_run"));
         assert!(allowed_outright("mcp__dispatch__overseer_send_as_person"));
+        assert!(allowed_outright("mcp__dispatch__run_diff"));
         for tool in [
             "mcp__dispatch__evil",
             "mcp__dispatch__x__y",

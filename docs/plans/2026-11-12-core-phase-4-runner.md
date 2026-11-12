@@ -226,3 +226,19 @@ are in [the decision](../decisions/agent-protocols.md).
   the right shape and the person is not asked about noise. A well-formed one
   beyond the run still asks; a test keeps the runner's key lists equal to the
   methods' params.
+- **A write's path is resolved through the filesystem** (`real.rs`, found
+  in a live Codex run under `/tmp` → `/private/tmp`): the worktree and the
+  longest existing prefix of each path are canonicalized, the rest rejoined.
+  A path naming `.` or `..` anywhere is never inside (the kernel resolves
+  `link/..` from the link's target), nor is one through a symlink that leads
+  out, dangling or not; it is gated as a write outside. The file the write
+  really reaches is what is recorded onto the task.
+- **`run.diff`** (`diff.rs`, `diff_git.rs`, `methods/run_diff.rs`), for the
+  app's run view: each changed file with its status, exact counts
+  (`--numstat`), hunks, binary files marked without content, and
+  `truncated` past 2 MB or 20,000 lines. git runs with no shell, with
+  `--no-ext-diff --no-textconv` and output settings pinned; from the
+  worktree while it exists, from the run's branch after, and from `landed`
+  and the new `landedBase` (the commit its rebase sat on) once it landed.
+  The operator and the Overseer (tool `run_diff`) read any run's; a run's
+  own session only its own.

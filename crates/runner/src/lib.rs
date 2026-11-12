@@ -13,6 +13,8 @@ pub mod claude;
 pub mod codex;
 pub mod config;
 mod decide;
+pub mod diff;
+pub mod diff_git;
 pub mod floor;
 mod follow;
 pub mod git;

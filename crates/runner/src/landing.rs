@@ -19,7 +19,7 @@ pub(crate) fn land(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     cx.show(&run);
     // Someone may land between our rebase and our push; try a few times.
     for _ in 0..3 {
-        match merge::rebase(&run.worktree)? {
+        let onto = match merge::rebase(&run.worktree)? {
             Rebased::Conflict(files) => {
                 cx.log(
                     &run.id,
@@ -30,8 +30,8 @@ pub(crate) fn land(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
                 cx.runner.poke();
                 return Ok(());
             }
-            Rebased::Clean => {}
-        }
+            Rebased::Clean { onto } => onto,
+        };
         if !verify(cx, &run)? {
             cx.step(
                 &run.id,
@@ -52,6 +52,7 @@ pub(crate) fn land(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
                 )?;
                 cx.runner.update(cx.kernel, &run.id, |r| {
                     r.landed = Some(sha.clone());
+                    r.landed_base = Some(onto.clone());
                     Ok(())
                 })?;
                 cx.step(&run.id, &Step::Landed)?;

@@ -153,6 +153,10 @@ pub struct Run {
     pub approved_tools: Vec<String>,
     /// The landed commit, once landed.
     pub landed: Option<String>,
+    /// The base it landed on: the commit its rebased commits sit on, so
+    /// its changes can be shown once its worktree is gone.
+    #[serde(default)]
+    pub landed_base: Option<String>,
     /// What the pipeline has yet to do for it; kept so a restart picks it up.
     pub pending: Option<Action>,
     /// What each agent session reported, behind `costUsd`, `turns` and

@@ -33,6 +33,7 @@ fn run(state: RunState, round: u32) -> Run {
         asked: Vec::new(),
         approved_tools: Vec::new(),
         landed: None,
+        landed_base: None,
         pending: None,
         usage: Usages::default(),
         model: None,

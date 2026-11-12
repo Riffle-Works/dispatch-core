@@ -4751,6 +4751,14 @@
                       "null"
                     ]
                   },
+                  "landedBase": {
+                    "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "pending": {
                     "description": "What the pipeline has yet to do for it; kept so a restart picks it up.",
                     "anyOf": [
@@ -16241,6 +16249,135 @@
       }
     },
     {
+      "name": "run.diff",
+      "summary": "A run's changes against its base: each file with its status, counts and hunks.",
+      "description": "A run's changes against its base: each file with its status, counts and hunks.\n\nRead from its worktree while it has one, and from its recorded commits once it landed. Binary files are marked without content; past about 2 MB or 20,000 lines the hunks stop and `truncated` is set. A run's own session may read its own.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string",
+              "description": "The commit the changes are against."
+            },
+            "head": {
+              "type": "string",
+              "description": "The commit holding them."
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "description": "One changed file.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "oldPath": {
+                    "description": "The path it had before, when renamed.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "description": "`added`, `modified`, `deleted` or `renamed`.",
+                    "type": "string"
+                  },
+                  "additions": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "deletions": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "binary": {
+                    "description": "A binary file: its content is never shown.",
+                    "type": "boolean"
+                  },
+                  "hunks": {
+                    "type": "array",
+                    "items": {
+                      "description": "One hunk: its `@@` header and its lines.",
+                      "type": "object",
+                      "properties": {
+                        "header": {
+                          "type": "string"
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "description": "`context`, `add` or `remove`.",
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "header",
+                        "lines"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "path",
+                  "status",
+                  "additions",
+                  "deletions",
+                  "binary",
+                  "hunks"
+                ]
+              }
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Set when hunks were left out to keep the answer small: every\nchanged file is still listed with its counts."
+            }
+          },
+          "required": [
+            "run",
+            "base",
+            "head",
+            "files",
+            "truncated"
+          ],
+          "description": "A run's changes.",
+          "title": "RunDiff"
+        }
+      }
+    },
+    {
       "name": "run.finish",
       "summary": "Say the run's current agent phase is over.",
       "description": "Say the run's current agent phase is over.\n\nCalled by the run's own session.",
@@ -16555,6 +16692,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -17139,6 +17284,14 @@
               ],
               "description": "The landed commit, once landed."
             },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
             "pending": {
               "anyOf": [
                 {
@@ -17715,6 +17868,14 @@
                     "null"
                   ],
                   "description": "The landed commit, once landed."
+                },
+                "landedBase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                  "default": null
                 },
                 "pending": {
                   "anyOf": [
@@ -18432,6 +18593,14 @@
                       "null"
                     ]
                   },
+                  "landedBase": {
+                    "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "pending": {
                     "description": "What the pipeline has yet to do for it; kept so a restart picks it up.",
                     "anyOf": [
@@ -19127,6 +19296,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -19952,6 +20129,14 @@
               ],
               "description": "The landed commit, once landed."
             },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
             "pending": {
               "anyOf": [
                 {
@@ -20534,6 +20719,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -29125,6 +29318,14 @@
                 ],
                 "description": "The landed commit, once landed."
               },
+              "landedBase": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                "default": null
+              },
               "pending": {
                 "anyOf": [
                   {
@@ -29784,6 +29985,14 @@
                   "null"
                 ],
                 "description": "The landed commit, once landed."
+              },
+              "landedBase": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                "default": null
               },
               "pending": {
                 "anyOf": [
