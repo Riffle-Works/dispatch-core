@@ -67,6 +67,9 @@ a second agent unless the project asked for one.
   when the connection lacks them.
 - Never push to or open PRs on a repository the person does not own or was not
   asked to work on. Test only against fakes and a scratch remote.
+- Only feedback from people with write access (GitHub's `author_association`
+  OWNER, MEMBER or COLLABORATOR) reaches the agent. Anyone else's comment is
+  marked seen, logged and commented on, and never put in a prompt.
 - The Overseer flags "PR opened", "checks failed", "PR has review comments"
   and "PR merged" in fixed wording, ids only, as it does other flags.
 
