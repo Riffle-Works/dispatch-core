@@ -10,6 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 kernel.workspace = true
+terminals.workspace = true
 nix = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }

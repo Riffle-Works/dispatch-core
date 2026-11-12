@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/dispatch-core"]
+members = ["crates/kernel", "crates/terminals", "crates/dispatch-core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ rust-version = "1.99"
 
 [workspace.dependencies]
 kernel = { path = "crates/kernel" }
+terminals = { path = "crates/terminals" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
@@ -21,6 +22,9 @@ tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "signal"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+vt100 = "0.18"
+portable-pty = "0.9"
+base64 = "0.22"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

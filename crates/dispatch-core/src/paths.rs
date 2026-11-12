@@ -20,6 +20,8 @@ pub struct Paths {
     pub pid: PathBuf,
     /// The background core's stderr.
     pub log: PathBuf,
+    /// One directory per terminal, where its holder keeps its socket.
+    pub terminals: PathBuf,
 }
 
 impl Paths {
@@ -48,6 +50,7 @@ impl Paths {
             lock: dir.join("core.lock"),
             pid: dir.join("core.pid"),
             log: dir.join("core.log"),
+            terminals: dir.join("terminals"),
             dir,
         })
     }

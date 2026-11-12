@@ -122,8 +122,43 @@ impl Session {
     }
 }
 
+impl Session {
+    /// Every holder and program pid this session's terminals recorded.
+    pub fn terminal_pids(&self) -> Vec<u32> {
+        let Ok(entries) = std::fs::read_dir(self.dir().join("terminals")) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| std::fs::read_to_string(e.ok()?.path().join("pids")).ok())
+            .flat_map(|text| {
+                text.split_whitespace()
+                    .filter_map(|p| p.parse().ok())
+                    .collect::<Vec<u32>>()
+            })
+            .collect()
+    }
+}
+
+/// Whether a process with this pid exists.
+pub fn alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// SIGKILL one exact pid this test started.
+pub fn kill(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &pid.to_string()])
+        .stderr(Stdio::null())
+        .status();
+}
+
 impl Drop for Session {
-    /// Stop a background core this session may have started.
+    /// Stop a background core this session may have started, and every
+    /// holder and program its terminals left: they outlive cores on purpose.
     fn drop(&mut self) {
         if self.socket().exists() {
             let _ = self
@@ -131,6 +166,9 @@ impl Drop for Session {
                 .args(["core", "stop"])
                 .stdin(Stdio::null())
                 .output();
+        }
+        for pid in self.terminal_pids() {
+            kill(pid);
         }
     }
 }

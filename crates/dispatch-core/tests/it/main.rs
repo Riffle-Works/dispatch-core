@@ -5,3 +5,4 @@ mod common;
 mod lifecycle;
 mod projects;
 mod socket_and_stdio;
+mod terminals;

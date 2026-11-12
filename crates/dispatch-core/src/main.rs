@@ -68,6 +68,12 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
         ["help"] if wants_help => help(&api, &["help"]),
         ["help", rest @ ..] => help(&api, rest),
         rest if wants_help => help(&api, rest),
+        // Started by the core for each terminal; not a command for people.
+        ["holder", dir] => {
+            platform::close_inherited_fds();
+            terminals::holder::run(std::path::Path::new(dir))
+                .map_err(|err| RpcError::internal(format!("holder: {err}")))
+        }
         _ => {
             if let Some(builtin) = commands::builtin(&words) {
                 let rest = &words[builtin.words.len()..];

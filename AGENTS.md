@@ -40,5 +40,7 @@ The toolchain is pinned in `rust-toolchain.toml`. The crates:
 - `crates/kernel`: what the server also needs. RPC envelopes, the method
   table, the schema, the event log, the store and the bindings (line protocol
   and WebSocket). It knows nothing about projects.
+- `crates/terminals`: programs held in terminals that outlive the core. The
+  holder process, the holder protocol, the `terminal.*` methods.
 - `crates/dispatch-core`: the binary. The CLI, starting and stopping the core,
   the `platform` module, and the core's own methods (`methods/`).

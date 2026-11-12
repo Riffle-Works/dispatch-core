@@ -43,12 +43,14 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     };
     std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
+    let modules = methods::Modules::for_paths(paths)?;
     let kernel = Arc::new(Kernel::open(
         info(paths),
-        methods::table(),
+        methods::table_for(&modules),
         &paths.db,
         EventConfig::default(),
     )?);
+    modules.start(&kernel)?;
     let listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",

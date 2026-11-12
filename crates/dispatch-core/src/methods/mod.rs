@@ -3,14 +3,57 @@
 
 mod project;
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use kernel::Kernel;
 use kernel::events::EventConfig;
 use kernel::methods::MethodTable;
+use kernel::rpc::RpcError;
+
+use crate::paths::Paths;
+
+/// The modules that keep live state beside the database. The method table's
+/// handlers share it; the serving core starts it once the kernel is open.
+#[derive(Debug)]
+pub struct Modules {
+    pub terminals: Arc<terminals::Terminals>,
+}
+
+impl Modules {
+    /// The modules of the core serving `paths`.
+    pub fn for_paths(paths: &Paths) -> Result<Modules, RpcError> {
+        let exe = std::env::current_exe()
+            .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
+        Ok(Modules {
+            terminals: terminals::Terminals::new(paths.terminals.clone(), exe),
+        })
+    }
+
+    /// Modules that are never started, for the schema and the CLI's help.
+    fn idle() -> Modules {
+        Modules {
+            terminals: terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core")),
+        }
+    }
+
+    /// Start serving: reconnect to whatever outlived the last core.
+    pub fn start(&self, kernel: &Arc<Kernel>) -> Result<(), RpcError> {
+        self.terminals.start(kernel)
+    }
+}
+
+/// The core's whole method table over modules that never start, for the
+/// schema, the CLI's help and in-process tests.
+pub fn table() -> MethodTable {
+    table_for(&Modules::idle())
+}
 
 /// The core's whole method table (the kernel adds its own methods to it).
-pub fn table() -> MethodTable {
+pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
     project::register(&mut table);
+    terminals::register(&mut table, &modules.terminals);
     table
 }
 

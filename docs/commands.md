@@ -14,6 +14,8 @@ Commands:
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core terminal list     List terminals: running ones and finished ones not yet removed.
+  dispatch-core terminal run      Start a program in a new terminal that outlives the core.
 
 Also:
   dispatch-core core run                       Run the core in this terminal instead of the background.
@@ -165,4 +167,32 @@ Calls `project.remove`. Add --json for the raw result.
 Usage: dispatch-core schema
 
 Print the API as an OpenRPC document.
+```
+
+## `dispatch-core terminal list`
+
+```text
+Usage: dispatch-core terminal list
+
+List terminals: running ones and finished ones not yet removed.
+
+Calls `terminal.list`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal run`
+
+```text
+Usage: dispatch-core terminal run [<command>] [--argv <array>] [--cwd <string>] [--name <string>]
+
+Start a program in a new terminal that outlives the core.
+
+Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs.
+
+Inputs:
+  <command>        optional. A shell command line, run with `/bin/sh -c`.
+  --argv           optional. The program and its arguments, run as they are. Instead of `command`.
+  --cwd            optional. The folder to start in. Defaults to your home folder.
+  --name           optional. A name to find it by, unique among running terminals.
+
+Calls `terminal.run`. Add --json for the raw result.
 ```

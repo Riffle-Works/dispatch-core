@@ -39,7 +39,8 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     )
     .unwrap();
     let snapshot = read(&mut reader)["result"].clone();
-    assert_eq!(snapshot, json!({ "seq": 0, "projects": [] }));
+    assert_eq!(snapshot["seq"], 0);
+    assert_eq!(snapshot["projects"], json!([]));
 
     let added = session.run_json(&["call", "project.add", &json!({ "path": path }).to_string()]);
     session.run_json(&[
@@ -69,7 +70,8 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
             break message["result"].clone();
         }
     };
-    assert_eq!(again, json!({ "seq": 2, "projects": [] }));
+    assert_eq!(again["seq"], 2);
+    assert_eq!(again["projects"], json!([]));
 }
 
 #[test]

@@ -78,6 +78,9 @@ phases add rows, never a second mechanism.
 | --- | --- | --- |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
+| `terminal.ended` | `terminal` | Replace the terminal whose `id` matches with `terminal`. |
+| `terminal.removed` | `id` | Remove the terminal whose `id` matches from `terminals`. |
+| `terminal.started` | `terminal` | Append `terminal` to `terminals`. |
 <!-- events:end -->
 
 ## Only grows
