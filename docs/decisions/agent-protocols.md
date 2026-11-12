@@ -1,0 +1,76 @@
+# How the runner drives Claude Code and Codex without an SDK
+
+2026-11-12. Decided for phase 4, step 1 (the spike).
+
+**Method.** Read only: `claude --help` (Claude Code 2.1.302), the Claude Code
+docs pages _Run Claude Code programmatically_ (`headless`), _CLI reference_,
+_Hooks_ and _Errors_; `codex --help`, `codex exec --help`,
+`codex app-server --help` (codex-cli 0.163.0) and the JSON Schema the binary
+writes with `codex app-server generate-json-schema --out <dir>` (no model is
+called by any of these). Today's `packages/server/src/orchestrator/`
+(`codexAppServer.ts`, `executors/codex.ts`, `floorHook.ts`) for what Dispatch
+already relies on. **No prompt was sent to either CLI.** The throwaway driver
+the plan asked for became the adapters themselves plus the fake CLIs that test
+them (`crates/dispatch-core/src/bin/dispatch-fake-agent.rs`), since a driver that cannot be
+run against a real model proves nothing a fake does not.
+
+## What each mode gives
+
+| Need                    | Claude Code (`claude -p`, stream-json)                                                                                                         | Codex (`codex app-server`, JSON-RPC over stdio)                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Start                   | `-p --input-format stream-json --output-format stream-json --verbose`; the prompt is a `user` message on stdin                                 | `initialize`, `initialized`, `thread/start {cwd, approvalPolicy, sandbox, config}`, `turn/start {threadId, input}`    |
+| Entries                 | `system/init`, `assistant` (text, `tool_use`), `user` (`tool_result`), `result`, one JSON object a line                                       | `item/started`, `item/completed`, `item/agentMessage/delta` notifications                                             |
+| Approval at a tool call | **`--permission-prompt-tool mcp__<server>__<tool>`**: an MCP tool answers `{"behavior":"allow"}` or `{"behavior":"deny","message":…}` as one text block | Server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`; answer `{decision: accept \| acceptForSession \| decline \| cancel}` |
+| Hooks                   | `--settings` JSON with `hooks.PreToolUse` command hooks; the hook prints `hookSpecificOutput.permissionDecision` (`allow`/`deny`/`ask`)         | None the runner uses. The approval requests are the only place it can intervene.                                     |
+| Cost                    | `result.total_cost_usd` (a client-side estimate)                                                                                               | None in dollars. `thread/tokenUsage/updated` gives tokens; dollars need a price table.                               |
+| Turns                   | `result.num_turns`; `--max-turns` caps it                                                                                                      | None; the runner counts `turn/completed`.                                                                             |
+| Spend cap               | `--max-budget-usd`                                                                                                                             | None; the runner enforces it from tokens.                                                                             |
+| Resume                  | `--resume <session_id>` (from `system/init` or `result`)                                                                                       | `thread/resume {threadId}`                                                                                            |
+| Stop                    | close stdin, or SIGINT to end the turn (SIGTERM leaves it unfinished)                                                                          | `turn/interrupt {threadId, turnId}`                                                                                   |
+
+## Decisions
+
+1. **The runner does not use the Agent SDK's private stdio control protocol**
+   (`--permission-prompt-tool stdio` and `control_request` messages). It is
+   what the SDK speaks, but it is not in `--help` or the CLI docs, so it can
+   change without notice. Claude approvals go through the documented
+   `--permission-prompt-tool`, pointed at a tool on Dispatch's own MCP
+   (`dispatch-core mcp`, which the run starts with `--mcp-config` and the
+   run's session token). Since 2.1.302 a `-p` run starts in Manual mode, so
+   every call that needs approval reaches that tool.
+2. **Declared files and the floor are enforced in a `PreToolUse` command
+   hook** (`dispatch-core run hook`), passed with `--settings`, because a
+   hook sees every tool call, including ones an allow rule or a permission
+   mode would never send to the prompt tool (what `floorHook.ts` found).
+3. **One decision method in the core, `run.decide`**, answers the prompt
+   tool, the hook and Codex's approval requests alike: allow, deny, or a gate
+   it has asked on the run's behalf, which the caller then waits on with
+   `gate.get`. The waiting process (the MCP, the hook, or the run host for
+   Codex) lives inside the held terminal, so it outlives a core restart and
+   picks the gate's answer up from the next core.
+4. **The program in a run's terminal is the run host** (`dispatch-core run
+   host <run>`): it starts the agent CLI with pipes, speaks its protocol,
+   prints a readable transcript and the status signal to the terminal, and
+   reports entries, cost, turns and the agent's session id to the core as the
+   run's session.
+5. **Codex scope is enforced only where Codex asks.** Under `workspace-write`
+   Codex applies edits inside the worktree without asking, so a write outside
+   the declared files is caught by review's undeclared-write check, not held
+   before it is made. The fake asks for every file change, so the code path is
+   tested; whether real Codex asks is a live check.
+
+## What needs a live check by Wyat (costs money)
+
+- **One real Claude Code run and one real Codex run through the runner**, on
+  a scratch repo, with a task that needs one approval. The fakes speak what
+  the docs and the schema say; nothing here proves the real CLIs agree.
+- **The prompt tool's input.** The docs give its answer but not its input;
+  the runner reads `tool_name`, `input` and `tool_use_id` (the names the SDK
+  uses), and falls back to `{}` for anything missing.
+- **Hooks under `--settings` in `-p` mode** run without `--bare` (bare mode
+  drops them, per the headless docs). Not confirmed that a hook's `allow`
+  skips the prompt tool, or that the hook's 7-day timeout is accepted.
+- **Whether Codex 0.163 asks `item/fileChange/requestApproval` for in-worktree
+  edits** under `approvalPolicy: untrusted` and `sandbox: workspace-write`.
+- **Codex cost.** The schema's token usage has no price; the runner records
+  tokens and leaves dollars empty for Codex until a price table is chosen.
