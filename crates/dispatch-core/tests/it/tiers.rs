@@ -112,3 +112,18 @@ fn a_session_token_is_never_written_to_disk() {
     }
     session.run_json(&["terminal", "kill", &id]);
 }
+
+#[test]
+fn the_cli_inside_a_session_never_falls_back_to_the_operator_token() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    // A program in a terminal that drops its session token and calls the CLI.
+    let script = format!(
+        "unset DISPATCH_SESSION_TOKEN; {} project list; echo exit=$?",
+        crate::common::BIN
+    );
+    let t = session.run_json(&["terminal", "run", "--wait", &script]);
+    let read = session.run_json(&["terminal", "read", t["id"].as_str().unwrap()]);
+    let text = read["screen"].to_string();
+    assert!(text.contains("exit=77"), "refused as forbidden: {text}");
+}

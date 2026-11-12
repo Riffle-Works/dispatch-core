@@ -78,11 +78,21 @@ pub fn session_token() -> Option<String> {
 
 /// How this process proves who it is: its session's token when the core
 /// started it, else the operator token from the core's state directory.
-/// `None` when it has neither; calls are then refused.
+/// `None` when it has neither; calls are then refused. Inside a session it
+/// never falls back to the operator token (an advisory guard: a program
+/// running as the operator's user can still read that file).
 pub fn credentials(paths: &Paths) -> Option<(&'static str, String)> {
     if let Some(token) = session_token() {
         return Some(("session.auth", token));
     }
+    if in_session() {
+        return None;
+    }
     let token = std::fs::read_to_string(&paths.operator_token).ok()?;
     Some(("core.auth", token.trim().to_owned()))
+}
+
+/// Whether a holder started this process (or an ancestor of it).
+pub fn in_session() -> bool {
+    std::env::var(terminals::holder::IN_SESSION_ENV).is_ok_and(|v| v == "1")
 }

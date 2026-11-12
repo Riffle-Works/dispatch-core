@@ -29,6 +29,9 @@ const CORE_QUEUE: usize = 256;
 /// A finished program whose exit no core collects is given up after this.
 const ABANDON_AFTER: Duration = Duration::from_secs(3600);
 
+/// Set to `1` for every program a holder starts.
+pub const IN_SESSION_ENV: &str = "DISPATCH_IN_SESSION";
+
 /// The files a holder keeps in its directory.
 pub fn socket_path(dir: &Path) -> PathBuf {
     dir.join("holder.sock")
@@ -154,6 +157,9 @@ fn start(spec: &Spec) -> Result<Started, String> {
     cmd.cwd(&spec.cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    // Marks every program a holder starts as inside a session, so clients
+    // there never fall back to the operator's token.
+    cmd.env(IN_SESSION_ENV, "1");
     for (key, value) in &spec.env {
         cmd.env(key, value);
     }

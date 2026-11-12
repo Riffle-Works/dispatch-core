@@ -81,3 +81,13 @@ machines (5). The bridge to outside agents, A2A (later).
 - **Which clients let an MCP write to the terminal**, which decides whether a
   hand-driven session can print the status signal itself or the core has to
   print it on its behalf.
+- **A session can still read the operator token from disk.** Built in step 7
+  and its follow-up: a socket connection has no tier until it presents the
+  operator token (`core.auth`, from `operator.token` in the 0700 state
+  directory, rewritten by every core) or a session token (`session.auth`).
+  No session is given the operator token, session tokens never touch disk,
+  and the CLI inside a session (`DISPATCH_SESSION_TOKEN` or
+  `DISPATCH_IN_SESSION=1`, which every holder sets) never falls back to the
+  operator token. But a program running as the operator's OS user can read
+  `operator.token` itself and act as the operator. Closing that needs a
+  sandbox or a separate OS user for sessions, in a later phase.
