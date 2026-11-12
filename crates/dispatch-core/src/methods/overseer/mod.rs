@@ -124,8 +124,10 @@ struct Attention {
     /// Tasks waiting in review.
     reviews: Vec<Item>,
     /// Everything waiting on this person, each with what to do and how to
-    /// answer it: gates and questions (the Overseer's own left out), runs
-    /// ready to merge, runs that failed, teammates' departures.
+    /// answer it: gates and questions from every session (the Overseer's
+    /// own tool calls included; its queued actions are in
+    /// `overseer.actions`), runs ready to merge, runs that failed,
+    /// teammates' departures.
     /// `overseer.answer` takes each `item`.
     items: Vec<flag::Waiting>,
 }

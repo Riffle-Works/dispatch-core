@@ -17,7 +17,7 @@ use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::flag::{self, RunRef, Waiting};
+use super::flag::{self, RunRef, Waiting, Who};
 use super::live::say;
 use super::{store, wake};
 
@@ -68,20 +68,25 @@ fn word<T: Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-/// Gates and questions blocking someone, but never one the Overseer raised
-/// itself: it does not flag, or answer, its own.
+/// Gates and questions blocking any session, the Overseer's own included:
+/// a tool call it waits on shows in Needs you like any other, though it is
+/// never reported to the Overseer, and the Overseer never answers a gate.
+/// The actions it queues for the person's word are `overseer.actions`'.
 fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Waiting>, RpcError> {
     let run_of = pairs(conn, "SELECT session, run FROM run_sessions")?;
     let overseers = words(conn, "SELECT session FROM overseer_sessions")?;
     let mut out = Vec::new();
     for m in messages::store::open_questions(conn)? {
         let session = m.from.rsplit_once('/').map(|(_, s)| s.to_owned());
-        if session.as_ref().is_some_and(|s| overseers.contains(s)) {
-            continue;
-        }
         let run = session
-            .and_then(|s| run_of.get(&s).cloned())
-            .and_then(|r| runs.get(&r));
+            .as_ref()
+            .and_then(|s| run_of.get(s))
+            .and_then(|r| runs.get(r));
+        let who = match run {
+            Some(r) => Who::Run(r),
+            None if session.as_ref().is_some_and(|s| overseers.contains(s)) => Who::Overseer,
+            None => Who::Session,
+        };
         let asked = flag::asked(&m.body, m.data.as_ref());
         out.push(match gate_type(&m) {
             Some(GateType::OverseerAction) => continue,
@@ -89,11 +94,11 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
                 &m.id,
                 &word(&ty),
                 m.choices.as_deref().unwrap_or_default(),
-                run,
+                who,
                 asked,
                 m.created_at_ms,
             ),
-            None => flag::question(&m.id, run, asked, m.created_at_ms),
+            None => flag::question(&m.id, who, asked, m.created_at_ms),
         });
     }
     Ok(out)

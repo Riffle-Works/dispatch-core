@@ -1,10 +1,25 @@
 //! What the Overseer knows and may touch: this core's projects, its own
 //! Dispatch tools, and code inside a project's folder, read only.
 
-use serde_json::json;
+use std::time::{Duration, Instant};
 
-use super::talk::{open, say, text};
+use serde_json::{Value, json};
+
+use super::talk::{open, say, text, wait_quiet};
 use crate::runs::Repo;
+
+/// Wait (up to a minute) for the item in Needs you that `pick` finds.
+fn wait_item(repo: &Repo, pick: impl Fn(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_mins(1);
+    loop {
+        let items = repo.call("overseer.attention", &json!({}))["items"].clone();
+        if let Some(i) = items.as_array().unwrap().iter().find(|i| pick(i)) {
+            return i.clone();
+        }
+        assert!(Instant::now() < deadline, "no such item: {items}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
 
 #[test]
 fn the_overseer_knows_this_cores_projects_without_asking_anyone() {
@@ -90,4 +105,90 @@ fn commands_and_edits_are_refused_at_once_and_reads_stay_in_projects() {
     );
     let attention = repo.call("overseer.attention", &json!({}));
     assert_eq!(attention["gates"], json!([]), "nobody was asked");
+}
+
+#[test]
+fn every_waiting_gate_is_in_needs_you_and_answering_it_unblocks_the_session() {
+    let repo = Repo::new("");
+
+    // A session a person drives by hand asks a gate.
+    let (t, token) = repo.session.token_terminal_in(Some(&repo.dir));
+    let params = json!({ "type": "scope", "body": "May I edit src/main.rs?",
+                         "data": { "paths": ["src/main.rs"], "reason": "the bug is there" } });
+    let out = repo
+        .session
+        .run_as(&token, &["call", "gate.ask", &params.to_string()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let asked: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let gate = asked["message"]["id"].as_str().unwrap().to_owned();
+    let item = wait_item(&repo, |i| i["item"] == gate.as_str());
+    assert_eq!(item["kind"], "gate");
+    assert_eq!(item["asked"]["text"], "src/main.rs", "{item}");
+    assert!(
+        item["todo"]
+            .as_str()
+            .unwrap()
+            .starts_with("A session waits on you"),
+        "{item}"
+    );
+    repo.call(
+        "overseer.answer",
+        &json!({ "item": gate, "choice": "grant" }),
+    );
+    let me = repo.session.run_json(&["session", "get", &t]);
+    assert_eq!(me["state"], "working", "{me}");
+    repo.session.run_json(&["terminal", "kill", &t]);
+
+    // The Overseer's own session waits on a Dispatch tool that writes.
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_label", "arguments": { "label": "planning" }, "ask": true },
+            { "say": "after" },
+        ] }),
+    );
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "label yourself" }),
+    );
+    let item = wait_item(&repo, |i| {
+        i["asked"]["tool"] == "mcp__dispatch__session_label"
+    });
+    let gate = item["item"].as_str().unwrap().to_owned();
+    assert_eq!(item["kind"], "gate");
+    assert_eq!(item["gateType"], "tool-approval");
+    assert!(
+        item["todo"]
+            .as_str()
+            .unwrap()
+            .starts_with("The Overseer waits on you"),
+        "{item}"
+    );
+    assert!(
+        item["asked"]["text"].as_str().unwrap().contains("planning"),
+        "{item}"
+    );
+    repo.call(
+        "overseer.answer",
+        &json!({ "item": gate, "choice": "approve" }),
+    );
+    let log = text(&wait_quiet(&repo, &id));
+    assert!(
+        log.contains("session_label said:") && log.contains("[assistant] after"),
+        "answering it unblocked the Overseer: {log}"
+    );
+    assert!(
+        !log.contains("[report] The Overseer waits on you"),
+        "its own gate is never reported to it: {log}"
+    );
+    assert!(
+        !repo.call("overseer.attention", &json!({}))["items"]
+            .to_string()
+            .contains(&gate),
+        "answered, it no longer waits"
+    );
 }

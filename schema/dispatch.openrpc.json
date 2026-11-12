@@ -11820,7 +11820,7 @@
                   "atMs"
                 ]
               },
-              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions (the Overseer's own left out), runs\nready to merge, runs that failed, teammates' departures.\n`overseer.answer` takes each `item`."
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures.\n`overseer.answer` takes each `item`."
             }
           },
           "required": [

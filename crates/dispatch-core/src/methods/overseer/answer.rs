@@ -3,7 +3,8 @@
 //! The answer is the person's own, so it needs their word: the operator
 //! calling, or the Overseer in a turn that answers their line (`consent`).
 //! A grant never covers it. Only what `overseer.attention` lists can be
-//! answered, which leaves out every gate the Overseer raised itself.
+//! answered, and only the operator answers a gate: the Overseer never
+//! answers one, its own above all.
 
 use kernel::Kernel;
 use kernel::methods::{Access, Caller, Ctx, MethodTable, Transport, method};
