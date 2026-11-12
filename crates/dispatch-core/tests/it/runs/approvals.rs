@@ -284,3 +284,48 @@ fn a_runs_own_dispatch_tools_never_ask_while_bash_and_near_misses_do() {
         "the comment landed: {comments}"
     );
 }
+
+/// What a real agent sent: `task_comment` with `body` (it takes `text`).
+/// The core refuses it and says which fields it takes, so the person is
+/// never asked about it; a well-formed comment on another task still asks.
+#[test]
+fn a_malformed_comment_reaches_the_core_unasked_and_is_told_the_right_fields() {
+    let repo = Repo::new("");
+    let task = repo.task("Comment", &["made.txt"]);
+    let other = repo.task("Someone else's", &[]);
+    let work = json!({ "work": [
+        { "mcp": "task_comment", "ask": true, "arguments": { "id": task, "body": "looking" } },
+        { "mcp": "task_comment", "ask": true, "arguments": { "task": task, "body": "looking" } },
+        { "mcp": "task_comment", "ask": true, "arguments": { "id": other, "text": "psst" } },
+        { "commit": "Nothing" },
+    ] });
+    let id = repo.start(&task, "claude", &work, &json!({}));
+    let gate = repo.wait_gate(&id);
+    let asked = repo.call("gate.get", &json!({ "gate": gate }));
+    assert_eq!(
+        asked["gate"]["data"]["input"]["id"],
+        other.as_str(),
+        "{asked}"
+    );
+    repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
+    repo.wait_run(&id, |r| r["state"] != "working");
+    let log = repo.log_text(&id);
+    assert_eq!(
+        log.lines().filter(|l| l.contains("asked a person")).count(),
+        1,
+        "only the comment on another task: {log}"
+    );
+    let refusals: Vec<&str> = log
+        .lines()
+        .filter(|l| l.contains("task_comment said:") && l.contains("unknown field"))
+        .collect();
+    assert_eq!(refusals.len(), 2, "{log}");
+    for r in refusals {
+        assert!(r.contains("`text`"), "the agent is told the field: {r}");
+    }
+    assert!(
+        !repo.task_view(&task)["records"]
+            .to_string()
+            .contains("looking")
+    );
+}

@@ -213,4 +213,27 @@ mod tests {
             assert!(!OWN_TOOLS.contains(t), "{t} is never allowed outright");
         }
     }
+
+    /// The runner lets through, unasked, a call with a key its method does
+    /// not take, because the core refuses it whole. That holds only while
+    /// its lists are exactly the keys the methods take.
+    #[test]
+    fn the_runners_key_lists_are_the_methods_params() {
+        use runner::own::{COMMENT_KEYS, SEND_KEYS};
+        for (method, keys) in [("message.send", SEND_KEYS), ("task.comment", COMMENT_KEYS)] {
+            let api = crate::methods::api();
+            let params = &api.table().get(method).unwrap().params;
+            let taken: BTreeSet<&str> = params["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(taken, keys.iter().copied().collect(), "{method}");
+            assert_eq!(
+                params["additionalProperties"], false,
+                "{method} refuses keys it does not take"
+            );
+        }
+    }
 }

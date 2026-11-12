@@ -7,7 +7,10 @@
 //! allowed only when its arguments keep it inside, read strictly: a message
 //! only to the run's own person, a comment only on the run's own task.
 //! Anything else (messages to other sessions or channels, joining a
-//! channel, replies, links) follows the run's mode.
+//! channel, replies, links) follows the run's mode. A call with a key its
+//! method does not take is let through unasked: the core refuses it whole
+//! (`deny_unknown_fields`) and tells the agent the fields it takes, so
+//! asking a person about it would only be noise.
 
 use serde_json::Value;
 
@@ -53,12 +56,26 @@ pub struct Own<'a> {
     pub task: &'a str,
 }
 
+/// Every key `message.send` takes.
+pub const SEND_KEYS: &[&str] = &[
+    "to", "body", "kind", "replyTo", "data", "urgent", "blocking", "choices", "choice",
+];
+/// Every key `task.comment` takes.
+pub const COMMENT_KEYS: &[&str] = &["project", "id", "text", "cid"];
+
 /// Whether `input` is an object holding only `keys`.
 fn only_keys<'v>(input: &'v Value, keys: &[&str]) -> Option<&'v serde_json::Map<String, Value>> {
     let map = input.as_object()?;
     map.keys()
         .all(|k| keys.contains(&k.as_str()))
         .then_some(map)
+}
+
+/// Whether the method refuses `input` whole for a key it does not take.
+fn refused(input: &Value, keys: &[&str]) -> bool {
+    input
+        .as_object()
+        .is_some_and(|map| map.keys().any(|k| !keys.contains(&k.as_str())))
 }
 
 /// A `msg_send` whose only recipient is the run's person: no thread, no
@@ -82,7 +99,7 @@ fn to_person_only(input: &Value, person: &str) -> bool {
 /// A `task_comment` on the run's own task, its project and id left out
 /// (the run fills them in) or naming exactly that task.
 fn on_own_task(input: &Value, own: &Own<'_>) -> bool {
-    let Some(map) = only_keys(input, &["project", "id", "text", "cid"]) else {
+    let Some(map) = only_keys(input, COMMENT_KEYS) else {
         return false;
     };
     let is = |key: &str, want: &str| map.get(key).is_none_or(|v| v == want);
@@ -92,8 +109,8 @@ fn on_own_task(input: &Value, own: &Own<'_>) -> bool {
 /// Whether a run may make this Dispatch call without asking anyone.
 pub fn own_call(tool: &str, input: &Value, own: &Own<'_>) -> bool {
     OWN_TOOLS.contains(&tool)
-        || (tool == SEND && to_person_only(input, own.person))
-        || (tool == COMMENT && on_own_task(input, own))
+        || (tool == SEND && (to_person_only(input, own.person) || refused(input, SEND_KEYS)))
+        || (tool == COMMENT && (on_own_task(input, own) || refused(input, COMMENT_KEYS)))
 }
 
 /// Decide one call a run's agent makes: as [`decide`], except that its own
@@ -183,6 +200,14 @@ mod tests {
         ] {
             assert!(gated(&asks(SEND, &other)), "{other}");
         }
+        // The core refuses a key `message.send` does not take, whoever it
+        // is to: nothing to ask a person about.
+        for malformed in [
+            json!({ "to": ["agent:me/t-9"], "text": "x" }),
+            json!({ "recipient": "human:me", "body": "x" }),
+        ] {
+            assert_eq!(asks(SEND, &malformed), Decision::Allow, "{malformed}");
+        }
     }
 
     #[test]
@@ -196,9 +221,18 @@ mod tests {
         for other in [
             json!({ "id": "t-2", "text": "hi" }),
             json!({ "project": "p-2", "text": "hi" }),
-            json!({ "text": "hi", "extra": 1 }),
+            json!({ "project": "p-1", "id": "t-2", "text": "hi", "cid": "c-1" }),
         ] {
             assert!(gated(&asks(COMMENT, &other)), "{other}");
+        }
+        // What a real agent sent: the core refuses each whole, naming the
+        // fields `task.comment` takes, so no person is asked.
+        for malformed in [
+            json!({ "id": "t-2", "body": "hi" }),
+            json!({ "task": "t-1", "body": "hi" }),
+            json!({ "text": "hi", "extra": 1 }),
+        ] {
+            assert_eq!(asks(COMMENT, &malformed), Decision::Allow, "{malformed}");
         }
     }
 
