@@ -44,6 +44,8 @@ impl Session {
         let mut cmd = Command::new(BIN);
         cmd.env("DISPATCH_CORE_HOME", self.home.path())
             .env("DISPATCH_SESSION", &self.name)
+            // Shells in terminals start without anyone's dotfiles.
+            .env("SHELL", "/bin/sh")
             .env_remove("NO_COLOR");
         cmd
     }

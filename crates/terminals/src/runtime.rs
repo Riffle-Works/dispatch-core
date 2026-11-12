@@ -68,13 +68,13 @@ impl Terminals {
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Live>>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Live>>> {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn kernel(&self) -> Option<Arc<Kernel>> {
+    pub(crate) fn kernel(&self) -> Option<Arc<Kernel>> {
         self.kernel.get().and_then(Weak::upgrade)
     }
 
@@ -97,9 +97,13 @@ impl Terminals {
         std::fs::create_dir_all(&self.dir)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.dir.display())))?;
         for t in kernel.read(store::unfinished)? {
-            match Link::connect(&self.terminal_dir(&t.id)) {
-                Ok((link, opening, reader)) => self.follow(&t.id, link, &opening, reader),
-                Err(_) => Self::lost(kernel, &t)?,
+            if let Ok((link, opening, reader)) = Link::connect(&self.terminal_dir(&t.id)) {
+                self.follow(&t.id, link, &opening, reader);
+            } else {
+                Self::lost(kernel, &t)?;
+                if t.keep {
+                    self.recover(kernel, &t);
+                }
             }
         }
         Ok(())
@@ -110,10 +114,11 @@ impl Terminals {
         self: &Arc<Self>,
         kernel: &Kernel,
         new: &New,
-        env: Vec<(String, String)>,
+        mut env: Vec<(String, String)>,
     ) -> Result<Terminal, RpcError> {
         self.running()?;
         let id = kernel.write(|w| store::insert(w.conn(), new, kernel::now_ms()))?;
+        env.push(("DISPATCH_TERMINAL".into(), id.clone()));
         let spec = Spec {
             argv: new.argv.clone(),
             cwd: new.cwd.clone(),
@@ -147,7 +152,11 @@ impl Terminals {
     }
 
     /// Write the spec, start a holder for it, and connect.
-    fn spawn_holder(&self, id: &str, spec: &Spec) -> Result<(Link, Opening, Stream), RpcError> {
+    pub(crate) fn spawn_holder(
+        &self,
+        id: &str,
+        spec: &Spec,
+    ) -> Result<(Link, Opening, Stream), RpcError> {
         let dir = self.terminal_dir(id);
         let io = |what: &str, err: std::io::Error| {
             RpcError::internal(format!("{what} {}: {err}", dir.display()))
@@ -195,7 +204,13 @@ impl Terminals {
     }
 
     /// Follow a connected holder on its own thread.
-    fn follow(self: &Arc<Self>, id: &str, link: Link, opening: &Opening, reader: Stream) {
+    pub(crate) fn follow(
+        self: &Arc<Self>,
+        id: &str,
+        link: Link,
+        opening: &Opening,
+        reader: Stream,
+    ) {
         let live = Arc::new(Live {
             id: id.to_owned(),
             link,
@@ -226,9 +241,10 @@ impl Terminals {
     }
 
     /// A followed program ended (`exit`), or its holder vanished (`None`).
-    fn ended(&self, live: &Arc<Live>, exit: Option<Exit>) {
+    fn ended(self: &Arc<Self>, live: &Arc<Live>, exit: Option<Exit>) {
         self.lock().remove(&live.id);
-        if let Some(kernel) = self.kernel() {
+        let kernel = self.kernel();
+        if let Some(kernel) = &kernel {
             let killed = live.killing.load(std::sync::atomic::Ordering::SeqCst);
             let reason = match exit {
                 None => Reason::Lost,
@@ -258,10 +274,17 @@ impl Terminals {
             signaled: false,
         }));
         live.ended_cond.notify_all();
+        if exit.is_none()
+            && let Some(kernel) = &kernel
+            && let Ok(Some(t)) = kernel.read(|c| store::get(c, &live.id))
+            && t.keep
+        {
+            self.recover(kernel, &t);
+        }
     }
 
     /// A terminal whose holder is gone when the core starts.
-    fn lost(kernel: &Kernel, t: &Terminal) -> Result<(), RpcError> {
+    pub(crate) fn lost(kernel: &Kernel, t: &Terminal) -> Result<(), RpcError> {
         kernel.write(|w| {
             store::set_ended(w.conn(), &t.id, Reason::Lost, None, kernel::now_ms())?;
             if let Some(t) = store::get(w.conn(), &t.id)? {

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use kernel::methods::{MethodTable, method};
 use kernel::rpc::RpcError;
@@ -23,6 +24,33 @@ struct RunParams {
     cwd: Option<String>,
     /// A name to find it by, unique among running terminals.
     name: Option<String>,
+    /// If its program is lost (its holder vanished), start a shell in its
+    /// folder in its place. See `terminal.keep`.
+    #[serde(default)]
+    keep: bool,
+    /// Answer when the program ends instead of once it runs.
+    #[serde(default)]
+    wait: bool,
+    /// With `wait`, answer after this long even if it still runs
+    /// (default 180000). Check `state` in the answer.
+    timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TerminalParams {
+    /// The terminal's id or name.
+    terminal: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct KeepParams {
+    /// The terminal's id or name.
+    terminal: String,
+    /// Turn recovery off instead of on.
+    #[serde(default)]
+    off: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -46,15 +74,23 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
             "terminal.run",
             "Start a program in a new terminal that outlives the core.\n\n\
              Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when \
-             neither is set. Answers once the program runs.",
+             neither is set. Answers once the program runs, or with `wait` once it ends.",
             move |ctx, p: RunParams| {
                 let new = New {
                     argv: argv(p.command, p.argv)?,
                     cwd: cwd(p.cwd.as_deref())?,
                     name: p.name.map(|n| check_name(&n)).transpose()?,
-                    keep: false,
+                    keep: p.keep,
                 };
-                run.run(ctx.kernel, &new, Vec::new())
+                let t = run.run(ctx.kernel, &new, Vec::new())?;
+                match run.get_live(&t.id) {
+                    Some(live) if p.wait => {
+                        let timeout = Duration::from_millis(p.timeout_ms.unwrap_or(180_000));
+                        run.wait(&live, timeout);
+                        ctx.kernel.read(|c| store::find(c, &t.id))
+                    }
+                    _ => Ok(t),
+                }
             },
         )
         .positional(&["command"])
@@ -73,6 +109,50 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
         )
         .render(render_list),
     );
+    table.add(
+        method(
+            "terminal.get",
+            "Show one terminal.",
+            |ctx, p: TerminalParams| ctx.kernel.read(|c| store::find(c, &p.terminal)),
+        )
+        .positional(&["terminal"])
+        .render(render_one),
+    );
+    let kill = rt.clone();
+    table.add(
+        method(
+            "terminal.kill",
+            "End a terminal's program.\n\n\
+             Sends SIGTERM to its process group, then SIGKILL after three seconds. \
+             Answers once it ended (or after five seconds); the record stays until removed.",
+            move |ctx, p: TerminalParams| kill.kill(ctx.kernel, &p.terminal),
+        )
+        .positional(&["terminal"])
+        .render(render_one),
+    );
+    let keep = rt.clone();
+    table.add(
+        method(
+            "terminal.keep",
+            "Recover a terminal if its program is lost.\n\n\
+             A kept terminal whose holder vanishes (the machine restarted, or the holder \
+             was killed) gets a fresh shell in its folder, under the same id. The lost \
+             program is never run again. An exit or a kill is final either way.",
+            move |ctx, p: KeepParams| keep.keep(ctx.kernel, &p.terminal, !p.off),
+        )
+        .positional(&["terminal"])
+        .render(render_one),
+    );
+    let remove = rt.clone();
+    table.add(
+        method(
+            "terminal.remove",
+            "Forget a finished terminal and delete its saved output.",
+            move |ctx, p: TerminalParams| remove.remove(ctx.kernel, &p.terminal),
+        )
+        .positional(&["terminal"])
+        .render(render_one),
+    );
 }
 
 fn argv(command: Option<String>, argv: Option<Vec<String>>) -> Result<Vec<String>, RpcError> {
@@ -83,9 +163,7 @@ fn argv(command: Option<String>, argv: Option<Vec<String>>) -> Result<Vec<String
         (Some(command), None) => Ok(vec!["/bin/sh".into(), "-c".into(), command]),
         (None, Some(argv)) if argv.first().is_some_and(|p| !p.is_empty()) => Ok(argv),
         (None, Some(_)) => Err(RpcError::invalid_params("`argv` names no program")),
-        (None, None) => Ok(vec![
-            std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
-        ]),
+        (None, None) => Ok(vec![crate::control::shell()]),
     }
 }
 

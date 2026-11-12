@@ -32,6 +32,12 @@ pub fn register(table: &mut MethodTable) {
         "A terminal's program ended, was killed, or was lost with its holder.",
         "Replace the terminal whose `id` matches with `terminal`.",
     ));
+    table.add_event(event::<TerminalEvent>(
+        "terminal.changed",
+        "Something about a terminal changed: it was kept, recovered with a new shell, \
+         or its program reported a status.",
+        "Replace the terminal whose `id` matches with `terminal`.",
+    ));
     table.add_event(event::<Removed>(
         "terminal.removed",
         "A finished terminal was removed.",
@@ -57,5 +63,20 @@ pub fn ended(w: &mut Write<'_>, t: &Terminal) -> Result<(), RpcError> {
             terminal: t.clone(),
         },
     )?;
+    Ok(())
+}
+
+pub fn changed(w: &mut Write<'_>, t: &Terminal) -> Result<(), RpcError> {
+    w.emit(
+        "terminal.changed",
+        &TerminalEvent {
+            terminal: t.clone(),
+        },
+    )?;
+    Ok(())
+}
+
+pub fn removed(w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
+    w.emit("terminal.removed", &Removed { id: id.to_owned() })?;
     Ok(())
 }

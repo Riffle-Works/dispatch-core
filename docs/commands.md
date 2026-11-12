@@ -14,7 +14,11 @@ Commands:
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core terminal get      Show one terminal.
+  dispatch-core terminal keep     Recover a terminal if its program is lost.
+  dispatch-core terminal kill     End a terminal's program.
   dispatch-core terminal list     List terminals: running ones and finished ones not yet removed.
+  dispatch-core terminal remove   Forget a finished terminal and delete its saved output.
   dispatch-core terminal run      Start a program in a new terminal that outlives the core.
 
 Also:
@@ -169,6 +173,50 @@ Usage: dispatch-core schema
 Print the API as an OpenRPC document.
 ```
 
+## `dispatch-core terminal get`
+
+```text
+Usage: dispatch-core terminal get <terminal>
+
+Show one terminal.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+
+Calls `terminal.get`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal keep`
+
+```text
+Usage: dispatch-core terminal keep <terminal> [--off]
+
+Recover a terminal if its program is lost.
+
+A kept terminal whose holder vanishes (the machine restarted, or the holder was killed) gets a fresh shell in its folder, under the same id. The lost program is never run again. An exit or a kill is final either way.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+  --off            optional. Turn recovery off instead of on.
+
+Calls `terminal.keep`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal kill`
+
+```text
+Usage: dispatch-core terminal kill <terminal>
+
+End a terminal's program.
+
+Sends SIGTERM to its process group, then SIGKILL after three seconds. Answers once it ended (or after five seconds); the record stays until removed.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+
+Calls `terminal.kill`. Add --json for the raw result.
+```
+
 ## `dispatch-core terminal list`
 
 ```text
@@ -179,20 +227,36 @@ List terminals: running ones and finished ones not yet removed.
 Calls `terminal.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core terminal remove`
+
+```text
+Usage: dispatch-core terminal remove <terminal>
+
+Forget a finished terminal and delete its saved output.
+
+Inputs:
+  <terminal>       required. The terminal's id or name.
+
+Calls `terminal.remove`. Add --json for the raw result.
+```
+
 ## `dispatch-core terminal run`
 
 ```text
-Usage: dispatch-core terminal run [<command>] [--argv <array>] [--cwd <string>] [--name <string>]
+Usage: dispatch-core terminal run [<command>] [--argv <array>] [--cwd <string>] [--name <string>] [--keep] [--wait] [--timeout-ms <integer>]
 
 Start a program in a new terminal that outlives the core.
 
-Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs.
+Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.
 
 Inputs:
   <command>        optional. A shell command line, run with `/bin/sh -c`.
   --argv           optional. The program and its arguments, run as they are. Instead of `command`.
   --cwd            optional. The folder to start in. Defaults to your home folder.
   --name           optional. A name to find it by, unique among running terminals.
+  --keep           optional. If its program is lost (its holder vanished), start a shell in its folder in its place. See `terminal.keep`.
+  --wait           optional. Answer when the program ends instead of once it runs.
+  --timeout-ms     optional. With `wait`, answer after this long even if it still runs (default 180000). Check `state` in the answer.
 
 Calls `terminal.run`. Add --json for the raw result.
 ```

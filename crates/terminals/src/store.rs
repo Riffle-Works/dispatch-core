@@ -229,6 +229,14 @@ pub fn set_ended(
     Ok(())
 }
 
+pub fn set_argv(conn: &Connection, id: &str, argv: &[String]) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE terminals SET argv = ?2 WHERE id = ?1",
+        (id, serde_json::to_string(argv).unwrap_or_default()),
+    )?;
+    Ok(())
+}
+
 pub fn set_keep(conn: &Connection, id: &str, keep: bool) -> Result<(), RpcError> {
     conn.execute("UPDATE terminals SET keep = ?2 WHERE id = ?1", (id, keep))?;
     Ok(())

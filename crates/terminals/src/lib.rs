@@ -6,6 +6,7 @@
 //! and serves the `terminal.*` methods (`api`).
 
 mod api;
+mod control;
 mod events;
 pub mod frame;
 pub mod holder;

@@ -427,6 +427,444 @@
       }
     },
     {
+      "name": "terminal.get",
+      "summary": "Show one terminal.",
+      "description": "Show one terminal.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `t3`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A name given when it was started."
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What runs in it: the program and its arguments."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The folder it started in."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's process id while it runs."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "The program exited on its own."
+                    },
+                    {
+                      "type": "string",
+                      "const": "killed",
+                      "description": "It was ended through `terminal.kill`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "The program could not be started."
+                    }
+                  ],
+                  "description": "Why a terminal ended."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set once it ended."
+            },
+            "exitCode": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's exit code, when it exited."
+            },
+            "keep": {
+              "type": "boolean",
+              "description": "Restart a shell in its folder if its program is lost."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "argv",
+            "cwd",
+            "state",
+            "keep",
+            "startedAtMs"
+          ],
+          "description": "A terminal the core started.",
+          "title": "Terminal"
+        }
+      }
+    },
+    {
+      "name": "terminal.keep",
+      "summary": "Recover a terminal if its program is lost.",
+      "description": "Recover a terminal if its program is lost.\n\nA kept terminal whose holder vanishes (the machine restarted, or the holder was killed) gets a fresh shell in its folder, under the same id. The lost program is never run again. An exit or a kill is final either way.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        },
+        {
+          "name": "off",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Turn recovery off instead of on.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `t3`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A name given when it was started."
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What runs in it: the program and its arguments."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The folder it started in."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's process id while it runs."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "The program exited on its own."
+                    },
+                    {
+                      "type": "string",
+                      "const": "killed",
+                      "description": "It was ended through `terminal.kill`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "The program could not be started."
+                    }
+                  ],
+                  "description": "Why a terminal ended."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set once it ended."
+            },
+            "exitCode": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's exit code, when it exited."
+            },
+            "keep": {
+              "type": "boolean",
+              "description": "Restart a shell in its folder if its program is lost."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "argv",
+            "cwd",
+            "state",
+            "keep",
+            "startedAtMs"
+          ],
+          "description": "A terminal the core started.",
+          "title": "Terminal"
+        }
+      }
+    },
+    {
+      "name": "terminal.kill",
+      "summary": "End a terminal's program.",
+      "description": "End a terminal's program.\n\nSends SIGTERM to its process group, then SIGKILL after three seconds. Answers once it ended (or after five seconds); the record stays until removed.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `t3`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A name given when it was started."
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What runs in it: the program and its arguments."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The folder it started in."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's process id while it runs."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "The program exited on its own."
+                    },
+                    {
+                      "type": "string",
+                      "const": "killed",
+                      "description": "It was ended through `terminal.kill`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "The program could not be started."
+                    }
+                  ],
+                  "description": "Why a terminal ended."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set once it ended."
+            },
+            "exitCode": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's exit code, when it exited."
+            },
+            "keep": {
+              "type": "boolean",
+              "description": "Restart a shell in its folder if its program is lost."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "argv",
+            "cwd",
+            "state",
+            "keep",
+            "startedAtMs"
+          ],
+          "description": "A terminal the core started.",
+          "title": "Terminal"
+        }
+      }
+    },
+    {
       "name": "terminal.list",
       "summary": "List terminals: running ones and finished ones not yet removed.",
       "description": "List terminals: running ones and finished ones not yet removed.",
@@ -572,9 +1010,152 @@
       }
     },
     {
+      "name": "terminal.remove",
+      "summary": "Forget a finished terminal and delete its saved output.",
+      "description": "Forget a finished terminal and delete its saved output.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `t3`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A name given when it was started."
+            },
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What runs in it: the program and its arguments."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "The folder it started in."
+            },
+            "pid": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's process id while it runs."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its holder is being started. Never listed."
+                },
+                {
+                  "type": "string",
+                  "const": "live",
+                  "description": "Its program runs (or ran and its exit is not collected yet)."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Its program ended; its output can still be read."
+                }
+              ],
+              "description": "Where a terminal is in its life."
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exited",
+                      "description": "The program exited on its own."
+                    },
+                    {
+                      "type": "string",
+                      "const": "killed",
+                      "description": "It was ended through `terminal.kill`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "lost",
+                      "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "The program could not be started."
+                    }
+                  ],
+                  "description": "Why a terminal ended."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set once it ended."
+            },
+            "exitCode": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The program's exit code, when it exited."
+            },
+            "keep": {
+              "type": "boolean",
+              "description": "Restart a shell in its folder if its program is lost."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it started, in milliseconds since the Unix epoch."
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "argv",
+            "cwd",
+            "state",
+            "keep",
+            "startedAtMs"
+          ],
+          "description": "A terminal the core started.",
+          "title": "Terminal"
+        }
+      }
+    },
+    {
       "name": "terminal.run",
       "summary": "Start a program in a new terminal that outlives the core.",
-      "description": "Start a program in a new terminal that outlives the core.\n\nRuns `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs.",
+      "description": "Start a program in a new terminal that outlives the core.\n\nRuns `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -622,6 +1203,37 @@
               "null"
             ],
             "description": "A name to find it by, unique among running terminals."
+          }
+        },
+        {
+          "name": "keep",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "If its program is lost (its holder vanished), start a shell in its\nfolder in its place. See `terminal.keep`.",
+            "default": false
+          }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Answer when the program ends instead of once it runs.",
+            "default": false
+          }
+        },
+        {
+          "name": "timeoutMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "With `wait`, answer after this long even if it still runs\n(default 180000). Check `state` in the answer."
           }
         }
       ],
@@ -816,6 +1428,144 @@
           "id"
         ],
         "title": "ProjectRemoved"
+      }
+    },
+    {
+      "name": "terminal.changed",
+      "summary": "Something about a terminal changed: it was kept, recovered with a new shell, or its program reported a status.",
+      "description": "Something about a terminal changed: it was kept, recovered with a new shell, or its program reported a status.",
+      "apply": "Replace the terminal whose `id` matches with `terminal`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable id, such as `t3`."
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A name given when it was started."
+              },
+              "argv": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What runs in it: the program and its arguments."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The folder it started in."
+              },
+              "pid": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0,
+                "description": "The program's process id while it runs."
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "starting",
+                    "description": "Its holder is being started. Never listed."
+                  },
+                  {
+                    "type": "string",
+                    "const": "live",
+                    "description": "Its program runs (or ran and its exit is not collected yet)."
+                  },
+                  {
+                    "type": "string",
+                    "const": "ended",
+                    "description": "Its program ended; its output can still be read."
+                  }
+                ],
+                "description": "Where a terminal is in its life."
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "exited",
+                        "description": "The program exited on its own."
+                      },
+                      {
+                        "type": "string",
+                        "const": "killed",
+                        "description": "It was ended through `terminal.kill`."
+                      },
+                      {
+                        "type": "string",
+                        "const": "lost",
+                        "description": "Its holder disappeared without reporting an exit (the machine\nrestarted, or someone killed the holder)."
+                      },
+                      {
+                        "type": "string",
+                        "const": "failed",
+                        "description": "The program could not be started."
+                      }
+                    ],
+                    "description": "Why a terminal ended."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Set once it ended."
+              },
+              "exitCode": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0,
+                "description": "The program's exit code, when it exited."
+              },
+              "keep": {
+                "type": "boolean",
+                "description": "Restart a shell in its folder if its program is lost."
+              },
+              "startedAtMs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "When it started, in milliseconds since the Unix epoch."
+              },
+              "endedAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "argv",
+              "cwd",
+              "state",
+              "keep",
+              "startedAtMs"
+            ],
+            "description": "A terminal the core started."
+          }
+        },
+        "required": [
+          "terminal"
+        ],
+        "title": "TerminalEvent"
       }
     },
     {
