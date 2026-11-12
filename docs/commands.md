@@ -79,6 +79,7 @@ Commands:
   dispatch-core overseer createTask     Create a task, ready to work, and optionally dispatch a run on it.
   dispatch-core overseer decide         Decide a tool call the Overseer's agent wants to make.
   dispatch-core overseer dispatch       Dispatch a run on a task that exists.
+  dispatch-core overseer editTask       Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.
   dispatch-core overseer end            End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
   dispatch-core overseer files          The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.
   dispatch-core overseer finish         Say the Overseer's turn is over.
@@ -87,12 +88,14 @@ Commands:
   dispatch-core overseer hello          What a turn's host starts: the agent, what to say, and what is left of the cap.
   dispatch-core overseer lead           Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer leads          Who leads each project, and whom a server last named for its team.
+  dispatch-core overseer messageRun     Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
   dispatch-core overseer open           Open a conversation with this machine's Overseer.
   dispatch-core overseer projects       This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
   dispatch-core overseer report         Report what the Overseer's agent said and spent.
   dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
   dispatch-core overseer revoke         Withdraw a grant: that action asks again.
   dispatch-core overseer say            Say something to the Overseer. A turn starts at once, or after the one running now.
+  dispatch-core overseer sendAsPerson   Send mail or a channel message as its person.
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
@@ -109,12 +112,15 @@ Commands:
   dispatch-core project remove          Unregister a project. Its folder is left untouched.
   dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core run decide              Decide a tool call the run's agent wants to make.
+  dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
   dispatch-core run get                 Show one run.
+  dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
   dispatch-core run list                List runs: live ones unless --all.
   dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge               Merge a reviewed, verified run: it joins the merge queue and lands.
+  dispatch-core run message             Say something to a run's agent, as its person.
   dispatch-core run record              Record verification evidence on the run's task.
   dispatch-core run report              Report a run's log entries and what its agent has used.
   dispatch-core run start               Dispatch a task: start its agent in a worktree, in a held terminal.
@@ -1157,16 +1163,16 @@ Calls `milestone.progress`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--why <string>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task` or `create-plan`.
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task`, `create-plan`, `edit-task`, `message-run` or `send-as-person`.
   --project        required. The project: its id or name.
-  --task           optional. The task it acts on; none for `create-task` and `create-plan`.
+  --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
   --parts          optional. For `split`: the tasks it becomes, two or more.
   --agent          optional. For `dispatch`: the agent (`claude` by default).
@@ -1174,6 +1180,10 @@ Inputs:
   --new-task       optional. For `create-task`: the task.
   --plan           optional. For `create-plan`: the milestone and its tasks.
   --dispatch       optional. For `create-task` and `create-plan`: start runs on what is made.
+  --edit           optional. For `edit-task`: the fields it changes and the revs it read.
+  --run            optional. For `message-run`: the run whose agent it reaches.
+  --to             optional. For `send-as-person`: who it reaches, as `message.send` addresses them (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`).
+  --body           optional. For `message-run` and `send-as-person`: the message.
   --why            optional. Why, for the person deciding.
 
 Calls `overseer.act`. Add --json for the raw result.
@@ -1361,6 +1371,24 @@ Inputs:
 Calls `overseer.dispatch`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer editTask`
+
+```text
+Usage: dispatch-core overseer editTask --project <string> --task <string> --edit <object> [--why <string>]
+
+Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.
+
+`edit.base` carries each changed field's rev as read (`task.get`'s `revs`): a field someone changed since refuses the whole edit. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `edit-task`; otherwise it waits on them through a gate: `queued`, not done. On a project with a lead, or changing the assignee, it acts for everyone, so the rules refuse it unless this core leads.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --task           required. 
+  --edit           required. The fields it changes, and the rev of each as you read it.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.editTask`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer end`
 
 ```text
@@ -1412,7 +1440,7 @@ Usage: dispatch-core overseer grant --kind <string> --minutes <integer> [--conve
 Let the Overseer take one kind of action without asking, for a while.
 
 Inputs:
-  --kind           required. One of: requeue, reassign, split, dispatch (or start-run), create-task, create-plan.
+  --kind           required. One of: requeue, reassign, split, dispatch (or start-run), create-task, create-plan, edit-task, message-run, send-as-person.
   --minutes        required. For how long, in minutes.
   --conversation   optional. The Overseer conversation the grant belongs to: it ends when that conversation ends or rolls over to a fresh session. Left out, it lasts its minutes whatever the conversation.
 
@@ -1468,6 +1496,24 @@ Who leads each project, and whom a server last named for its team.
 A server's naming is advice: the core it names writes itself in as lead, and the line decides.
 
 Calls `overseer.leads`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer messageRun`
+
+```text
+Usage: dispatch-core overseer messageRun --project <string> --run <string> --body <string> [--why <string>]
+
+Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
+
+Not a reply: answering a question a run asked is `overseer.answer`'s. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `message-run`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --run            required. The run whose agent it reaches.
+  --body           required. The message. Its agent sees it labelled as sent by your person's Overseer.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.messageRun`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer open`
@@ -1551,6 +1597,24 @@ Inputs:
   --conversation   optional. The conversation; the latest open one when left out.
 
 Calls `overseer.say`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer sendAsPerson`
+
+```text
+Usage: dispatch-core overseer sendAsPerson --project <string> --to <array> --body <string> [--why <string>]
+
+Send mail or a channel message as its person.
+
+Every recipient sees it labelled as sent by the person's Overseer, and its data names the action and who consented. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-as-person`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project it is about: its id or name.
+  --to             required. Who it reaches: `human:<handle>`, `channel:<name>` or `agent:<operator>/<name>`.
+  --body           required. The message. Everyone it reaches sees it labelled as sent by your person's Overseer.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.sendAsPerson`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer status`
@@ -1788,6 +1852,21 @@ Inputs:
 Calls `run.decide`. Add --json for the raw result.
 ```
 
+## `dispatch-core run diff`
+
+```text
+Usage: dispatch-core run diff <run>
+
+A run's changes against its base: each file with its status, counts and hunks.
+
+Read from its worktree while it has one, and from its recorded commits once it landed. Binary files are marked without content; past about 2 MB or 20,000 lines the hunks stop and `truncated` is set. A run's own session may read its own.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.diff`. Add --json for the raw result.
+```
+
 ## `dispatch-core run finish`
 
 ```text
@@ -1816,6 +1895,18 @@ Inputs:
   <run>            required. The run's id.
 
 Calls `run.get`. Add --json for the raw result.
+```
+
+## `dispatch-core run heard`
+
+```text
+Usage: dispatch-core run heard
+
+What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
+
+Called by the run's own session (Claude Code's hook).
+
+Calls `run.heard`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run hello`
@@ -1870,6 +1961,22 @@ Inputs:
   <run>            required. The run's id.
 
 Calls `run.merge`. Add --json for the raw result.
+```
+
+## `dispatch-core run message`
+
+```text
+Usage: dispatch-core run message <run> <text>
+
+Say something to a run's agent, as its person.
+
+Between turns (the run waits on you, or is ready) it resumes the agent with it as the next turn; a ready run then goes back through review and verify. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.
+
+Inputs:
+  <run>            required. The run's id.
+  <text>           required. What to say to its agent, as the person.
+
+Calls `run.message`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run record`

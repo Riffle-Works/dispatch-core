@@ -7,7 +7,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::edit::{self, TaskEdit};
 use super::make::{self, DispatchSpec, NewPlan, NewTask};
+use super::speak;
 use super::words::{one_line, plain};
 
 /// One part of a task being split.
@@ -26,11 +28,13 @@ pub struct Part {
 pub struct ActParams {
     /// `requeue` (release its claim and make it ready again), `reassign`,
     /// `split`, `dispatch` (start a run; `start-run` is its old name),
-    /// `create-task` or `create-plan`.
+    /// `create-task`, `create-plan`, `edit-task`, `message-run` or
+    /// `send-as-person`.
     pub kind: String,
     /// The project: its id or name.
     pub project: String,
-    /// The task it acts on; none for `create-task` and `create-plan`.
+    /// The task it acts on; none for `create-task`, `create-plan`,
+    /// `message-run` and `send-as-person`.
     #[serde(default)]
     pub task: String,
     /// For `reassign`: who the task goes to.
@@ -47,8 +51,40 @@ pub struct ActParams {
     pub plan: Option<NewPlan>,
     /// For `create-task` and `create-plan`: start runs on what is made.
     pub dispatch: Option<DispatchSpec>,
+    /// For `edit-task`: the fields it changes and the revs it read.
+    pub edit: Option<TaskEdit>,
+    /// For `message-run`: the run whose agent it reaches.
+    pub run: Option<String>,
+    /// For `send-as-person`: who it reaches, as `message.send` addresses
+    /// them (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`).
+    pub to: Option<Vec<String>>,
+    /// For `message-run` and `send-as-person`: the message.
+    pub body: Option<String>,
     /// Why, for the person deciding.
     pub why: Option<String>,
+}
+
+impl ActParams {
+    /// An action of `kind` on `project`, with nothing else set yet.
+    pub fn of(kind: &str, project: &str) -> ActParams {
+        ActParams {
+            kind: kind.into(),
+            project: project.into(),
+            task: String::new(),
+            assignee: None,
+            parts: None,
+            agent: None,
+            model: None,
+            new_task: None,
+            plan: None,
+            dispatch: None,
+            edit: None,
+            run: None,
+            to: None,
+            body: None,
+            why: None,
+        }
+    }
 }
 
 /// What came of an action: in words, and the tasks and runs it made.
@@ -88,6 +124,12 @@ pub fn team_wide(kind: &str) -> bool {
 pub fn check(p: &ActParams) -> Result<(), String> {
     if make::is_make(canonical(&p.kind)) {
         return make::check(p);
+    }
+    if speak::is_speak(&p.kind) {
+        return speak::check(p);
+    }
+    if p.kind == "edit-task" {
+        return edit::check(p);
     }
     plain("task", &p.task)?;
     for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
@@ -141,6 +183,8 @@ pub fn summary(p: &ActParams) -> String {
                 .collect();
             format!("split {} into {}", short(&p.task), titles.join(", "))
         }
+        "edit-task" => edit::what(p),
+        "message-run" | "send-as-person" => speak::what(p),
         _ => make::what(p),
     };
     let why = p.why.as_deref().map_or_else(String::new, |w| {
@@ -161,17 +205,8 @@ mod tests {
 
     fn act(kind: &str) -> ActParams {
         ActParams {
-            kind: kind.into(),
-            project: "p".into(),
             task: "t-1".into(),
-            assignee: None,
-            parts: None,
-            agent: None,
-            model: None,
-            new_task: None,
-            plan: None,
-            dispatch: None,
-            why: None,
+            ..ActParams::of(kind, "p")
         }
     }
 

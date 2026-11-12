@@ -153,6 +153,10 @@ pub struct Run {
     pub approved_tools: Vec<String>,
     /// The landed commit, once landed.
     pub landed: Option<String>,
+    /// The base it landed on: the commit its rebased commits sit on, so
+    /// its changes can be shown once its worktree is gone.
+    #[serde(default)]
+    pub landed_base: Option<String>,
     /// What the pipeline has yet to do for it; kept so a restart picks it up.
     pub pending: Option<Action>,
     /// What each agent session reported, behind `costUsd`, `turns` and
@@ -261,6 +265,8 @@ pub enum Step {
     Asked { questions: Vec<String> },
     /// Every question a waiting run asked is answered.
     Answered,
+    /// Its person said something to the agent between turns.
+    PersonSaid,
     /// Review ended with this many findings that block the merge.
     Reviewed { blocking: usize },
     /// The verify steps ran.
@@ -341,10 +347,18 @@ pub fn advance(run: &Run, step: &Step, policy: Policy) -> (RunState, Action) {
         {
             (RunState::Waiting, Action::Nothing)
         }
-        (RunState::Waiting, Step::Answered) if run.round == 0 => {
+        // A person's word between turns resumes the agent as an answer does;
+        // a ready run whose agent changes things goes back through review.
+        (RunState::Waiting, Step::Answered)
+        | (RunState::Waiting | RunState::Ready, Step::PersonSaid)
+            if run.round == 0 =>
+        {
             (RunState::Working, Action::Resume)
         }
-        (RunState::Waiting, Step::Answered) => (RunState::Fixing, Action::Resume),
+        (RunState::Waiting, Step::Answered)
+        | (RunState::Waiting | RunState::Ready, Step::PersonSaid) => {
+            (RunState::Fixing, Action::Resume)
+        }
         (
             RunState::Working | RunState::Fixing | RunState::Reviewing,
             Step::AgentDone { ok: false, .. },

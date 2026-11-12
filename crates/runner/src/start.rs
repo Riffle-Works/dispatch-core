@@ -164,6 +164,7 @@ fn new_run(
         asked: Vec::new(),
         approved_tools: Vec::new(),
         landed: None,
+        landed_base: None,
         pending: None,
         usage: crate::model::Usages::default(),
         model: p.model.clone(),

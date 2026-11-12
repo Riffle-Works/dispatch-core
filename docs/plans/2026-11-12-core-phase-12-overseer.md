@@ -207,7 +207,7 @@ worked out on every core by phase 2's rules; nothing here adds to them.
     wakes and what waited is dropped, so turning it on spends nothing for
     the past; the report lines and events, which cost nothing, still come.
   - **Tools**: `overseer_create_task`, `_create_plan`, `_dispatch`,
-    `_answer`, each in `overseer.decide`'s exact allow-list (consent is
+    `_answer` (later `_edit_task`, `_message_run`, `_send_as_person`), each in `overseer.decide`'s exact allow-list (consent is
     decided inside the core).
   - **A scripted Overseer for free demos**: `demo/overseer-script.json`
     plays "add offline mode" → `overseer_create_plan` with three tasks,
@@ -239,8 +239,38 @@ and schema say.
 **Not built:** refusals waiting on a person in `overseer.attention`;
 restarting sessions; a spend cap per period (the cap is over everything
 spent until raised); a care report (a stall, a finish) waking the
-Overseer: only what waits on the person does; editing tasks, messaging
-runs and sending as the person from the Overseer.
+Overseer: only what waits on the person does.
+
+**Everything its person can do about work** (parity.md, decided item 1),
+`methods/overseer/{edit,edit_api,speak}.rs`:
+
+- `edit-task` (`overseer.editTask`, tool `overseer_edit_task`): title, body,
+  status, priority, labels, parent, blocked-by, writes, assignee. `edit.base`
+  carries each changed field's rev as read (`task.get`'s `revs`) and is
+  required for every field changed; any field changed since refuses the whole
+  edit (checked against the task's revs before submitting, then sent as the
+  `Set`'s base too), so an edit approved late never overwrites a newer change.
+  It acts for everyone (wrapped in `AsLead`) on a project that has a lead, and
+  for any change of assignee, as `reassign` does.
+- `message-run` (`overseer.messageRun`, `overseer_message_run`): mail to the
+  run's current session from the person's address, so it reaches the agent
+  (its unread footer, the hook, `inbox_read`). Not a reply: answering a
+  question a run asked stays `overseer.answer`'s, under its stricter rule.
+- `send-as-person` (`overseer.sendAsPerson`, `overseer_send_as_person`): mail
+  or a channel message from `human:<person>`. Both sends open with
+  `[Sent by <person>'s Overseer]` and carry `data.sentBy` and
+  `data.overseer {action, consent}`, so recipients see who wrote it and the
+  consent is on the message as well as the action.
+- Consent for all three is the rule above: the person's words in the turn,
+  a grant of that kind, or a gate whose summary shows exactly what changes or
+  is sent (free text flattened by `one_line`, names checked by `plain`). On
+  its own initiative without a grant it always asks.
+- Tests (`tests/it/overseer/person.rs`, fake agents): each action on the
+  person's words, gated on the Overseer's own initiative, and taken under a
+  grant; an edit approved after someone changed the field fails with
+  nothing changed; the run's agent reads both messages, labelled, through
+  `inbox_read`; channel mail sent as the person carries the label and the
+  consent.
 
 ## Notes for whoever builds it
 

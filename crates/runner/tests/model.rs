@@ -33,6 +33,7 @@ fn run(state: RunState, round: u32) -> Run {
         asked: Vec::new(),
         approved_tools: Vec::new(),
         landed: None,
+        landed_base: None,
         pending: None,
         usage: Usages::default(),
         model: None,
@@ -148,6 +149,28 @@ fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
         advance(&run(RunState::Ready, 0), &Step::Answered, POLICY).1,
         Action::Nothing
     );
+}
+
+#[test]
+fn a_persons_word_resumes_a_run_between_turns_only() {
+    for state in [RunState::Waiting, RunState::Ready] {
+        assert_eq!(
+            advance(&run(state, 0), &Step::PersonSaid, POLICY),
+            (RunState::Working, Action::Resume),
+            "{state:?}"
+        );
+    }
+    assert_eq!(
+        advance(&run(RunState::Ready, 1), &Step::PersonSaid, POLICY),
+        (RunState::Fixing, Action::Resume)
+    );
+    for state in [RunState::Working, RunState::Reviewing, RunState::Landed] {
+        assert_eq!(
+            advance(&run(state, 0), &Step::PersonSaid, POLICY).1,
+            Action::Nothing,
+            "{state:?}"
+        );
+    }
 }
 
 #[test]

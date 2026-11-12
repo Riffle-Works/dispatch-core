@@ -4751,6 +4751,14 @@
                       "null"
                     ]
                   },
+                  "landedBase": {
+                    "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "pending": {
                     "description": "What the pipeline has yet to do for it; kept so a restart picks it up.",
                     "anyOf": [
@@ -11132,7 +11140,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task` or `create-plan`."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task`, `create-plan`, `edit-task`, `message-run` or\n`send-as-person`."
           }
         },
         {
@@ -11148,7 +11156,7 @@
           "required": false,
           "schema": {
             "type": "string",
-            "description": "The task it acts on; none for `create-task` and `create-plan`.",
+            "description": "The task it acts on; none for `create-task`, `create-plan`,\n`message-run` and `send-as-person`.",
             "default": ""
           }
         },
@@ -11421,6 +11429,137 @@
               }
             },
             "description": "For `create-task` and `create-plan`: start runs on what is made."
+          }
+        },
+        {
+          "name": "edit",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The description, in Markdown."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A status of the project's board."
+              },
+              "priority": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`urgent`, `high`, `medium`, `low` or `none`."
+              },
+              "labels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The whole new list."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The milestone or task it belongs under; empty to take it out from\nunder one."
+              },
+              "blockedBy": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The tasks it waits on: the whole new list."
+              },
+              "writes": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Paths the work is expected to change: the whole new list."
+              },
+              "assignee": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who the task is for (`none` for nobody)."
+              },
+              "base": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "description": "Per field changed, its rev as you read it (`task_get`'s `revs`). A\nfield changed since refuses the whole edit.",
+                "default": {}
+              }
+            },
+            "description": "For `edit-task`: the fields it changes and the revs it read."
+          }
+        },
+        {
+          "name": "run",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `message-run`: the run whose agent it reaches."
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `send-as-person`: who it reaches, as `message.send` addresses\nthem (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`)."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `message-run` and `send-as-person`: the message."
           }
         },
         {
@@ -13039,6 +13178,209 @@
       }
     },
     {
+      "name": "overseer.editTask",
+      "summary": "Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.",
+      "description": "Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.\n\n`edit.base` carries each changed field's rev as read (`task.get`'s `revs`): a field someone changed since refuses the whole edit. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `edit-task`; otherwise it waits on them through a gate: `queued`, not done. On a project with a lead, or changing the assignee, it acts for everyone, so the rules refuse it unless this core leads.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "edit",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The description, in Markdown."
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A status of the project's board."
+              },
+              "priority": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`urgent`, `high`, `medium`, `low` or `none`."
+              },
+              "labels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The whole new list."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The milestone or task it belongs under; empty to take it out from\nunder one."
+              },
+              "blockedBy": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The tasks it waits on: the whole new list."
+              },
+              "writes": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Paths the work is expected to change: the whole new list."
+              },
+              "assignee": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who the task is for (`none` for nobody)."
+              },
+              "base": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "description": "Per field changed, its rev as you read it (`task_get`'s `revs`). A\nfield changed since refuses the whole edit.",
+                "default": {}
+              }
+            },
+            "description": "The fields it changes, and the rev of each as you read it."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
       "name": "overseer.end",
       "summary": "End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.",
       "description": "End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.",
@@ -13374,7 +13716,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "One of: requeue, reassign, split, dispatch (or start-run),\ncreate-task, create-plan."
+            "description": "One of: requeue, reassign, split, dispatch (or start-run),\ncreate-task, create-plan, edit-task, message-run, send-as-person."
           }
         },
         {
@@ -13824,6 +14166,126 @@
             "projects"
           ],
           "title": "Leads"
+        }
+      }
+    },
+    {
+      "name": "overseer.messageRun",
+      "summary": "Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.",
+      "description": "Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.\n\nNot a reply: answering a question a run asked is `overseer.answer`'s. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `message-run`; otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run whose agent it reaches."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The message. Its agent sees it labelled as sent by your person's\nOverseer."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
         }
       }
     },
@@ -14396,6 +14858,129 @@
           ],
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
+        }
+      }
+    },
+    {
+      "name": "overseer.sendAsPerson",
+      "summary": "Send mail or a channel message as its person.",
+      "description": "Send mail or a channel message as its person.\n\nEvery recipient sees it labelled as sent by the person's Overseer, and its data names the action and who consented. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-as-person`; otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project it is about: its id or name."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who it reaches: `human:<handle>`, `channel:<name>` or\n`agent:<operator>/<name>`."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The message. Everyone it reaches sees it labelled as sent by your\nperson's Overseer."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
         }
       }
     },
@@ -15664,6 +16249,135 @@
       }
     },
     {
+      "name": "run.diff",
+      "summary": "A run's changes against its base: each file with its status, counts and hunks.",
+      "description": "A run's changes against its base: each file with its status, counts and hunks.\n\nRead from its worktree while it has one, and from its recorded commits once it landed. Binary files are marked without content; past about 2 MB or 20,000 lines the hunks stop and `truncated` is set. A run's own session may read its own.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string",
+              "description": "The commit the changes are against."
+            },
+            "head": {
+              "type": "string",
+              "description": "The commit holding them."
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "description": "One changed file.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "oldPath": {
+                    "description": "The path it had before, when renamed.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "description": "`added`, `modified`, `deleted` or `renamed`.",
+                    "type": "string"
+                  },
+                  "additions": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "deletions": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "binary": {
+                    "description": "A binary file: its content is never shown.",
+                    "type": "boolean"
+                  },
+                  "hunks": {
+                    "type": "array",
+                    "items": {
+                      "description": "One hunk: its `@@` header and its lines.",
+                      "type": "object",
+                      "properties": {
+                        "header": {
+                          "type": "string"
+                        },
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "description": "`context`, `add` or `remove`.",
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "text"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "header",
+                        "lines"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "path",
+                  "status",
+                  "additions",
+                  "deletions",
+                  "binary",
+                  "hunks"
+                ]
+              }
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "Set when hunks were left out to keep the answer small: every\nchanged file is still listed with its counts."
+            }
+          },
+          "required": [
+            "run",
+            "base",
+            "head",
+            "files",
+            "truncated"
+          ],
+          "description": "A run's changes.",
+          "title": "RunDiff"
+        }
+      }
+    },
+    {
       "name": "run.finish",
       "summary": "Say the run's current agent phase is over.",
       "description": "Say the run's current agent phase is over.\n\nCalled by the run's own session.",
@@ -15978,6 +16692,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -16562,6 +17284,14 @@
               ],
               "description": "The landed commit, once landed."
             },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
             "pending": {
               "anyOf": [
                 {
@@ -16847,6 +17577,31 @@
           ],
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
+        }
+      }
+    },
+    {
+      "name": "run.heard",
+      "summary": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.",
+      "description": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.\n\nCalled by the run's own session (Claude Code's hook).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The person's words for the agent, or none."
+            }
+          },
+          "description": "What the agent mid-turn should hear now.",
+          "title": "Heard"
         }
       }
     },
@@ -17138,6 +17893,14 @@
                     "null"
                   ],
                   "description": "The landed commit, once landed."
+                },
+                "landedBase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                  "default": null
                 },
                 "pending": {
                   "anyOf": [
@@ -17855,6 +18618,14 @@
                       "null"
                     ]
                   },
+                  "landedBase": {
+                    "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "pending": {
                     "description": "What the pipeline has yet to do for it; kept so a restart picks it up.",
                     "anyOf": [
@@ -18551,6 +19322,14 @@
               ],
               "description": "The landed commit, once landed."
             },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
             "pending": {
               "anyOf": [
                 {
@@ -18836,6 +19615,60 @@
           ],
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
+        }
+      }
+    },
+    {
+      "name": "run.message",
+      "summary": "Say something to a run's agent, as its person.",
+      "description": "Say something to a run's agent, as its person.\n\nBetween turns (the run waits on you, or is ready) it resumes the agent with it as the next turn; a ready run then goes back through review and verify. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What to say to its agent, as the person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "run": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` until the agent hears it, then `delivered`."
+            }
+          },
+          "required": [
+            "id",
+            "run",
+            "text",
+            "state"
+          ],
+          "description": "A person's message to a run's agent.",
+          "title": "PersonMessage"
         }
       }
     },
@@ -19374,6 +20207,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -19957,6 +20798,14 @@
                 "null"
               ],
               "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
             },
             "pending": {
               "anyOf": [
@@ -28548,6 +29397,14 @@
                 ],
                 "description": "The landed commit, once landed."
               },
+              "landedBase": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                "default": null
+              },
               "pending": {
                 "anyOf": [
                   {
@@ -29207,6 +30064,14 @@
                   "null"
                 ],
                 "description": "The landed commit, once landed."
+              },
+              "landedBase": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+                "default": null
               },
               "pending": {
                 "anyOf": [

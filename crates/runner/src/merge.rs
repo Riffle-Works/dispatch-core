@@ -21,8 +21,8 @@ const IDENTITY: [&str; 4] = [
 /// What became of a rebase.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Rebased {
-    /// The branch now sits on the base's tip.
-    Clean,
+    /// The branch now sits on the base's tip, this commit.
+    Clean { onto: String },
     /// These files conflict; the rebase was undone.
     Conflict(Vec<String>),
 }
@@ -46,7 +46,8 @@ pub fn rebase(wt: &Worktree) -> Result<Rebased, RpcError> {
     let mut args = IDENTITY.to_vec();
     args.extend(["rebase", "-q", onto.as_str()]);
     if git(dir, &args).is_ok() {
-        return Ok(Rebased::Clean);
+        let onto = git(dir, &["rev-parse", &onto])?;
+        return Ok(Rebased::Clean { onto });
     }
     let files = git_lines(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
     let _ = git(dir, &["rebase", "--abort"]);

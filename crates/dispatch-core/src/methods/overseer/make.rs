@@ -15,8 +15,8 @@ use super::words::{self, one_line, plain, quoted};
 const PRIORITIES: &[&str] = &["urgent", "high", "medium", "low", "none"];
 /// The most tasks one plan makes.
 const MAX_PLAN_TASKS: usize = 30;
-const MAX_TITLE: usize = 200;
-const MAX_BODY: usize = 20_000;
+pub const MAX_TITLE: usize = 200;
+pub const MAX_BODY: usize = 20_000;
 
 /// A task the Overseer creates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -83,7 +83,7 @@ pub fn is_make(kind: &str) -> bool {
     matches!(kind, "create-task" | "create-plan" | "dispatch")
 }
 
-fn priority(value: Option<&str>) -> Result<(), String> {
+pub fn priority(value: Option<&str>) -> Result<(), String> {
     match value {
         Some(p) if !PRIORITIES.contains(&p) => Err(format!(
             "`priority` is one of {}, not `{p}`",
@@ -93,7 +93,7 @@ fn priority(value: Option<&str>) -> Result<(), String> {
     }
 }
 
-fn paths(writes: Option<&Vec<String>>) -> Result<(), String> {
+pub fn paths(writes: Option<&Vec<String>>) -> Result<(), String> {
     let writes = writes.map_or(&[][..], Vec::as_slice);
     if writes.len() > 100 {
         return Err("at most 100 declared paths".into());

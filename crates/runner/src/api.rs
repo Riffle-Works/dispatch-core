@@ -91,10 +91,12 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     register_events(table);
     register_methods(table, runner);
     register_follow(table, runner);
+    crate::person::register(table, runner);
 }
 
 fn register_events(table: &mut MethodTable) {
     table.add_migrations(store::MIGRATIONS);
+    table.add_migrations(crate::person::MIGRATIONS);
     table.add_event(event::<RunEvent>(
         "run.started",
         "A task was dispatched: a run started.",

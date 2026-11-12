@@ -14,6 +14,10 @@
 //!   something down, which carries no `user` line): asks through a gate,
 //!   unless the person granted every kind the action needs.
 //!
+//! Editing a task, messaging a run and sending as the person follow the
+//! same three rules; what speaks for the person is labelled as the
+//! Overseer's to everyone it reaches, and the consent rides in its data.
+//!
 //! Answering for the person (`overseer.answer`) needs the person's word:
 //! the operator, or an asked turn. A grant never covers it, and the
 //! Overseer never answers a gate it raised itself.

@@ -391,8 +391,8 @@ Each is owed before parity holds.
    you. Decided 2026-11-12 ("each person just talks to their overseer and
    creates and dispatches tasks, then it flags you down"): create task, create
    plan, dispatch, and answering what waits (approve/deny, merge, retry) are
-   back, alongside requeue, reassign and split. Still open: editing tasks,
-   messaging runs, sending as you.
+   back, alongside requeue, reassign and split. Editing tasks, messaging
+   runs and sending as you followed (see "Decided" item 1; phase 12's plan).
 2. **Receipt log in git.** Accept the ordered log (and the server's sealed
    copy) as the audit trail, or keep a git export?
 3. **Better Tracker planning** (allocation, daily digest, Week, Allocation,

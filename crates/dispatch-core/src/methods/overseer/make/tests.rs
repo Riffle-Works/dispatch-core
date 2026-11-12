@@ -3,19 +3,7 @@
 use super::*;
 
 fn act(kind: &str) -> ActParams {
-    ActParams {
-        kind: kind.into(),
-        project: "p".into(),
-        task: String::new(),
-        assignee: None,
-        parts: None,
-        agent: None,
-        model: None,
-        new_task: None,
-        plan: None,
-        dispatch: None,
-        why: None,
-    }
+    ActParams::of(kind, "p")
 }
 
 fn new_task(title: &str) -> NewTask {

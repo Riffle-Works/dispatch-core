@@ -107,8 +107,8 @@ fn paths_of(input: &Value) -> Vec<String> {
     out
 }
 
-/// `path` relative to `root`, with `.` and `..` resolved; `None` when it
-/// leaves `root`.
+/// `path` relative to `root`, with `.` and `..` resolved by name alone;
+/// `None` when it leaves `root`. `real::inside` resolves symlinks first.
 pub fn relative(root: &Path, path: &str) -> Option<String> {
     let full = if Path::new(path).is_absolute() {
         PathBuf::from(path)
@@ -138,15 +138,15 @@ pub fn relative(root: &Path, path: &str) -> Option<String> {
     Some(parts[root_parts.len()..].join("/"))
 }
 
-/// The files inside `worktree` a write call names, relative to it. Empty
-/// for a call that writes nothing.
+/// The files inside `worktree` a write call names, relative to it, both
+/// resolved through the filesystem. Empty for a call that writes nothing.
 pub fn written(tool: &str, input: &Value, worktree: &Path) -> Vec<String> {
     if !WRITE_TOOLS.contains(&tool) {
         return Vec::new();
     }
     paths_of(input)
         .iter()
-        .filter_map(|p| relative(worktree, p))
+        .filter_map(|p| crate::real::inside(worktree, p))
         .collect()
 }
 
@@ -188,7 +188,7 @@ pub fn decide(c: &Call<'_>) -> Decision {
     if writes {
         let outside: Vec<String> = paths_of(c.input)
             .into_iter()
-            .filter(|p| relative(c.worktree, p).is_none())
+            .filter(|p| crate::real::inside(c.worktree, p).is_none())
             .collect();
         if !outside.is_empty() {
             return gate(
@@ -269,6 +269,30 @@ mod tests {
         let away = json!({ "file_path": "/etc/hosts", "content": "" });
         assert!(matches!(
             decide(&call("Write", &away, Stage::Hook)),
+            Decision::Gate {
+                kind: GateKind::Scope,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_codex_file_change_in_a_worktree_behind_a_symlink_is_inside() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("private/tmp/worktrees/r-1")).unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("private/tmp"), tmp.path().join("tmp")).unwrap();
+        let root = tmp.path().join("private/tmp/worktrees/r-1");
+        let named = tmp.path().join("tmp/worktrees/r-1/HELLO2.md");
+        let input = json!({ "paths": [named.to_str().unwrap()] });
+        let mut c = call("codex.fileChange", &input, Stage::Hook);
+        c.worktree = &root;
+        assert_eq!(decide(&c), Decision::Pass, "not gated as outside");
+        assert_eq!(written(c.tool, &input, &root), vec!["HELLO2.md".to_owned()]);
+        let escape = tmp.path().join("tmp/worktrees/r-1/../r-2/x");
+        let away = json!({ "paths": [escape.to_str().unwrap()] });
+        c.input = &away;
+        assert!(matches!(
+            decide(&c),
             Decision::Gate {
                 kind: GateKind::Scope,
                 ..

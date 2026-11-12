@@ -17,6 +17,9 @@ fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
     }
     let answer: Value = serde_json::from_str(out.trim()).ok()?;
     let decision = &answer["hookSpecificOutput"];
+    if let Some(context) = decision["additionalContext"].as_str() {
+        say(&format!("hook said: {context}"));
+    }
     let reason = decision["permissionDecisionReason"]
         .as_str()
         .unwrap_or("")
