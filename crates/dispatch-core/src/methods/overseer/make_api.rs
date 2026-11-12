@@ -65,19 +65,10 @@ struct DispatchParams {
     why: Option<String>,
 }
 
-fn action(kind: &str, project: String, why: Option<String>) -> ActParams {
+fn action(kind: &str, project: &str, why: Option<String>) -> ActParams {
     ActParams {
-        kind: kind.into(),
-        project,
-        task: String::new(),
-        assignee: None,
-        parts: None,
-        agent: None,
-        model: None,
-        new_task: None,
-        plan: None,
-        dispatch: None,
         why,
+        ..ActParams::of(kind, project)
     }
 }
 
@@ -102,7 +93,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 let asked = ActParams {
                     new_task: Some(new_task),
                     dispatch: p.dispatch,
-                    ..action("create-task", p.project, p.why)
+                    ..action("create-task", &p.project, p.why)
                 };
                 ask_to_act(&b, ctx, &asked)
             },
@@ -125,7 +116,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                         tasks: p.tasks,
                     }),
                     dispatch: p.dispatch,
-                    ..action("create-plan", p.project, p.why)
+                    ..action("create-plan", &p.project, p.why)
                 };
                 ask_to_act(&b, ctx, &asked)
             },
@@ -144,7 +135,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     task: p.task,
                     agent: p.agent,
                     model: p.model,
-                    ..action("dispatch", p.project, p.why)
+                    ..action("dispatch", &p.project, p.why)
                 };
                 ask_to_act(&b, ctx, &asked)
             },

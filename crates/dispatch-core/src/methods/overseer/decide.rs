@@ -3,7 +3,8 @@
 //! as a run in manual mode would be. Only an exact
 //! list of its Dispatch tools is allowed outright: the ones that read, and
 //! its actions (`overseer_act`, `_create_task`, `_create_plan`,
-//! `_dispatch`, `_answer`), whose consent the core decides inside
+//! `_dispatch`, `_answer`, `_edit_task`, `_message_run`,
+//! `_send_as_person`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
 //! person's own words useless.
 //! Besides those, it may `Read` a file inside a project's folder; every other
@@ -43,6 +44,9 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_create_plan",
     "mcp__dispatch__overseer_dispatch",
     "mcp__dispatch__overseer_answer",
+    "mcp__dispatch__overseer_edit_task",
+    "mcp__dispatch__overseer_message_run",
+    "mcp__dispatch__overseer_send_as_person",
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
@@ -221,6 +225,9 @@ mod tests {
         assert!(allowed_outright("mcp__dispatch__task_get"));
         assert!(allowed_outright("mcp__dispatch__overseer_create_plan"));
         assert!(allowed_outright("mcp__dispatch__overseer_answer"));
+        assert!(allowed_outright("mcp__dispatch__overseer_edit_task"));
+        assert!(allowed_outright("mcp__dispatch__overseer_message_run"));
+        assert!(allowed_outright("mcp__dispatch__overseer_send_as_person"));
         for tool in [
             "mcp__dispatch__evil",
             "mcp__dispatch__x__y",

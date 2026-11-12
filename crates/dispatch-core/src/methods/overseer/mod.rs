@@ -16,6 +16,8 @@ mod consent;
 mod cost;
 mod decide;
 mod doer;
+mod edit;
+mod edit_api;
 mod files;
 mod flag;
 mod flag_api;
@@ -30,6 +32,7 @@ mod make_run;
 mod projects;
 mod reads;
 pub mod role;
+mod speak;
 mod store;
 mod talk;
 mod talk_api;
@@ -76,6 +79,9 @@ pub const ACTIONS: &[&str] = &[
     "start-run",
     "create-task",
     "create-plan",
+    "edit-task",
+    "message-run",
+    "send-as-person",
 ];
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -137,7 +143,7 @@ struct Attention {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct GrantParams {
     /// One of: requeue, reassign, split, dispatch (or start-run),
-    /// create-task, create-plan.
+    /// create-task, create-plan, edit-task, message-run, send-as-person.
     kind: String,
     /// For how long, in minutes.
     minutes: u32,
@@ -324,6 +330,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     care_api::register(table);
     act_api::register(table, board);
     make_api::register(table, board);
+    edit_api::register(table, board);
     answer::register(table);
     table.add_migrations(flag_api::MIGRATIONS);
     table.add_event(event::<flag_api::FlaggedEvent>(

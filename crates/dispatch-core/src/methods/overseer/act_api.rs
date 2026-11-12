@@ -206,7 +206,12 @@ fn take(
     p: &ActParams,
     consent: Consent,
 ) -> Result<Action, RpcError> {
-    let (state, outcome) = match super::doer::carry_out(board, kernel, p) {
+    let word = consent.word();
+    let taken = super::speak::Taken {
+        action: id,
+        consent: &word,
+    };
+    let (state, outcome) = match super::doer::carry_out(board, kernel, p, &taken) {
         Ok(done) => ("done", done),
         Err(err) => (
             "failed",

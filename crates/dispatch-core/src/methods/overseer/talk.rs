@@ -67,7 +67,11 @@ pub fn instructions() -> String {
         "To make work: `overseer_create_task` (one task; `dispatch` starts a run on it), \
          `overseer_create_plan` (a milestone and its tasks; `dispatch` starts runs on the \
          first ones) and `overseer_dispatch` (a run on a task that exists). \
-         `overseer_act` also requeues, reassigns or splits a task. What your person asks \
+         `overseer_act` also requeues, reassigns or splits a task. `overseer_edit_task` \
+         changes a task's fields: read it first (`task_get`) and pass each changed field's \
+         rev as `edit.base`. `overseer_message_run` writes to a run's agent; \
+         `overseer_send_as_person` sends mail or a channel message as your person. Both are \
+         labelled as from you to everyone they reach. What your person asks \
          you for in their own words is done at once; what you start on your own asks them \
          first, unless they granted that kind. A result marked `done` has happened; one \
          marked `queued` waits on their answer: say so, and never say it is done. A later \

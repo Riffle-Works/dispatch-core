@@ -414,7 +414,11 @@ the agent, decides that a turn answers the person (it hands the agent a line
 only the person can write), and one such turn covers a bounded number of
 actions. Anything the Overseer starts on its own initiative asks unless the
 person granted that kind, and it never answers a gate for the person unless
-they told it to in that turn.
+they told it to in that turn. The Overseer does what its person can about
+work under that one rule: it creates, dispatches, requeues, reassigns and
+splits, edits a task (with the revs it read, so a stale edit is refused, not
+applied), messages a run's agent, and sends mail or channel messages as its
+person, always labelled as sent by the person's Overseer.
 
 **Flagging the person down.** Whatever waits on a person (a gate or question
 blocking a run, a run ready to merge, a run that failed, a teammate's device

@@ -13,8 +13,10 @@ use kernel::rpc::RpcError;
 use serde_json::{Value, json};
 
 use super::act::{ActParams, Outcome, Part, canonical, team_wide};
+use super::edit::{self, TaskEdit};
 use super::make::NewTask;
 use super::make_run;
+use super::speak::{self, Taken};
 use crate::homes::status_model;
 use crate::methods::machine::machine_id;
 use crate::methods::task::board::{Board, applied, cid_or_new, random_hex};
@@ -40,7 +42,9 @@ struct Doer<'a> {
 }
 
 impl Doer<'_> {
-    fn submit(&self, command: Command) -> Result<(), RpcError> {
+    /// Submit a command; the fields a `Set` left as they were because
+    /// someone changed them since its base.
+    fn submit(&self, command: Command) -> Result<Vec<String>, RpcError> {
         let command = if self.team_wide {
             Command::AsLead {
                 core: self.me.clone(),
@@ -52,7 +56,7 @@ impl Doer<'_> {
         let ack =
             self.board
                 .submit_as(&self.ctx, &self.project, &cid_or_new(None), ACTOR, &command)?;
-        applied(ack).map(|_| ())
+        applied(ack).map(|(_, stale)| stale.into_keys().collect())
     }
 
     fn set(&self, task: &str, pairs: &[(&str, Value)]) -> Result<(), RpcError> {
@@ -61,6 +65,53 @@ impl Doer<'_> {
             fields: fields(pairs),
             base: BTreeMap::new(),
         })
+        .map(|_| ())
+    }
+
+    fn has_lead(&self) -> Result<bool, RpcError> {
+        self.ctx.kernel.read(|conn| {
+            self.board
+                .read(conn, &self.project, |state, _| Ok(state.lead.is_some()))
+        })
+    }
+
+    /// Change a task's fields, refusing the whole edit when any of them
+    /// changed since the revs the Overseer read.
+    fn edit(&self, task: &str, e: &TaskEdit) -> Result<Outcome, RpcError> {
+        let model = status_model(Path::new(&self.project.path))?;
+        let given: Fields = e
+            .fields()
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v))
+            .collect();
+        home::model::validate(&given, &model)
+            .map_err(|err| RpcError::invalid_params(err.to_string()))?;
+        let now = self.board.task(&self.ctx, &self.project, task)?;
+        let stale = edit::stale(e, &now.revs);
+        if !stale.is_empty() {
+            return Err(RpcError::conflict(format!(
+                "{task} changed since the Overseer read it ({}); nothing was changed",
+                stale.join(", ")
+            ))
+            .hint("Read the task again and ask anew."));
+        }
+        let names: Vec<String> = given.keys().cloned().collect();
+        let left = self.submit(Command::Set {
+            id: task.to_owned(),
+            fields: given,
+            base: e.base.clone(),
+        })?;
+        if !left.is_empty() {
+            return Err(RpcError::conflict(format!(
+                "{task} changed while this was applied: {} kept what someone else set; the \
+                 rest was changed",
+                left.join(", ")
+            )));
+        }
+        Ok(Outcome::said(format!(
+            "{task} is edited: {}",
+            names.join(", ")
+        )))
     }
 
     fn holder(&self, task: &str) -> Result<Option<String>, RpcError> {
@@ -169,7 +220,12 @@ impl Doer<'_> {
 }
 
 /// Carry an action out. Answers what came of it.
-pub fn carry_out(board: &Board, kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
+pub fn carry_out(
+    board: &Board,
+    kernel: &Kernel,
+    p: &ActParams,
+    taken: &Taken<'_>,
+) -> Result<Outcome, RpcError> {
     let ctx = Ctx {
         caller: Caller::new(Transport::InProcess),
         kernel,
@@ -191,16 +247,27 @@ pub fn carry_out(board: &Board, kernel: &Kernel, p: &ActParams) -> Result<Outcom
             });
         }
         "create-plan" => return make_run::create_plan(kernel, p),
+        "message-run" | "send-as-person" => {
+            return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
+        }
         _ => {}
     }
-    let doer = Doer {
+    let mut doer = Doer {
         board,
         project: Board::project(&ctx, &p.project)?,
         me: kernel.read(machine_id)?,
         team_wide: team_wide(&p.kind),
         ctx,
     };
+    let edit = p.edit.as_ref();
+    if let Some(e) = edit.filter(|_| p.kind == "edit-task") {
+        doer.team_wide = edit::team_wide(e, doer.has_lead()?);
+    }
     match p.kind.as_str() {
+        "edit-task" => doer.edit(
+            &p.task,
+            edit.ok_or_else(|| RpcError::invalid_params("`edit-task` needs `edit`"))?,
+        ),
         "create-task" => {
             let t = p
                 .new_task
