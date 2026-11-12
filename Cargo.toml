@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/sequence", "crates/home", "crates/dispatch-core"]
+members = [
+    "crates/kernel",
+    "crates/sequence",
+    "crates/docs",
+    "crates/home",
+    "crates/dispatch-core",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +20,10 @@ rust-version = "1.99"
 kernel = { path = "crates/kernel" }
 sequence = { path = "crates/sequence" }
 home = { path = "crates/home" }
+docs = { path = "crates/docs" }
+memory = { path = "crates/memory" }
+integrate = { path = "crates/integrate" }
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
