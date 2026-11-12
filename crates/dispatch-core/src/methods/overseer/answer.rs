@@ -7,7 +7,7 @@
 
 use kernel::Kernel;
 use kernel::methods::{Access, Caller, Ctx, MethodTable, Transport, method};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -164,8 +164,50 @@ fn pick(items: Vec<Waiting>, p: &AnswerParams) -> Result<Waiting, RpcError> {
     }
 }
 
+/// What an Overseer passing on its person's words may answer: never a gate
+/// (an agent's tool approval, a scope or action gate) or a teammate's
+/// departure, which the person answers themselves; and only what was
+/// reported in the conversation before the line it acts on, so nothing
+/// flagged after the person spoke rides on their words.
+fn relayable(
+    conn: &rusqlite::Connection,
+    conversation: &str,
+    line: u64,
+    items: Vec<Waiting>,
+) -> Result<Vec<Waiting>, RpcError> {
+    let reported: Vec<String> = super::store::lines(conn, conversation)?
+        .into_iter()
+        .filter(|l| l.role == "report" && l.n < line)
+        .map(|l| l.text)
+        .collect();
+    Ok(items
+        .into_iter()
+        .filter(|w| !matches!(w.kind.as_str(), "gate" | "departure"))
+        .filter(|w| reported.iter().any(|t| t.contains(&w.item)))
+        .collect())
+}
+
 fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
-    let w = pick(ctx.kernel.read(waiting)?, p)?;
+    let (consent, conversation) = whose(ctx)?;
+    let mut items = ctx.kernel.read(waiting)?;
+    if let (Some(c), Consent::Asked(line)) = (&conversation, consent) {
+        let named = p
+            .item
+            .as_ref()
+            .and_then(|i| items.iter().find(|w| w.item == *i))
+            .map(|w| w.kind.clone());
+        if let Some(kind @ ("gate" | "departure")) = named.as_deref() {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!(
+                    "your person answers a {kind} themselves, in the needs-you list; tell them \
+                     it waits"
+                ),
+            ));
+        }
+        items = ctx.kernel.read(|conn| relayable(conn, c, line, items))?;
+    }
+    let w = pick(items, p)?;
     if !w.choices.contains(&p.choice) {
         return Err(RpcError::invalid_params(format!(
             "`{}` takes one of: {}",
@@ -173,7 +215,6 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             w.choices.join(", ")
         )));
     }
-    let (consent, conversation) = whose(ctx)?;
     let outcome = pass_on(ctx.kernel, &w, p)?;
     if let (Some(c), Consent::Asked(line)) = (&conversation, consent) {
         let text = format!(
@@ -207,4 +248,51 @@ pub fn register(table: &mut MethodTable) {
         )
         .access(Access::Overseer),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waiting(item: &str, kind: &str) -> Waiting {
+        Waiting {
+            item: item.into(),
+            kind: kind.into(),
+            project: None,
+            task: None,
+            run: None,
+            gate_type: None,
+            todo: String::new(),
+            choices: vec!["merge".into(), "approve".into()],
+            method: String::new(),
+            at_ms: 0,
+            announce: true,
+        }
+    }
+
+    #[test]
+    fn only_what_was_reported_before_the_persons_line_may_be_relayed() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, key TEXT, role TEXT,
+             text TEXT, delivered INTEGER, at_ms INTEGER);
+             INSERT INTO overseer_lines VALUES
+               ('o-1', 1, NULL, 'report', 'Run r-early is ready to merge.', 1, 0),
+               ('o-1', 2, NULL, 'report', 'Run r-1 waits on you: a tool-approval gate, m-g.', 1, 0),
+               ('o-1', 3, NULL, 'user', 'merge it', 1, 0),
+               ('o-1', 4, NULL, 'report', 'Run r-late is ready to merge.', 1, 0);",
+        )
+        .unwrap();
+        let items = vec![
+            waiting("r-early", "review"),
+            waiting("m-g", "gate"),
+            waiting("r-late", "review"),
+        ];
+        let left: Vec<String> = relayable(&conn, "o-1", 3, items)
+            .unwrap()
+            .into_iter()
+            .map(|w| w.item)
+            .collect();
+        assert_eq!(left, ["r-early"], "not the gate, not what came after");
+    }
 }

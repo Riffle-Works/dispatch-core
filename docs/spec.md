@@ -423,6 +423,13 @@ name it by ids, and stays in `overseer.attention` until answered. When nobody
 is talking, the Overseer starts a short turn of its own to tell them; never
 while it is off.
 
+The Overseer may pass on its person's answer ("merge it") only for what it
+reported before the line the person said it in, and never for an agent's tool
+approval or a teammate's departure: those the person answers themselves, from
+the needs-you list. The person's words make the Overseer create and dispatch
+what they asked without a gate; that consent never extends to answering for
+them.
+
 **Cost.** Team-wide thinking is spent on the lead's operator's tokens. A team
 that wants that shared runs an always-on core with a team key for the model and
 puts it first. An operator can turn their agent off or decline to lead; the

@@ -204,7 +204,8 @@ fn a_runs_gate_reaches_the_conversation_and_is_answered_through_the_overseer() {
     let woke = wait_turns(&repo, &id, 1);
     assert_eq!(woke["conversation"]["turns"], 1, "{}", text(&woke));
 
-    // On its own it cannot answer; on the person's word it does.
+    // An agent's tool approval is the person's alone: the Overseer cannot
+    // answer it on its own, nor pass on the person's words for it.
     let answer = json!({ "mcp": "overseer_answer",
                          "arguments": { "item": gate, "choice": "approve" } });
     rescript(
@@ -222,8 +223,15 @@ fn a_runs_gate_reaches_the_conversation_and_is_answered_through_the_overseer() {
 
     let log = text(&say(&repo, &id, "approve it"));
     assert!(
-        log.contains(&format!("Passed on your answer to {gate}: approve")),
+        log.contains("your person answers a gate themselves"),
         "{log}"
+    );
+    assert!(repo.call("gate.get", &json!({ "gate": gate }))["answer"].is_null());
+
+    // The person answers it in the needs-you list, through the same method.
+    repo.call(
+        "overseer.answer",
+        &json!({ "item": gate, "choice": "approve" }),
     );
     repo.wait_state(&run, "ready");
     assert!(repo.log_text(&run).contains("a person answered approve"));
