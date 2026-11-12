@@ -91,6 +91,7 @@ phases add rows, never a second mechanism.
 | `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `overseer.action` | `action` | Replace the action you hold with `action`. |
 | `overseer.changed` | `conversation` | Replace the conversation you hold with `conversation`. |
+| `overseer.flagged` | `item` | Show `item.todo` to the person; `overseer.answer` takes `item.item`. |
 | `overseer.line` | `conversation`, `line` | Append `line` to the conversation's lines. |
 | `overseer.reported` | `report` | Show `report` to the person; each is sent once. |
 | `project.added` | `project` | Append `project` to `projects`. |

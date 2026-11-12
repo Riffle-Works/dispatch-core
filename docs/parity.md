@@ -207,7 +207,8 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | Rollover past 150,000 tokens | `overseer.ts` | **kept** | P12 step 1 |
 | Autonomy cautious / balanced / trusting; "allow for this conversation" | `overseerGrants.ts`, `AutonomySlider.tsx` | **changed** | Grants per kind of action with an end time; an action outside them asks (P12 step 6) |
 | Read tools: ready/blocked tasks, runs, approvals, questions, merge queue, ledger | `overseerTools.ts` | **changed** | `overseer_stuck`, `_collisions`, `_attention`, `_status`, `_reports` plus task/doc/memory reads |
-| Action tools: create/update task, dispatch, approve/deny run, queue/dequeue merge, create plan, message run, send as you, show page, cancel/discard run | `overseerTools.ts` | **changed** | `overseer_act`: requeue, reassign, split, start-run only (P12 step 5). See decisions |
+| Action tools: create/update task, dispatch, approve/deny run, queue/dequeue merge, create plan, message run, send as you, show page, cancel/discard run | `overseerTools.ts` | **changed** | `overseer_create_task`, `_create_plan`, `_dispatch`, `_answer` (approve/deny a gate, merge or retry a run, decide a departure), and `overseer_act` (requeue, reassign, split). Update task, dequeue, message run, send as you, show page, cancel/discard are not back. See decisions |
+| Overseer tells you what needs you without being asked | `overseer.ts` (proactive posts) | **changed** | Gates, runs ready or failed and departures reach the conversation as fixed-wording reports; the Overseer wakes for a short turn of its own (one per batch, at most 12 an hour, never while off) |
 | Receipt in chat for an action taken without asking | `OverseerChat.tsx`, ledger | **changed** | `overseer.actions` lists them; the conversation gets a notice |
 | Away digest, "for you" posts | `chat/AwayDigest.tsx`, `ForYouPosts.tsx` | **changed** | `overseer.attention` and own-machine care reports (P12 steps 3–4) |
 | Topic judgment opens a new conversation | `judgments/overseerTopic.ts` | **dropped on purpose** † | Part of the TypeSafe set |
@@ -369,8 +370,8 @@ Each is owed before parity holds.
 11. **MCP tools for methods that exist**: `task_create`/`task_set` (old
     `task_save`), `task_next`, `memory_forget`, `channel_leave`,
     `channel_list`. One `method_tool` line each in `mcp/tools.rs`.
-12. **`overseer.attention` without refusals waiting on a person**; Overseer
-    turns that start on their own (P12 "Not built").
+12. **`overseer.attention` without refusals waiting on a person** (P12 "Not
+    built"). Turns that start on their own were built 2026-11-12.
 13. **Docs**: image bytes sealed and sent to teammates (P10); diff, revert,
     promote, import/export commands.
 14. **Task attachments** (no step).
@@ -387,8 +388,11 @@ Each is owed before parity holds.
 
 1. **Overseer's action list.** Today it can create and edit tasks, dispatch,
    approve and deny runs, queue merges, create plans, message runs and send as
-   you. P12 built requeue, reassign, split and start-run. Which of the rest
-   come back?
+   you. Decided 2026-11-12 ("each person just talks to their overseer and
+   creates and dispatches tasks, then it flags you down"): create task, create
+   plan, dispatch, and answering what waits (approve/deny, merge, retry) are
+   back, alongside requeue, reassign and split. Still open: editing tasks,
+   messaging runs, sending as you.
 2. **Receipt log in git.** Accept the ordered log (and the server's sealed
    copy) as the audit trail, or keep a git export?
 3. **Better Tracker planning** (allocation, daily digest, Week, Allocation,

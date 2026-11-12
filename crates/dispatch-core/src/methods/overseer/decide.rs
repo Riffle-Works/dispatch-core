@@ -2,8 +2,10 @@
 //! prompt tool, Codex's approval requests), decided by the runner's policy
 //! as a run in manual mode would be. Only an exact
 //! list of its Dispatch tools is allowed outright: the ones that read, and
-//! `overseer_act`, which asks its person (or checks a grant) inside the
-//! core, so asking here too would ask twice and make grants useless.
+//! its actions (`overseer_act`, `_create_task`, `_create_plan`,
+//! `_dispatch`, `_answer`), whose consent the core decides inside
+//! (`consent`): asking here too would ask twice and make grants and the
+//! person's own words useless.
 //! Every other tool, a Dispatch tool that writes included, is decided as
 //! usual.
 
@@ -33,6 +35,10 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_reports",
     "mcp__dispatch__overseer_actions",
     "mcp__dispatch__overseer_act",
+    "mcp__dispatch__overseer_create_task",
+    "mcp__dispatch__overseer_create_plan",
+    "mcp__dispatch__overseer_dispatch",
+    "mcp__dispatch__overseer_answer",
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
@@ -198,6 +204,8 @@ mod tests {
     fn only_the_exact_read_tools_are_allowed_outright() {
         assert!(allowed_outright("mcp__dispatch__overseer_stuck"));
         assert!(allowed_outright("mcp__dispatch__task_get"));
+        assert!(allowed_outright("mcp__dispatch__overseer_create_plan"));
+        assert!(allowed_outright("mcp__dispatch__overseer_answer"));
         for tool in [
             "mcp__dispatch__evil",
             "mcp__dispatch__x__y",

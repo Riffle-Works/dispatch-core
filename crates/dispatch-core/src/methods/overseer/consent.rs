@@ -1,0 +1,134 @@
+//! When the person asked: who consented to what the Overseer does.
+//!
+//! - **The operator calling** (`overseer.act`, `overseer.answer` and the
+//!   create and dispatch methods, from the CLI or the app) is a person
+//!   deciding: taken at once.
+//! - **The Overseer, in a turn that answers its person's own words**: also
+//!   taken at once. The core marks a turn *asked* when the lines it hands
+//!   the agent include a `user` line, which only `overseer.say` writes and
+//!   only the operator may call. The agent cannot set it or claim it: the
+//!   flag lives in the conversation's host-only spec, set by the core when
+//!   it prepares the turn. One asked turn covers at most [`ASKED_LIMIT`]
+//!   actions and answers; past that they ask as below.
+//! - **The Overseer on its own initiative** (a turn it started to flag
+//!   something down, which carries no `user` line): asks through a gate,
+//!   unless the person granted every kind the action needs.
+//!
+//! Answering for the person (`overseer.answer`) needs the person's word:
+//! the operator, or an asked turn. A grant never covers it, and the
+//! Overseer never answers a gate it raised itself.
+
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+
+use kernel::rpc::RpcError;
+
+use super::store::{self, Line};
+
+/// The most actions and answers one asked turn takes without a gate.
+pub const ASKED_LIMIT: u32 = 10;
+
+/// A turn answering the person's own words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Asked {
+    /// The latest line of theirs this turn answers.
+    pub line: u64,
+    /// Actions and answers taken on it so far.
+    pub used: u32,
+}
+
+/// Whether a turn handing the agent `pending` answers its person: the
+/// latest `user` line among them.
+pub fn asked_by(pending: &[Line]) -> Option<Asked> {
+    pending
+        .iter()
+        .filter(|l| l.role == "user")
+        .map(|l| l.n)
+        .max()
+        .map(|line| Asked { line, used: 0 })
+}
+
+/// Take one of an asked turn's actions: the person's line, while any are
+/// left.
+pub fn take(asked: &mut Option<Asked>) -> Option<u64> {
+    let a = asked.as_mut()?;
+    if a.used >= ASKED_LIMIT {
+        return None;
+    }
+    a.used += 1;
+    Some(a.line)
+}
+
+/// How an action was allowed, as `Action.consent` records it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Consent {
+    /// The operator called.
+    Operator,
+    /// The Overseer, on the person's word in this line.
+    Asked(u64),
+    /// A grant in force.
+    Granted,
+    /// A person answered its gate.
+    Gate,
+}
+
+impl Consent {
+    pub fn word(self) -> String {
+        match self {
+            Consent::Operator => "operator".into(),
+            Consent::Asked(n) => format!("asked in line {n}"),
+            Consent::Granted => "grant".into(),
+            Consent::Gate => "gate".into(),
+        }
+    }
+}
+
+/// Take one asked action for `conversation`'s running turn, inside a
+/// write: the person's line, or `None` when the turn was not asked or has
+/// used its share.
+pub fn use_asked(conn: &Connection, conversation: &str) -> Result<Option<u64>, RpcError> {
+    let mut spec = store::spec(conn, conversation)?;
+    let line = take(&mut spec.asked);
+    if line.is_some() {
+        store::save_spec(conn, conversation, &spec)?;
+    }
+    Ok(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(n: u64, role: &str) -> Line {
+        Line {
+            n,
+            role: role.into(),
+            text: String::new(),
+            delivered: false,
+            at_ms: 0,
+        }
+    }
+
+    #[test]
+    fn only_the_persons_own_line_makes_a_turn_asked() {
+        assert_eq!(asked_by(&[line(1, "report"), line(2, "notice")]), None);
+        assert_eq!(
+            asked_by(&[line(3, "user"), line(4, "report"), line(5, "user")]),
+            Some(Asked { line: 5, used: 0 })
+        );
+        for role in ["assistant", "tool", "system", "error"] {
+            assert_eq!(asked_by(&[line(1, role)]), None, "{role}");
+        }
+    }
+
+    #[test]
+    fn an_asked_turn_covers_a_bounded_number_of_actions() {
+        let mut asked = asked_by(&[line(7, "user")]);
+        for _ in 0..ASKED_LIMIT {
+            assert_eq!(take(&mut asked), Some(7));
+        }
+        assert_eq!(take(&mut asked), None, "past the limit it asks");
+        assert_eq!(take(&mut None), None, "a turn of its own never is");
+    }
+}

@@ -122,7 +122,7 @@ impl Modules {
             links: self.links.clone(),
             sessions: self.sessions.clone(),
         };
-        overseer::start(kernel, board);
+        overseer::start(kernel, board, self.overseer.clone());
         let shared = Arc::new(crate::links::team::Shared {
             kernel: Arc::downgrade(kernel),
             homes: self.homes.clone(),

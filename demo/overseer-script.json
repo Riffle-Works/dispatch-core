@@ -1,0 +1,59 @@
+{
+  "cost": 0,
+  "when": [
+    {
+      "contains": "add offline mode",
+      "steps": [
+        { "say": "Planning offline mode: a milestone with three tasks." },
+        {
+          "mcp": "overseer_create_plan",
+          "arguments": {
+            "project": "pocket-weather",
+            "milestone": {
+              "title": "Offline mode",
+              "description": "Forecasts work on a plane."
+            },
+            "tasks": [
+              {
+                "title": "Cache the last forecast on disk",
+                "description": "Keep the last answer per city in ~/.cache/pocket-weather.",
+                "acceptanceCriteria": ["A second run with no network prints the cached answer"],
+                "priority": "high",
+                "writes": ["src/forecast.py"]
+              },
+              {
+                "title": "Show when a forecast is stale",
+                "description": "Print '(from 3h ago)' when the cached answer is used.",
+                "blockedByIndices": [0],
+                "writes": ["src/main.py"]
+              },
+              {
+                "title": "Document offline mode",
+                "priority": "low",
+                "writes": ["README.md"]
+              }
+            ],
+            "dispatch": { "agent": "claude", "tasks": [0] }
+          }
+        },
+        { "say": "The plan is on the board, and an agent is on the cache. I will tell you when it needs you." }
+      ]
+    },
+    {
+      "contains": "Nobody has spoken",
+      "steps": [
+        { "mcp": "overseer_attention", "arguments": {} },
+        { "say": "Something needs you; the report above says what. Say \"merge it\" or \"approve it\" and I will pass it on." }
+      ]
+    },
+    {
+      "contains": "merge it",
+      "steps": [{ "mcp": "overseer_answer", "arguments": { "choice": "merge" } }]
+    },
+    {
+      "contains": "approve it",
+      "steps": [{ "mcp": "overseer_answer", "arguments": { "choice": "approve" } }]
+    }
+  ],
+  "work": [{ "say": "Tell me what you want built; for example: add offline mode." }]
+}

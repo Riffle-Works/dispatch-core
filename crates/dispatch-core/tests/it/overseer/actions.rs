@@ -1,12 +1,11 @@
-//! Step 5: the Overseer's actions ask its person unless granted; a denied
-//! one is not taken and the Overseer is told; one for everyone is refused
-//! unless this core leads.
-
-use std::time::{Duration, Instant};
+//! Step 5: an action the Overseer takes on its own asks its person unless
+//! granted; a denied one is not taken and the Overseer is told; one for
+//! everyone is refused unless this core leads.
 
 use serde_json::{Value, json};
 
-use super::talk::{open, say, text};
+use super::first::{fail_a_run, wait_action};
+use super::talk::{open, say, text, wait_quiet};
 use crate::runs::{FAKE, Repo};
 
 /// A project whose task `t` is claimed by a holder no session here is.
@@ -32,21 +31,13 @@ fn stuck_ids(repo: &Repo) -> Vec<String> {
         .collect()
 }
 
-fn wait_action(repo: &Repo, ready: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_mins(1);
-    loop {
-        let actions = repo.call("overseer.actions", &json!({}))["actions"].clone();
-        if let Some(a) = actions.as_array().unwrap().iter().find(|a| ready(a)) {
-            return a.clone();
-        }
-        assert!(Instant::now() < deadline, "no such action: {actions}");
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
+/// The Overseer acts when the person says "please act", and when it wakes
+/// on its own to report something.
 fn act_script(arguments: &Value) -> Value {
+    let act = json!({ "mcp": "overseer_act", "arguments": arguments });
     json!({ "echoPrompt": true, "when": [
-        { "contains": "please act", "steps": [{ "mcp": "overseer_act", "arguments": arguments }] },
+        { "contains": "Nobody has spoken", "steps": [act] },
+        { "contains": "please act", "steps": [act] },
     ], "work": [{ "say": "ok" }] })
 }
 
@@ -60,13 +51,14 @@ fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
         &repo,
         &act_script(&json!({ "kind": "requeue", "project": "p", "task": task })),
     );
-    let log = text(&say(&repo, &id, "please act"));
+    // A run failing wakes the Overseer, which acts on its own: it asks.
+    fail_a_run(&repo, "Elsewhere");
+    let asked = wait_action(&repo, |a| a["state"] == "queued");
+    let log = text(&wait_quiet(&repo, &id));
     assert!(
         log.contains("overseer_act said:") && log.contains(r#""queued":true"#),
         "{log}"
     );
-
-    let asked = wait_action(&repo, |a| a["state"] == "queued");
     let gate = asked["gate"].as_str().unwrap();
     let gates = repo.call("overseer.attention", &json!({}))["gates"].to_string();
     assert!(gates.contains("requeue") && gates.contains(gate), "{gates}");
@@ -76,7 +68,7 @@ fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
     );
     let denied = wait_action(&repo, |a| a["state"] == "denied");
     assert_eq!(denied["done"], false);
-    assert_eq!(stuck_ids(&repo), vec![task.clone()], "the claim stays");
+    assert!(stuck_ids(&repo).contains(&task), "the claim stays");
 
     // The next turn tells the Overseer.
     let log = text(&say(&repo, &id, "what happened?"));
@@ -104,9 +96,12 @@ fn a_granted_action_is_taken_at_once() {
         &repo,
         &act_script(&json!({ "kind": "requeue", "project": "p", "task": task })),
     );
-    let log = text(&say(&repo, &id, "please act"));
+    fail_a_run(&repo, "Elsewhere");
+    let done = wait_action(&repo, |a| a["state"] == "done");
+    assert_eq!(done["consent"], "grant", "{done}");
+    let log = text(&wait_quiet(&repo, &id));
     assert!(log.contains(r#""done":true"#), "{log}");
-    assert!(stuck_ids(&repo).is_empty(), "the claim is gone");
+    assert!(!stuck_ids(&repo).contains(&task), "the claim is gone");
     assert_eq!(repo.task_view(&task)["fields"]["status"], "ready");
     assert_eq!(
         repo.call("overseer.attention", &json!({}))["gates"],
@@ -167,6 +162,8 @@ fn a_person_can_split_a_task_and_start_a_run_through_the_overseer() {
         &json!({ "kind": "start-run", "project": "p", "task": first, "agent": "claude" }),
     );
     assert_eq!(run["state"], "done", "{run}");
+    assert_eq!(run["kind"], "dispatch", "start-run is dispatch's old name");
+    assert_eq!(run["consent"], "operator");
     let runs = repo.call("run.list", &json!({}))["runs"].to_string();
     assert!(runs.contains(&first), "{runs}");
 }

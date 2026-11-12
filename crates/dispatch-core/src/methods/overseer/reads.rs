@@ -143,5 +143,10 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
             })
         })?;
     }
-    Ok(Attention { gates, reviews })
+    let items = ctx.kernel.read(super::flag_api::waiting)?;
+    Ok(Attention {
+        gates,
+        reviews,
+        items,
+    })
 }

@@ -9,19 +9,29 @@
 
 mod act;
 mod act_api;
+mod answer;
 mod care;
 mod care_api;
+mod consent;
 mod cost;
 mod decide;
+mod doer;
+mod flag;
+mod flag_api;
 mod grants;
 mod host_api;
 mod leads;
 pub mod live;
+mod make;
+mod make_api;
+mod make_run;
 mod reads;
 pub mod role;
 mod store;
 mod talk;
 mod talk_api;
+mod wake;
+mod words;
 
 use std::collections::BTreeMap;
 
@@ -53,8 +63,17 @@ const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// The kinds of action an Overseer may take, each asking first unless granted.
-pub const ACTIONS: &[&str] = &["requeue", "reassign", "split", "start-run"];
+/// The kinds of action an Overseer may take, each asking first unless
+/// granted or asked for. `start-run` is `dispatch`'s old name.
+pub const ACTIONS: &[&str] = &[
+    "requeue",
+    "reassign",
+    "split",
+    "dispatch",
+    "start-run",
+    "create-task",
+    "create-plan",
+];
 
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -102,12 +121,18 @@ struct Attention {
     gates: Vec<Value>,
     /// Tasks waiting in review.
     reviews: Vec<Item>,
+    /// Everything waiting on this person, each with what to do and how to
+    /// answer it: gates and questions (the Overseer's own left out), runs
+    /// ready to merge, runs that failed, teammates' departures.
+    /// `overseer.answer` takes each `item`.
+    items: Vec<flag::Waiting>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct GrantParams {
-    /// One of: requeue, reassign, split, start-run.
+    /// One of: requeue, reassign, split, dispatch (or start-run),
+    /// create-task, create-plan.
     kind: String,
     /// For how long, in minutes.
     minutes: u32,
@@ -193,7 +218,8 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
         table,
         method(
             "overseer.attention",
-            "What needs a person: open gates and tasks in review.",
+            "What needs a person: open gates, tasks in review, and every item waiting on \
+             them with what to do and how to answer it.",
             move |ctx, _: NoParams| attention(&b, ctx),
         ),
     );
@@ -230,8 +256,10 @@ fn register_grants(table: &mut MethodTable) {
         "Withdraw a grant: that action asks again.",
         |ctx, p: KindParams| {
             ctx.kernel.write(|w| {
-                w.conn()
-                    .execute("DELETE FROM overseer_grants WHERE kind = ?1", [&p.kind])?;
+                w.conn().execute(
+                    "DELETE FROM overseer_grants WHERE kind = ?1",
+                    [act::canonical(&p.kind)],
+                )?;
                 Ok(())
             })?;
             grants(ctx)
@@ -246,8 +274,10 @@ fn register_grants(table: &mut MethodTable) {
 }
 
 /// Start the Overseer's worker: every few seconds it looks after this
-/// machine's sessions and settles the actions people have answered.
-pub fn start(kernel: &Arc<kernel::Kernel>, board: Board) {
+/// machine's sessions, settles the actions people have answered, flags
+/// down what newly waits on the person, and wakes the Overseer to tell
+/// them when that is due.
+pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) {
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
         loop {
@@ -257,6 +287,8 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board) {
             };
             let _ = care_api::sweep(&kernel);
             let _ = act_api::settle(&board, &kernel);
+            let _ = flag_api::sweep(&kernel);
+            let _ = wake::tick(&kernel, &live);
         }
     });
 }
@@ -286,6 +318,15 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     cost::register(table);
     care_api::register(table);
     act_api::register(table, board);
+    make_api::register(table, board);
+    answer::register(table);
+    table.add_migrations(flag_api::MIGRATIONS);
+    table.add_event(event::<flag_api::FlaggedEvent>(
+        "overseer.flagged",
+        "Something newly waits on this person: a gate or question, a run ready to merge or \
+         failed, a teammate's departure. Sent once per item.",
+        "Show `item.todo` to the person; `overseer.answer` takes `item.item`.",
+    ));
     leads::register(table, board);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());

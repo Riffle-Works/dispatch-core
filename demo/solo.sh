@@ -18,6 +18,12 @@ rm -rf "$HOME_DIR" && mkdir -p "$HOME_DIR" "$DEMO/repos"
 
 say "Making a sample project: pocket-weather"
 make_repo "$REPO"
+if [ "${DISPATCH_DEMO_REAL:-}" != 1 ]; then
+  # Free: runs the Overseer dispatches use the fake as `claude`, playing
+  # the script the core's environment names.
+  free_overseer_runs "$REPO" "$HOME_DIR/dispatched.json"
+  export DISPATCH_FAKE_SCRIPT=$HOME_DIR/dispatched.json
+fi
 as_core "$HOME_DIR" project add "$REPO" --name pocket-weather >/dev/null
 seed_board "$HOME_DIR" pocket-weather >/dev/null
 
@@ -67,6 +73,9 @@ EOF
 )" "Add a --units flag"
 review=$(start_run "$HOME_DIR" pocket-weather "$units" "$HOME_DIR/units.json")
 
+say "Opening a conversation with the Overseer"
+open_overseer "$HOME_DIR" >/dev/null
+
 cat <<EOF
 
 $(say "Solo demo is running")
@@ -81,6 +90,12 @@ $(say "Solo demo is running")
       $CORE run get $review          # becomes 'ready' in ~20s
       $CORE run merge $review        # land it on the sample repo's main
       git -C $REPO.origin.git log --oneline main
+
+    Talk to the Overseer (scripted and free unless DISPATCH_DEMO_REAL=1):
+      $CORE overseer say "add offline mode"   # plans it and dispatches an agent
+      $CORE overseer conversation              # what it said, and its reports
+      $CORE overseer attention                 # what waits on you
+      $CORE overseer say "merge it"            # once it flags a run ready
 
     The modular GUI:
 $(app_tips solo)

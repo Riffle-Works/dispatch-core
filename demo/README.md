@@ -21,6 +21,11 @@ demo/solo.sh
 - A second agent that finishes, passes review and waits for you to merge it.
   `run merge` lands it on the sample repository's `main`.
 - The app, on the same core.
+- A conversation with the Overseer. Say `add offline mode` and it plans a
+  milestone with three tasks and dispatches an agent on the first; when that
+  run is ready it flags you down in the conversation, and `merge it` lands
+  it. Free by default: the Overseer plays `demo/overseer-script.json`, a
+  script for the fake agent, and the runs it dispatches use the fake too.
 
 ## Team: two people sharing a project through a server
 

@@ -36,13 +36,14 @@ pub(super) fn grant(ctx: &Ctx<'_>, p: &GrantParams) -> Result<Grants, RpcError> 
             ACTIONS.join(", ")
         )));
     }
+    let kind = super::act::canonical(&p.kind);
     let until = kernel::now_ms() + i64::from(p.minutes) * 60_000;
     let by = crate::methods::caller::principal(ctx);
     ctx.kernel.write(|w| {
         w.conn().execute(
             "INSERT OR REPLACE INTO overseer_grants (kind, until_ms, by, conversation)
              VALUES (?1, ?2, ?3, ?4)",
-            (&p.kind, until, by, &p.conversation),
+            (kind, until, by, &p.conversation),
         )?;
         Ok(())
     })?;

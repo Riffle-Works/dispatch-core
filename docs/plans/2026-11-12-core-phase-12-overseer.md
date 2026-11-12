@@ -154,10 +154,83 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 - **Fixed on the way:** `overseer.stuck` asked `session.list` for a field it
   does not take, so it saw no sessions and called every holder unknown.
 
+- **The Overseer first** (2026-11-12, after Wyat: "each person just talks
+  to their overseer and creates and dispatches tasks, then it flags you
+  down when a task needs your input").
+  - **Create and dispatch** (`make.rs`, `make_run.rs`, `make_api.rs`,
+    `doer.rs`): `overseer.createTask` (title, body, priority, labels,
+    parent, writes; `dispatch: {agent, model}` starts a run at once),
+    `overseer.createPlan` (a milestone and its tasks through `plan.apply`;
+    `dispatch` starts runs on the tasks it names, else on every task that
+    waits on nothing) and `overseer.dispatch` (a run on a task that exists).
+    `overseer.act` takes the same kinds; `start-run` is `dispatch`'s old
+    name, for actions and grants. Names stay plain ASCII, declared paths
+    relative with no `..`; titles and bodies are free text, bounded, and
+    flattened in a gate's summary (`words.rs`). An action now records who
+    allowed it (`consent`) and the tasks and runs it made. Declared paths
+    are advisory here as everywhere: nothing about them gates a run.
+  - **The person asked** (`consent.rs`): the operator calling is a person
+    deciding. The Overseer acting in a turn that answers its person is too:
+    the core marks a turn *asked* when the lines it hands the agent include
+    a `user` line, which only `overseer.say` writes and only the operator
+    may call; the mark lives in the host-only spec, so the agent cannot set
+    or claim it. One asked turn covers at most 10 actions and answers.
+    A turn the Overseer starts on its own carries no `user` line: what it
+    starts asks through a gate unless every kind it needs is granted
+    (`create-task` or `create-plan`, plus `dispatch` to start runs). Known
+    limit: an asked turn's consent covers whatever the agent does in it,
+    not only what the person meant; text in tool results is framed as data,
+    and the consent and the line it rests on are recorded on each action
+    and said in the conversation for answers.
+  - **Flagging the person down** (`flag.rs`, `flag_api.rs`): gates and
+    questions blocking a run (or any session; a hand session's own stays
+    care's to report), runs ready to merge, runs failed or given up (seven
+    days, until dismissed or superseded by a later run of the task), and
+    team departures waiting on a decision. Each new one is reported once as
+    a `report` line in the open conversation, in fixed words naming ids
+    only, and sent as `overseer.flagged`; what waited before this build
+    began flagging stays quiet. `overseer.attention` gained `items`: each
+    with its `kind`, what to do (`todo`), the `choices` and the method that
+    answers it directly. The Overseer's own gates are left out of both.
+  - **Answering from the conversation** (`answer.rs`): `overseer.answer
+    {item?, choice, body?}` passes on the person's answer: `gate.answer`,
+    `message.reply`, `run.merge`, a retry (`run.start` with the run's agent
+    and model), `team.depart`, or `dismiss`. Without `item`, the one thing
+    waiting that takes the choice ("merge it"). It needs the person's word:
+    the operator, or an asked turn; never a grant, never the Overseer's own
+    initiative, never a gate the Overseer raised.
+  - **Waking on its own** (`wake.rs`): a new report marks its conversation;
+    once the first has waited 1.5 s (so reports arriving together share a
+    turn) and no turn runs, the worker starts a turn whose prompt opens
+    with fixed words ("Nobody has spoken since these came in…"). At most 12
+    such turns an hour. Off or unwilling (`overseer.willing`), nothing
+    wakes and what waited is dropped, so turning it on spends nothing for
+    the past; the report lines and events, which cost nothing, still come.
+  - **Tools**: `overseer_create_task`, `_create_plan`, `_dispatch`,
+    `_answer`, each in `overseer.decide`'s exact allow-list (consent is
+    decided inside the core).
+  - **A scripted Overseer for free demos**: `demo/overseer-script.json`
+    plays "add offline mode" → `overseer_create_plan` with three tasks,
+    dispatching the first; on waking it reads attention and says so; "merge
+    it" and "approve it" pass on the answer. `demo/solo.sh` opens it (and
+    names the fake as the sample project's `claude` so dispatched runs are
+    free too).
+  - Tests (`tests/it/overseer/first.rs`, fake agents only): talking creates
+    a task and dispatches it, on the person's word; what the Overseer
+    starts on its own asks through a gate, and a grant skips it; a run's
+    tool-approval gate is a report line and an attention item, the Overseer
+    cannot answer it on its own, and answering through it on the person's
+    word unblocks the run; a run ready to merge is reported once and "merge
+    it" lands it; an unwilling Overseer starts no turn (and none for the
+    past once willing again); the demo script plans, dispatches, flags and
+    merges. `actions.rs` now reaches the gate through a turn of the
+    Overseer's own, since the person asking no longer gates.
+
 **Not built:** refusals waiting on a person in `overseer.attention`;
 restarting sessions; a spend cap per period (the cap is over everything
-spent until raised); starting a turn on its own to deliver a decision or a
-report (they wait for the person's next line).
+spent until raised); a care report (a stall, a finish) waking the
+Overseer: only what waits on the person does; editing tasks, messaging
+runs and sending as the person from the Overseer.
 
 ## Notes for whoever builds it
 
@@ -184,3 +257,9 @@ report (they wait for the person's next line).
 - Handover takes the server's silence limit plus one sweep tick: two
   minutes and up to five seconds, not strictly within two minutes.
 - How noisy step 3 is in practice. Reporting too often will get it turned off.
+- How a real model uses the new tools: whether it creates what the person
+  asked and no more in an asked turn, picks the right `item` for "approve
+  it" with several waiting, and keeps a woken turn to a line or two. The
+  fake proves the plumbing only.
+- Whether 12 woken turns an hour is the right ceiling, and what they cost
+  on a real model.
