@@ -29,16 +29,25 @@ silent no-op.
 
 ## Who may call
 
-A connection starts as the operator: the socket sits in a directory only the
-operator's OS user can read. A program the core starts in a terminal gets its
-session's token in `DISPATCH_SESSION_TOKEN`; after `session.auth` with it,
-the connection is that session's. Each method's `x-access` says who may call
-it: `session` (sessions and the operator), `operator`, or `decide` (a person
-answering a gate; the operator holds it). A session is also refused anything
-that touches another session's things. Refusals are `forbidden`.
+Reaching the socket proves nothing. A connection starts with no tier and may
+only prove who it is:
 
-A session that skips `session.auth` and opens the socket itself still gets
-the operator's tier. Closing that needs sandboxing and is out of scope.
+- `core.auth` with the operator token makes it the operator. Each core that
+  starts writes a fresh token to `operator.token` in its state directory,
+  which only the operator's OS user can read. The CLI and `connect` present
+  it for you. No program the core starts is given it.
+- `session.auth` with a session token makes it that session. A program the
+  core starts in a terminal gets its session's token in
+  `DISPATCH_SESSION_TOKEN`; the token is handed to the terminal's holder on
+  its stdin and never written to disk.
+
+Each method's `x-access` says who may call it: `public` (anyone, to prove who
+they are), `session` (sessions and the operator), `operator`, or `decide` (a
+person answering a gate; the operator holds it). A session is also refused
+anything that touches another session's things. Refusals are `forbidden`.
+
+A program running as the operator's OS user can still read `operator.token`
+from disk. Closing that needs sandboxing and is out of scope.
 
 ## Errors
 

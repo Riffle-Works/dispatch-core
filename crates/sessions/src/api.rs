@@ -138,7 +138,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
                 Ok(session)
             },
         )
-        .access(Access::Session)
+        .access(Access::Public)
         .render(line),
     );
 }

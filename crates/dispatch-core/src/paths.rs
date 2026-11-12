@@ -22,6 +22,9 @@ pub struct Paths {
     pub log: PathBuf,
     /// One directory per terminal, where its holder keeps its socket.
     pub terminals: PathBuf,
+    /// The operator token, rewritten by each core that starts. Only the
+    /// operator's user can read it; no session is given it.
+    pub operator_token: PathBuf,
 }
 
 impl Paths {
@@ -51,6 +54,7 @@ impl Paths {
             pid: dir.join("core.pid"),
             log: dir.join("core.log"),
             terminals: dir.join("terminals"),
+            operator_token: dir.join("operator.token"),
             dir,
         })
     }

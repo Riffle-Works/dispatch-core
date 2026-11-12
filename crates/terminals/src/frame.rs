@@ -38,7 +38,9 @@ const MAX_PAYLOAD: usize = 16 << 20;
 pub struct Spec {
     pub argv: Vec<String>,
     pub cwd: String,
-    /// Added to the holder's own environment.
+    /// Added to the holder's own environment. Empty in `spec.json`: the
+    /// core hands the environment to the holder on its stdin, because it
+    /// holds the session's token.
     pub env: Vec<(String, String)>,
     pub cols: u16,
     pub rows: u16,

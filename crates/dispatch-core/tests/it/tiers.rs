@@ -45,3 +45,70 @@ fn a_session_token_cannot_act_as_the_operator_or_on_another_session() {
     let err = refused(&session.run_as(&token, &["session", "list"]));
     assert!(err.contains("ended"), "{err}");
 }
+
+#[test]
+fn a_session_process_that_skips_auth_cannot_act_as_the_operator() {
+    use std::io::{BufRead, BufReader, Write};
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let (id, _) = session.token_terminal();
+
+    // A program in a terminal opens the socket itself and presents nothing.
+    let stream = std::os::unix::net::UnixStream::connect(session.socket()).unwrap();
+    let mut writer = stream.try_clone().unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut ask = |line: &str| {
+        writeln!(writer, "{line}").unwrap();
+        let mut answer = String::new();
+        reader.read_line(&mut answer).unwrap();
+        serde_json::from_str::<Value>(&answer).unwrap()
+    };
+    for method in ["project.list", "terminal.list", "session.list", "core.stop"] {
+        let answer = ask(&format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{{}}}}"#
+        ));
+        assert_eq!(
+            answer["error"]["data"]["kind"], "forbidden",
+            "{method}: {answer}"
+        );
+    }
+    let wrong =
+        ask(r#"{"jsonrpc":"2.0","id":2,"method":"core.auth","params":{"token":"dot_guess"}}"#);
+    assert_eq!(wrong["error"]["data"]["kind"], "forbidden");
+
+    // The operator token is never in a session's environment.
+    let env = session.run_json(&["terminal", "run", "--wait", "env"]);
+    let read = session.run_json(&[
+        "terminal",
+        "read",
+        env["id"].as_str().unwrap(),
+        "--history",
+        "200",
+    ]);
+    let text = read.to_string();
+    let operator = std::fs::read_to_string(session.dir().join("operator.token")).unwrap();
+    assert!(!text.contains(operator.trim()), "the operator token leaked");
+    assert!(
+        text.contains("DISPATCH_SESSION_TOKEN"),
+        "its own token is there"
+    );
+    session.run_json(&["terminal", "kill", &id]);
+}
+
+#[test]
+fn a_session_token_is_never_written_to_disk() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let (id, token) = session.token_terminal();
+    let dir = session.dir().join("terminals").join(&id);
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains(&token),
+            "{} holds the token",
+            path.display()
+        );
+    }
+    session.run_json(&["terminal", "kill", &id]);
+}

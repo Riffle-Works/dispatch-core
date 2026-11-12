@@ -30,9 +30,7 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
     let path = folder.path().canonicalize().unwrap();
 
-    let stream = UnixStream::connect(session.socket()).unwrap();
-    let mut writer = stream.try_clone().unwrap();
-    let mut reader = BufReader::new(stream);
+    let (mut reader, mut writer) = session.operator_socket();
     writeln!(
         writer,
         r#"{{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}}"#

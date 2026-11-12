@@ -2,7 +2,7 @@
 //! `ssh box dispatch-core connect` is a remote core.
 
 use kernel::rpc::RpcError;
-use tokio::io::{AsyncWriteExt, copy};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, copy};
 
 use crate::paths::Paths;
 use crate::platform;
@@ -16,7 +16,20 @@ pub fn run(paths: &Paths) -> Result<(), RpcError> {
         .map_err(|err| RpcError::internal(format!("start the runtime: {err}")))?;
     runtime.block_on(async {
         let stream = platform::connect_async(&paths.socket).await?;
-        let (mut from_core, mut to_core) = stream.into_split();
+        let (from_core, mut to_core) = stream.into_split();
+        let mut from_core = BufReader::new(from_core);
+        // Prove who we are first, and keep that answer to ourselves.
+        if let Some((method, token)) = crate::client::credentials(paths) {
+            let auth = serde_json::json!({ "jsonrpc": "2.0", "id": "connect-auth",
+                "method": method, "params": { "token": token } });
+            let lost = |err: std::io::Error| RpcError::internal(format!("reach the core: {err}"));
+            to_core
+                .write_all(format!("{auth}\n").as_bytes())
+                .await
+                .map_err(lost)?;
+            let mut answer = String::new();
+            from_core.read_line(&mut answer).await.map_err(lost)?;
+        }
         let upstream = async move {
             let _ = copy(&mut tokio::io::stdin(), &mut to_core).await;
             let _ = to_core.shutdown().await;

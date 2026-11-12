@@ -50,7 +50,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         &paths.db,
         EventConfig::default(),
     )?);
-    modules.start(&kernel)?;
+    modules.start(&kernel, paths)?;
     let listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",
@@ -66,7 +66,8 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
                 Ok((stream, _)) => {
                     let (read, write) = stream.into_split();
                     let kernel = kernel.clone();
-                    tokio::spawn(serve_lines(kernel, Caller::new(Transport::Socket), read, write));
+                    // Nobody is trusted for reaching the socket: each connection proves who it is.
+                    tokio::spawn(serve_lines(kernel, Caller::anonymous(Transport::Socket), read, write));
                 }
                 Err(err) => log(&format!("accept failed: {err}")),
             },

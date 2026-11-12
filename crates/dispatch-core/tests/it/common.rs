@@ -121,12 +121,27 @@ impl Session {
 
     /// Send one line over the socket and read one line back.
     pub fn socket_request(&self, line: &str) -> Value {
-        let stream = UnixStream::connect(self.socket()).unwrap();
-        let mut writer = stream.try_clone().unwrap();
+        let (mut reader, mut writer) = self.operator_socket();
         writeln!(writer, "{line}").unwrap();
         let mut answer = String::new();
-        BufReader::new(stream).read_line(&mut answer).unwrap();
+        reader.read_line(&mut answer).unwrap();
         serde_json::from_str(&answer).unwrap()
+    }
+
+    /// A socket connection that has proved it is the operator, as the CLI
+    /// and the app do.
+    pub fn operator_socket(&self) -> (BufReader<UnixStream>, UnixStream) {
+        let stream = UnixStream::connect(self.socket()).unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        let mut reader = BufReader::new(stream);
+        let token = std::fs::read_to_string(self.dir().join("operator.token")).unwrap();
+        let auth = serde_json::json!({ "jsonrpc": "2.0", "id": "auth",
+            "method": "core.auth", "params": { "token": token } });
+        writeln!(writer, "{auth}").unwrap();
+        let mut answer = String::new();
+        reader.read_line(&mut answer).unwrap();
+        assert!(answer.contains("operator"), "{answer}");
+        (reader, writer)
     }
 }
 

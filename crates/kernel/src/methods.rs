@@ -27,11 +27,14 @@ pub enum Transport {
     InProcess,
 }
 
-/// Who a caller is. A connection starts as the operator (the socket is in a
-/// directory only the operator's user can read) and becomes a session when
-/// it presents that session's token.
+/// Who a caller is. A connection to the core starts anonymous and proves
+/// who it is: the operator token (kept in the core's private state
+/// directory, never in a session's environment) makes it the operator, a
+/// session token makes it that session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
+    /// Nothing presented yet: only methods that let a caller prove itself.
+    Anonymous,
     /// The person who runs this core: every method.
     Operator,
     /// One session, by its row number in the session registry: only what
@@ -43,7 +46,10 @@ pub enum Tier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
-    /// Anyone who reaches the core: sessions and the operator.
+    /// Anyone, before proving who they are: only the methods that do the
+    /// proving.
+    Public,
+    /// Sessions and the operator.
     Session,
     /// The operator only.
     Operator,
@@ -59,11 +65,20 @@ pub struct Caller {
 }
 
 impl Caller {
-    /// The operator, over `transport`.
+    /// The operator, over `transport`. In-process callers and bindings that
+    /// check identity before the kernel (the server's sign-in) use it.
     pub fn new(transport: Transport) -> Self {
         Caller {
             transport,
             tier: Tier::Operator,
+        }
+    }
+
+    /// A caller that has not proved who it is.
+    pub fn anonymous(transport: Transport) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Anonymous,
         }
     }
 
@@ -79,7 +94,7 @@ impl Caller {
     pub fn session_row(self) -> Option<i64> {
         match self.tier {
             Tier::Session(n) => Some(n),
-            Tier::Operator => None,
+            Tier::Operator | Tier::Anonymous => None,
         }
     }
 
@@ -87,7 +102,8 @@ impl Caller {
     pub fn may(self, access: Access) -> bool {
         match self.tier {
             Tier::Operator => true,
-            Tier::Session(_) => access == Access::Session,
+            Tier::Session(_) => matches!(access, Access::Public | Access::Session),
+            Tier::Anonymous => access == Access::Public,
         }
     }
 }
@@ -366,10 +382,20 @@ impl MethodTable {
             RpcError::new(ErrorKind::MethodNotFound, format!("no method `{method}`"))
         })?;
         if !ctx.caller.may(def.access) {
-            return Err(RpcError::new(
-                ErrorKind::Forbidden,
-                format!("a session may not call `{method}`; it needs the operator"),
-            ));
+            return Err(match ctx.caller.tier {
+                Tier::Anonymous => RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("`{method}` needs a caller who proved who they are"),
+                )
+                .hint(
+                    "Present the operator token with `core.auth`, or a session token with \
+                     `session.auth`. The CLI does this for you.",
+                ),
+                _ => RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("a session may not call `{method}`; it needs the operator"),
+                ),
+            });
         }
         (def.handler)(ctx, params)
     }

@@ -6,6 +6,39 @@
   },
   "methods": [
     {
+      "name": "core.auth",
+      "summary": "Act as the operator from now on, on this connection.",
+      "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
+      "paramStructure": "by-name",
+      "x-access": "public",
+      "params": [
+        {
+          "name": "token",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The token in the core's `operator.token` file."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "description": "Always `operator`."
+            }
+          },
+          "required": [
+            "tier"
+          ],
+          "title": "Authed"
+        }
+      }
+    },
+    {
       "name": "core.status",
       "summary": "Show what is running and since when.",
       "description": "Show what is running and since when.",
@@ -714,7 +747,7 @@
       "summary": "Act as a session from now on, on this connection.",
       "description": "Act as a session from now on, on this connection.\n\nPresent the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.",
       "paramStructure": "by-name",
-      "x-access": "session",
+      "x-access": "public",
       "params": [
         {
           "name": "token",

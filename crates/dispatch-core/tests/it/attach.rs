@@ -17,10 +17,10 @@ struct Conn {
 
 impl Conn {
     fn open(session: &Session) -> Conn {
-        let stream = UnixStream::connect(session.socket()).unwrap();
+        let (reader, writer) = session.operator_socket();
         Conn {
-            writer: stream.try_clone().unwrap(),
-            reader: BufReader::new(stream),
+            writer,
+            reader,
             next_id: 0,
         }
     }

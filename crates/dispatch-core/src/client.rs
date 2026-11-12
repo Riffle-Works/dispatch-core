@@ -29,8 +29,8 @@ impl Client {
             writer,
             next_id: 0,
         };
-        if let Some(token) = session_token() {
-            client.call("session.auth", &json!({ "token": token }))?;
+        if let Some((method, token)) = credentials(paths) {
+            client.call(method, &json!({ "token": token }))?;
         }
         Ok(client)
     }
@@ -74,4 +74,15 @@ pub fn session_token() -> Option<String> {
     std::env::var(sessions::tokens::TOKEN_ENV)
         .ok()
         .filter(|t| !t.trim().is_empty())
+}
+
+/// How this process proves who it is: its session's token when the core
+/// started it, else the operator token from the core's state directory.
+/// `None` when it has neither; calls are then refused.
+pub fn credentials(paths: &Paths) -> Option<(&'static str, String)> {
+    if let Some(token) = session_token() {
+        return Some(("session.auth", token));
+    }
+    let token = std::fs::read_to_string(&paths.operator_token).ok()?;
+    Some(("core.auth", token.trim().to_owned()))
 }

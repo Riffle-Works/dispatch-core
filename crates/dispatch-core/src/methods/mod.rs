@@ -1,6 +1,7 @@
 //! The core's own methods. Each module adds its methods, events, snapshot
 //! parts and migrations to the one table.
 
+pub mod auth;
 mod project;
 
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ use crate::paths::Paths;
 pub struct Modules {
     pub terminals: Arc<terminals::Terminals>,
     pub sessions: Arc<sessions::Sessions>,
+    pub operator: Arc<auth::OperatorToken>,
 }
 
 impl Modules {
@@ -32,6 +34,7 @@ impl Modules {
                 sessions::operator_from_env(),
                 sessions::stall_after_from_env(),
             ),
+            operator: Arc::default(),
         })
     }
 
@@ -40,11 +43,13 @@ impl Modules {
         Modules {
             terminals: terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core")),
             sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
+            operator: Arc::default(),
         }
     }
 
     /// Start serving: reconnect to whatever outlived the last core.
-    pub fn start(&self, kernel: &Arc<Kernel>) -> Result<(), RpcError> {
+    pub fn start(&self, kernel: &Arc<Kernel>, paths: &Paths) -> Result<(), RpcError> {
+        self.operator.mint(paths)?;
         self.sessions.start(kernel)?;
         self.terminals.start(kernel)
     }
@@ -59,6 +64,7 @@ pub fn table() -> MethodTable {
 /// The core's whole method table (the kernel adds its own methods to it).
 pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
+    auth::register(&mut table, &modules.operator);
     project::register(&mut table);
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);

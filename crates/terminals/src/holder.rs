@@ -70,7 +70,14 @@ struct Holder {
 /// Run a holder for the spec in `dir`. Returns only on an error before the
 /// program started; afterwards the process exits when it is released.
 pub fn run(dir: &Path) -> io::Result<()> {
-    let spec: Spec = frame::parse(&std::fs::read(spec_path(dir))?)?;
+    let mut spec: Spec = frame::parse(&std::fs::read(spec_path(dir))?)?;
+    // Secrets (the session's token) arrive on stdin, never on disk.
+    let mut env = Vec::new();
+    std::io::stdin().read_to_end(&mut env)?;
+    if !env.is_empty() {
+        spec.env
+            .extend(frame::parse::<Vec<(String, String)>>(&env)?);
+    }
     let socket = socket_path(dir);
     let listener = platform::listen(&socket)?;
     let started = start(&spec);

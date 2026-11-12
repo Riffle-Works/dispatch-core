@@ -8,6 +8,7 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
+  dispatch-core core auth         Act as the operator from now on, on this connection.
   dispatch-core core status       Show what is running and since when.
   dispatch-core core stop         Stop the core.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
@@ -72,6 +73,21 @@ Usage: dispatch-core connect
 Carry the API over stdin and stdout, starting the core if needed.
 
 One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core.
+```
+
+## `dispatch-core core auth`
+
+```text
+Usage: dispatch-core core auth --token <string>
+
+Act as the operator from now on, on this connection.
+
+Present the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.
+
+Inputs:
+  --token          required. The token in the core's `operator.token` file.
+
+Calls `core.auth`. Add --json for the raw result.
 ```
 
 ## `dispatch-core core logs`

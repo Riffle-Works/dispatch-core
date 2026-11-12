@@ -244,18 +244,31 @@ impl Terminals {
             RpcError::internal(format!("{what} {}: {err}", dir.display()))
         };
         std::fs::create_dir_all(&dir).map_err(|e| io("create", e))?;
-        let spec_json = serde_json::to_vec(spec).map_err(|e| RpcError::internal(e.to_string()))?;
+        // The environment carries the session's token: it goes to the holder
+        // over its stdin and is never written to disk.
+        let on_disk = Spec {
+            env: Vec::new(),
+            ..spec.clone()
+        };
+        let spec_json =
+            serde_json::to_vec(&on_disk).map_err(|e| RpcError::internal(e.to_string()))?;
         std::fs::write(holder::spec_path(&dir), spec_json).map_err(|e| io("write", e))?;
         let log = std::fs::File::create(dir.join("holder.log")).map_err(|e| io("create", e))?;
         let mut cmd = Command::new(&self.exe);
         cmd.arg("holder")
             .arg(&dir)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(log);
         let mut child = platform::detach(&mut cmd)
             .spawn()
             .map_err(|err| RpcError::internal(format!("start a holder: {err}")))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let env =
+                serde_json::to_vec(&spec.env).map_err(|e| RpcError::internal(e.to_string()))?;
+            std::io::Write::write_all(&mut stdin, &env)
+                .map_err(|e| io("hand the environment to", e))?;
+        }
         // Reap the holder whenever it exits, so it never lingers as a zombie.
         let deadline = Instant::now() + START_WAIT;
         let connected = loop {

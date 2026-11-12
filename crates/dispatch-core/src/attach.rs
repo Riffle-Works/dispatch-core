@@ -37,8 +37,8 @@ pub fn run(paths: &Paths, mut params: Value) -> Result<(), RpcError> {
     let stream = platform::connect(&paths.socket)?;
     let writer: Writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| lost(&e))?));
     let mut reader = BufReader::new(stream);
-    if let Some(token) = crate::client::session_token() {
-        send(&writer, 0, "session.auth", &json!({ "token": token }));
+    if let Some((method, token)) = crate::client::credentials(paths) {
+        send(&writer, 0, method, &json!({ "token": token }));
         let answer = loop {
             let message = read(&mut reader)?;
             if message["id"] == 0 {
