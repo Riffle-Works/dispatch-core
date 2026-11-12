@@ -150,8 +150,9 @@ echo handling and first-contact rules are the old daemon's, ported with
 their table of cases; a status or person with no mapping is reported and
 left alone (`integrate.status` lists it until mapped), never guessed. The
 mapping is explicit (`--statuses`, `--people`) or by same name; there is
-no generated vocabulary, label creation, container sync, relations,
-attachments, webhooks or OAuth. Comments cross once each way, only those
+no generated vocabulary, relations, attachments or webhooks (label
+creation, container sync and a person's OAuth came later; see "Linear
+extras" below). Comments cross once each way, only those
 made after the sync first looked at a task; posting the board's comments
 is off unless the connection turns it on; incoming comments keep their
 author apart and are marked `untrusted`. GitHub ids must be digits and
@@ -163,6 +164,73 @@ diff, comment and review through `pr.*`, and a GitHub connection with
 the author's text quoted in a fence) and retires it only once that pull
 request's own answer says it is closed or merged; a short, odd or failed
 list retires nothing.
+
+**Linear extras** (after Wyat's decisions 6 and 10, 2026-11-12). All on
+the same engine: the board is the source, Linear a mirror, passes poll,
+echoes are dropped. Pure deciding code in `integrate` (`person.rs`,
+`containers.rs`, `export.rs`, `oauth.rs`), Linear's calls behind a
+`Workspace` trait beside `Tracker`, and the in-memory tracker grew the same
+(`fake/workspace.rs`: who wrote each field, labels, projects, milestones,
+documents, counts, a refused token).
+
+- *Personal sign-in* (`linear.signIn`, `signInFinish`, `signOut`, `whoami`;
+  operator only). Linear offers a personal API key or OAuth 2.0's
+  authorization code with PKCE, and no device flow. With `--key` the key is
+  checked by asking Linear who it belongs to; without, the core gives the
+  consent URL (Dispatch's public app, `read,write`, S256, never
+  `actor=app`) and keeps the verifier and state for 10 minutes;
+  `signInFinish` takes the address the browser lands on (nothing listens on
+  the redirect, so the person pastes it), checks the state, exchanges the
+  code and asks who it is. The record is a `0600` file in the core's
+  private state (`write_private_file`), never in the database, the board, a
+  log or an event, and no answer carries the token. An OAuth token
+  refreshes five minutes before it runs out, keeping Linear's rotated pair;
+  a refused refresh ends the sign-in and the pass says so. A pass sends the
+  fields the operator set last on the board (`FieldState.actor` is the
+  operator's) with their token: title, body, status, priority, assignee,
+  and the issue itself when they wrote its title. Labels, containers,
+  comments and everyone else's edits go as the connection; a token Linear
+  refuses falls back to the connection and the pass says so. One person
+  per machine; teammates' grants on a shared host are not ported.
+- *Export* (`linear.export`, operator): the named tasks, or every one that
+  qualifies (`--scope open` leaves finished ones, `all` takes them;
+  archived and derived tasks never go). The room is the plan's limit (250
+  not-archived issues on Free, read from `organization.subscription`, or
+  `--limit`) less what the workspace already holds; tasks past it are left
+  as `atCapacity`, and every task left is listed with its reason.
+  `--dry-run` sends nothing. A connection with no first pass is linked
+  first, so an export never sends more than it was asked.
+- *Import* (`linear.import`, operator): every issue not archived, plus
+  projects and milestones, becomes a task once (the key is `external`);
+  linked ones merge; nothing is pushed.
+- *Coverage* and *capacity* (operator): what is linked by kind, and each
+  unlinked task's reason (`heldBack`, `pending`, `container`, `badLink`;
+  derived ones counted apart), with what could not be mapped; per team the
+  active, completed and canceled counts, the plan, limit, room and what
+  archiving closed issues would free. Archive-closed itself is not built.
+- *Labels*: a label a task carries that the team lacks is made in Linear
+  before the push (`createLabels`, on by default), once; label names
+  otherwise round-trip as before. No colours (the board has no registry).
+- *Containers*: Linear projects and milestones ↔ `project` and `milestone`
+  tasks (`linear-project:<id>`, `linear-milestone:<id>`), title and body
+  merged like an issue's fields, both ways, first look only links, an
+  import takes all. An issue's place is a `container` field: the task's
+  linked milestone (which decides the project) or the nearest linked
+  project up its parents; a pull never replaces an issue parent or a
+  board-only container. Initiatives are not synced.
+- *Tools for agents* (session tier, so a run's MCP lists them, project
+  filled from the run): `linear_issue`, `linear_search` (outside text,
+  marked `untrusted`), `linear_state` (a team state by name),
+  `linear_comment` (names the session it came from), `linear_watch` (a
+  session's inbox gets a notice when a pass sees the issue change; the
+  operator is refused, since a sender is never sent their own mail). They
+  use the connection's token, not a team server's. The runner lets reads
+  and watch through unasked; state and comment ask.
+- *Share a doc* (`doc.shareLinear`, a person deciding): a team doc, not
+  archived, with no agent text waiting for review, becomes one Linear
+  document on the Linear issue (or project) of the first linked task that
+  has one, recorded in the machine database so a second share is refused.
+  Later edits are not followed.
 
 **MCP tools → methods** (for phase 3): `doc_list` → `doc.list`, `doc_read`
 → `doc.get`, `doc_search` → `doc.search`, `doc_save` → `doc.create` (no
@@ -194,6 +262,32 @@ doc or entry a run reads can still reach its transcript.
   the setup screen should read the team's states and offer them, and say
   the privacy line `integrate.connect` returns.
 - The prompt sections in a real run (phase 4) and the MCP tools (phase 3).
+- The Linear extras, against a scratch Linear team in a workspace that is
+  not the 250-issue Dispatch one (or with `--limit` well under its room):
+  1. `dispatch-core linear signIn --key <personal key>`; `linear whoami`
+     shows you and no key. Edit a synced task's title on the board, run
+     `integrate sync`: the issue's history in Linear shows you, not the app.
+     Then `linear signOut`, `linear signIn` (no key), open the URL, approve,
+     paste the address into `linear signInFinish`; repeat the edit check.
+     Confirm the built-in client id and redirect are still registered.
+  2. `linear capacity`: the counts match the team's views; the plan reads
+     `free` or `paid` (a member may be refused the plan: then `unknown`).
+  3. `linear export --ids <two old tasks> --dry-run`, then without
+     `--dry-run`; then with `--limit` set to the active count + 1 and three
+     ids: one goes, two are listed `atCapacity`. `linear coverage` agrees.
+  4. `linear import` on a project linked to a team with issues, projects and
+     milestones; run it again: nothing new.
+  5. A task with a label the team lacks syncs; the label exists once.
+  6. A project and a milestone made in Linear arrive; a milestone made on
+     the board under a linked project arrives in Linear; moving a task into
+     it moves the issue. GraphQL names most likely to need a fix:
+     `searchIssues`, `issueCount(includeArchived:)`, `projectMilestones`,
+     `organization.subscription`, `DocumentCreateInput.issueId`.
+  7. From a run: `linear_issue`, `linear_search`, `linear_state` (asks),
+     `linear_comment` (asks), `linear_watch`, then change the issue in
+     Linear: the run's inbox gets the notice after the next pass.
+  8. `doc shareLinear <slug>` on a reviewed team doc linked to a synced
+     task: one Linear document on that issue; a second call is refused.
 
 
 ## After merging with phases 3, 5 and 6
