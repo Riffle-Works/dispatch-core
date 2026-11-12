@@ -121,6 +121,9 @@ pub struct Roster {
     /// Every device that was ever on the list, removed ones included, so
     /// their earlier changes still verify.
     pub ever: BTreeMap<String, DevicePub>,
+    /// When each epoch began, by the home's clock: epoch 0 at the founding,
+    /// each later one at the removal that started it.
+    pub started_ms: Vec<i64>,
     /// The hash of the last entry.
     pub head: String,
     used_invites: BTreeSet<String>,
@@ -132,9 +135,15 @@ impl Roster {
         self.devices.get(id)
     }
 
-    /// The device that sent a change under `epoch`, if it was a member
-    /// then (it may have been removed since).
-    pub fn sender(&self, id: &str, epoch: u32) -> Option<&DevicePub> {
+    /// The device that sent a change under `epoch` lined up at `at_ms`, if
+    /// it was a member then. A change under an epoch is refused once the next
+    /// epoch has begun, so a removed device cannot keep writing with the key
+    /// it still holds.
+    pub fn sender(&self, id: &str, epoch: u32, at_ms: i64) -> Option<&DevicePub> {
+        let next = self.started_ms.get(epoch as usize + 1);
+        if next.is_some_and(|start| at_ms >= *start) {
+            return None;
+        }
         self.ever.get(id).filter(|_| self.in_epoch(id, epoch))
     }
 
@@ -177,6 +186,7 @@ pub fn verify(chain: &[Stored]) -> Result<Roster, KeyError> {
             (founder.id.clone(), founder.clone()),
             (recovery.id.clone(), recovery.clone()),
         ]),
+        started_ms: vec![first.at_ms],
         head: hash(&first.entry)?,
         used_invites: BTreeSet::new(),
     };
@@ -257,6 +267,7 @@ fn apply(roster: &mut Roster, stored: &Stored) -> Result<(), KeyError> {
             }
             roster.epoch += 1;
             roster.epochs.push(roster.devices.keys().cloned().collect());
+            roster.started_ms.push(stored.at_ms);
         }
     }
     roster.head = hash(entry)?;
@@ -320,6 +331,10 @@ mod tests {
             .unwrap();
         assert_eq!((roster.epoch, roster.devices.len()), (1, 2));
         assert!(roster.in_epoch(&phone.id(), 0) && !roster.in_epoch(&phone.id(), 1));
+        // The removed phone's epoch-0 changes count until the removal, not after.
+        assert!(roster.sender(&phone.id(), 0, 1).is_some());
+        assert!(roster.sender(&phone.id(), 0, 2).is_none());
+        assert!(roster.sender(&phone.id(), 1, 3).is_none());
     }
 
     #[test]

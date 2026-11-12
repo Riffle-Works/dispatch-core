@@ -97,20 +97,28 @@ pub async fn key(
     )))
 }
 
-/// Open one sealed value, checking its sender was a member in its epoch.
+/// Open one sealed value lined up at `at_ms`, checking it belongs to this
+/// project and its sender was a member under its epoch at that time.
 async fn open_sealed(
     pipe: &mut Pipe,
     secrets: &Secrets,
     me: &DeviceKeys,
     list: &Roster,
+    project: &SealedProject,
     sealed: &Sealed,
+    at_ms: i64,
 ) -> Result<Vec<u8>, RpcError> {
     let header = &sealed.header;
+    if header.team != project.team || header.project != project.remote {
+        return Err(refused(
+            "a sealed change belongs to another team or project",
+        ));
+    }
     let sender = list
-        .sender(&header.device, header.epoch)
+        .sender(&header.device, header.epoch, at_ms)
         .cloned()
         .ok_or_else(|| {
-            refused("a sealed change is from a device that was not on the list in its epoch")
+            refused("a sealed change is from a device that was not a member under its epoch then")
         })?;
     let key = key(pipe, secrets, me, list, header.epoch).await?;
     open(&key, sealed, &sender).map_err(|e| key_err(&e))
@@ -137,9 +145,23 @@ pub async fn pull(
         if let Some(snapshot) = answer.get("value").filter(|v| !v.is_null()) {
             let sealed: Sealed = serde_json::from_value(snapshot["sealed"].clone())
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
-            let plain = open_sealed(pipe, secrets, &me, list, &sealed).await?;
+            let reported = snapshot["n"].as_u64().unwrap_or(u64::MAX);
+            let stored_ms = snapshot["atMs"].as_i64().unwrap_or(i64::MAX);
+            // A snapshot is for the position the home says, and its sender
+            // was a member under its epoch when the home stored it.
+            if sealed.header.outer != format!("snapshot-{reported}") {
+                return Err(refused(
+                    "a sealed snapshot is not for the position the home reports",
+                ));
+            }
+            let plain = open_sealed(pipe, secrets, &me, list, project, &sealed, stored_ms).await?;
             let snap: Snapshot = serde_json::from_slice(&plain)
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
+            if snap.n != reported {
+                return Err(refused(
+                    "a sealed snapshot's position does not match the home's",
+                ));
+            }
             if snap.n > after || after == 0 {
                 homes.with(&project.local, |log| log.restore(&snap))?;
                 kernel.write(|w| {
@@ -163,7 +185,8 @@ pub async fn pull(
         for entry in entries {
             let sealed: Sealed = serde_json::from_value(entry.command.clone())
                 .map_err(|e| RpcError::internal(format!("entry: {e}")))?;
-            let plain = open_sealed(pipe, secrets, &me, list, &sealed).await?;
+            let plain =
+                open_sealed(pipe, secrets, &me, list, project, &sealed, entry.at_ms).await?;
             let payload: Payload = serde_json::from_slice(&plain)
                 .map_err(|e| RpcError::internal(format!("payload: {e}")))?;
             if payload.rules > HomeRules::VERSION {

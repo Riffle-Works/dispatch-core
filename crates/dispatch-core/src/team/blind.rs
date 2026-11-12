@@ -31,7 +31,8 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
           CREATE TABLE hosted_invites (id TEXT PRIMARY KEY, team TEXT NOT NULL, sealed TEXT NOT NULL,
                                        expires_ms INTEGER NOT NULL);
           CREATE TABLE hosted_projects (id TEXT PRIMARY KEY, team TEXT NOT NULL, created_ms INTEGER NOT NULL);
-          CREATE TABLE hosted_snapshots (project TEXT PRIMARY KEY, n INTEGER NOT NULL, sealed TEXT NOT NULL);",
+          CREATE TABLE hosted_snapshots (project TEXT PRIMARY KEY, n INTEGER NOT NULL, sealed TEXT NOT NULL,
+                                         at_ms INTEGER NOT NULL);",
 }];
 
 /// The rules of a log the home cannot read: it keeps order and nothing else.
@@ -87,6 +88,35 @@ impl BlindLogs {
         }
         f(open.get_mut(project).expect("just inserted"))
     }
+}
+
+/// A sealed project's id is `s-` and URL-safe base64, as `sealed.create`
+/// makes it; anything else never reaches a file path.
+fn check_project_id(id: &str) -> Result<(), RpcError> {
+    let ok = id.strip_prefix("s-").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.len() <= 32
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    });
+    if ok {
+        Ok(())
+    } else {
+        Err(RpcError::invalid_params("not a sealed project id"))
+    }
+}
+
+/// The team a hosted sealed project belongs to, or not found.
+fn project_team(conn: &Connection, project: &str) -> Result<String, RpcError> {
+    check_project_id(project)?;
+    conn.query_row(
+        "SELECT team FROM hosted_projects WHERE id = ?1",
+        [project],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| RpcError::not_found("no such sealed project"))
 }
 
 fn json<T: Serialize>(v: &T) -> Result<String, RpcError> {
@@ -331,19 +361,27 @@ fn take_invite(ctx: &Ctx<'_>, p: &TakeInviteParams) -> Result<Reply, RpcError> {
 }
 
 fn hello(ctx: &Ctx<'_>, logs: &BlindLogs, p: &HelloParams) -> Result<Reply, RpcError> {
-    let snapshot: Option<(u64, String)> = ctx.kernel.read(|conn| {
+    ctx.kernel.read(|conn| project_team(conn, &p.project))?;
+    let snapshot: Option<(u64, String, i64)> = ctx.kernel.read(|conn| {
         Ok(conn
             .query_row(
-                "SELECT n, sealed FROM hosted_snapshots WHERE project = ?1",
+                "SELECT n, sealed, at_ms FROM hosted_snapshots WHERE project = ?1",
                 [&p.project],
-                |r| Ok((u64::try_from(r.get::<_, i64>(0)?).unwrap_or(0), r.get(1)?)),
+                |r| {
+                    Ok((
+                        u64::try_from(r.get::<_, i64>(0)?).unwrap_or(0),
+                        r.get(1)?,
+                        r.get(2)?,
+                    ))
+                },
             )
             .optional()?)
     })?;
     let mut reply = Reply::entries(Vec::new());
     let mut after = p.after;
-    if let Some((n, sealed)) = snapshot.filter(|(n, _)| p.after < *n || p.after == 0) {
-        reply.value = Some(serde_json::json!({ "n": n, "sealed": parse::<Value>(&sealed)? }));
+    if let Some((n, sealed, at_ms)) = snapshot.filter(|(n, ..)| p.after < *n || p.after == 0) {
+        reply.value =
+            Some(serde_json::json!({ "n": n, "sealed": parse::<Value>(&sealed)?, "atMs": at_ms }));
         after = n;
     }
     let entries = logs.with(&p.project, |log| log.entries_after(after, 2000))?;
@@ -476,16 +514,22 @@ fn register_sealed(table: &mut MethodTable, logs: &Arc<BlindLogs>) {
         "sealed.putSnapshot",
         "Keep a sealed snapshot of a project at entry `n`.",
         |ctx, p: SnapshotParams| {
+            let sealed: Sealed = serde_json::from_value(p.sealed.clone())
+                .map_err(|e| RpcError::invalid_params(e.to_string()))?;
             ctx.kernel.write(|w| {
+                let team = project_team(w.conn(), &p.project)?;
+                if team != sealed.header.team
+                    || sealed.header.project != p.project
+                    || sealed.header.outer != format!("snapshot-{}", p.n)
+                {
+                    return Err(RpcError::invalid_params("the snapshot is for another team, project or position"));
+                }
                 w.conn().execute(
-                    "INSERT INTO hosted_snapshots (project, n, sealed) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (project) DO UPDATE SET n = excluded.n, sealed = excluded.sealed
-                 WHERE excluded.n > hosted_snapshots.n",
-                    (
-                        &p.project,
-                        i64::try_from(p.n).unwrap_or(i64::MAX),
-                        json(&p.sealed)?,
-                    ),
+                    "INSERT INTO hosted_snapshots (project, n, sealed, at_ms) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (project) DO UPDATE SET n = excluded.n, sealed = excluded.sealed,
+                                                         at_ms = excluded.at_ms
+                     WHERE excluded.n > hosted_snapshots.n",
+                    (&p.project, i64::try_from(p.n).unwrap_or(i64::MAX), json(&p.sealed)?, kernel::now_ms()),
                 )?;
                 Ok(Reply::n(p.n))
             })

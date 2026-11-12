@@ -64,14 +64,28 @@ impl Secrets {
         Ok(keys)
     }
 
-    fn team_path(&self, team: &str) -> PathBuf {
-        self.dir.join(format!("team-{team}.json"))
+    /// A team's key file. Team ids come over the network (an invite link),
+    /// so only the form `team.found` makes reaches a path.
+    fn team_path(&self, team: &str) -> Result<PathBuf, RpcError> {
+        let ok = team.strip_prefix("tm-").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest.len() <= 32
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        });
+        if !ok {
+            return Err(RpcError::invalid_params(format!(
+                "`{team}` is not a team id"
+            )));
+        }
+        Ok(self.dir.join(format!("team-{team}.json")))
     }
 
     /// Every epoch's key this device holds for `team`; `None` for an epoch it
     /// never received.
     pub fn team_keys(&self, team: &str) -> Result<Vec<Option<TeamKey>>, RpcError> {
-        let path = self.team_path(team);
+        let path = self.team_path(team)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => Zeroizing::new(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -103,7 +117,7 @@ impl Secrets {
             .map(|k| k.as_ref().map(|k| b64(k.bytes())))
             .collect();
         let text = Zeroizing::new(serde_json::to_string(&stored).unwrap_or_default());
-        let path = self.team_path(team);
+        let path = self.team_path(team)?;
         platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
     }
 
@@ -137,10 +151,14 @@ mod tests {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
         let key = TeamKey::generate();
-        secrets.put_team_key("t1", 2, &key).unwrap();
-        assert_eq!(secrets.team_key("t1", 2).unwrap(), Some(key));
-        assert_eq!(secrets.team_key("t1", 0).unwrap(), None);
-        let mode = std::fs::metadata(dir.path().join("keys/team-t1.json"))
+        secrets.put_team_key("tm-abc", 2, &key).unwrap();
+        assert_eq!(secrets.team_key("tm-abc", 2).unwrap(), Some(key));
+        assert_eq!(secrets.team_key("tm-abc", 0).unwrap(), None);
+        assert!(
+            secrets.team_key("../../etc/x", 0).is_err(),
+            "a crafted id never reaches a path"
+        );
+        let mode = std::fs::metadata(dir.path().join("keys/team-tm-abc.json"))
             .unwrap()
             .permissions()
             .mode();
