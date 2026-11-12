@@ -70,6 +70,11 @@ pub fn refused(refusal: Refusal) -> RpcError {
         ))
         .hint("Narrow `writes`, or wait for that claim to end."),
         Refusal::NotHolder => RpcError::conflict("only the holder can release a claim"),
+        Refusal::NotLead { lead } => RpcError::conflict(match lead {
+            Some(l) => format!("core `{}` leads this project, not this one", l.core),
+            None => "no core leads this project".to_owned(),
+        })
+        .hint("Only the lead's Overseer acts for everyone; ask its operator."),
         Refusal::SyncHeld { syncer } => RpcError::conflict(match syncer {
             Some(s) => format!("core `{}` syncs this project (named by {})", s.core, s.by),
             None => "no core syncs this project".to_owned(),
@@ -79,6 +84,29 @@ pub fn refused(refusal: Refusal) -> RpcError {
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
         )),
+    }
+}
+
+/// Re-emit an event that moves a role (home, lead, syncer) to another core.
+fn emit_role(w: &mut Write<'_>, project: &str, event: HomeEvent) -> Result<u64, RpcError> {
+    let project = project.to_owned();
+    match event {
+        HomeEvent::HomeMoved { home, rev } => {
+            w.emit("home.moved", &HomeMovedEvent { project, home, rev })
+        }
+        HomeEvent::LeadChanged { lead, rev } => w.emit(
+            "lead.changed",
+            &crate::methods::overseer::LeadEvent { project, lead, rev },
+        ),
+        HomeEvent::SyncerChanged { syncer, rev } => w.emit(
+            "sync.role",
+            &crate::methods::sync::RoleEvent {
+                project,
+                syncer,
+                rev,
+            },
+        ),
+        _ => Ok(0),
     }
 }
 
@@ -160,26 +188,13 @@ pub fn emit(
                     rev,
                 },
             )?,
-            HomeEvent::HomeMoved { home, rev } => w.emit(
-                "home.moved",
-                &HomeMovedEvent {
-                    project: p.clone(),
-                    home,
-                    rev,
-                },
-            )?,
+            event @ (HomeEvent::HomeMoved { .. }
+            | HomeEvent::LeadChanged { .. }
+            | HomeEvent::SyncerChanged { .. }) => emit_role(w, &p, event)?,
             HomeEvent::Doc { event } => {
                 crate::methods::doc::emit(w, project, vec![event], &state.docs)?;
                 0
             }
-            HomeEvent::SyncerChanged { syncer, rev } => w.emit(
-                "sync.role",
-                &crate::methods::sync::RoleEvent {
-                    project: p.clone(),
-                    syncer,
-                    rev,
-                },
-            )?,
             HomeEvent::Memory { event } => {
                 crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
                 0

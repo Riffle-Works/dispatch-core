@@ -83,6 +83,9 @@ pub struct Board {
     /// The one core that syncs this project with Linear or GitHub.
     #[serde(default)]
     pub syncer: Option<Syncer>,
+    /// The core whose Overseer acts for everyone; see `lead`.
+    #[serde(default)]
+    pub lead: Option<crate::lead::Lead>,
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -165,6 +168,17 @@ pub enum Command {
         core: Option<String>,
         previous: Option<String>,
     },
+    /// Name the lead core (or none), replacing `previous`.
+    Lead {
+        core: Option<String>,
+        previous: Option<String>,
+    },
+    /// A team-wide action an Overseer takes from `core`; refused unless
+    /// `core` is the lead at this point in the line.
+    AsLead {
+        core: String,
+        command: Box<Command>,
+    },
 }
 
 /// Why a command was refused.
@@ -195,6 +209,10 @@ pub enum Refusal {
     /// Another core syncs this project; name it to take over.
     SyncHeld {
         syncer: Option<Syncer>,
+    },
+    /// The core acting, or naming, is not the lead at this point.
+    NotLead {
+        lead: Option<crate::lead::Lead>,
     },
 }
 
@@ -269,6 +287,11 @@ pub enum HomeEvent {
     Memory { event: memory::Event },
     #[serde(rename = "sync.role")]
     SyncerChanged { syncer: Option<Syncer>, rev: u64 },
+    #[serde(rename = "lead.changed")]
+    LeadChanged {
+        lead: Option<crate::lead::Lead>,
+        rev: u64,
+    },
 }
 
 /// `home`'s rules for the sequencer.
@@ -360,6 +383,23 @@ impl Step<'_> {
             Command::Doc { op } => crate::shared::doc(self.board, self.stamp, op, &mut self.events),
             Command::Memory { op } => {
                 crate::shared::memory(self.board, self.stamp, op, &mut self.events)
+            }
+            Command::Lead { core, previous } => crate::lead::name(
+                self.board,
+                self.stamp,
+                core.as_deref(),
+                previous.as_deref(),
+                &mut self.events,
+            ),
+            Command::AsLead { core, command } => {
+                let nested = matches!(**command, Command::Lead { .. } | Command::AsLead { .. });
+                if nested || !crate::lead::may_act(self.board, core) {
+                    Ack::Refused(Refusal::NotLead {
+                        lead: self.board.lead.clone(),
+                    })
+                } else {
+                    self.run(command)
+                }
             }
             Command::Syncer { core, previous } => crate::shared::syncer(
                 self.board,

@@ -63,6 +63,13 @@ Commands:
   dispatch-core message send          Send a message to sessions, people or channels.
   dispatch-core message thread        Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread        Count unread mail, and say who it is from.
+  dispatch-core overseer attention    What needs a person: open gates and tasks in review.
+  dispatch-core overseer collisions   Open tasks that declare paths a claim already writes.
+  dispatch-core overseer grant        Let the Overseer take one kind of action without asking, for a while.
+  dispatch-core overseer grants       The grants in force.
+  dispatch-core overseer lead         Name the core whose Overseer acts for everyone on a project.
+  dispatch-core overseer revoke       Withdraw a grant: that action asks again.
+  dispatch-core overseer stuck        Claimed work whose holder stalled, ended or is blocked.
   dispatch-core pr comment            Comment on a pull request.
   dispatch-core pr diff               Read a pull request's diff.
   dispatch-core pr list               List the repository's open pull requests.
@@ -1073,6 +1080,90 @@ Inputs:
   --session        optional. The session to ask about. A session asks about itself and leaves this out; the operator names one, or gets their own.
 
 Calls `message.unread`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer attention`
+
+```text
+Usage: dispatch-core overseer attention
+
+What needs a person: open gates and tasks in review.
+
+Calls `overseer.attention`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer collisions`
+
+```text
+Usage: dispatch-core overseer collisions
+
+Open tasks that declare paths a claim already writes.
+
+Calls `overseer.collisions`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer grant`
+
+```text
+Usage: dispatch-core overseer grant --kind <string> --minutes <integer>
+
+Let the Overseer take one kind of action without asking, for a while.
+
+Inputs:
+  --kind           required. One of: requeue, reassign, split, start-run.
+  --minutes        required. For how long, in minutes.
+
+Calls `overseer.grant`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer grants`
+
+```text
+Usage: dispatch-core overseer grants
+
+The grants in force.
+
+Calls `overseer.grants`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer lead`
+
+```text
+Usage: dispatch-core overseer lead --project <string> [--core <string>] [--previous <string>]
+
+Name the core whose Overseer acts for everyone on a project.
+
+For one person's machines the project's home names it; for a team, the server does. Pass the lead now as `previous`, so two namings racing cannot both win.
+
+Inputs:
+  --project        required. 
+  --core           optional. The core to lead, by machine id; this core when left out. Empty to name none.
+  --previous       optional. The core leading now, which this replaces (none when none leads).
+
+Calls `overseer.lead`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer revoke`
+
+```text
+Usage: dispatch-core overseer revoke --kind <string>
+
+Withdraw a grant: that action asks again.
+
+Inputs:
+  --kind           required. 
+
+Calls `overseer.revoke`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer stuck`
+
+```text
+Usage: dispatch-core overseer stuck
+
+Claimed work whose holder stalled, ended or is blocked.
+
+Calls `overseer.stuck`. Add --json for the raw result.
 ```
 
 ## `dispatch-core pr comment`

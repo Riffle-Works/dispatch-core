@@ -4,6 +4,7 @@
 //! (`rules`), path overlap for claims (`paths`) and what to work on next
 //! (`next`). Everything here is pure: it takes values and returns values.
 
+pub mod lead;
 pub mod model;
 pub mod next;
 pub mod paths;

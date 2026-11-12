@@ -10308,6 +10308,309 @@
       }
     },
     {
+      "name": "overseer.attention",
+      "summary": "What needs a person: open gates and tasks in review.",
+      "description": "What needs a person: open gates and tasks in review.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "gates": {
+              "type": "array",
+              "items": true,
+              "description": "Open gates: questions blocking someone until a person answers."
+            },
+            "reviews": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "Why it is listed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "task",
+                  "title",
+                  "why"
+                ]
+              },
+              "description": "Tasks waiting in review."
+            }
+          },
+          "required": [
+            "gates",
+            "reviews"
+          ],
+          "title": "Attention"
+        }
+      }
+    },
+    {
+      "name": "overseer.collisions",
+      "summary": "Open tasks that declare paths a claim already writes.",
+      "description": "Open tasks that declare paths a claim already writes.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "Why it is listed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "task",
+                  "title",
+                  "why"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "Items"
+        }
+      }
+    },
+    {
+      "name": "overseer.grant",
+      "summary": "Let the Overseer take one kind of action without asking, for a while.",
+      "description": "Let the Overseer take one kind of action without asking, for a while.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One of: requeue, reassign, split, start-run."
+          }
+        },
+        {
+          "name": "minutes",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "For how long, in minutes."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "grants": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Each granted kind and until when, in milliseconds since the epoch."
+            }
+          },
+          "required": [
+            "grants"
+          ],
+          "title": "Grants"
+        }
+      }
+    },
+    {
+      "name": "overseer.grants",
+      "summary": "The grants in force.",
+      "description": "The grants in force.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "grants": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Each granted kind and until when, in milliseconds since the epoch."
+            }
+          },
+          "required": [
+            "grants"
+          ],
+          "title": "Grants"
+        }
+      }
+    },
+    {
+      "name": "overseer.lead",
+      "summary": "Name the core whose Overseer acts for everyone on a project.",
+      "description": "Name the core whose Overseer acts for everyone on a project.\n\nFor one person's machines the project's home names it; for a team, the server does. Pass the lead now as `previous`, so two namings racing cannot both win.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "core",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The core to lead, by machine id; this core when left out. Empty to\nname none."
+          }
+        },
+        {
+          "name": "previous",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The core leading now, which this replaces (none when none leads)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "overseer.revoke",
+      "summary": "Withdraw a grant: that action asks again.",
+      "description": "Withdraw a grant: that action asks again.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "grants": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Each granted kind and until when, in milliseconds since the epoch."
+            }
+          },
+          "required": [
+            "grants"
+          ],
+          "title": "Grants"
+        }
+      }
+    },
+    {
+      "name": "overseer.stuck",
+      "summary": "Claimed work whose holder stalled, ended or is blocked.",
+      "description": "Claimed work whose holder stalled, ended or is blocked.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "Why it is listed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "task",
+                  "title",
+                  "why"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "Items"
+        }
+      }
+    },
+    {
       "name": "pr.comment",
       "summary": "Comment on a pull request.",
       "description": "Comment on a pull request.",
@@ -17734,6 +18037,55 @@
           "rev"
         ],
         "title": "HomeMovedEvent"
+      }
+    },
+    {
+      "name": "lead.changed",
+      "summary": "A project's lead core changed.",
+      "description": "A project's lead core changed.",
+      "apply": "Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "lead": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "core": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "description": "Who named it (the server, or the project's home)."
+              },
+              "sinceMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "core",
+              "by",
+              "sinceMs"
+            ],
+            "description": "The core whose Overseer leads."
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project",
+          "rev"
+        ],
+        "title": "LeadEvent"
       }
     },
     {

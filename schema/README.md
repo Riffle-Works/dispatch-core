@@ -84,6 +84,7 @@ phases add rows, never a second mechanism.
 | `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |
 | `doc.removed` | `project`, `id` | Remove the doc {project, id} from `docs`. |
 | `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
+| `lead.changed` | `project`, `lead`, `rev` | Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
 | `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |
 | `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |

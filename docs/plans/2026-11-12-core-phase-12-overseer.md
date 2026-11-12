@@ -1,6 +1,6 @@
 # Dispatch core, phase 12: the Overseer agent — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 12 of
+2026-11-12. Status: **in progress** — steps 2, 4, 6 (storage) and 10 built; the rest wait on phase 4 (runs) and phase 7 (the server). Phase 12 of
 [the design](../spec.md). Needs phase 7 for teams; the
 single-machine parts need only phase 4.
 
@@ -48,6 +48,26 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 | 9   | Handover         | A silent lead is replaced within two minutes                                                       | The spec's example: the lead drops and the next core takes over           |
 | 10  | Refusing others  | The rules refuse a team-wide action from a core that was not the lead at that point                | A core that acts after losing the lead is refused, and it is told why     |
 | 11  | Cost             | What the Overseer spent, per person; a cap                                                         | An Overseer at its cap stops thinking and says so                         |
+
+## What was built
+
+- **Step 10, refusing others** (`crates/home/src/lead.rs`): the lead is a fact
+  in the line. `Command::Lead` names it compare-and-set against `previous`;
+  `Command::AsLead` wraps a team-wide command and the rules refuse it with
+  `NotLead` unless that core led at that point. A nested naming is refused.
+  `lead.changed` reaches the log. Tests: `crates/home/tests/lead.rs`.
+- **Step 2, read tools** (`methods/overseer.rs`): `overseer.stuck` (claims
+  whose holder stalled, ended, is blocked or unknown) and
+  `overseer.collisions` (open tasks declaring paths a claim writes). Runs come
+  with phase 4.
+- **Step 4, attention**: `overseer.attention` lists open gates (blocking
+  questions with no choice) and tasks in the review role. Refusals waiting on
+  a person come with step 5.
+- **Step 6, grants**: `overseer.grant`, `overseer.grants`,
+  `overseer.revoke`, stored per machine with an end time. Checking a grant
+  before acting lands with step 5.
+- `overseer.lead` lets a person (or, later, the server) name the lead.
+  Test: `tests/it/overseer.rs`.
 
 ## Notes for whoever builds it
 

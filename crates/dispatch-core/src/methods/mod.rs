@@ -8,6 +8,7 @@ mod import;
 mod link;
 pub(crate) mod machine;
 mod memory;
+pub(crate) mod overseer;
 pub mod project;
 mod remote;
 pub mod sync;
@@ -122,6 +123,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);
+    overseer::register(&mut table, &board);
     table
 }
 

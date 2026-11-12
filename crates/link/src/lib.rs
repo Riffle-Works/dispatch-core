@@ -47,7 +47,9 @@ pub fn task_of(command: &Command) -> &str {
         Command::MoveHome { .. }
         | Command::Doc { .. }
         | Command::Memory { .. }
-        | Command::Syncer { .. } => "",
+        | Command::Syncer { .. }
+        | Command::Lead { .. } => "",
+        Command::AsLead { command, .. } => task_of(command),
     }
 }
 
@@ -97,7 +99,8 @@ fn event_task(event: &HomeEvent) -> &str {
         HomeEvent::HomeMoved { .. }
         | HomeEvent::Doc { .. }
         | HomeEvent::Memory { .. }
-        | HomeEvent::SyncerChanged { .. } => "",
+        | HomeEvent::SyncerChanged { .. }
+        | HomeEvent::LeadChanged { .. } => "",
     }
 }
 
@@ -152,6 +155,10 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
         }
         Refusal::NotHolder => "only the holder can release it".to_owned(),
         Refusal::UnknownRecordKind { kind } => format!("`{kind}` is not a record kind"),
+        Refusal::NotLead { lead } => match lead {
+            Some(l) => format!("core `{}` leads now", l.core),
+            None => "no core leads now".to_owned(),
+        },
         Refusal::SyncHeld { syncer } => match syncer {
             Some(s) => format!("core `{}` already syncs this project", s.core),
             None => "the syncing core changed first".to_owned(),

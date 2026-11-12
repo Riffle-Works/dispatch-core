@@ -10,6 +10,7 @@ mod link;
 mod mail;
 mod mcp;
 mod memory;
+mod overseer;
 mod parents;
 mod projects;
 mod sessions;
