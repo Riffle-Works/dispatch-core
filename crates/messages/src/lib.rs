@@ -4,6 +4,8 @@
 
 pub mod address;
 mod api;
+mod channels;
+pub mod gates;
 mod mail;
 pub mod store;
 pub mod validate;
@@ -23,6 +25,8 @@ pub fn register(table: &mut MethodTable, sessions: &Arc<sessions::Sessions>) -> 
     table.add_migrations(store::MIGRATIONS);
     api::register_events(table);
     api::register(table, &mail);
+    channels::register(table, &mail);
+    gates::register(table, &mail);
     sessions.hook(mail.clone());
     mail
 }

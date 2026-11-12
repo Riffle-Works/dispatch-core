@@ -3,6 +3,7 @@
 mod attach;
 mod cli;
 mod common;
+mod gates;
 mod lifecycle;
 mod mail;
 mod mcp;

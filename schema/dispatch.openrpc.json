@@ -6,6 +6,153 @@
   },
   "methods": [
     {
+      "name": "channel.join",
+      "summary": "Join a channel, creating it if it is new.",
+      "description": "Join a channel, creating it if it is new.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The channel's name, such as `backend` (without `channel:`)."
+          }
+        },
+        {
+          "name": "member",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who joins or leaves. A session can only add or remove itself and\nleaves this out; the operator may name any session or person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Member addresses, sorted."
+            }
+          },
+          "required": [
+            "name",
+            "members"
+          ],
+          "description": "A channel and who is in it.",
+          "title": "Channel"
+        }
+      }
+    },
+    {
+      "name": "channel.leave",
+      "summary": "Leave a channel.",
+      "description": "Leave a channel.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The channel's name, such as `backend` (without `channel:`)."
+          }
+        },
+        {
+          "name": "member",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who joins or leaves. A session can only add or remove itself and\nleaves this out; the operator may name any session or person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Member addresses, sorted."
+            }
+          },
+          "required": [
+            "name",
+            "members"
+          ],
+          "description": "A channel and who is in it.",
+          "title": "Channel"
+        }
+      }
+    },
+    {
+      "name": "channel.list",
+      "summary": "List channels and their members.",
+      "description": "List channels and their members.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "description": "A channel and who is in it.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "description": "Member addresses, sorted.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "members"
+                ]
+              }
+            }
+          },
+          "required": [
+            "channels"
+          ],
+          "title": "ChannelList"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
@@ -558,6 +705,13 @@
                       "null"
                     ],
                     "format": "int64"
+                  },
+                  "waitingOn": {
+                    "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -568,14 +722,743 @@
                 ]
               },
               "title": "Array_of_Session"
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "description": "A channel and who is in it.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "description": "Member addresses, sorted.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "members"
+                ]
+              },
+              "title": "Array_of_Channel"
             }
           },
           "required": [
             "seq",
             "projects",
             "terminals",
-            "sessions"
+            "sessions",
+            "channels"
           ]
+        }
+      }
+    },
+    {
+      "name": "gate.answer",
+      "summary": "Decide a gate: answer it with one of its choices.",
+      "description": "Decide a gate: answer it with one of its choices.\n\nOnly a person may; the session that asked is working again.",
+      "paramStructure": "by-name",
+      "x-access": "decide",
+      "params": [
+        {
+          "name": "gate",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gate's message id."
+          }
+        },
+        {
+          "name": "choice",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One of the gate's choices."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A note with the answer."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "One message."
+            },
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One recipient's copy of a message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`d-` and hex.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How a delivery reached its recipient.",
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "channel"
+                    ]
+                  },
+                  "state": {
+                    "description": "Where one delivery of a message is.",
+                    "oneOf": [
+                      {
+                        "description": "The recipient is away (its session ended); it arrives when it returns.",
+                        "type": "string",
+                        "const": "held"
+                      },
+                      {
+                        "description": "It is in the recipient's inbox, unread.",
+                        "type": "string",
+                        "const": "notified"
+                      },
+                      {
+                        "description": "The recipient read it.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "The question it carries was answered.",
+                        "type": "string",
+                        "const": "answered"
+                      }
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "message",
+                  "recipient",
+                  "via",
+                  "state",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "message",
+            "deliveries"
+          ],
+          "description": "What `message.send` answers and `message.sent` carries.",
+          "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "gate.ask",
+      "summary": "Ask a person to decide something you cannot go on without.",
+      "description": "Ask a person to decide something you cannot go on without.\n\nSends a blocking question with typed data to the operator. Your session is `blocked`, waiting on it, until a person answers with `gate.answer`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "type",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "tool-approval",
+                "description": "A tool call that needs approval: `tool` and `input`."
+              },
+              {
+                "type": "string",
+                "const": "scope",
+                "description": "Writing outside the declared files: `paths` and `reason`."
+              },
+              {
+                "type": "string",
+                "const": "wake",
+                "description": "Waking a session: `target` and `message`."
+              },
+              {
+                "type": "string",
+                "const": "agent-registration",
+                "description": "A new agent asking to join: `agent` and `client`."
+              },
+              {
+                "type": "string",
+                "const": "overseer-action",
+                "description": "An action the Overseer proposes: `conversation`, `actionId`, `summary`."
+              }
+            ],
+            "description": "What kind of decision this is."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The question, for the person."
+          }
+        },
+        {
+          "name": "data",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The gate's typed data (see `type`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "One message."
+            },
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One recipient's copy of a message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`d-` and hex.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How a delivery reached its recipient.",
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "channel"
+                    ]
+                  },
+                  "state": {
+                    "description": "Where one delivery of a message is.",
+                    "oneOf": [
+                      {
+                        "description": "The recipient is away (its session ended); it arrives when it returns.",
+                        "type": "string",
+                        "const": "held"
+                      },
+                      {
+                        "description": "It is in the recipient's inbox, unread.",
+                        "type": "string",
+                        "const": "notified"
+                      },
+                      {
+                        "description": "The recipient read it.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "The question it carries was answered.",
+                        "type": "string",
+                        "const": "answered"
+                      }
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "message",
+                  "recipient",
+                  "via",
+                  "state",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "message",
+            "deliveries"
+          ],
+          "description": "What `message.send` answers and `message.sent` carries.",
+          "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "gate.get",
+      "summary": "Show a gate and its answer, once there is one.",
+      "description": "Show a gate and its answer, once there is one.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "gate",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gate's message id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "gate": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "One message."
+            },
+            "answer": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "The answer, once a person gave one."
+            }
+          },
+          "required": [
+            "gate"
+          ],
+          "title": "Gate"
         }
       }
     },
@@ -1892,6 +2775,13 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
             }
           },
           "required": [
@@ -2106,6 +2996,13 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
             }
           },
           "required": [
@@ -2345,6 +3242,13 @@
                     "null"
                   ],
                   "format": "int64"
+                },
+                "waitingOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
                 }
               },
               "required": [
@@ -2581,6 +3485,13 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
             }
           },
           "required": [
@@ -2786,6 +3697,13 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
             }
           },
           "required": [
@@ -3007,6 +3925,13 @@
                       "null"
                     ],
                     "format": "int64"
+                  },
+                  "waitingOn": {
+                    "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -3217,6 +4142,13 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
             }
           },
           "required": [
@@ -5161,6 +6093,41 @@
   ],
   "x-events": [
     {
+      "name": "channel.changed",
+      "summary": "A channel was created or its members changed.",
+      "description": "A channel was created or its members changed.",
+      "apply": "Replace the channel whose `name` matches with `channel`, or append it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Member addresses, sorted."
+              }
+            },
+            "required": [
+              "name",
+              "members"
+            ],
+            "description": "A channel and who is in it."
+          }
+        },
+        "required": [
+          "channel"
+        ],
+        "title": "ChannelEvent"
+      }
+    },
+    {
       "name": "delivery.changed",
       "summary": "A delivery moved: it arrived, was read, or its question was answered.",
       "description": "A delivery moved: it arrived, was read, or its question was answered.",
@@ -5676,6 +6643,13 @@
                   "null"
                 ],
                 "format": "int64"
+              },
+              "waitingOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
               }
             },
             "required": [
@@ -5903,6 +6877,13 @@
                   "null"
                 ],
                 "format": "int64"
+              },
+              "waitingOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
               }
             },
             "required": [

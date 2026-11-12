@@ -99,6 +99,7 @@ phases add rows, never a second mechanism.
 <!-- events:start -->
 | Event | Fields | Apply to the snapshot |
 | --- | --- | --- |
+| `channel.changed` | `channel` | Replace the channel whose `name` matches with `channel`, or append it. |
 | `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
 | `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `project.added` | `project` | Append `project` to `projects`. |

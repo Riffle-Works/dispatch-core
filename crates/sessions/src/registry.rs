@@ -224,9 +224,44 @@ impl Sessions {
         self.emit_changed(w, id)
     }
 
+    /// The session asked a person something it cannot go on without: it is
+    /// `blocked`, waiting on `gate`, until [`Sessions::unblock`].
+    pub fn block(
+        &self,
+        w: &mut Write<'_>,
+        id: &str,
+        gate: &str,
+        status: &Status,
+    ) -> Result<(), RpcError> {
+        store::set_waiting_on(w.conn(), id, Some(gate))?;
+        store::set_status(w.conn(), id, Some(status))?;
+        self.emit_changed(w, id)
+    }
+
+    /// The gate a session waited on was answered: it is working again.
+    pub fn unblock(&self, w: &mut Write<'_>, id: &str, gate: &str) -> Result<(), RpcError> {
+        let Some(s) = self.reader.get(w.conn(), id)? else {
+            return Ok(());
+        };
+        if s.waiting_on.as_deref() != Some(gate) {
+            return Ok(());
+        }
+        store::set_waiting_on(w.conn(), id, None)?;
+        let working = s.status.map(|mut st| {
+            st.state = StatusState::Working;
+            st.kind = None;
+            st.message = None;
+            st
+        });
+        store::set_status(w.conn(), id, working.as_ref())?;
+        self.seen().insert(id.to_owned(), Instant::now());
+        self.emit_changed(w, id)
+    }
+
     fn end(&self, w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
         self.seen().remove(id);
         store::set_status(w.conn(), id, None)?;
+        store::set_waiting_on(w.conn(), id, None)?;
         store::set_observed(w.conn(), id, Some(Observed::Ended), kernel::now_ms())?;
         self.emit_changed(w, id)
     }
@@ -267,6 +302,10 @@ impl Observer for Sessions {
                     store::set_observed(w.conn(), &t.id, None, kernel::now_ms())?;
                     store::set_status(w.conn(), &t.id, t.status.as_ref())?;
                     return self.emit_changed(w, &t.id);
+                }
+                if s.waiting_on.is_some() {
+                    // Blocked on a gate until a person answers, whatever it prints.
+                    return Ok(());
                 }
                 self.report(w, &t.id, t.status.as_ref())
             }

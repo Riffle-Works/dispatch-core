@@ -85,6 +85,9 @@ pub fn all() -> Vec<Tool> {
         method_tool("msg_send", "message.send"),
         method_tool("msg_reply", "message.reply"),
         method_tool("msg_thread", "message.thread"),
+        method_tool("gate_ask", "gate.ask"),
+        method_tool("gate_get", "gate.get"),
+        method_tool("channel_join", "channel.join"),
         Tool {
             name: "inbox_read",
             description: "Read your unread mail, newest first, and mark it read.".into(),

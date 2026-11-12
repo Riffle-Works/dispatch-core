@@ -152,6 +152,11 @@ impl Mail {
             return Err(missing());
         }
         if kind == Kind::Answer {
+            if crate::gates::gate_type(&target).is_some() && !sender.is_person() {
+                return Err(sessions::tokens::forbidden(
+                    "only a person answers a gate; use `gate.answer`",
+                ));
+            }
             if !matches!(target.kind, Kind::Question | Kind::Handoff) {
                 return Err(RpcError::invalid_params(
                     "replyTo: an answer replies to a question or a handoff",
@@ -233,6 +238,12 @@ impl Mail {
         if let Some(question) = target.filter(|_| kind == Kind::Answer) {
             for d in store::deliveries_of(w.conn(), &question.id)? {
                 self.set_state(w, &d.id, DeliveryState::Answered)?;
+            }
+            // A person answered a gate: the session that asked goes on.
+            if crate::gates::gate_type(&question).is_some()
+                && let Some((_, id)) = question.from.rsplit_once('/')
+            {
+                self.sessions.unblock(w, id, &question.id)?;
             }
         }
         Ok(sent)

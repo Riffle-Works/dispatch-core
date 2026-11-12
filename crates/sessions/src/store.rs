@@ -30,6 +30,10 @@ pub const MIGRATIONS: &[Migration] = &[
         sql: "ALTER TABLE sessions ADD COLUMN token_hash TEXT;
               CREATE UNIQUE INDEX sessions_token ON sessions (token_hash);",
     },
+    Migration {
+        id: "sessions/0003-gates",
+        sql: "ALTER TABLE sessions ADD COLUMN waiting_on TEXT;",
+    },
 ];
 
 /// What kind of thing a session is.
@@ -93,10 +97,13 @@ pub struct Session {
     pub observed: Option<Observed>,
     pub started_at_ms: i64,
     pub ended_at_ms: Option<i64>,
+    /// The gate (a blocking question to a person) it waits on, while blocked
+    /// by one.
+    pub waiting_on: Option<String>,
 }
 
-const COLUMNS: &str =
-    "id, kind, client, label, terminal, cwd, status, observed, started_at_ms, ended_at_ms";
+const COLUMNS: &str = "id, kind, client, label, terminal, cwd, status, observed, started_at_ms, \
+                       ended_at_ms, waiting_on";
 
 fn word<T: for<'de> Deserialize<'de>>(raw: &str) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(raw.to_owned())).map_err(|err| {
@@ -156,6 +163,7 @@ impl Reader {
             observed,
             started_at_ms: row.get(8)?,
             ended_at_ms: row.get(9)?,
+            waiting_on: row.get(10)?,
         })
     }
 
@@ -231,6 +239,14 @@ pub fn set_observed(
     conn.execute(
         "UPDATE sessions SET observed = ?2, ended_at_ms = ?3 WHERE id = ?1",
         (id, observed.map(|o| text(&o)), ended),
+    )?;
+    Ok(())
+}
+
+pub fn set_waiting_on(conn: &Connection, id: &str, gate: Option<&str>) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE sessions SET waiting_on = ?2 WHERE id = ?1",
+        (id, gate),
     )?;
     Ok(())
 }

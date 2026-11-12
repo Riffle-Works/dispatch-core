@@ -8,10 +8,16 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
+  dispatch-core channel join      Join a channel, creating it if it is new.
+  dispatch-core channel leave     Leave a channel.
+  dispatch-core channel list      List channels and their members.
   dispatch-core core auth         Act as the operator from now on, on this connection.
   dispatch-core core status       Show what is running and since when.
   dispatch-core core stop         Stop the core.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
+  dispatch-core gate answer       Decide a gate: answer it with one of its choices.
+  dispatch-core gate ask          Ask a person to decide something you cannot go on without.
+  dispatch-core gate get          Show a gate and its answer, once there is one.
   dispatch-core message inbox     Read an inbox, newest first.
   dispatch-core message reply     Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
   dispatch-core message send      Send a message to sessions, people or channels.
@@ -67,6 +73,44 @@ Environment:
 Usage: dispatch-core call <method> [<params-json>]
 
 Call any method by name with JSON params, and print the raw result.
+```
+
+## `dispatch-core channel join`
+
+```text
+Usage: dispatch-core channel join <channel> [--member <string>]
+
+Join a channel, creating it if it is new.
+
+Inputs:
+  <channel>        required. The channel's name, such as `backend` (without `channel:`).
+  --member         optional. Who joins or leaves. A session can only add or remove itself and leaves this out; the operator may name any session or person.
+
+Calls `channel.join`. Add --json for the raw result.
+```
+
+## `dispatch-core channel leave`
+
+```text
+Usage: dispatch-core channel leave <channel> [--member <string>]
+
+Leave a channel.
+
+Inputs:
+  <channel>        required. The channel's name, such as `backend` (without `channel:`).
+  --member         optional. Who joins or leaves. A session can only add or remove itself and leaves this out; the operator may name any session or person.
+
+Calls `channel.leave`. Add --json for the raw result.
+```
+
+## `dispatch-core channel list`
+
+```text
+Usage: dispatch-core channel list
+
+List channels and their members.
+
+Calls `channel.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core connect`
@@ -152,6 +196,53 @@ Follow every change: a snapshot now, then each event in order.
 Answers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.
 
 Calls `events.subscribe`. Add --json for the raw result.
+```
+
+## `dispatch-core gate answer`
+
+```text
+Usage: dispatch-core gate answer <gate> <choice> [--body <string>]
+
+Decide a gate: answer it with one of its choices.
+
+Only a person may; the session that asked is working again.
+
+Inputs:
+  <gate>           required. The gate's message id.
+  <choice>         required. One of the gate's choices.
+  --body           optional. A note with the answer.
+
+Calls `gate.answer`. Add --json for the raw result.
+```
+
+## `dispatch-core gate ask`
+
+```text
+Usage: dispatch-core gate ask --type <json> --body <string> --data <object>
+
+Ask a person to decide something you cannot go on without.
+
+Sends a blocking question with typed data to the operator. Your session is `blocked`, waiting on it, until a person answers with `gate.answer`.
+
+Inputs:
+  --type           required. What kind of decision this is.
+  --body           required. The question, for the person.
+  --data           required. The gate's typed data (see `type`).
+
+Calls `gate.ask`. Add --json for the raw result.
+```
+
+## `dispatch-core gate get`
+
+```text
+Usage: dispatch-core gate get <gate>
+
+Show a gate and its answer, once there is one.
+
+Inputs:
+  <gate>           required. The gate's message id.
+
+Calls `gate.get`. Add --json for the raw result.
 ```
 
 ## `dispatch-core help`
