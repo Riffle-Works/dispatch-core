@@ -44,6 +44,9 @@ impl Caller {
 pub struct Ctx<'a> {
     pub caller: Caller,
     pub kernel: &'a Kernel,
+    /// Where a streaming method (`events.subscribe`) leaves its stream for
+    /// the connection to forward. `None` when the transport cannot stream.
+    pub stream: Option<&'a crate::events::StreamSlot>,
 }
 
 impl fmt::Debug for Ctx<'_> {
@@ -143,10 +146,73 @@ where
     }
 }
 
-/// Every method, by name, and the migrations the modules behind them need.
+/// A declared event: what the core may send in an `event` notification.
+#[derive(Debug, Clone)]
+pub struct EventDef {
+    pub name: &'static str,
+    pub doc: &'static str,
+    /// The schema of the event's own fields (beside `seq` and `type`).
+    pub data: Value,
+    /// How a client applies it to its snapshot. Rendered into the schema docs.
+    pub apply: &'static str,
+}
+
+/// Declare an event whose fields are `T`.
+pub fn event<T: JsonSchema>(
+    name: &'static str,
+    doc: &'static str,
+    apply: &'static str,
+) -> EventDef {
+    EventDef {
+        name,
+        doc,
+        data: schema_of::<T>(),
+        apply,
+    }
+}
+
+/// Reads one snapshot part from the store.
+pub type ReadPart = Box<dyn Fn(&rusqlite::Connection) -> Result<Value, RpcError> + Send + Sync>;
+
+/// A named part of the snapshot `events.subscribe` answers with.
+pub struct SnapshotPart {
+    pub name: &'static str,
+    pub schema: Value,
+    pub read: ReadPart,
+}
+
+impl fmt::Debug for SnapshotPart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SnapshotPart")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Declare a snapshot part. `read` runs inside the same lock that numbers
+/// events, so the part and the snapshot's `seq` always agree.
+pub fn snapshot<T, F>(name: &'static str, read: F) -> SnapshotPart
+where
+    T: Serialize + JsonSchema,
+    F: Fn(&rusqlite::Connection) -> Result<T, RpcError> + Send + Sync + 'static,
+{
+    SnapshotPart {
+        name,
+        schema: schema_of::<T>(),
+        read: Box::new(move |conn| {
+            let value = read(conn)?;
+            serde_json::to_value(value).map_err(|err| RpcError::internal(err.to_string()))
+        }),
+    }
+}
+
+/// Every method, event and snapshot part, by name, and the migrations the
+/// modules behind them need. A module adds all of its parts here.
 #[derive(Debug, Default)]
 pub struct MethodTable {
     methods: BTreeMap<&'static str, MethodDef>,
+    events: BTreeMap<&'static str, EventDef>,
+    snapshot: Vec<SnapshotPart>,
     migrations: Vec<crate::store::Migration>,
 }
 
@@ -170,6 +236,25 @@ impl MethodTable {
         );
     }
 
+    pub fn add_event(&mut self, def: EventDef) {
+        let name = def.name;
+        assert!(
+            self.events.insert(name, def).is_none(),
+            "event `{name}` declared twice"
+        );
+    }
+
+    pub fn add_snapshot(&mut self, part: SnapshotPart) {
+        assert!(
+            self.snapshot
+                .iter()
+                .all(|p| p.name != part.name && part.name != "seq"),
+            "snapshot part `{}` declared twice",
+            part.name
+        );
+        self.snapshot.push(part);
+    }
+
     /// Add a module's migrations, in the order they apply.
     pub fn add_migrations(&mut self, migrations: &[crate::store::Migration]) {
         self.migrations.extend_from_slice(migrations);
@@ -186,6 +271,19 @@ impl MethodTable {
     /// Methods in name order.
     pub fn methods(&self) -> impl Iterator<Item = &MethodDef> {
         self.methods.values()
+    }
+
+    /// Events in name order.
+    pub fn events(&self) -> impl Iterator<Item = &EventDef> {
+        self.events.values()
+    }
+
+    pub fn has_event(&self, name: &str) -> bool {
+        self.events.contains_key(name)
+    }
+
+    pub fn snapshot_parts(&self) -> &[SnapshotPart] {
+        &self.snapshot
     }
 
     /// Call a method by name.

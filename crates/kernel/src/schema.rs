@@ -16,10 +16,23 @@ pub fn openrpc(title: &str, table: &MethodTable) -> Value {
         .iter()
         .map(|k| json!({ "kind": k.as_str(), "code": k.code(), "exitCode": k.exit_code() }))
         .collect();
+    let events: Vec<Value> = table
+        .events()
+        .map(|e| {
+            json!({
+                "name": e.name,
+                "summary": e.doc.lines().next().unwrap_or(""),
+                "description": e.doc,
+                "apply": e.apply,
+                "schema": e.data,
+            })
+        })
+        .collect();
     json!({
         "openrpc": "1.3.2",
         "info": { "title": title, "version": API_VERSION },
         "methods": methods,
+        "x-events": events,
         "x-error-kinds": errors,
     })
 }

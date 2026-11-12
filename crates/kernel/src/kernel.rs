@@ -1,14 +1,18 @@
 //! The running kernel: the method table plus the state handlers share.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use serde::Serialize;
-use serde_json::Value;
+use rusqlite::{Connection, Transaction};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use tokio::sync::broadcast;
 
-use crate::methods::{Caller, Ctx, MethodTable};
-use crate::rpc::{self, RpcError};
-use crate::store::Store;
+use crate::events::{self, Event, EventConfig, Subscription};
+use crate::methods::{Caller, Ctx, MethodTable, method};
+use crate::rpc::{self, ErrorKind, RpcError};
+use crate::store::{Migration, Store};
 
 /// What this core is, for `core.status` and the schema.
 #[derive(Debug, Clone, Serialize)]
@@ -27,35 +31,91 @@ pub struct Kernel {
     info: CoreInfo,
     table: MethodTable,
     store: Mutex<Store>,
+    bus: broadcast::Sender<Arc<Event>>,
+    config: EventConfig,
 }
+
+/// A write in progress: the open transaction and the events it will emit.
+#[derive(Debug)]
+pub struct Write<'a> {
+    tx: Transaction<'a>,
+    table: &'a MethodTable,
+    events: Vec<Event>,
+}
+
+impl Write<'_> {
+    /// The transaction, for the write's own statements.
+    pub fn conn(&self) -> &Connection {
+        &self.tx
+    }
+
+    /// Record an event. It is numbered now and sent to subscribers only if
+    /// the whole write commits.
+    pub fn emit<T: Serialize>(&mut self, kind: &str, data: &T) -> Result<u64, RpcError> {
+        assert!(self.table.has_event(kind), "event `{kind}` is not declared");
+        let Value::Object(data) =
+            serde_json::to_value(data).map_err(|e| RpcError::internal(e.to_string()))?
+        else {
+            panic!("event `{kind}` must serialize to an object");
+        };
+        let at_ms = crate::now_ms();
+        self.tx.execute(
+            "INSERT INTO events (type, data, at_ms) VALUES (?1, ?2, ?3)",
+            (kind, Value::Object(data.clone()).to_string(), at_ms),
+        )?;
+        let seq = u64::try_from(self.tx.last_insert_rowid()).unwrap_or_default();
+        self.events.push(Event {
+            seq,
+            kind: kind.to_owned(),
+            at_ms,
+            data,
+        });
+        Ok(seq)
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SubscribeParams {}
 
 impl Kernel {
     /// Open the kernel over the database at `path`, applying the table's
     /// migrations.
-    pub fn open(info: CoreInfo, table: MethodTable, path: &Path) -> Result<Self, RpcError> {
-        let store = Store::open(path, table.migrations())?;
-        Ok(Self::with_store(info, table, store))
+    pub fn open(
+        info: CoreInfo,
+        table: MethodTable,
+        path: &Path,
+        config: EventConfig,
+    ) -> Result<Self, RpcError> {
+        let store = Store::open(path, &all_migrations(&table))?;
+        Ok(Self::with_store(info, table, store, config))
     }
 
     /// A kernel over an in-memory database, for tests.
-    pub fn in_memory(info: CoreInfo, table: MethodTable) -> Result<Self, RpcError> {
-        let store = Store::open_in_memory(table.migrations())?;
-        Ok(Self::with_store(info, table, store))
+    pub fn in_memory(
+        info: CoreInfo,
+        table: MethodTable,
+        config: EventConfig,
+    ) -> Result<Self, RpcError> {
+        let store = Store::open_in_memory(&all_migrations(&table))?;
+        Ok(Self::with_store(info, table, store, config))
     }
 
-    fn with_store(info: CoreInfo, table: MethodTable, store: Store) -> Self {
+    fn with_store(
+        info: CoreInfo,
+        mut table: MethodTable,
+        store: Store,
+        config: EventConfig,
+    ) -> Self {
+        add_subscribe(&mut table);
+        let (bus, _) = broadcast::channel(config.buffer.max(1));
         Kernel {
             info,
             table,
             store: Mutex::new(store),
+            bus,
+            config,
         }
-    }
-
-    /// The store, locked. Hold it briefly: every call waits on it.
-    pub fn store(&self) -> MutexGuard<'_, Store> {
-        self.store
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn info(&self) -> &CoreInfo {
@@ -66,18 +126,92 @@ impl Kernel {
         &self.table
     }
 
-    /// Call a method in process.
+    pub fn config(&self) -> EventConfig {
+        self.config
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Store> {
+        self.store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Read without changing anything.
+    pub fn read<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        f(self.lock().conn())
+    }
+
+    /// Change state and emit the events that describe the change, in one
+    /// transaction. Events reach subscribers in `seq` order because they are
+    /// sent before the lock that numbered them is released.
+    pub fn write<T>(
+        &self,
+        f: impl FnOnce(&mut Write<'_>) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        let mut store = self.lock();
+        let tx = store.conn_mut().transaction()?;
+        let mut write = Write {
+            tx,
+            table: &self.table,
+            events: Vec::new(),
+        };
+        let out = f(&mut write)?;
+        let Write { tx, events, .. } = write;
+        tx.commit()?;
+        for event in events {
+            // No receivers is fine: nobody is listening.
+            let _ = self.bus.send(Arc::new(event));
+        }
+        Ok(out)
+    }
+
+    /// The current snapshot and a receiver for every event after it, taken
+    /// under one lock so nothing falls between them.
+    pub fn subscribe(&self) -> Result<Subscription, RpcError> {
+        let store = self.lock();
+        let conn = store.conn();
+        let seq = last_seq(conn)?;
+        let mut snapshot = Map::new();
+        snapshot.insert("seq".into(), seq.into());
+        for part in self.table.snapshot_parts() {
+            snapshot.insert(part.name.into(), (part.read)(conn)?);
+        }
+        let rx = self.bus.subscribe();
+        drop(store);
+        Ok(Subscription {
+            snapshot: Value::Object(snapshot),
+            seq,
+            rx,
+        })
+    }
+
+    /// The last `seq` written.
+    pub fn seq(&self) -> Result<u64, RpcError> {
+        self.read(last_seq)
+    }
+
+    /// Call a method in process. Streaming methods are refused.
     pub fn call(&self, caller: Caller, method: &str, params: Value) -> Result<Value, RpcError> {
         let ctx = Ctx {
             caller,
             kernel: self,
+            stream: None,
         };
         self.table.call(&ctx, method, params)
     }
 
     /// Answer one wire message. `None` for a notification, which gets no
-    /// answer even when it fails.
-    pub fn handle(&self, caller: Caller, text: &str) -> Option<Value> {
+    /// answer even when it fails. A streaming method leaves its stream in
+    /// `stream` for the connection to forward after it sends the answer.
+    pub fn handle(
+        &self,
+        caller: Caller,
+        text: &str,
+        stream: Option<&events::StreamSlot>,
+    ) -> Option<Value> {
         let request = match rpc::parse_request(text) {
             Ok(request) => request,
             Err(bad) => return Some(rpc::response_err(bad.id.as_ref(), &bad.error)),
@@ -85,12 +219,76 @@ impl Kernel {
         let ctx = Ctx {
             caller,
             kernel: self,
+            stream,
         };
         let outcome = self.table.call(&ctx, &request.method, request.params);
-        let id = request.id?;
+        let Some(id) = request.id else {
+            // A notification cannot receive a stream either.
+            if let Some(slot) = stream {
+                slot.take();
+            }
+            return None;
+        };
         Some(match outcome {
             Ok(result) => rpc::response_ok(&id, &result),
             Err(error) => rpc::response_err(Some(&id), &error),
         })
     }
+}
+
+fn last_seq(conn: &Connection) -> Result<u64, RpcError> {
+    let seq: i64 = conn.query_row("SELECT coalesce(max(seq), 0) FROM events", [], |r| r.get(0))?;
+    Ok(u64::try_from(seq).unwrap_or_default())
+}
+
+fn all_migrations(table: &MethodTable) -> Vec<Migration> {
+    events::MIGRATIONS
+        .iter()
+        .chain(table.migrations())
+        .copied()
+        .collect()
+}
+
+/// `events.subscribe`, whose result is the snapshot every module declared.
+fn add_subscribe(table: &mut MethodTable) {
+    let mut properties = Map::new();
+    properties.insert(
+        "seq".into(),
+        json!({
+            "type": "integer",
+            "minimum": 0,
+            "description": "The last event the snapshot includes."
+        }),
+    );
+    let mut required = vec![Value::from("seq")];
+    for part in table.snapshot_parts() {
+        properties.insert(part.name.into(), part.schema.clone());
+        required.push(part.name.into());
+    }
+    let mut def = method(
+        "events.subscribe",
+        "Follow every change: a snapshot now, then each event in order.\n\n\
+         Answers with the snapshot and its `seq`. Then sends `event` notifications in \
+         `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far \
+         behind; after `missed`, subscribe again for a fresh snapshot.",
+        |ctx, _: SubscribeParams| {
+            let slot = ctx.stream.ok_or_else(|| {
+                RpcError::new(
+                    ErrorKind::Unavailable,
+                    "this transport cannot stream events",
+                )
+                .hint("Subscribe over the socket, `dispatch-core connect`, or a WebSocket.")
+            })?;
+            let sub = ctx.kernel.subscribe()?;
+            let snapshot = sub.snapshot.clone();
+            slot.put(sub);
+            Ok(snapshot)
+        },
+    );
+    def.result = json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+    });
+    table.add(def);
 }

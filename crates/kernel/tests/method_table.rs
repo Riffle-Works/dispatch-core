@@ -1,5 +1,6 @@
 //! Step 3: one declaration makes a method callable, documented and a command.
 
+use kernel::events::EventConfig;
 use kernel::methods::{Caller, MethodTable, Transport, method};
 use kernel::rpc::RpcError;
 use kernel::{CoreInfo, Kernel, cli, schema};
@@ -48,12 +49,12 @@ fn kernel() -> Kernel {
         version: "0".into(),
         session: "t".into(),
     };
-    Kernel::in_memory(info, table).unwrap()
+    Kernel::in_memory(info, table, EventConfig::default()).unwrap()
 }
 
 fn wire(kernel: &Kernel, text: &str) -> Value {
     kernel
-        .handle(Caller::new(Transport::InProcess), text)
+        .handle(Caller::new(Transport::InProcess), text, None)
         .expect("an answer")
 }
 
@@ -74,6 +75,10 @@ fn a_declared_method_is_callable() {
 fn a_declared_method_is_in_the_schema() {
     let doc = schema::openrpc("test", kernel().table());
     let m = &doc["methods"][0];
+    assert_eq!(
+        doc["methods"][1]["name"], "events.subscribe",
+        "the kernel's own method"
+    );
     assert_eq!(m["name"], "echo.say");
     assert_eq!(m["summary"], "Say something back.");
     let params = m["params"].as_array().unwrap();
@@ -107,7 +112,12 @@ fn a_declared_method_is_a_cli_command() {
     assert!(
         cli::help(def, "dispatch-core").contains("<text>           required. What to say back.")
     );
-    assert!(cli::list(k.table(), "dispatch-core").contains("echo say  Say something back."));
+    let list = cli::list(k.table(), "dispatch-core");
+    assert!(
+        list.lines()
+            .any(|l| l.contains("dispatch-core echo say ") && l.ends_with("  Say something back.")),
+        "{list}"
+    );
 }
 
 #[test]
@@ -160,6 +170,7 @@ fn a_notification_gets_no_answer() {
     let none = k.handle(
         Caller::new(Transport::InProcess),
         r#"{"jsonrpc":"2.0","method":"echo.say","params":{"text":"hi"}}"#,
+        None,
     );
     assert_eq!(none, None);
 }

@@ -1,13 +1,14 @@
 //! The kernel: everything a Dispatch core and a Dispatch server share.
 
 pub mod cli;
+pub mod events;
 mod kernel;
 pub mod methods;
 pub mod rpc;
 pub mod schema;
 pub mod store;
 
-pub use kernel::{CoreInfo, Kernel};
+pub use kernel::{CoreInfo, Kernel, Write};
 
 /// The kernel's version, which is the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
