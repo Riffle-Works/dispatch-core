@@ -5,6 +5,8 @@
 use std::collections::VecDeque;
 use std::num::NonZeroU16;
 
+use crate::status::Report;
+
 /// Lines of history kept above the screen.
 const SCROLLBACK: usize = 10_000;
 /// Raw output kept, to save when the program ends and replay later.
@@ -17,11 +19,19 @@ pub struct Hooks {
     /// The program asked for focus reports (`CSI ? 1004 h`), which `vt100`
     /// does not track itself.
     pub focus_reports: bool,
+    /// Status reports (OSC 7501) not yet taken.
+    pub reports: Vec<Report>,
 }
 
 impl vt100::Callbacks for Hooks {
     fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
         self.title = String::from_utf8_lossy(title).into_owned();
+    }
+
+    fn unhandled_osc(&mut self, _: &mut vt100::Screen, params: &[&[u8]]) {
+        if let Some(report) = crate::status::from_osc(params) {
+            self.reports.push(report);
+        }
     }
 
     fn unhandled_csi(
@@ -100,6 +110,11 @@ impl Screen {
 
     pub fn title(&self) -> &str {
         &self.parser.callbacks().title
+    }
+
+    /// Status reports seen since the last call, oldest first.
+    pub fn take_reports(&mut self) -> Vec<Report> {
+        std::mem::take(&mut self.parser.callbacks_mut().reports)
     }
 
     pub fn focus_reports(&self) -> bool {

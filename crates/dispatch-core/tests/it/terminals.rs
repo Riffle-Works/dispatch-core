@@ -169,3 +169,30 @@ fn text_sent_to_a_shell_appears_in_what_is_read_back() {
     let plain = session.run(&["terminal", "read", &id]);
     assert!(String::from_utf8_lossy(&plain.stdout).contains("hello-42"));
 }
+
+#[test]
+fn a_program_that_prints_blocked_shows_as_blocked_and_one_that_prints_nothing_has_no_status() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    // "Apply?" in base64, as the protocol carries messages.
+    let blocked = session.run_json(&[
+        "terminal",
+        "run",
+        r"printf '\033]7501;state=blocked:kind=permission:msg=QXBwbHk/\033\\'; exec sleep 1000",
+    ]);
+    let quiet = session.run_json(&["terminal", "run", "exec sleep 1000"]);
+    let blocked_id = blocked["id"].as_str().unwrap().to_owned();
+    wait_for(|| !terminal(&session, &blocked_id)["status"].is_null());
+    let status = &terminal(&session, &blocked_id)["status"];
+    assert_eq!(status["state"], "blocked");
+    assert_eq!(status["kind"], "permission");
+    assert_eq!(status["message"], "Apply?");
+    assert!(terminal(&session, quiet["id"].as_str().unwrap())["status"].is_null());
+
+    // What was reported is kept across a core restart.
+    session.run_json(&["core", "restart"]);
+    assert_eq!(
+        terminal(&session, &blocked_id)["status"]["state"],
+        "blocked"
+    );
+}

@@ -16,6 +16,7 @@ pub mod link;
 mod platform;
 mod runtime;
 mod screen;
+pub mod status;
 pub mod store;
 mod text;
 mod viewer;

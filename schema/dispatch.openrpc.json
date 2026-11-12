@@ -244,6 +244,85 @@
                       "null"
                     ],
                     "format": "int64"
+                  },
+                  "status": {
+                    "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "What a program says it is doing.",
+                        "oneOf": [
+                          {
+                            "description": "It is running.",
+                            "type": "string",
+                            "const": "working"
+                          },
+                          {
+                            "description": "It needs a person.",
+                            "type": "string",
+                            "const": "blocked"
+                          },
+                          {
+                            "description": "It finished and nobody has looked yet.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It is waiting for input.",
+                            "type": "string",
+                            "const": "idle"
+                          },
+                          {
+                            "description": "It stopped on a failure.",
+                            "type": "string",
+                            "const": "error"
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "description": "What it is blocked on, when blocked and it said.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "permission",
+                          "question",
+                          "auth",
+                          null
+                        ]
+                      },
+                      "progress": {
+                        "description": "0 to 100, when it said.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "uint8",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "message": {
+                        "description": "A short message, when it said.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "app": {
+                        "description": "The program's name for itself, such as `claude-code`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ]
                   }
                 },
                 "required": [
@@ -784,6 +863,85 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
             }
           },
           "required": [
@@ -990,6 +1148,85 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
             }
           },
           "required": [
@@ -1133,6 +1370,85 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
             }
           },
           "required": [
@@ -1273,6 +1589,85 @@
                       "null"
                     ],
                     "format": "int64"
+                  },
+                  "status": {
+                    "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "What a program says it is doing.",
+                        "oneOf": [
+                          {
+                            "description": "It is running.",
+                            "type": "string",
+                            "const": "working"
+                          },
+                          {
+                            "description": "It needs a person.",
+                            "type": "string",
+                            "const": "blocked"
+                          },
+                          {
+                            "description": "It finished and nobody has looked yet.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It is waiting for input.",
+                            "type": "string",
+                            "const": "idle"
+                          },
+                          {
+                            "description": "It stopped on a failure.",
+                            "type": "string",
+                            "const": "error"
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "description": "What it is blocked on, when blocked and it said.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "permission",
+                          "question",
+                          "auth",
+                          null
+                        ]
+                      },
+                      "progress": {
+                        "description": "0 to 100, when it said.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "uint8",
+                        "minimum": 0,
+                        "maximum": 255
+                      },
+                      "message": {
+                        "description": "A short message, when it said.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "app": {
+                        "description": "The program's name for itself, such as `claude-code`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ]
                   }
                 },
                 "required": [
@@ -1534,6 +1929,85 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
             }
           },
           "required": [
@@ -1799,6 +2273,85 @@
                 "null"
               ],
               "format": "int64"
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
             }
           },
           "required": [
@@ -2050,6 +2603,85 @@
                   "null"
                 ],
                 "format": "int64"
+              },
+              "status": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "state": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "working",
+                        "description": "It is running."
+                      },
+                      {
+                        "type": "string",
+                        "const": "blocked",
+                        "description": "It needs a person."
+                      },
+                      {
+                        "type": "string",
+                        "const": "done",
+                        "description": "It finished and nobody has looked yet."
+                      },
+                      {
+                        "type": "string",
+                        "const": "idle",
+                        "description": "It is waiting for input."
+                      },
+                      {
+                        "type": "string",
+                        "const": "error",
+                        "description": "It stopped on a failure."
+                      }
+                    ],
+                    "description": "What a program says it is doing."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "permission",
+                      "question",
+                      "auth",
+                      null
+                    ],
+                    "description": "What it is blocked on, when blocked and it said."
+                  },
+                  "progress": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint8",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "0 to 100, when it said."
+                  },
+                  "message": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A short message, when it said."
+                  },
+                  "app": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The program's name for itself, such as `claude-code`."
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
               }
             },
             "required": [
@@ -2188,6 +2820,85 @@
                   "null"
                 ],
                 "format": "int64"
+              },
+              "status": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "state": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "working",
+                        "description": "It is running."
+                      },
+                      {
+                        "type": "string",
+                        "const": "blocked",
+                        "description": "It needs a person."
+                      },
+                      {
+                        "type": "string",
+                        "const": "done",
+                        "description": "It finished and nobody has looked yet."
+                      },
+                      {
+                        "type": "string",
+                        "const": "idle",
+                        "description": "It is waiting for input."
+                      },
+                      {
+                        "type": "string",
+                        "const": "error",
+                        "description": "It stopped on a failure."
+                      }
+                    ],
+                    "description": "What a program says it is doing."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "permission",
+                      "question",
+                      "auth",
+                      null
+                    ],
+                    "description": "What it is blocked on, when blocked and it said."
+                  },
+                  "progress": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint8",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "0 to 100, when it said."
+                  },
+                  "message": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A short message, when it said."
+                  },
+                  "app": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The program's name for itself, such as `claude-code`."
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
               }
             },
             "required": [
@@ -2345,6 +3056,85 @@
                   "null"
                 ],
                 "format": "int64"
+              },
+              "status": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "state": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "working",
+                        "description": "It is running."
+                      },
+                      {
+                        "type": "string",
+                        "const": "blocked",
+                        "description": "It needs a person."
+                      },
+                      {
+                        "type": "string",
+                        "const": "done",
+                        "description": "It finished and nobody has looked yet."
+                      },
+                      {
+                        "type": "string",
+                        "const": "idle",
+                        "description": "It is waiting for input."
+                      },
+                      {
+                        "type": "string",
+                        "const": "error",
+                        "description": "It stopped on a failure."
+                      }
+                    ],
+                    "description": "What a program says it is doing."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "permission",
+                      "question",
+                      "auth",
+                      null
+                    ],
+                    "description": "What it is blocked on, when blocked and it said."
+                  },
+                  "progress": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint8",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "0 to 100, when it said."
+                  },
+                  "message": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A short message, when it said."
+                  },
+                  "app": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The program's name for itself, such as `claude-code`."
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
               }
             },
             "required": [

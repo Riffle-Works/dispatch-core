@@ -15,7 +15,8 @@ use crate::frame::{Exit, Spec};
 use crate::link::{ConnectError, FromHolder, Link, Opening};
 use crate::platform::{self, Stream};
 use crate::screen::Screen;
-use crate::store::{self, New, Reason, Terminal};
+use crate::status::Report;
+use crate::store::{self, New, Reason, State, Terminal};
 use crate::viewer::Close;
 use crate::{blocking, events, holder};
 
@@ -51,12 +52,13 @@ impl Live {
 
     /// Program output: into the screen, then to every viewer, under the
     /// screen's lock so a repaint never misses or repeats bytes.
-    fn output(&self, bytes: &[u8]) {
+    fn output(&self, bytes: &[u8]) -> Vec<Report> {
         let mut screen = self.screen();
         screen.feed(bytes);
         for viewer in self.viewers().iter() {
             viewer.push(bytes);
         }
+        screen.take_reports()
     }
 
     pub fn screen(&self) -> MutexGuard<'_, Screen> {
@@ -261,13 +263,19 @@ impl Terminals {
         let terminals = self.clone();
         let exited = opening.hello.exit;
         std::thread::spawn(move || {
+            // What the kept output said last is the status now.
+            let replayed = live.screen().take_reports();
+            terminals.reported(&live, replayed);
             if let Some(exit) = exited {
                 terminals.ended(&live, Some(exit));
                 return;
             }
             let mut end = None;
             Link::read_from(reader, |msg| match msg {
-                FromHolder::Output(bytes) => live.output(&bytes),
+                FromHolder::Output(bytes) => {
+                    let reports = live.output(&bytes);
+                    terminals.reported(&live, reports);
+                }
                 FromHolder::Exited(exit) => end = Some(Some(exit)),
                 FromHolder::Closed => {
                     if end.is_none() {
@@ -277,6 +285,35 @@ impl Terminals {
             });
             terminals.ended(&live, end.flatten());
         });
+    }
+
+    /// Keep what a program reported last, when it changes what is stored.
+    fn reported(&self, live: &Live, reports: Vec<Report>) {
+        let Some(last) = reports.into_iter().rfind(|r| *r != Report::Ignored) else {
+            return;
+        };
+        let status = match last {
+            Report::Set(status) => Some(status),
+            Report::Clear | Report::Ignored => None,
+        };
+        let Some(kernel) = self.kernel() else { return };
+        let result = kernel.write(|w| {
+            let Some(t) = store::get(w.conn(), &live.id)? else {
+                return Ok(());
+            };
+            if t.status == status || t.state == State::Ended {
+                return Ok(());
+            }
+            store::set_status(w.conn(), &live.id, status.as_ref())?;
+            let t = store::find(w.conn(), &live.id)?;
+            events::changed(w, &t)
+        });
+        if let Err(err) = result {
+            eprintln!(
+                "terminals: record the status of {}: {}",
+                live.id, err.message
+            );
+        }
     }
 
     /// A followed program ended (`exit`), or its holder vanished (`None`).

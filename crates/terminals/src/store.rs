@@ -8,9 +8,12 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "terminals/0001-terminals",
-    sql: "CREATE TABLE terminals (
+use crate::status::Status;
+
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "terminals/0001-terminals",
+        sql: "CREATE TABLE terminals (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               name TEXT,
@@ -24,7 +27,12 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               started_at_ms INTEGER NOT NULL,
               ended_at_ms INTEGER
           );",
-}];
+    },
+    Migration {
+        id: "terminals/0002-status",
+        sql: "ALTER TABLE terminals ADD COLUMN status TEXT;",
+    },
+];
 
 /// Where a terminal is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -77,10 +85,13 @@ pub struct Terminal {
     /// When it started, in milliseconds since the Unix epoch.
     pub started_at_ms: i64,
     pub ended_at_ms: Option<i64>,
+    /// What the program last reported through the status signal (OSC
+    /// 7501), while it runs. `null` when it reported nothing.
+    pub status: Option<Status>,
 }
 
-const COLUMNS: &str =
-    "id, name, argv, cwd, pid, state, reason, exit_code, keep, started_at_ms, ended_at_ms";
+const COLUMNS: &str = "id, name, argv, cwd, pid, state, reason, exit_code, keep, started_at_ms, \
+                       ended_at_ms, status";
 
 fn text<T: Serialize>(value: &T) -> String {
     serde_json::to_value(value)
@@ -110,6 +121,9 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Terminal> {
         keep: row.get(8)?,
         started_at_ms: row.get(9)?,
         ended_at_ms: row.get(10)?,
+        status: row
+            .get::<_, Option<String>>(11)?
+            .and_then(|s| serde_json::from_str(&s).ok()),
     })
 }
 
@@ -223,7 +237,7 @@ pub fn set_ended(
 ) -> Result<(), RpcError> {
     conn.execute(
         "UPDATE terminals SET state = 'ended', pid = NULL, reason = ?2, exit_code = ?3,
-             ended_at_ms = ?4 WHERE id = ?1",
+             ended_at_ms = ?4, status = NULL WHERE id = ?1",
         (id, text(&reason), exit_code, now_ms),
     )?;
     Ok(())
@@ -234,6 +248,12 @@ pub fn set_argv(conn: &Connection, id: &str, argv: &[String]) -> Result<(), RpcE
         "UPDATE terminals SET argv = ?2 WHERE id = ?1",
         (id, serde_json::to_string(argv).unwrap_or_default()),
     )?;
+    Ok(())
+}
+
+pub fn set_status(conn: &Connection, id: &str, status: Option<&Status>) -> Result<(), RpcError> {
+    let json = status.map(|s| serde_json::to_string(s).unwrap_or_default());
+    conn.execute("UPDATE terminals SET status = ?2 WHERE id = ?1", (id, json))?;
     Ok(())
 }
 

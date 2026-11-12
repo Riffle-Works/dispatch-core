@@ -218,7 +218,10 @@ pub(crate) fn line(t: &Value) -> String {
                 .map(|c| format!(", code {c}"))
                 .unwrap_or_default()
         ),
-        Some(state) => format!("{state}, pid {}", t["pid"]),
+        Some(state) => match t["status"]["state"].as_str() {
+            Some(status) => format!("{state} [{status}], pid {}", t["pid"]),
+            None => format!("{state}, pid {}", t["pid"]),
+        },
         None => "?".into(),
     };
     let argv: Vec<&str> = t["argv"]
