@@ -1,6 +1,6 @@
 # Dispatch core, phase 12: the Overseer agent — plan
 
-2026-11-12. Status: **in progress** — steps 2, 4, 6 (storage) and 10 built; the rest wait on phase 4 (runs) and phase 7 (the server). Phase 12 of
+2026-11-12. Status: **in progress** — steps 2, 4, 6 (storage), 7 (the core's side) and 10 built; the rest wait on phase 4 (runs) and phase 7 (the server). Phase 12 of
 [the design](../spec.md). Needs phase 7 for teams; the
 single-machine parts need only phase 4.
 
@@ -66,6 +66,11 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 - **Step 6, grants**: `overseer.grant`, `overseer.grants`,
   `overseer.revoke`, stored per machine with an end time. Checking a grant
   before acting lands with step 5.
+- **Step 7, willing to lead** (the core's side): `overseer.willing` and
+  `overseer.status`; a core that is off or unwilling refuses to be named.
+  The server reading it to choose comes with step 8.
+- Runs reach docs, memory and these reads through their own session; see
+  `open_to_runs` in `methods/mod.rs`.
 - `overseer.lead` lets a person (or, later, the server) name the lead.
   Test: `tests/it/overseer.rs`.
 
