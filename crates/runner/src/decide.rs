@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::model::Run;
+use crate::model::{Phase, Run};
 use crate::policy::{self, Call, Decision, GateKind, Stage};
 use crate::runtime::Runner;
 
@@ -22,7 +22,7 @@ pub(crate) struct DecideParams {
     /// Its input, as the agent sent it.
     #[serde(default)]
     input: Value,
-    /// `hook` (before every call: only the floor and declared files) or
+    /// `hook` (before every call: only the floor and the worktree) or
     /// `approval` (the agent asked).
     stage: String,
     /// A gate this call is waiting on: the decision once it is answered.
@@ -40,8 +40,9 @@ pub struct Decided {
     pub gate: Option<String>,
 }
 
-/// A scope grant settles where a call may write, not whether the tool may
-/// run: before the call it leaves the decision to the agent's own flow.
+/// A scope grant (a write outside the worktree a person allowed) settles
+/// where a call may write, not whether the tool may run: before the call it
+/// leaves the decision to the agent's own flow.
 fn granted(stage: Stage) -> Decided {
     match stage {
         Stage::Hook => decided("pass", None, None),
@@ -57,15 +58,23 @@ fn decided(decision: &str, reason: Option<String>, gate: Option<String>) -> Deci
     }
 }
 
-/// Widen the run's claim to `paths` and remember them.
+/// Widen the run's claim to `paths` a person granted and remember them. A
+/// board that will not take it is logged; the grant stands.
 fn widen(runner: &Runner, ctx: &Ctx<'_>, run: &Run, paths: &[String]) -> Result<(), RpcError> {
     let mut writes = run.writes.clone();
     writes.extend(paths.iter().filter(|p| !run.writes.contains(p)).cloned());
-    runner.op(
+    if let Err(err) = runner.op(
         ctx.kernel,
         "task.claim",
         json!({ "project": run.project, "id": run.task, "holder": run.id, "writes": writes }),
-    )?;
+    ) {
+        runner.log(
+            ctx.kernel,
+            &run.id,
+            "approval",
+            &format!("the task's claim could not grow: {}", err.message),
+        )?;
+    }
     runner.update(ctx.kernel, &run.id, |r| {
         r.writes = writes;
         Ok(())
@@ -76,14 +85,6 @@ fn widen(runner: &Runner, ctx: &Ctx<'_>, run: &Run, paths: &[String]) -> Result<
         "approval",
         &format!("may now also write {}", paths.join(", ")),
     )
-}
-
-/// A grant the board refused (another claim holds those files): the call
-/// is denied, saying why.
-fn refused_widen(runner: &Runner, ctx: &Ctx<'_>, run: &Run, err: &RpcError) -> Decided {
-    let why = format!("the task's claim could not grow: {}", err.message);
-    let _ = runner.log(ctx.kernel, &run.id, "approval", &why);
-    decided("deny", Some(why), None)
 }
 
 /// The decision once the gate a call waited on is answered.
@@ -128,10 +129,8 @@ fn answered(
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect();
-            match widen(runner, ctx, run, &paths) {
-                Ok(()) => Ok(granted(stage)),
-                Err(err) => Ok(refused_widen(runner, ctx, run, &err)),
-            }
+            widen(runner, ctx, run, &paths)?;
+            Ok(granted(stage))
         }
         _ => Ok(decided(
             "deny",
@@ -182,11 +181,18 @@ pub(crate) fn decide(
         phase,
         mode: run.mode,
         worktree: &root,
-        writes: &run.writes,
         approved: &run.approved_tools,
         rung,
     };
-    match policy::decide(&call) {
+    let decision = policy::decide(&call);
+    // Declared files are advisory: a write they do not cover, once it may
+    // go ahead, is recorded onto the task. One a person is asked about is
+    // recorded when the run's diff is known.
+    if phase != Phase::Review && matches!(decision, Decision::Allow | Decision::Pass) {
+        let wrote = policy::written(&p.tool, &input, &root);
+        crate::scope::record(runner, ctx.kernel, &run, &wrote);
+    }
+    match decision {
         Decision::Allow => Ok(decided("allow", None, None)),
         Decision::Pass => Ok(decided("pass", None, None)),
         Decision::Deny(why) => {
@@ -198,10 +204,6 @@ pub(crate) fn decide(
             )?;
             Ok(decided("deny", Some(why), None))
         }
-        Decision::Widen(paths) => match widen(runner, ctx, &run, &paths) {
-            Ok(()) => Ok(granted(stage)),
-            Err(err) => Ok(refused_widen(runner, ctx, &run, &err)),
-        },
         Decision::Gate { kind, body, data } => {
             let ty = match kind {
                 GateKind::ToolApproval => "tool-approval",

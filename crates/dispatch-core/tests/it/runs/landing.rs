@@ -207,10 +207,10 @@ fn two_finished_runs_touching_one_file_land_in_order() {
     );
     let landed_a = repo.log_text(&a);
     assert!(landed_a.contains("[merge] landed"), "{landed_a}");
-    let findings = repo.task_view(&t1)["records"].to_string();
-    assert!(
-        findings.contains("1 file changed outside declared writes"),
-        "{findings}"
+    assert_eq!(
+        repo.task_view(&t1)["fields"]["writes"],
+        json!(["README.md"]),
+        "a task that declared nothing declares what it wrote"
     );
 }
 

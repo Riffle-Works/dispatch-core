@@ -1670,7 +1670,7 @@ Allows, denies, has no opinion, or asks a person through a gate and answers `wai
 Inputs:
   --tool           required. The tool, as the agent names it (`Bash`, `Write`, `codex.fileChange`).
   --input          optional. Its input, as the agent sent it.
-  --stage          required. `hook` (before every call: only the floor and declared files) or `approval` (the agent asked).
+  --stage          required. `hook` (before every call: only the floor and the worktree) or `approval` (the agent asked).
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
 
 Calls `run.decide`. Add --json for the raw result.

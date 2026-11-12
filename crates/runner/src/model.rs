@@ -76,7 +76,7 @@ pub enum Adapter {
 pub enum Mode {
     /// Every call the agent asks about goes to a person.
     Manual,
-    /// Edits inside the declared files are allowed; other asks go to a person.
+    /// Edits in the worktree are allowed; other asks go to a person.
     AcceptEdits,
     /// Nothing is asked, except what the floor holds (force-push, publish).
     BypassPermissions,
@@ -133,8 +133,9 @@ pub struct Run {
     pub turns: u32,
     pub tokens: u64,
     pub caps: Caps,
-    /// The files the run may write: the task's declared files, plus any a
-    /// person granted since. Empty: the task declared none.
+    /// The files the run is expected to write: the task's declared files,
+    /// plus every file it has written since that they did not cover.
+    /// Advisory: they show other tasks where merges may conflict.
     pub writes: Vec<String>,
     /// Why the run stopped, failed or went to a person.
     pub reason: Option<String>,

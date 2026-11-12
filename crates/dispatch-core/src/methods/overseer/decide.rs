@@ -1,6 +1,6 @@
 //! `overseer.decide`: the Overseer's own tool calls (Claude Code's hook and
 //! prompt tool, Codex's approval requests), decided by the runner's policy
-//! as a run in manual mode with no declared files would be. Only an exact
+//! as a run in manual mode would be. Only an exact
 //! list of its Dispatch tools is allowed outright: the ones that read, and
 //! `overseer_act`, which asks its person (or checks a grant) inside the
 //! core, so asking here too would ask twice and make grants useless.
@@ -146,7 +146,6 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
         phase: Phase::Work,
         mode: Mode::Manual,
         worktree: &dir,
-        writes: &[],
         approved: &approved,
         rung: 0,
     };
@@ -157,11 +156,6 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
             note(ctx, &c, &format!("{}: denied, {why}", p.tool))?;
             Ok(decided("deny", Some(why), None))
         }
-        Decision::Widen(_) => Ok(decided(
-            "deny",
-            Some("the Overseer declares no files to widen".into()),
-            None,
-        )),
         Decision::Gate { kind, body, data } => {
             let ty = match kind {
                 GateKind::ToolApproval => "tool-approval",

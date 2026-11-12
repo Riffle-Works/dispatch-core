@@ -2,8 +2,10 @@
 //!
 //! The same decision answers Claude Code's `PreToolUse` hook (which sees
 //! every call), its permission prompt tool, and Codex's approval requests.
-//! The floor and the declared files are checked at every stage; the mode
-//! and the autonomy rung only decide calls the agent asked about.
+//! The floor and the worktree are checked at every stage; the mode and the
+//! autonomy rung only decide calls the agent asked about. The task's
+//! declared files decide nothing: they are advisory, and a write outside
+//! them is recorded onto the task (`scope`), never held.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -14,7 +16,7 @@ use crate::model::{Mode, Phase};
 /// Where the question comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
-    /// Before every call (Claude's hook): only the floor and scope.
+    /// Before every call (Claude's hook): only the floor and the worktree.
     Hook,
     /// The agent asked for permission (Claude's prompt tool, Codex).
     Approval,
@@ -29,8 +31,6 @@ pub struct Call<'a> {
     pub phase: Phase,
     pub mode: Mode,
     pub worktree: &'a Path,
-    /// The task's declared files. Empty: nothing is held for scope.
-    pub writes: &'a [String],
     /// Tools a person approved for the rest of the run.
     pub approved: &'a [String],
     pub rung: u8,
@@ -50,9 +50,6 @@ pub enum Decision {
     Deny(String),
     /// No opinion: the agent's own permission flow decides.
     Pass,
-    /// Allow, and widen the claim to these paths first (an auto-granted
-    /// scope request).
-    Widen(Vec<String>),
     /// Ask a person, with this question and the gate's data.
     Gate {
         kind: GateKind,
@@ -130,6 +127,18 @@ pub fn relative(root: &Path, path: &str) -> Option<String> {
     Some(parts[root_parts.len()..].join("/"))
 }
 
+/// The files inside `worktree` a write call names, relative to it. Empty
+/// for a call that writes nothing.
+pub fn written(tool: &str, input: &Value, worktree: &Path) -> Vec<String> {
+    if !WRITE_TOOLS.contains(&tool) {
+        return Vec::new();
+    }
+    paths_of(input)
+        .iter()
+        .filter_map(|p| relative(worktree, p))
+        .collect()
+}
+
 /// Whether a declared `writes` list covers `file`.
 pub fn covered(writes: &[String], file: &str) -> bool {
     !home::paths::overlapping(writes, &[file.to_owned()]).is_empty()
@@ -166,18 +175,10 @@ pub fn decide(c: &Call<'_>) -> Decision {
         }
     }
     if writes {
-        let named = paths_of(c.input);
-        let mut outside = Vec::new();
-        let mut undeclared = Vec::new();
-        for p in &named {
-            match relative(c.worktree, p) {
-                None => outside.push(p.clone()),
-                Some(rel) if !c.writes.is_empty() && !covered(c.writes, &rel) => {
-                    undeclared.push(rel);
-                }
-                Some(_) => {}
-            }
-        }
+        let outside: Vec<String> = paths_of(c.input)
+            .into_iter()
+            .filter(|p| relative(c.worktree, p).is_none())
+            .collect();
         if !outside.is_empty() {
             return gate(
                 GateKind::Scope,
@@ -186,19 +187,6 @@ pub fn decide(c: &Call<'_>) -> Decision {
                     outside.join(", ")
                 ),
                 &json!({ "paths": outside, "reason": "outside the run's worktree" }),
-            );
-        }
-        if !undeclared.is_empty() {
-            if c.rung >= 2 {
-                return Decision::Widen(undeclared);
-            }
-            return gate(
-                GateKind::Scope,
-                format!(
-                    "The agent wants to write outside the task's declared files: {}",
-                    undeclared.join(", ")
-                ),
-                &json!({ "paths": undeclared, "reason": "not in the task's declared files" }),
             );
         }
     }
@@ -227,7 +215,7 @@ pub fn decide(c: &Call<'_>) -> Decision {
 mod tests {
     use super::*;
 
-    fn call<'a>(tool: &'a str, input: &'a Value, stage: Stage, writes: &'a [String]) -> Call<'a> {
+    fn call<'a>(tool: &'a str, input: &'a Value, stage: Stage) -> Call<'a> {
         Call {
             tool,
             input,
@@ -235,7 +223,6 @@ mod tests {
             phase: Phase::Work,
             mode: Mode::Manual,
             worktree: Path::new("/w/r-1"),
-            writes,
             approved: &[],
             rung: 1,
         }
@@ -254,30 +241,34 @@ mod tests {
     }
 
     #[test]
-    fn a_write_outside_the_declared_files_is_held() {
-        let writes = vec!["src/**".to_owned()];
-        let inside = json!({ "file_path": "/w/r-1/src/a.rs", "content": "" });
-        let outside = json!({ "file_path": "/w/r-1/README.md", "content": "" });
+    fn a_write_anywhere_in_the_worktree_is_never_held() {
+        let inside = json!({ "file_path": "/w/r-1/README.md", "content": "" });
+        assert_eq!(decide(&call("Write", &inside, Stage::Hook)), Decision::Pass);
+        let mut asked = call("Write", &inside, Stage::Approval);
+        asked.mode = Mode::AcceptEdits;
+        assert_eq!(decide(&asked), Decision::Allow);
         assert_eq!(
-            decide(&call("Write", &inside, Stage::Hook, &writes)),
-            Decision::Pass
+            written("Write", &inside, Path::new("/w/r-1")),
+            vec!["README.md".to_owned()]
         );
+        assert_eq!(
+            written("Bash", &json!({ "command": "ls" }), Path::new("/w/r-1")),
+            Vec::<String>::new()
+        );
+        let away = json!({ "file_path": "/etc/hosts", "content": "" });
         assert!(matches!(
-            decide(&call("Write", &outside, Stage::Hook, &writes)),
+            decide(&call("Write", &away, Stage::Hook)),
             Decision::Gate {
                 kind: GateKind::Scope,
                 ..
             }
         ));
-        let mut c = call("Write", &outside, Stage::Hook, &writes);
-        c.rung = 2;
-        assert_eq!(decide(&c), Decision::Widen(vec!["README.md".into()]));
     }
 
     #[test]
     fn the_floor_holds_at_every_mode_and_rung() {
         let push = json!({ "command": "git push --force" });
-        let mut c = call("Bash", &push, Stage::Hook, &[]);
+        let mut c = call("Bash", &push, Stage::Hook);
         c.mode = Mode::BypassPermissions;
         c.rung = 4;
         assert!(matches!(
@@ -293,15 +284,15 @@ mod tests {
     fn modes_and_rungs_decide_what_was_asked() {
         let ls = json!({ "command": "ls" });
         assert!(matches!(
-            decide(&call("Bash", &ls, Stage::Approval, &[])),
+            decide(&call("Bash", &ls, Stage::Approval)),
             Decision::Gate { .. }
         ));
-        assert_eq!(decide(&call("Bash", &ls, Stage::Hook, &[])), Decision::Pass);
-        let mut c = call("Bash", &ls, Stage::Approval, &[]);
+        assert_eq!(decide(&call("Bash", &ls, Stage::Hook)), Decision::Pass);
+        let mut c = call("Bash", &ls, Stage::Approval);
         c.approved = &[];
         c.rung = 3;
         assert_eq!(decide(&c), Decision::Allow);
-        let mut r = call("Write", &ls, Stage::Hook, &[]);
+        let mut r = call("Write", &ls, Stage::Hook);
         r.phase = Phase::Review;
         assert!(matches!(decide(&r), Decision::Deny(_)));
     }

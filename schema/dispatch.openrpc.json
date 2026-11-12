@@ -4492,7 +4492,7 @@
                         "const": "manual"
                       },
                       {
-                        "description": "Edits inside the declared files are allowed; other asks go to a person.",
+                        "description": "Edits in the worktree are allowed; other asks go to a person.",
                         "type": "string",
                         "const": "acceptEdits"
                       },
@@ -4678,7 +4678,7 @@
                     }
                   },
                   "writes": {
-                    "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none.",
+                    "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -5616,7 +5616,7 @@
               {
                 "type": "string",
                 "const": "scope",
-                "description": "Writing outside the declared files: `paths` and `reason`."
+                "description": "Writing outside the run's worktree: `paths` and `reason`. A task's\ndeclared files never raise one; they are advisory."
               },
               {
                 "type": "string",
@@ -12477,7 +12477,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -14412,7 +14412,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`hook` (before every call: only the floor and declared files) or\n`approval` (the agent asked)."
+            "description": "`hook` (before every call: only the floor and the worktree) or\n`approval` (the agent asked)."
           }
         },
         {
@@ -14543,7 +14543,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -14732,7 +14732,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -15092,7 +15092,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -15281,7 +15281,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -15635,7 +15635,7 @@
                     {
                       "type": "string",
                       "const": "acceptEdits",
-                      "description": "Edits inside the declared files are allowed; other asks go to a person."
+                      "description": "Edits in the worktree are allowed; other asks go to a person."
                     },
                     {
                       "type": "string",
@@ -15824,7 +15824,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                  "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
                 },
                 "reason": {
                   "type": [
@@ -16166,7 +16166,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -16311,7 +16311,7 @@
                         "const": "manual"
                       },
                       {
-                        "description": "Edits inside the declared files are allowed; other asks go to a person.",
+                        "description": "Edits in the worktree are allowed; other asks go to a person.",
                         "type": "string",
                         "const": "acceptEdits"
                       },
@@ -16497,7 +16497,7 @@
                     }
                   },
                   "writes": {
-                    "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none.",
+                    "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -16969,7 +16969,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -17158,7 +17158,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -17641,7 +17641,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -17758,7 +17758,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -17947,7 +17947,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -18307,7 +18307,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -18496,7 +18496,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -26534,7 +26534,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -26723,7 +26723,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
               },
               "reason": {
                 "type": [
@@ -27155,7 +27155,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -27344,7 +27344,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
               },
               "reason": {
                 "type": [

@@ -1,6 +1,6 @@
 //! Steps 7, 8 and 10: a tool call that needs a person parks as a gate and
-//! survives a core restart; writes outside the declared files are held; the
-//! run's log can be followed late.
+//! survives a core restart; writes outside the declared files proceed and
+//! are recorded on the task; the run's log can be followed late.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -68,17 +68,19 @@ fn a_codex_approval_is_a_gate_and_a_denial_reaches_the_agent() {
     assert_eq!(asked["gate"]["data"]["type"], "tool-approval");
     assert_eq!(asked["gate"]["data"]["tool"], "codex.commandExecution");
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
-    // The write outside `made.txt` is a scope question.
+    // The write outside `made.txt` is asked about only because the run is
+    // in manual mode: it is a tool approval, never a scope question.
     let second = repo.wait_run(&id, |r| {
         let s = repo.call("session.get", &json!({ "session": r["session"] }));
         s["waitingOn"].is_string() && s["waitingOn"] != gate.as_str()
     });
-    let scope = repo.call("session.get", &json!({ "session": second["session"] }));
-    let scope = repo.call("gate.get", &json!({ "gate": scope["waitingOn"] }));
-    assert_eq!(scope["gate"]["data"]["type"], "scope", "{scope}");
+    let asked = repo.call("session.get", &json!({ "session": second["session"] }));
+    let asked = repo.call("gate.get", &json!({ "gate": asked["waitingOn"] }));
+    assert_eq!(asked["gate"]["data"]["type"], "tool-approval", "{asked}");
+    assert_eq!(asked["gate"]["data"]["tool"], "codex.fileChange");
     repo.call(
         "gate.answer",
-        &json!({ "gate": scope["gate"]["id"], "choice": "deny" }),
+        &json!({ "gate": asked["gate"]["id"], "choice": "deny" }),
     );
     let run = repo.wait_run(&id, |r| r["state"] != "working");
     let wt = run["worktree"]["path"].as_str().unwrap();
@@ -93,39 +95,43 @@ fn a_codex_approval_is_a_gate_and_a_denial_reaches_the_agent() {
 }
 
 #[test]
-fn a_write_outside_the_declared_files_is_held_until_granted() {
+fn a_write_outside_the_declared_files_proceeds_and_is_recorded_on_the_task() {
     let repo = Repo::new("");
-    let task = repo.task("Edit src", &["src/**"]);
     let script = json!({ "work": [
         { "write": "README.md", "content": "rewritten\n" },
         { "commit": "Touch the readme" },
     ] });
-    let id = repo.start(
-        &task,
-        "claude",
-        &script,
-        &json!({ "mode": "bypassPermissions" }),
-    );
-    let gate = repo.wait_gate(&id);
-    let asked = repo.call("gate.get", &json!({ "gate": gate }));
-    assert_eq!(asked["gate"]["data"]["type"], "scope");
-    assert_eq!(asked["gate"]["data"]["paths"], json!(["README.md"]));
-    let wt = repo.run(&id)["worktree"]["path"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert_eq!(
-        std::fs::read_to_string(Path::new(&wt).join("README.md")).unwrap(),
-        "one\ntwo\nthree\n",
-        "the write was made before anyone granted it"
-    );
-    repo.call("gate.answer", &json!({ "gate": gate, "choice": "grant" }));
-    let run = repo.wait_state(&id, "ready");
-    assert_eq!(run["writes"], json!(["src/**", "README.md"]));
-    assert_eq!(
-        std::fs::read_to_string(Path::new(&wt).join("README.md")).unwrap(),
-        "rewritten\n"
-    );
+    // Claude's hook sees the write as it happens; Codex's run is recorded
+    // once its diff is known.
+    for agent in ["claude", "codex"] {
+        let task = repo.task("Edit src", &["src/**"]);
+        let id = repo.start(
+            &task,
+            agent,
+            &script,
+            &json!({ "mode": "bypassPermissions" }),
+        );
+        let run = repo.wait_state(&id, "ready");
+        assert_eq!(run["writes"], json!(["src/**", "README.md"]), "{agent}");
+        let wt = run["worktree"]["path"].as_str().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(Path::new(wt).join("README.md")).unwrap(),
+            "rewritten\n",
+            "{agent}: the write was made without asking anyone"
+        );
+        let view = repo.task_view(&task);
+        assert_eq!(
+            view["fields"]["writes"],
+            json!(["src/**", "README.md"]),
+            "{agent}: the task declares what the run wrote"
+        );
+        let gates = repo.call("overseer.attention", &json!({}))["gates"].clone();
+        assert_eq!(gates, json!([]), "{agent}: nobody was asked");
+        assert!(
+            repo.log_text(&id).contains("also wrote README.md"),
+            "{agent}"
+        );
+    }
 }
 
 #[test]

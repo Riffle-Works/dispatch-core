@@ -1,7 +1,8 @@
 //! `dispatch-core run-hook`: Claude Code's `PreToolUse` hook in a run.
 //!
 //! It sees every tool call before it runs and asks the core about the floor
-//! and the declared files, waiting for a person when one is asked. It prints
+//! and the worktree, waiting for a person when one is asked. A write outside
+//! the task's declared files is recorded onto the task, never held. It prints
 //! a decision, or nothing to leave the call to Claude Code's own flow.
 
 use std::io::Read;

@@ -1,6 +1,6 @@
 //! Claude Code in its protocol mode: `claude -p` with stream-json in and
 //! out, approvals through Dispatch's MCP as the permission prompt tool, and
-//! a `PreToolUse` hook that holds writes outside the declared files and
+//! a `PreToolUse` hook that holds writes outside the run's worktree and
 //! anything the floor covers. See `docs/decisions/agent-protocols.md`.
 
 use serde_json::{Value, json};
