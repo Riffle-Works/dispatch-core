@@ -7,6 +7,7 @@
 
 pub mod outbox;
 mod pipe;
+mod plain;
 mod sealed;
 pub mod server;
 pub mod worker;
