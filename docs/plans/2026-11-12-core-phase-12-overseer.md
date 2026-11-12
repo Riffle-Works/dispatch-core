@@ -69,8 +69,9 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 - **Step 7, willing to lead** (the core's side): `overseer.willing` and
   `overseer.status`; a core that is off or unwilling refuses to be named.
   The server reading it to choose comes with step 8.
-- Runs reach docs, memory and these reads through their own session; see
-  `open_to_runs` in `methods/mod.rs`.
+- The Overseer's reads span every project, so they stay operator-only until
+  step 1 gives the Overseer's session its own role. A run reaches only its own
+  project's team docs and memory (`open_to_runs` in `methods/mod.rs`).
 - `overseer.lead` lets a person (or, later, the server) name the lead.
   Test: `tests/it/overseer.rs`.
 
