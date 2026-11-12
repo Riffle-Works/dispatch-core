@@ -4,8 +4,10 @@
 //! team is passed over. A device that spoke or went silent is recorded, as
 //! `team devices` shows. A member's removal or a device's sign-out never
 //! changes the signed list by itself: it becomes a departure the operator
-//! decides (`team depart`). The cursor moves past a fact only in the same
-//! write that records it.
+//! decides (`team depart`). The server's naming of a team's lead
+//! (`lead.named`) is recorded as advice; `lead` decides whether this core
+//! claims it. The cursor moves past a fact only in the same write that
+//! records it.
 
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
@@ -32,6 +34,12 @@ pub enum Fact {
         team: String,
         why: String,
         devices: Vec<String>,
+    },
+    /// The server named the key device whose core should lead the team
+    /// (none when no connected core is willing).
+    LeadNamed {
+        team: String,
+        device: Option<String>,
     },
     /// A fact this core does not act on: unknown, or naming no team.
     Other,
@@ -65,6 +73,10 @@ pub fn fact(command: &Value) -> Fact {
             team,
             why: why.to_owned(),
             devices,
+        },
+        Some("lead.named") => Fact::LeadNamed {
+            team,
+            device: command["device"].as_str().map(str::to_owned),
         },
         _ => Fact::Other,
     }
@@ -155,6 +167,10 @@ async fn act(
             }
             advance(w, machine, entry.n)
         }),
+        Fact::LeadNamed { team, device } if holds(kernel, machine, &team)? => kernel.write(|w| {
+            super::lead::record(w, &team, device.as_deref(), entry.n, entry.at_ms)?;
+            advance(w, machine, entry.n)
+        }),
         Fact::Departed { team, why, devices } if holds(kernel, machine, &team)? => {
             let list = sealed::roster(pipe, &team).await?;
             let me = secrets.device()?.id();
@@ -228,8 +244,26 @@ mod tests {
             "a fact naming no team is passed over"
         );
         assert_eq!(
-            fact(&json!({ "kind": "lead.named", "team": "tm-a" })),
-            Fact::Other
+            fact(
+                &json!({ "kind": "lead.named", "team": "tm-a", "device": "k1",
+                          "previous": null })
+            ),
+            Fact::LeadNamed {
+                team: "tm-a".into(),
+                device: Some("k1".into())
+            }
+        );
+        assert_eq!(
+            fact(&json!({ "kind": "lead.named", "team": "tm-a", "device": null })),
+            Fact::LeadNamed {
+                team: "tm-a".into(),
+                device: None
+            }
+        );
+        assert_eq!(
+            fact(&json!({ "kind": "lead.named", "device": "k1" })),
+            Fact::Other,
+            "a naming for no team is passed over"
         );
     }
 }

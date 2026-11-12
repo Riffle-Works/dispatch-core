@@ -1,7 +1,8 @@
 //! A stand-in for a Dispatch server: a WebSocket at `/link` that checks the
 //! device token, answers the methods only a server has (`link.challenge`,
-//! `link.prove`, `server.standing`, `line.hello`) and relays every other
-//! message to a hosting core's `connect`, whose blind home does the rest.
+//! `link.prove`, `server.standing`, `line.hello`, `presence.willing`) and
+//! relays every other message to a hosting core's `connect`, whose blind
+//! home does the rest.
 //! Tests set what it refuses and what its clear line holds.
 
 use std::collections::BTreeMap;
@@ -38,6 +39,8 @@ pub struct State {
     pub refuse_in: BTreeMap<(String, String), Value>,
     /// A machine id to claim when asked `machine.whoami`.
     pub whoami: Option<String>,
+    /// Each `presence.willing`: the team and whether the core was willing.
+    pub willing: Vec<(String, bool)>,
     /// How many times each method was called.
     pub calls: BTreeMap<String, u32>,
 }
@@ -235,6 +238,12 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
             ok(json!({ "bound": device }))
         }
         "server.standing" => ok(s.standing.clone()),
+        "presence.willing" => {
+            let team = params["team"].as_str().unwrap_or_default().to_owned();
+            let willing = params["willing"].as_bool().unwrap_or(false);
+            s.willing.push((team, willing));
+            ok(json!({}))
+        }
         "machine.whoami" if s.whoami.is_some() => ok(json!({ "id": s.whoami })),
         "line.hello" => {
             let after = params["after"].as_u64().unwrap_or(0);

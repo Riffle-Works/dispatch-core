@@ -229,6 +229,8 @@ async fn serve(
     rx: &mut mpsc::UnboundedReceiver<Msg>,
 ) -> RpcError {
     let server = links.servers().contains_key(machine);
+    // What this pipe last told the server of the Overseer's willingness.
+    let mut said = BTreeMap::new();
     loop {
         if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
             && err.kind == ErrorKind::Unavailable
@@ -240,6 +242,14 @@ async fn serve(
             && err.kind == ErrorKind::Unavailable
         {
             return err;
+        }
+        if server {
+            if let Err(err) = super::lead::report(kernel, machine, pipe, &mut said).await
+                && err.kind == ErrorKind::Unavailable
+            {
+                return err;
+            }
+            let _ = super::lead::claim(kernel, homes, &links.secrets(), machine);
         }
         tokio::select! {
             () = tokio::time::sleep(POLL) => {}
