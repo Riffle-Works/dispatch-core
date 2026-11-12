@@ -92,15 +92,15 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 
 | Feature | Today (where) | New | Where in the new system, or why dropped |
 | --- | --- | --- | --- |
-| Review by a second agent; findings with verdicts | `orchestrator/review.ts` | **changed** | Same kind of agent, read-only, shortened rubric (P4 step 11). Not ported: risk-derived checks, dependency scope, evidence section |
+| Review by a second agent; findings with verdicts | `orchestrator/review.ts` | **changed** | Optional (`review: true\|risky`, or `run.review`); its verdict goes in the pull request's description, never a gate ([landing via PRs](plans/2026-11-12-landing-via-prs.md)). Not ported: risk-derived checks, dependency scope, evidence section |
 | Undeclared-write and destructive-write checks | `review.ts` | **kept** | P4 step 11; reports, does not block on its own |
-| Verify steps, again after rebase | `orchestrator/verify.ts` | **kept** | P4 step 12 |
-| Fix loop | `fixLoop.ts` | **changed** | Always runs, cap 5, resumes the same session; escalation ladder not ported (P4 step 13) |
-| Merge queue | `mergeQueue.ts` | **changed** | One worker, oldest dispatched first; queue weights (`QueueWeightsGroup.tsx`) not kept (P4 step 14) |
-| Landing to origin | `originLanding.ts`, `landing.ts` | **changed** | Rebase and push, not squash (P4 step 15) |
-| Open a pull request instead of landing | `run review … pr`, `orchestrator/pr.ts`, `prWorktree.ts` | **kept** | Not built: P4 says "no pull-request path (phase 10)"; P10 built `pr.*` but not this |
-| Milestone branches, land as one `--no-ff` | `milestoneBranch.ts`, `docs/design/milestone-branches.md` | **kept** | `milestone.land` (P4 step 17) |
-| Milestone pull request | `milestone.ts` | **kept** | Not built (P4 step 17) |
+| Verify steps, again after rebase | `orchestrator/verify.ts` | **changed** | The checks: the only automatic step after the agent; no rebase (landing via PRs) |
+| Fix loop | `fixLoop.ts` | **changed** | No loop: failed checks wait; the Overseer sends the agent back (`run.sendBack`, action `send-back`) or brings it to its person. Pull request feedback resumes the agent. No cap, no escalation (landing via PRs) |
+| Merge queue | `mergeQueue.ts` | **dropped on purpose** | GitHub merges; Wyat found the queue too slow and heavy (landing via PRs) |
+| Landing to origin | `originLanding.ts`, `landing.ts` | **changed** | Through a pull request; with no GitHub, `landing.local: true` merges into the base here. Never a push to main (landing via PRs) |
+| Open a pull request instead of landing | `run review … pr`, `orchestrator/pr.ts`, `prWorktree.ts` | **changed** | The only landing: a run whose checks pass opens one; the core watches it (landing via PRs) |
+| Milestone branches, land as one `--no-ff` | `milestoneBranch.ts`, `docs/design/milestone-branches.md` | **changed** | Children's pull requests go into the milestone's branch (`milestone.prs: branch`) or main (`main`); one `--no-ff` only with `landing.local` |
+| Milestone pull request | `milestone.ts` | **kept** | Opened on its own once every child is in, or by `milestone.land` (landing via PRs) |
 | Review repo pull requests; review task per PR | `PrReviewView.tsx`, `prReviewTask.ts`, `githubComments.ts` | **kept** | `pr.list/diff/comment/review`, `--review-pulls` (P10 step 13); app mod P9 step 21 |
 | Landing page (what landed, what the queue kept and why) | `views/LandingView.tsx` | **kept** | No mod named in P9. See gaps |
 | A run's diff | `run diff`, `DiffModal.tsx`, `PierreReviewDiff.tsx` | **kept** | Run view mod (P9 step 14). No `run.diff` method in `commands.md` yet |
@@ -448,4 +448,6 @@ Wyat answered the list above on 2026-11-12. Where he left it to judgment
     decision reminders, `remote forward`, the `worktree` commands, the Draft
     view and the Impact panel (Carto) are dropped. Windows comes later.
 11. **Review, verify and landing** are redesigned, not ported: Wyat did not
-    like the old version. A proposal comes first.
+    like the old version. A proposal comes first. Agreed and built: runs land
+    through GitHub pull requests
+    ([the plan](plans/2026-11-12-landing-via-prs.md)).

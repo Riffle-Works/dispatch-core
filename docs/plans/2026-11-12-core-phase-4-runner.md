@@ -1,7 +1,10 @@
 # Dispatch core, phase 4: the runner — plan
 
 2026-11-12. Status: **built** and merged into main (parts A, B and C),
-awaiting a live check with real agents. Phase 4 of
+awaiting a live check with real agents. Steps 11 to 15 and 17's landing are
+replaced by [landing through pull requests](2026-11-12-landing-via-prs.md):
+the review, fix loop, merge queue and push to main below describe what was
+built first, not what runs now. Phase 4 of
 [the design](../spec.md). Needs phases 2 and 3.
 
 ## Goal
@@ -92,6 +95,9 @@ machines (5).
   should not be carried over.
 
 ## What was built, and where it differs
+
+(Superseded for review, verify, the fix loop, the merge queue, landing and
+milestone landing: see [landing through pull requests](2026-11-12-landing-via-prs.md).)
 
 Every step's test runs against `dispatch-fake-agent`, a fake `claude` /
 `codex` / one-shot CLI shipped as a second binary of `dispatch-core`. No test

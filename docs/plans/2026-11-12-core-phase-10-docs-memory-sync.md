@@ -162,7 +162,9 @@ diff, comment and review through `pr.*`, and a GitHub connection with
 `--review-pulls` keeps a review task per open pull request (a fixed title,
 the author's text quoted in a fence) and retires it only once that pull
 request's own answer says it is closed or merged; a short, odd or failed
-list retires nothing.
+list retires nothing. Runs land through the same connection
+([landing through pull requests](2026-11-12-landing-via-prs.md)):
+`methods/sync/forge.rs` is the runner's forge over it.
 
 **MCP tools → methods** (for phase 3): `doc_list` → `doc.list`, `doc_read`
 → `doc.get`, `doc_search` → `doc.search`, `doc_save` → `doc.create` (no
