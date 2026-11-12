@@ -1,6 +1,6 @@
 # Dispatch core, phase 6: keys — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 6 of
+2026-11-12. Status: **built, pending agreement on the design note (step 1) and the outside review (step 13).** Phase 6 of
 [the design](../spec.md). Needs phase 5.
 
 ## Goal
@@ -82,3 +82,37 @@ bytes and is given no key.
   existing member online to admit each new device.
 - How run logs, which are large and streamed, are best sealed: per entry or in
   chunks.
+
+## What was built, and where it differs
+
+- **Step 1:** `docs/decisions/keys.md`. Written by the builder; it is not
+  yet agreed, and nothing should rely on it until it is.
+- **Envelopes and changes are signed.** Anyone can seal to a public key, so
+  an unsigned envelope would let a hostile home choose a device's team key;
+  every envelope and every sealed change carries a member's signature.
+- **Blind home:** a core that hosts a team stores the signed device list,
+  envelopes, one-time invites and, per sealed project, an ordered log of
+  sealed bytes (`team.*`, `sealed.*`). It verifies the device list so it
+  does not store junk, but no device relies on it.
+- **Every device applies the rules.** A member links a sealed project like
+  any linked project; its worker opens each entry (checking the sender was a
+  member in that entry's epoch) and appends it to its replica, so the phase
+  2 rules decide every change on every device. A device learns its own
+  change was refused by applying it, not from the home.
+- **Rules version (step 6):** a sealed change carries its rules version; a
+  core that meets a newer one stops applying, keeps reading what it has, and
+  refuses writes with `incompatible`. Not yet covered by an integration test.
+- **Sharing (step 11):** `project share` seals the board as a snapshot at
+  entry 0 and the project continues as a sealed log; the local command
+  history before the share is dropped (the board is kept). Devices upload a
+  sealed snapshot every 200 entries, and a new device starts from it.
+- **Step 9 (approving your own new device)** is covered by invites and by
+  `team.recover`; a "request and approve" flow without a link is not built.
+- **Liveness facts from the home** wait for sessions on the line (phase 7).
+- **Tested end to end** with a blind host and three devices: the host's
+  files hold no task title or claim holder; both devices settle a stale edit
+  and a contested claim alike; an invite works once; a removed device never
+  opens the next epoch; the recovery phrase alone admits a new device that
+  reaches the same board.
+- **Step 13 is open.** An outside review of `docs/decisions/keys.md` and
+  `crates/keys` has not happened.

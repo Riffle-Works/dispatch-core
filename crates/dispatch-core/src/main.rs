@@ -16,6 +16,7 @@ mod output;
 mod paths;
 mod platform;
 mod server;
+mod team;
 
 use std::process::ExitCode;
 

@@ -7,6 +7,7 @@
 
 pub mod outbox;
 mod pipe;
+mod sealed;
 pub mod worker;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::homes::Homes;
+use crate::team::store::Secrets;
 
 /// How a machine's pipe is doing, as `machine list` reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -93,15 +95,19 @@ pub fn blocking<T>(wait: impl FnOnce() -> T) -> T {
 /// The handle every handler shares.
 #[derive(Debug)]
 pub struct Links {
+    secrets: Arc<Secrets>,
     tx: mpsc::UnboundedSender<Msg>,
     rx: Mutex<Option<mpsc::UnboundedReceiver<Msg>>>,
     status: Mutex<BTreeMap<String, Status>>,
 }
 
 impl Links {
-    pub fn new() -> Arc<Links> {
+    /// Links for a core whose private state is `state` (its device keys go
+    /// in `state/keys`).
+    pub fn new(state: &std::path::Path) -> Arc<Links> {
         let (tx, rx) = mpsc::unbounded_channel();
         Arc::new(Links {
+            secrets: Arc::new(Secrets::new(state.join("keys"))),
             tx,
             rx: Mutex::new(Some(rx)),
             status: Mutex::new(BTreeMap::new()),
@@ -120,6 +126,11 @@ impl Links {
         if let Some(rx) = rx {
             tokio::spawn(worker::supervise(self.clone(), kernel, homes, rx));
         }
+    }
+
+    /// This device's key files.
+    pub fn secrets(&self) -> Arc<Secrets> {
+        self.secrets.clone()
     }
 
     pub fn refresh(&self) {

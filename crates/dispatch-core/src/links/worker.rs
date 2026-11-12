@@ -207,12 +207,16 @@ async fn serve(
     }
 }
 
-/// The projects whose home is `machine`: (local id, id on the home).
-fn linked(kernel: &Kernel, machine: &str) -> Result<Vec<(String, String)>, RpcError> {
+/// The projects whose home is `machine`: (local id, id on the home, the
+/// team when the project is sealed).
+fn linked(
+    kernel: &Kernel,
+    machine: &str,
+) -> Result<Vec<(String, String, Option<String>)>, RpcError> {
     kernel.read(|conn| {
         let mut stmt =
-            conn.prepare("SELECT id, home_project FROM projects WHERE home_machine = ?1")?;
-        let rows = stmt.query_map([machine], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            conn.prepare("SELECT id, home_project, team FROM projects WHERE home_machine = ?1")?;
+        let rows = stmt.query_map([machine], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     })
 }
@@ -224,7 +228,16 @@ async fn sync_machine(
     machine: &str,
     pipe: &mut Pipe,
 ) -> Result<(), RpcError> {
-    for (local, remote) in linked(kernel, machine)? {
+    for (local, remote, team) in linked(kernel, machine)? {
+        if let Some(team) = team {
+            let project = super::sealed::SealedProject {
+                local,
+                remote,
+                team,
+            };
+            super::sealed::sync(kernel, homes, &links.secrets(), pipe, &project).await?;
+            continue;
+        }
         pull(kernel, homes, pipe, &local, &remote).await?;
         if follow_home(links, kernel, homes, &local)? {
             continue;

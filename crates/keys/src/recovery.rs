@@ -55,7 +55,12 @@ mod tests {
 
     #[test]
     fn a_wrong_word_is_refused_not_turned_into_other_keys() {
-        let (phrase, _) = new_phrase();
+        // A fixed phrase, so the test does not depend on chance: a changed
+        // word passes BIP-39's 8-bit checksum about 1 time in 256.
+        let phrase = Mnemonic::from_entropy_in(Language::English, &[1u8; 32])
+            .unwrap()
+            .to_string();
+        assert!(from_phrase(&phrase).is_ok());
         let mut words: Vec<&str> = phrase.split_whitespace().collect();
         words[3] = if words[3] == "abandon" {
             "ability"

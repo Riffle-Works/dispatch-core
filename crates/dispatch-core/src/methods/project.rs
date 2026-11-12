@@ -403,7 +403,7 @@ mod tests {
             session: "t".into(),
         };
         let dir = std::env::temp_dir().join("dispatch-core-project-tests");
-        let links = crate::links::Links::new();
+        let links = crate::links::Links::new(&dir);
         Kernel::in_memory(
             info,
             super::super::table(dir, &links).0,

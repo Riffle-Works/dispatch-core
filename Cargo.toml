@@ -15,6 +15,8 @@ kernel = { path = "crates/kernel" }
 sequence = { path = "crates/sequence" }
 home = { path = "crates/home" }
 link = { path = "crates/link" }
+keys = { path = "crates/keys" }
+zeroize = "1"
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }

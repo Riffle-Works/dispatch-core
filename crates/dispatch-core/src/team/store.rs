@@ -1,0 +1,149 @@
+//! This device's secrets: its own keys and the team keys it holds.
+//!
+//! Both live as `0600` files in `<state>/keys/`, never in the database, the
+//! API or the log. A team's file holds every epoch's key this device has.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use kernel::rpc::RpcError;
+use keys::device::DeviceKeys;
+use keys::seal::TeamKey;
+use keys::{b64, unb64_array};
+use zeroize::Zeroizing;
+
+use crate::platform;
+
+fn io(what: &Path, e: &std::io::Error) -> RpcError {
+    RpcError::internal(format!("{}: {e}", what.display()))
+}
+
+/// The device's key files.
+#[derive(Debug)]
+pub struct Secrets {
+    dir: PathBuf,
+    device: Mutex<Option<std::sync::Arc<DeviceKeys>>>,
+}
+
+impl Secrets {
+    pub fn new(dir: PathBuf) -> Secrets {
+        Secrets {
+            dir,
+            device: Mutex::new(None),
+        }
+    }
+
+    fn ensure_dir(&self) -> Result<(), RpcError> {
+        platform::make_private_dir(&self.dir).map_err(|e| io(&self.dir, &e))
+    }
+
+    /// This device's keys, made on first use.
+    pub fn device(&self) -> Result<std::sync::Arc<DeviceKeys>, RpcError> {
+        let mut slot = self
+            .device
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(keys) = slot.as_ref() {
+            return Ok(keys.clone());
+        }
+        self.ensure_dir()?;
+        let path = self.dir.join("device.key");
+        let keys = match std::fs::read_to_string(&path) {
+            Ok(text) => DeviceKeys::from_secret(&Zeroizing::new(text))
+                .map_err(|e| RpcError::internal(e.0))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let keys = DeviceKeys::generate();
+                platform::write_private_file(&path, keys.to_secret().as_bytes())
+                    .map_err(|e| io(&path, &e))?;
+                keys
+            }
+            Err(e) => return Err(io(&path, &e)),
+        };
+        let keys = std::sync::Arc::new(keys);
+        *slot = Some(keys.clone());
+        Ok(keys)
+    }
+
+    fn team_path(&self, team: &str) -> PathBuf {
+        self.dir.join(format!("team-{team}.json"))
+    }
+
+    /// Every epoch's key this device holds for `team`; `None` for an epoch it
+    /// never received.
+    pub fn team_keys(&self, team: &str) -> Result<Vec<Option<TeamKey>>, RpcError> {
+        let path = self.team_path(team);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => Zeroizing::new(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(io(&path, &e)),
+        };
+        let stored: Vec<Option<String>> = serde_json::from_str(&text)
+            .map_err(|e| RpcError::internal(format!("team keys: {e}")))?;
+        stored
+            .into_iter()
+            .map(|k| {
+                k.map(|k| unb64_array::<32>(&k).map(TeamKey::from_bytes))
+                    .transpose()
+            })
+            .collect::<Result<_, _>>()
+            .map_err(|e| RpcError::internal(e.0))
+    }
+
+    /// Remember `key` for `epoch`.
+    pub fn put_team_key(&self, team: &str, epoch: u32, key: &TeamKey) -> Result<(), RpcError> {
+        self.ensure_dir()?;
+        let mut keys = self.team_keys(team)?;
+        let at = epoch as usize;
+        if keys.len() <= at {
+            keys.resize(at + 1, None);
+        }
+        keys[at] = Some(key.clone());
+        let stored: Vec<Option<String>> = keys
+            .iter()
+            .map(|k| k.as_ref().map(|k| b64(k.bytes())))
+            .collect();
+        let text = Zeroizing::new(serde_json::to_string(&stored).unwrap_or_default());
+        let path = self.team_path(team);
+        platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
+    }
+
+    pub fn team_key(&self, team: &str, epoch: u32) -> Result<Option<TeamKey>, RpcError> {
+        Ok(self
+            .team_keys(team)?
+            .into_iter()
+            .nth(epoch as usize)
+            .flatten())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn keys_are_made_once_and_kept_in_private_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Secrets::new(dir.path().join("keys"));
+        let first = secrets.device().unwrap().id();
+        assert_eq!(
+            Secrets::new(dir.path().join("keys")).device().unwrap().id(),
+            first
+        );
+        let mode = std::fs::metadata(dir.path().join("keys/device.key"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let key = TeamKey::generate();
+        secrets.put_team_key("t1", 2, &key).unwrap();
+        assert_eq!(secrets.team_key("t1", 2).unwrap(), Some(key));
+        assert_eq!(secrets.team_key("t1", 0).unwrap(), None);
+        let mode = std::fs::metadata(dir.path().join("keys/team-t1.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}

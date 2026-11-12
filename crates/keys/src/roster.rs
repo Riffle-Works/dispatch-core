@@ -118,14 +118,24 @@ pub struct Roster {
     pub epoch: u32,
     /// For each epoch, every device on the list at any time during it.
     pub epochs: Vec<BTreeSet<String>>,
+    /// Every device that was ever on the list, removed ones included, so
+    /// their earlier changes still verify.
+    pub ever: BTreeMap<String, DevicePub>,
     /// The hash of the last entry.
     pub head: String,
     used_invites: BTreeSet<String>,
 }
 
 impl Roster {
+    /// A device on the list now.
     pub fn device(&self, id: &str) -> Option<&DevicePub> {
         self.devices.get(id)
+    }
+
+    /// The device that sent a change under `epoch`, if it was a member
+    /// then (it may have been removed since).
+    pub fn sender(&self, id: &str, epoch: u32) -> Option<&DevicePub> {
+        self.ever.get(id).filter(|_| self.in_epoch(id, epoch))
     }
 
     /// Whether `device` was on the list at some time during `epoch`, so may
@@ -163,6 +173,10 @@ pub fn verify(chain: &[Stored]) -> Result<Roster, KeyError> {
         recovery: recovery.id.clone(),
         epoch: 0,
         epochs: Vec::new(),
+        ever: BTreeMap::from([
+            (founder.id.clone(), founder.clone()),
+            (recovery.id.clone(), recovery.clone()),
+        ]),
         head: hash(&first.entry)?,
         used_invites: BTreeSet::new(),
     };
@@ -176,6 +190,7 @@ pub fn verify(chain: &[Stored]) -> Result<Roster, KeyError> {
 /// Put a device on the list and count it in the current epoch.
 fn admit(roster: &mut Roster, device: &DevicePub) {
     roster.devices.insert(device.id.clone(), device.clone());
+    roster.ever.insert(device.id.clone(), device.clone());
     if let Some(current) = roster.epochs.last_mut() {
         current.insert(device.id.clone());
     }

@@ -234,6 +234,18 @@ impl Board {
             command: command.clone(),
         };
         let ack = ctx.kernel.write(|w| {
+            let newer: Option<u32> = w.conn().query_row(
+                "SELECT newer_rules FROM projects WHERE id = ?1",
+                [&project.id],
+                |r| r.get(0),
+            )?;
+            if let Some(rules) = newer {
+                return Err(RpcError::new(
+                    kernel::rpc::ErrorKind::Incompatible,
+                    format!("this project has changes made with rules version {rules}; this core reads them but cannot write"),
+                )
+                .hint("Update dispatch-core."));
+            }
             let mut outbox = outbox::queued(w.conn(), &project.id)?;
             if outbox.iter().any(|q| q.cid == cid) {
                 return Ok(Ack::Applied {

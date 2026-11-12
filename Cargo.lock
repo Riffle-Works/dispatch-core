@@ -327,6 +327,7 @@ version = "0.1.0"
 dependencies = [
  "home",
  "kernel",
+ "keys",
  "link",
  "nix",
  "rusqlite",
@@ -337,6 +338,7 @@ dependencies = [
  "serde_norway",
  "tempfile",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

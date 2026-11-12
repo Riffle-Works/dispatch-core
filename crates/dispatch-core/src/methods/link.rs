@@ -72,6 +72,9 @@ struct LinkParams {
     path: String,
     /// A name here. Defaults to its name there.
     name: Option<String>,
+    /// For a sealed project: the team it belongs to. `project` is then the
+    /// sealed project's id at the team's home.
+    team: Option<String>,
 }
 
 /// A project whose home is this core, or a refusal naming where it is.
@@ -248,6 +251,48 @@ fn home(links: &Links, ctx: &Ctx<'_>, p: &HomeParams) -> Result<HomeShown, RpcEr
     })
 }
 
+/// Link a sealed project at a team's home. This device must be in the team;
+/// the worker opens the project's snapshot and changes with the team's keys.
+fn link_sealed(
+    ctx: &Ctx<'_>,
+    links: &Links,
+    p: &LinkParams,
+    team: &str,
+) -> Result<Project, RpcError> {
+    let member: Option<String> = ctx.kernel.read(|conn| {
+        Ok(rusqlite::OptionalExtension::optional(conn.query_row(
+            "SELECT machine FROM teams WHERE id = ?1",
+            [team],
+            |r| r.get(0),
+        ))?)
+    })?;
+    if member.as_deref() != Some(p.machine.as_str()) {
+        return Err(RpcError::conflict(format!(
+            "this device is not in team `{team}` at `{}`",
+            p.machine
+        )));
+    }
+    let path = project::canonical_dir(&p.path)?;
+    let name = match &p.name {
+        Some(name) => project::check_name(name)?,
+        None => p.project.clone(),
+    };
+    let home = Home {
+        machine: p.machine.clone(),
+        project: p.project.clone(),
+    };
+    let added = ctx.kernel.write(|w| {
+        let added = project::insert(w, &path, &name, Some(home))?;
+        w.conn().execute(
+            "UPDATE projects SET team = ?1 WHERE id = ?2",
+            (team, &added.id),
+        )?;
+        Ok(added)
+    })?;
+    links.poke(&p.machine);
+    Ok(added)
+}
+
 pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
     table.add_event(event::<BoardReset>(
         "board.reset",
@@ -301,6 +346,11 @@ pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
             None => format!("{}'s home is here.", v["project"].as_str().unwrap_or("")),
         }),
     );
+    register_project_link(table, links);
+}
+
+/// `project.link`, for both kinds of home.
+fn register_project_link(table: &mut MethodTable, links: &Arc<Links>) {
     let l = links.clone();
     table.add(
         method(
@@ -308,6 +358,9 @@ pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
             "Add a project whose home is on another of your machines.\n\nThis machine keeps a \
              full copy of its board and queues changes made here while the home is out of reach.",
             move |ctx, p: LinkParams| {
+                if let Some(team) = &p.team {
+                    return link_sealed(ctx, &l, &p, team);
+                }
                 let remote = l.call(&p.machine, "project.list", serde_json::json!({}))?;
                 let found = remote["projects"]
                     .as_array()

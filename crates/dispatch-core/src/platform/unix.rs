@@ -27,6 +27,23 @@ pub fn make_private_dir(dir: &Path) -> io::Result<()> {
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
 }
 
+/// Write a file only this user can read (`0600` from its creation, so it is
+/// never readable by others even for a moment), replacing it whole.
+pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt;
+    let tmp = path.with_extension("tmp");
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    file.write_all(contents)?;
+    file.sync_all()?;
+    fs::rename(tmp, path)
+}
+
 fn check_socket_path(path: &Path) -> Result<(), RpcError> {
     if path.as_os_str().as_bytes().len() > MAX_SOCKET_PATH {
         return Err(RpcError::new(

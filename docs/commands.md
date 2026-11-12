@@ -8,32 +8,50 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
-  dispatch-core core status       Show what is running and since when.
-  dispatch-core core stop         Stop the core.
-  dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
-  dispatch-core link handover     For a core taking a project over: move the project's home there.
-  dispatch-core link hello        For a linked core: the entries of a project's log after `after`, or a snapshot.
-  dispatch-core link submit       For a linked core: sequence one of its changes to a project here.
-  dispatch-core machine add       Add one of your other machines.
-  dispatch-core machine list      List your machines and whether each is reachable.
-  dispatch-core machine remove    Forget a machine. Refused while a project's home is on it.
-  dispatch-core machine whoami    This core's machine id.
-  dispatch-core project add       Register a folder as a project.
-  dispatch-core project home      Show which machine a project's home is on, or move it here with --here.
-  dispatch-core project import    Copy a project's board from today's Dispatch.
-  dispatch-core project link      Add a project whose home is on another of your machines.
-  dispatch-core project list      List registered projects.
-  dispatch-core project remove    Unregister a project. Its folder is left untouched.
-  dispatch-core task append       Append a record to a task: a comment, finding, ledger entry or evidence.
-  dispatch-core task claim        Claim a task for a holder, declaring the paths it will change.
-  dispatch-core task comment      Comment on a task.
-  dispatch-core task create       Create a task.
-  dispatch-core task get          Show a task, with its records.
-  dispatch-core task list         List tasks, open ones unless --all.
-  dispatch-core task next         What to work on next: ready, unblocked, unclaimed work, best first.
-  dispatch-core task release      Release a claim. Only its holder can.
-  dispatch-core task remove       Remove a task. Its id is never reused.
-  dispatch-core task set          Change a task's fields.
+  dispatch-core core status         Show what is running and since when.
+  dispatch-core core stop           Stop the core.
+  dispatch-core events subscribe    Follow every change: a snapshot now, then each event in order.
+  dispatch-core link handover       For a core taking a project over: move the project's home there.
+  dispatch-core link hello          For a linked core: the entries of a project's log after `after`, or a snapshot.
+  dispatch-core link submit         For a linked core: sequence one of its changes to a project here.
+  dispatch-core machine add         Add one of your other machines.
+  dispatch-core machine list        List your machines and whether each is reachable.
+  dispatch-core machine remove      Forget a machine. Refused while a project's home is on it.
+  dispatch-core machine whoami      This core's machine id.
+  dispatch-core project add         Register a folder as a project.
+  dispatch-core project home        Show which machine a project's home is on, or move it here with --here.
+  dispatch-core project import      Copy a project's board from today's Dispatch.
+  dispatch-core project link        Add a project whose home is on another of your machines.
+  dispatch-core project list        List registered projects.
+  dispatch-core project remove      Unregister a project. Its folder is left untouched.
+  dispatch-core project share       Share a project into a team: its board moves, sealed, to the team's home.
+  dispatch-core sealed create       Make a sealed project for a hosted team.
+  dispatch-core sealed hello        A sealed project's entries after `after`, and its snapshot when behind it.
+  dispatch-core sealed putSnapshot  Keep a sealed snapshot of a project at entry `n`.
+  dispatch-core sealed submit       Line up one sealed change.
+  dispatch-core task append         Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task claim          Claim a task for a holder, declaring the paths it will change.
+  dispatch-core task comment        Comment on a task.
+  dispatch-core task create         Create a task.
+  dispatch-core task get            Show a task, with its records.
+  dispatch-core task list           List tasks, open ones unless --all.
+  dispatch-core task next           What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task release        Release a claim. Only its holder can.
+  dispatch-core task remove         Remove a task. Its id is never reused.
+  dispatch-core task set            Change a task's fields.
+  dispatch-core team append         Add a signed entry to a hosted team's device list.
+  dispatch-core team devices        The team's devices, checked against the signed list.
+  dispatch-core team envelopes      The sealed team keys for one device.
+  dispatch-core team found          Found a team hosted on one of your machines, which never gets its key.
+  dispatch-core team host           For a team's founder: host its device list here.
+  dispatch-core team invite         Make a one-time link that lets a new device join.
+  dispatch-core team join           Join a team with an invite link.
+  dispatch-core team putEnvelopes   Store team keys sealed to devices.
+  dispatch-core team putInvite      Store a sealed invite until it is taken or expires.
+  dispatch-core team recover        Add this device to a team with its recovery phrase.
+  dispatch-core team remove         Remove a device. A new key is made for the rest; the removed device keeps what it had.
+  dispatch-core team roster         A hosted team's signed device list.
+  dispatch-core team takeInvite     Hand out a sealed invite, once.
 
 Also:
   dispatch-core core run                       Run the core in this terminal instead of the background.
@@ -287,7 +305,7 @@ Calls `project.import`. Add --json for the raw result.
 ## `dispatch-core project link`
 
 ```text
-Usage: dispatch-core project link --machine <string> --project <string> --path <string> [--name <string>]
+Usage: dispatch-core project link --machine <string> --project <string> --path <string> [--name <string>] [--team <string>]
 
 Add a project whose home is on another of your machines.
 
@@ -298,6 +316,7 @@ Inputs:
   --project        required. The project there: its id or name.
   --path           required. The folder here that holds your copy of its code.
   --name           optional. A name here. Defaults to its name there.
+  --team           optional. For a sealed project: the team it belongs to. `project` is then the sealed project's id at the team's home.
 
 Calls `project.link`. Add --json for the raw result.
 ```
@@ -325,12 +344,82 @@ Inputs:
 Calls `project.remove`. Add --json for the raw result.
 ```
 
+## `dispatch-core project share`
+
+```text
+Usage: dispatch-core project share [<project>] --team <string>
+
+Share a project into a team: its board moves, sealed, to the team's home.
+
+Inputs:
+  <project>        optional. 
+  --team           required. 
+
+Calls `project.share`. Add --json for the raw result.
+```
+
 ## `dispatch-core schema`
 
 ```text
 Usage: dispatch-core schema
 
 Print the API as an OpenRPC document.
+```
+
+## `dispatch-core sealed create`
+
+```text
+Usage: dispatch-core sealed create --team <string>
+
+Make a sealed project for a hosted team.
+
+Inputs:
+  --team           required. 
+
+Calls `sealed.create`. Add --json for the raw result.
+```
+
+## `dispatch-core sealed hello`
+
+```text
+Usage: dispatch-core sealed hello --project <string> --after <integer>
+
+A sealed project's entries after `after`, and its snapshot when behind it.
+
+Inputs:
+  --project        required. 
+  --after          required. 
+
+Calls `sealed.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core sealed putSnapshot`
+
+```text
+Usage: dispatch-core sealed putSnapshot --project <string> --n <integer> --sealed <json>
+
+Keep a sealed snapshot of a project at entry `n`.
+
+Inputs:
+  --project        required. 
+  --n              required. 
+  --sealed         required. 
+
+Calls `sealed.putSnapshot`. Add --json for the raw result.
+```
+
+## `dispatch-core sealed submit`
+
+```text
+Usage: dispatch-core sealed submit --project <string> --sealed <json>
+
+Line up one sealed change.
+
+Inputs:
+  --project        required. 
+  --sealed         required. 
+
+Calls `sealed.submit`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task append`
@@ -517,4 +606,189 @@ Inputs:
   --cid            optional. 
 
 Calls `task.set`. Add --json for the raw result.
+```
+
+## `dispatch-core team append`
+
+```text
+Usage: dispatch-core team append --team <string> --entry <json>
+
+Add a signed entry to a hosted team's device list.
+
+Inputs:
+  --team           required. 
+  --entry          required. 
+
+Calls `team.append`. Add --json for the raw result.
+```
+
+## `dispatch-core team devices`
+
+```text
+Usage: dispatch-core team devices <team>
+
+The team's devices, checked against the signed list.
+
+Inputs:
+  <team>           required. 
+
+Calls `team.devices`. Add --json for the raw result.
+```
+
+## `dispatch-core team envelopes`
+
+```text
+Usage: dispatch-core team envelopes --team <string> --device <string>
+
+The sealed team keys for one device.
+
+Inputs:
+  --team           required. 
+  --device         required. 
+
+Calls `team.envelopes`. Add --json for the raw result.
+```
+
+## `dispatch-core team found`
+
+```text
+Usage: dispatch-core team found --machine <string> [--name <string>]
+
+Found a team hosted on one of your machines, which never gets its key.
+
+Prints a 24-word recovery phrase once; it is the only way back if every device is lost.
+
+Inputs:
+  --machine        required. The machine that will host the team (it never gets the key).
+  --name           optional. This device's name on the list, such as `laptop`.
+
+Calls `team.found`. Add --json for the raw result.
+```
+
+## `dispatch-core team host`
+
+```text
+Usage: dispatch-core team host --founding <json>
+
+For a team's founder: host its device list here.
+
+Inputs:
+  --founding       required. The device list's founding entry.
+
+Calls `team.host`. Add --json for the raw result.
+```
+
+## `dispatch-core team invite`
+
+```text
+Usage: dispatch-core team invite <team> [--hours <integer>]
+
+Make a one-time link that lets a new device join.
+
+Inputs:
+  <team>           required. 
+  --hours          optional. How long the link works, in hours (default 72).
+
+Calls `team.invite`. Add --json for the raw result.
+```
+
+## `dispatch-core team join`
+
+```text
+Usage: dispatch-core team join <link> [--machine <string>] [--name <string>]
+
+Join a team with an invite link.
+
+Inputs:
+  <link>           required. 
+  --machine        optional. The machine that hosts the team, if this core names it differently from the link (found by its machine id otherwise).
+  --name           optional. 
+
+Calls `team.join`. Add --json for the raw result.
+```
+
+## `dispatch-core team putEnvelopes`
+
+```text
+Usage: dispatch-core team putEnvelopes --team <string> --envelopes <array>
+
+Store team keys sealed to devices.
+
+Inputs:
+  --team           required. 
+  --envelopes      required. 
+
+Calls `team.putEnvelopes`. Add --json for the raw result.
+```
+
+## `dispatch-core team putInvite`
+
+```text
+Usage: dispatch-core team putInvite --team <string> --id <string> --sealed <json> --expires-ms <integer>
+
+Store a sealed invite until it is taken or expires.
+
+Inputs:
+  --team           required. 
+  --id             required. 
+  --sealed         required. 
+  --expires-ms     required. 
+
+Calls `team.putInvite`. Add --json for the raw result.
+```
+
+## `dispatch-core team recover`
+
+```text
+Usage: dispatch-core team recover --team <string> --machine <string> --phrase <string> [--name <string>]
+
+Add this device to a team with its recovery phrase.
+
+Inputs:
+  --team           required. 
+  --machine        required. The machine that hosts the team.
+  --phrase         required. The 24 words shown when the team was founded.
+  --name           optional. 
+
+Calls `team.recover`. Add --json for the raw result.
+```
+
+## `dispatch-core team remove`
+
+```text
+Usage: dispatch-core team remove --team <string> --device <string>
+
+Remove a device. A new key is made for the rest; the removed device keeps what it had.
+
+Inputs:
+  --team           required. 
+  --device         required. The device's id.
+
+Calls `team.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core team roster`
+
+```text
+Usage: dispatch-core team roster --team <string>
+
+A hosted team's signed device list.
+
+Inputs:
+  --team           required. 
+
+Calls `team.roster`. Add --json for the raw result.
+```
+
+## `dispatch-core team takeInvite`
+
+```text
+Usage: dispatch-core team takeInvite --id <string>
+
+Hand out a sealed invite, once.
+
+Inputs:
+  --id             required. 
+
+Calls `team.takeInvite`. Add --json for the raw result.
 ```

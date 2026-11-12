@@ -386,6 +386,19 @@ impl<R: Rules> Sequencer<R> {
         self.checkpoint()
     }
 
+    /// The answer the rules gave the command `cid`, if this log holds it.
+    pub fn ack_of(&self, cid: &str) -> Result<Option<R::Ack>, RpcError> {
+        let ack: Option<String> = self
+            .store
+            .conn()
+            .query_row("SELECT ack FROM commands WHERE cid = ?1", [cid], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        ack.map(|a| serde_json::from_str(&a).map_err(|e| json_err(&e)))
+            .transpose()
+    }
+
     /// The number of the last entry in the log.
     pub fn last(&self) -> u64 {
         self.n

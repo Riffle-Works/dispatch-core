@@ -20,6 +20,10 @@ use crate::links::Links;
 /// The core's whole method table (the kernel adds its own methods to it).
 /// Projects' boards live under `projects_dir`.
 pub fn table(projects_dir: PathBuf, links: &Arc<Links>) -> (MethodTable, Arc<Homes>) {
+    let state = projects_dir
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
     let homes = Arc::new(Homes::new(projects_dir));
     let mut table = MethodTable::new();
     project::register(&mut table, homes.clone());
@@ -27,6 +31,14 @@ pub fn table(projects_dir: PathBuf, links: &Arc<Links>) -> (MethodTable, Arc<Hom
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     let board = task::register(&mut table, homes.clone(), links.clone());
     link::register(&mut table, &board, links);
+    let blind = crate::team::blind::BlindLogs::new(state.join("sealed"));
+    crate::team::blind::register(&mut table, &blind);
+    let member = crate::team::member::Member {
+        links: links.clone(),
+        secrets: links.secrets(),
+        homes: homes.clone(),
+    };
+    crate::team::member::register(&mut table, &member);
     (table, homes)
 }
 
@@ -41,8 +53,12 @@ pub fn api() -> Kernel {
     };
     // No method runs here, so no project database is ever opened.
     let unused = std::env::temp_dir().join("dispatch-core-schema");
-    Kernel::in_memory(info, table(unused, &Links::new()).0, EventConfig::default())
-        .expect("an in-memory store opens")
+    Kernel::in_memory(
+        info,
+        table(unused.clone(), &Links::new(&unused)).0,
+        EventConfig::default(),
+    )
+    .expect("an in-memory store opens")
 }
 
 /// The OpenRPC document for the whole API.

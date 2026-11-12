@@ -44,7 +44,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     };
     std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
-    let links = Links::new();
+    let links = Links::new(&paths.dir);
     let (table, homes) = methods::table(paths.dir.join("projects"), &links);
     let kernel = Arc::new(Kernel::open(
         info(paths),

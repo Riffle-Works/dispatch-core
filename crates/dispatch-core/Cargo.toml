@@ -12,6 +12,8 @@ rust-version.workspace = true
 kernel.workspace = true
 home = { workspace = true }
 link = { workspace = true }
+keys = { workspace = true }
+zeroize = { workspace = true }
 sequence = { workspace = true }
 serde_norway = { workspace = true }
 nix = { workspace = true }

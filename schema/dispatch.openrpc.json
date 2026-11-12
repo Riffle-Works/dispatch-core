@@ -944,6 +944,17 @@
             ],
             "description": "A name here. Defaults to its name there."
           }
+        },
+        {
+          "name": "team",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a sealed project: the team it belongs to. `project` is then the\nsealed project's id at the team's home."
+          }
         }
       ],
       "result": {
@@ -1140,6 +1151,274 @@
           ],
           "description": "A registered project.",
           "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.share",
+      "summary": "Share a project into a team: its board moves, sealed, to the team's home.",
+      "description": "Share a project into a team: its board moves, sealed, to the team's home.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `p-3f9a1c`."
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique on this machine. Defaults to the folder's name."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder, absolute and with symlinks resolved."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it was added, in milliseconds since the Unix epoch."
+            },
+            "home": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "machine": {
+                  "type": "string",
+                  "description": "The machine, as `machine list` names it."
+                },
+                "project": {
+                  "type": "string",
+                  "description": "The project's id on that machine."
+                }
+              },
+              "required": [
+                "machine",
+                "project"
+              ],
+              "description": "Set when the project's home is another machine; absent when it is\nthis one."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "addedAtMs"
+          ],
+          "description": "A registered project.",
+          "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "sealed.create",
+      "summary": "Make a sealed project for a hosted team.",
+      "description": "Make a sealed project for a hosted team.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.hello",
+      "summary": "A sealed project's entries after `after`, and its snapshot when behind it.",
+      "description": "A sealed project's entries after `after`, and its snapshot when behind it.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "after",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.putSnapshot",
+      "summary": "Keep a sealed snapshot of a project at entry `n`.",
+      "description": "Keep a sealed snapshot of a project at entry `n`.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "n",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "sealed",
+          "required": true,
+          "schema": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.submit",
+      "summary": "Line up one sealed change.",
+      "description": "Line up one sealed change.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sealed",
+          "required": true,
+          "schema": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
         }
       }
     },
@@ -2320,6 +2599,724 @@
             "stale"
           ],
           "title": "SetResult"
+        }
+      }
+    },
+    {
+      "name": "team.append",
+      "summary": "Add a signed entry to a hosted team's device list.",
+      "description": "Add a signed entry to a hosted team's device list.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entry",
+          "required": true,
+          "schema": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.devices",
+      "summary": "The team's devices, checked against the signed list.",
+      "description": "The team's devices, checked against the signed list.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "epoch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "me": {
+                    "description": "This device.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "me"
+                ]
+              }
+            }
+          },
+          "required": [
+            "team",
+            "epoch",
+            "devices"
+          ],
+          "title": "DeviceList"
+        }
+      }
+    },
+    {
+      "name": "team.envelopes",
+      "summary": "The sealed team keys for one device.",
+      "description": "The sealed team keys for one device.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "device",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.found",
+      "summary": "Found a team hosted on one of your machines, which never gets its key.",
+      "description": "Found a team hosted on one of your machines, which never gets its key.\n\nPrints a 24-word recovery phrase once; it is the only way back if every device is lost.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine that will host the team (it never gets the key)."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This device's name on the list, such as `laptop`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "recoveryPhrase": {
+              "type": "string",
+              "description": "Shown once. Write it down: with every device lost, only it restores\naccess."
+            }
+          },
+          "required": [
+            "team",
+            "recoveryPhrase"
+          ],
+          "title": "Founded"
+        }
+      }
+    },
+    {
+      "name": "team.host",
+      "summary": "For a team's founder: host its device list here.",
+      "description": "For a team's founder: host its device list here.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "founding",
+          "required": true,
+          "schema": {
+            "description": "The device list's founding entry."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.invite",
+      "summary": "Make a one-time link that lets a new device join.",
+      "description": "Make a one-time link that lets a new device join.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "hours",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How long the link works, in hours (default 72)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "link": {
+              "type": "string",
+              "description": "Works once. Anyone who reads it before it is used can join instead."
+            },
+            "expiresMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "link",
+            "expiresMs"
+          ],
+          "title": "Invited"
+        }
+      }
+    },
+    {
+      "name": "team.join",
+      "summary": "Join a team with an invite link.",
+      "description": "Join a team with an invite link.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "link",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine that hosts the team, if this core names it differently\nfrom the link (found by its machine id otherwise)."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "epoch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "me": {
+                    "description": "This device.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "me"
+                ]
+              }
+            }
+          },
+          "required": [
+            "team",
+            "epoch",
+            "devices"
+          ],
+          "title": "DeviceList"
+        }
+      }
+    },
+    {
+      "name": "team.putEnvelopes",
+      "summary": "Store team keys sealed to devices.",
+      "description": "Store team keys sealed to devices.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "envelopes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.putInvite",
+      "summary": "Store a sealed invite until it is taken or expires.",
+      "description": "Store a sealed invite until it is taken or expires.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sealed",
+          "required": true,
+          "schema": true
+        },
+        {
+          "name": "expiresMs",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.recover",
+      "summary": "Add this device to a team with its recovery phrase.",
+      "description": "Add this device to a team with its recovery phrase.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine that hosts the team."
+          }
+        },
+        {
+          "name": "phrase",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The 24 words shown when the team was founded."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "epoch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "me": {
+                    "description": "This device.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "me"
+                ]
+              }
+            }
+          },
+          "required": [
+            "team",
+            "epoch",
+            "devices"
+          ],
+          "title": "DeviceList"
+        }
+      }
+    },
+    {
+      "name": "team.remove",
+      "summary": "Remove a device. A new key is made for the rest; the removed device keeps what it had.",
+      "description": "Remove a device. A new key is made for the rest; the removed device keeps what it had.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "device",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The device's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "epoch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "me": {
+                    "description": "This device.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "me"
+                ]
+              }
+            }
+          },
+          "required": [
+            "team",
+            "epoch",
+            "devices"
+          ],
+          "title": "DeviceList"
+        }
+      }
+    },
+    {
+      "name": "team.roster",
+      "summary": "A hosted team's signed device list.",
+      "description": "A hosted team's signed device list.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "team.takeInvite",
+      "summary": "Hand out a sealed invite, once.",
+      "description": "Hand out a sealed invite, once.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
         }
       }
     }
