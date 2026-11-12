@@ -1,0 +1,217 @@
+//! What an Overseer reads and is allowed to do (phase 12).
+//!
+//! The Overseer is an agent like any other; these are its tools. Reading
+//! covers everything this core can see: who is stuck, what collides, and
+//! what needs this person. Naming the lead and acting as the lead go
+//! through the project's line, where `home::lead` decides them. Grants let
+//! a person allow a kind of action for a while; anything outside a grant
+//! asks first.
+
+mod grants;
+mod reads;
+
+use std::collections::BTreeMap;
+
+use home::Command;
+use home::lead::Lead;
+use kernel::methods::{Ctx, MethodTable, event, method};
+use kernel::rpc::RpcError;
+use kernel::store::Migration;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::machine::machine_id;
+use super::task::board::{Board, applied, cid_or_new};
+use grants::{grant, grants, set_willing, willing};
+use reads::{attention, collisions, stuck};
+
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "overseer/0001-grants",
+        sql: "CREATE TABLE overseer_grants (kind TEXT PRIMARY KEY, until_ms INTEGER NOT NULL, by TEXT NOT NULL);",
+    },
+    Migration {
+        id: "overseer/0002-willing",
+        sql: "CREATE TABLE overseer_willing (only INTEGER PRIMARY KEY CHECK (only = 1), willing INTEGER NOT NULL);",
+    },
+];
+
+/// The kinds of action an Overseer may take, each asking first unless granted.
+pub const ACTIONS: &[&str] = &["requeue", "reassign", "split", "start-run"];
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LeadEvent {
+    pub project: String,
+    pub lead: Option<Lead>,
+    pub rev: u64,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LeadParams {
+    project: String,
+    /// The core to lead, by machine id; this core when left out. Empty to
+    /// name none.
+    core: Option<String>,
+    /// The core leading now, which this replaces (none when none leads).
+    previous: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NoParams {}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Item {
+    project: String,
+    task: String,
+    title: String,
+    /// Why it is listed.
+    why: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Items {
+    items: Vec<Item>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Attention {
+    /// Open gates: questions blocking someone until a person answers.
+    gates: Vec<Value>,
+    /// Tasks waiting in review.
+    reviews: Vec<Item>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct GrantParams {
+    /// One of: requeue, reassign, split, start-run.
+    kind: String,
+    /// For how long, in minutes.
+    minutes: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WillingParams {
+    /// Whether this core's Overseer is on and may be named lead.
+    willing: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Willing {
+    willing: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct KindParams {
+    kind: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Grants {
+    /// Each granted kind and until when, in milliseconds since the epoch.
+    grants: BTreeMap<String, i64>,
+}
+
+fn name_lead(board: &Board, ctx: &Ctx<'_>, p: LeadParams) -> Result<Value, RpcError> {
+    let project = Board::project(ctx, &p.project)?;
+    let me = ctx.kernel.read(machine_id)?;
+    let core = match p.core {
+        Some(c) if c.is_empty() => None,
+        Some(c) => Some(c),
+        None => Some(me.clone()),
+    };
+    if core.as_deref() == Some(me.as_str()) && !ctx.kernel.read(willing)? {
+        return Err(RpcError::conflict(
+            "this core's Overseer is off or unwilling to lead; `overseer.willing` turns it on",
+        ));
+    }
+    let command = Command::Lead {
+        core: core.clone(),
+        previous: p.previous,
+    };
+    applied(board.submit(ctx, &project, &cid_or_new(None), &command)?)?;
+    Ok(json!({ "project": project.id, "lead": core }))
+}
+
+pub fn register(table: &mut MethodTable, board: &Board) {
+    table.add_migrations(MIGRATIONS);
+    table.add_event(event::<LeadEvent>(
+        "lead.changed",
+        "A project's lead core changed.",
+        "Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone.",
+    ));
+    let b = board.clone();
+    table.add(method(
+        "overseer.lead",
+        "Name the core whose Overseer acts for everyone on a project.\n\nFor one person's \
+         machines the project's home names it; for a team, the server does. Pass the lead \
+         now as `previous`, so two namings racing cannot both win.",
+        move |ctx, p: LeadParams| name_lead(&b, ctx, p),
+    ));
+    let b = board.clone();
+    table.add(method(
+        "overseer.stuck",
+        "Claimed work whose holder stalled, ended or is blocked.",
+        move |ctx, _: NoParams| stuck(&b, ctx),
+    ));
+    let b = board.clone();
+    table.add(method(
+        "overseer.collisions",
+        "Open tasks that declare paths a claim already writes.",
+        move |ctx, _: NoParams| collisions(&b, ctx),
+    ));
+    let b = board.clone();
+    table.add(method(
+        "overseer.attention",
+        "What needs a person: open gates and tasks in review.",
+        move |ctx, _: NoParams| attention(&b, ctx),
+    ));
+    table.add(method(
+        "overseer.grant",
+        "Let the Overseer take one kind of action without asking, for a while.",
+        |ctx, p: GrantParams| grant(ctx, &p),
+    ));
+    table.add(method(
+        "overseer.revoke",
+        "Withdraw a grant: that action asks again.",
+        |ctx, p: KindParams| {
+            ctx.kernel.write(|w| {
+                w.conn()
+                    .execute("DELETE FROM overseer_grants WHERE kind = ?1", [&p.kind])?;
+                Ok(())
+            })?;
+            grants(ctx)
+        },
+    ));
+    table.add(method(
+        "overseer.willing",
+        "Say whether this core's Overseer is on and may lead. A core that is not \
+         willing is never named.",
+        |ctx, p: WillingParams| set_willing(ctx, &p),
+    ));
+    table.add(method(
+        "overseer.status",
+        "Whether this core's Overseer is on and willing to lead.",
+        |ctx, _: NoParams| {
+            Ok(Willing {
+                willing: ctx.kernel.read(willing)?,
+            })
+        },
+    ));
+    table.add(method(
+        "overseer.grants",
+        "The grants in force.",
+        |ctx, _: NoParams| grants(ctx),
+    ));
+}
