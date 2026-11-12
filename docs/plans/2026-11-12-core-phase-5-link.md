@@ -1,6 +1,6 @@
 # Dispatch core, phase 5: link — plan
 
-2026-11-12. Status: **built except steps 2 and 3** (they need phase 3's sessions and terminals). Phase 5 of
+2026-11-12. Status: **built**. Phase 5 of
 [the design](../spec.md). Needs phase 2.
 
 ## Goal
@@ -93,6 +93,12 @@ is phase 7; both reuse this phase's link.
   (`link.refused`, a note on the task) and changes nothing else.
 - **Step 11** checks the remote's `uname -sm` against this build first and
   refuses a mismatch; it has not been run against a real SSH host.
-- **Steps 2 and 3** (remote sessions, terminals, `--on`) wait for phase 3.
+- **Steps 2 and 3:** `machine.call` forwards one call to a machine; the CLI's
+  `--on <machine>` and a terminal id written `box/t3` both use it, and
+  `terminal attach box/t3` streams over that machine's own pipe.
+  `machine.terminals` lists every machine's terminals, addressed `box/<id>`;
+  `file.read` and `file.write` read and edit a file there. Remote sessions
+  in the session list, and the interactive remote attach, are not tested
+  automatically.
 - **Tested with a pipe a test can cut**: the pipe runs only while a flag
   file exists, so the link drops while both cores keep working.

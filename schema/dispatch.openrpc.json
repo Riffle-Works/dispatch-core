@@ -916,6 +916,85 @@
       }
     },
     {
+      "name": "file.read",
+      "summary": "Read a text file on this machine.",
+      "description": "Read a text file on this machine.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "An absolute path on this machine."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "text"
+          ],
+          "title": "FileText"
+        }
+      }
+    },
+    {
+      "name": "file.write",
+      "summary": "Write a text file on this machine.",
+      "description": "Write a text file on this machine.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "An absolute path on this machine."
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "text"
+          ],
+          "title": "FileText"
+        }
+      }
+    },
+    {
       "name": "gate.answer",
       "summary": "Decide a gate: answer it with one of its choices.",
       "description": "Decide a gate: answer it with one of its choices.\n\nOnly a person may; the session that asked is working again.",
@@ -1902,6 +1981,42 @@
       }
     },
     {
+      "name": "machine.call",
+      "summary": "Call a method on one of your other machines and return its answer.",
+      "description": "Call a method on one of your other machines and return its answer.\n\nThe CLI's `--on <machine>` is this.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "method",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "params",
+          "required": false,
+          "schema": {
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
       "name": "machine.list",
       "summary": "List your machines and whether each is reachable.",
       "description": "List your machines and whether each is reachable.",
@@ -2018,6 +2133,37 @@
             "removed"
           ],
           "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "machine.terminals",
+      "summary": "Every terminal on this machine and on your other machines, in one list.",
+      "description": "Every terminal on this machine and on your other machines, in one list.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "terminals": {
+              "type": "array",
+              "items": true,
+              "description": "This machine's terminals as they are, then each reachable machine's,\neach id written `machine/id`."
+            },
+            "unreachable": {
+              "type": "array",
+              "items": true,
+              "description": "Machines that could not be asked, and why."
+            }
+          },
+          "required": [
+            "terminals",
+            "unreachable"
+          ],
+          "title": "Everywhere"
         }
       }
     },

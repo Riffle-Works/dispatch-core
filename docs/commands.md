@@ -15,6 +15,8 @@ Commands:
   dispatch-core core status         Show what is running and since when.
   dispatch-core core stop           Stop the core.
   dispatch-core events subscribe    Follow every change: a snapshot now, then each event in order.
+  dispatch-core file read           Read a text file on this machine.
+  dispatch-core file write          Write a text file on this machine.
   dispatch-core gate answer         Decide a gate: answer it with one of its choices.
   dispatch-core gate ask            Ask a person to decide something you cannot go on without.
   dispatch-core gate get            Show a gate and its answer, once there is one.
@@ -22,8 +24,10 @@ Commands:
   dispatch-core link hello          For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit         For a linked core: sequence one of its changes to a project here.
   dispatch-core machine add         Add one of your other machines.
+  dispatch-core machine call        Call a method on one of your other machines and return its answer.
   dispatch-core machine list        List your machines and whether each is reachable.
   dispatch-core machine remove      Forget a machine. Refused while a project's home is on it.
+  dispatch-core machine terminals   Every terminal on this machine and on your other machines, in one list.
   dispatch-core machine whoami      This core's machine id.
   dispatch-core message inbox       Read an inbox, newest first.
   dispatch-core message reply       Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
@@ -238,6 +242,33 @@ Answers with the snapshot and its `seq`. Then sends `event` notifications in `se
 Calls `events.subscribe`. Add --json for the raw result.
 ```
 
+## `dispatch-core file read`
+
+```text
+Usage: dispatch-core file read --path <string>
+
+Read a text file on this machine.
+
+Inputs:
+  --path           required. An absolute path on this machine.
+
+Calls `file.read`. Add --json for the raw result.
+```
+
+## `dispatch-core file write`
+
+```text
+Usage: dispatch-core file write --path <string> --text <string>
+
+Write a text file on this machine.
+
+Inputs:
+  --path           required. An absolute path on this machine.
+  --text           required. 
+
+Calls `file.write`. Add --json for the raw result.
+```
+
 ## `dispatch-core gate answer`
 
 ```text
@@ -356,6 +387,23 @@ Inputs:
 Calls `machine.add`. Add --json for the raw result.
 ```
 
+## `dispatch-core machine call`
+
+```text
+Usage: dispatch-core machine call --machine <string> --method <string> [--params <json>]
+
+Call a method on one of your other machines and return its answer.
+
+The CLI's `--on <machine>` is this.
+
+Inputs:
+  --machine        required. 
+  --method         required. 
+  --params         optional. 
+
+Calls `machine.call`. Add --json for the raw result.
+```
+
 ## `dispatch-core machine list`
 
 ```text
@@ -377,6 +425,16 @@ Inputs:
   <name>           required. 
 
 Calls `machine.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core machine terminals`
+
+```text
+Usage: dispatch-core machine terminals
+
+Every terminal on this machine and on your other machines, in one list.
+
+Calls `machine.terminals`. Add --json for the raw result.
 ```
 
 ## `dispatch-core machine whoami`

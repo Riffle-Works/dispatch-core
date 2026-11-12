@@ -16,7 +16,8 @@ use crate::{lifecycle, platform};
 /// Ctrl-\ as a byte.
 const DETACH: u8 = 0x1c;
 
-type Writer = Arc<Mutex<platform::Stream>>;
+type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
+type Reader = BufReader<Box<dyn std::io::Read + Send>>;
 
 fn send(writer: &Writer, id: i64, method: &str, params: &Value) -> bool {
     let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
@@ -30,13 +31,15 @@ fn lost(err: &std::io::Error) -> RpcError {
     RpcError::new(ErrorKind::Unavailable, format!("lost the core: {err}"))
 }
 
-/// Attach until detached or the program ends.
-pub fn run(paths: &Paths, mut params: Value) -> Result<(), RpcError> {
+/// Attach to a terminal on this machine until detached or the program ends.
+pub fn run(paths: &Paths, params: Value) -> Result<(), RpcError> {
     // Make sure a core runs, then talk to it over a socket of our own.
     drop(lifecycle::connect_or_start(paths)?);
     let stream = platform::connect(&paths.socket)?;
-    let writer: Writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| lost(&e))?));
-    let mut reader = BufReader::new(stream);
+    let writer: Writer = Arc::new(Mutex::new(Box::new(
+        stream.try_clone().map_err(|e| lost(&e))?,
+    )));
+    let mut reader: Reader = BufReader::new(Box::new(stream));
     if let Some((method, token)) = crate::client::credentials(paths) {
         send(&writer, 0, method, &json!({ "token": token }));
         let answer = loop {
@@ -49,6 +52,40 @@ pub fn run(paths: &Paths, mut params: Value) -> Result<(), RpcError> {
             return Err(RpcError::from_json(error));
         }
     }
+    attach(reader, writer, params)
+}
+
+/// Attach to a terminal on another machine, over that machine's own pipe
+/// (`argv`, as `machine list` shows it). The pipe proves who we are there.
+pub fn run_remote(argv: &[String], params: Value) -> Result<(), RpcError> {
+    let (program, rest) = argv
+        .split_first()
+        .ok_or_else(|| RpcError::invalid_params("the machine has no command"))?;
+    let mut child = std::process::Command::new(program)
+        .args(rest)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| RpcError::new(ErrorKind::Unavailable, format!("start `{program}`: {e}")))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| RpcError::internal("no stdin"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| RpcError::internal("no stdout"))?;
+    let writer: Writer = Arc::new(Mutex::new(Box::new(stdin)));
+    let reader: Reader = BufReader::new(Box::new(stdout));
+    let result = attach(reader, writer, params);
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+/// The attach itself, over any connection that has already proved who it is.
+fn attach(mut reader: Reader, writer: Writer, mut params: Value) -> Result<(), RpcError> {
     let size = platform::window_size();
     if let Some((cols, rows)) = size {
         params["cols"] = cols.into();
@@ -94,7 +131,7 @@ pub fn run(paths: &Paths, mut params: Value) -> Result<(), RpcError> {
     Ok(())
 }
 
-fn read(reader: &mut BufReader<platform::Stream>) -> Result<Value, RpcError> {
+fn read(reader: &mut Reader) -> Result<Value, RpcError> {
     let mut line = String::new();
     if reader.read_line(&mut line).map_err(|e| lost(&e))? == 0 {
         return Err(RpcError::new(

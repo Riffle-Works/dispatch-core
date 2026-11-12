@@ -6,6 +6,7 @@ mod import;
 mod link;
 pub(crate) mod machine;
 pub mod project;
+mod remote;
 pub(crate) mod task;
 
 use std::path::{Path, PathBuf};
@@ -94,6 +95,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
     messages::register(&mut table, &modules.sessions, &modules.terminals);
     machine::register(&mut table, &modules.links);
+    remote::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     let board = task::register(&mut table, modules.homes.clone(), modules.links.clone());
     link::register(&mut table, &board, &modules.links);

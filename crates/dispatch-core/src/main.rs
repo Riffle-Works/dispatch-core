@@ -121,7 +121,11 @@ fn help(api: &kernel::Kernel, words: &[&str]) -> Result<(), RpcError> {
 
 /// A command generated from the method table: one call.
 fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcError> {
-    let mut params = kernel::cli::parse_args(def, args)?;
+    let (on, args) = take_on(args)?;
+    let mut params = kernel::cli::parse_args(def, &args)?;
+    if let Some(machine) = on.or_else(|| machine_in_terminal(&mut params)) {
+        return run_on(def, &machine, params, out);
+    }
     resolve_paths(def, &mut params)?;
     default_project(def, &mut params)?;
     let paths = Paths::from_env()?;
@@ -160,6 +164,61 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
             out.result(&client.call(def.name, &params)?, def.render);
         }
     }
+    Ok(())
+}
+
+/// `--on <machine>`: run this command on another of your machines.
+fn take_on<'a>(args: &[&'a str]) -> Result<(Option<String>, Vec<&'a str>), RpcError> {
+    let mut on = None;
+    let mut rest = Vec::with_capacity(args.len());
+    let mut words = args.iter();
+    while let Some(word) = words.next() {
+        if *word == "--on" {
+            let machine = words
+                .next()
+                .ok_or_else(|| RpcError::invalid_params("--on needs a machine"))?;
+            on = Some((*machine).to_owned());
+        } else if let Some(machine) = word.strip_prefix("--on=") {
+            on = Some(machine.to_owned());
+        } else {
+            rest.push(*word);
+        }
+    }
+    Ok((on, rest))
+}
+
+/// A terminal named `box/t3` is terminal `t3` on machine `box`.
+fn machine_in_terminal(params: &mut Value) -> Option<String> {
+    let Some(Value::String(terminal)) = params.get_mut("terminal") else {
+        return None;
+    };
+    let (machine, id) = terminal.split_once('/')?;
+    let machine = machine.to_owned();
+    *terminal = id.to_owned();
+    Some(machine)
+}
+
+/// One command on another machine: forwarded by this core as one call, or,
+/// for an attach, streamed over that machine's own pipe. Paths and the
+/// project are that machine's, so none are filled in from here.
+fn run_on(def: &MethodDef, machine: &str, params: Value, out: Output) -> Result<(), RpcError> {
+    let paths = Paths::from_env()?;
+    let mut client = lifecycle::connect_or_start(&paths)?;
+    if def.name == "terminal.attach" {
+        let machines = client.call("machine.list", &json!({}))?;
+        let found = machines["machines"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|m| m["name"] == machine);
+        let argv: Vec<String> = found
+            .and_then(|m| serde_json::from_value(m["command"].clone()).ok())
+            .ok_or_else(|| RpcError::not_found(format!("no machine `{machine}`")))?;
+        drop(client);
+        return attach::run_remote(&argv, params);
+    }
+    let call = json!({ "machine": machine, "method": def.name, "params": params });
+    out.result(&client.call("machine.call", &call)?, def.render);
     Ok(())
 }
 

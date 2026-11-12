@@ -375,3 +375,65 @@ fn after_moving_the_home_both_machines_agree_and_nothing_is_lost() {
         2
     );
 }
+
+#[test]
+fn a_program_started_on_another_machine_runs_there_and_shows_here() {
+    let pair = Pair::new();
+    let started = pair.on_away(&[
+        "terminal",
+        "run",
+        "--on",
+        "homebox",
+        "--command",
+        "echo remote-hello; sleep 30",
+    ]);
+    let id = started["id"].as_str().unwrap().to_owned();
+    // It runs on the home machine, not here.
+    let home_ids: Vec<Value> = pair.on_home(&["terminal", "list"])["terminals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].clone())
+        .collect();
+    assert!(home_ids.contains(&Value::from(id.clone())), "{home_ids:?}");
+    let here = pair.on_away(&["terminal", "list"])["terminals"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(here, 0, "nothing runs on this machine");
+    // Every machine's terminals in one list, addressed machine/id.
+    let remote = format!("homebox/{id}");
+    let all = pair.on_away(&["machine", "terminals"]);
+    assert!(
+        all["terminals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == remote.as_str()),
+        "{all}"
+    );
+    wait_until("the remote program's output to read here", || {
+        pair.on_away(&["terminal", "read", &remote])["screen"]
+            .to_string()
+            .contains("remote-hello")
+    });
+    // Reading and editing a file there.
+    let file = pair.home_folder.path().join("note.txt");
+    let file = file.to_str().unwrap();
+    pair.on_away(&[
+        "file",
+        "write",
+        "--on",
+        "homebox",
+        "--path",
+        file,
+        "--text",
+        "edited from away",
+    ]);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "edited from away");
+    assert_eq!(
+        pair.on_away(&["file", "read", "--on", "homebox", "--path", file])["text"],
+        "edited from away"
+    );
+    pair.on_away(&["terminal", "kill", &remote]);
+}
