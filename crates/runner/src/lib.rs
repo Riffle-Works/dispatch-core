@@ -24,6 +24,7 @@ pub mod merge;
 pub mod milestone;
 pub mod model;
 pub mod own;
+pub mod person;
 mod pipeline;
 pub mod plan;
 mod plan_api;

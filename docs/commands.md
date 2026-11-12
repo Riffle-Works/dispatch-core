@@ -115,10 +115,12 @@ Commands:
   dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
   dispatch-core run get                 Show one run.
+  dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
   dispatch-core run list                List runs: live ones unless --all.
   dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge               Merge a reviewed, verified run: it joins the merge queue and lands.
+  dispatch-core run message             Say something to a run's agent, as its person.
   dispatch-core run record              Record verification evidence on the run's task.
   dispatch-core run report              Report a run's log entries and what its agent has used.
   dispatch-core run start               Dispatch a task: start its agent in a worktree, in a held terminal.
@@ -1895,6 +1897,18 @@ Inputs:
 Calls `run.get`. Add --json for the raw result.
 ```
 
+## `dispatch-core run heard`
+
+```text
+Usage: dispatch-core run heard
+
+What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
+
+Called by the run's own session (Claude Code's hook).
+
+Calls `run.heard`. Add --json for the raw result.
+```
+
 ## `dispatch-core run hello`
 
 ```text
@@ -1947,6 +1961,22 @@ Inputs:
   <run>            required. The run's id.
 
 Calls `run.merge`. Add --json for the raw result.
+```
+
+## `dispatch-core run message`
+
+```text
+Usage: dispatch-core run message <run> <text>
+
+Say something to a run's agent, as its person.
+
+Between turns (the run waits on you, or is ready) it resumes the agent with it as the next turn; a ready run then goes back through review and verify. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.
+
+Inputs:
+  <run>            required. The run's id.
+  <text>           required. What to say to its agent, as the person.
+
+Calls `run.message`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run record`

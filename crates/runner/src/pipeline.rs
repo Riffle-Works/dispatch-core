@@ -29,6 +29,7 @@ pub fn work(runner: &Weak<Runner>) {
         // A run whose person answered goes on; one that fails to is tried
         // again on the next wake.
         let _ = crate::asked::resume_answered(&r, &kernel);
+        let _ = crate::person::resume_spoken(&r, &kernel);
         while let Some(run) = next(&kernel) {
             let id = run.id.clone();
             if let Err(err) = carry_out(&r, &kernel, &run) {

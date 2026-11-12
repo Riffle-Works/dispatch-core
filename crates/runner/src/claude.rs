@@ -226,14 +226,18 @@ pub fn prompt_answer(allow: bool, reason: &str) -> Value {
 }
 
 /// What the `PreToolUse` hook prints: a decision, or nothing to let Claude
-/// Code's own permission flow go on.
-pub fn hook_answer(decision: Option<(bool, &str)>) -> Option<Value> {
-    let (allow, reason) = decision?;
-    Some(json!({ "hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": if allow { "allow" } else { "deny" },
-        "permissionDecisionReason": reason,
-    } }))
+/// Code's own permission flow go on; and `context`, what the agent should
+/// hear now (its person's words, mid-turn), either way.
+pub fn hook_answer(decision: Option<(bool, &str)>, context: Option<&str>) -> Option<Value> {
+    let mut out = json!({ "hookEventName": "PreToolUse" });
+    if let Some((allow, reason)) = decision {
+        out["permissionDecision"] = json!(if allow { "allow" } else { "deny" });
+        out["permissionDecisionReason"] = json!(reason);
+    }
+    if let Some(context) = context {
+        out["additionalContext"] = json!(context);
+    }
+    (decision.is_some() || context.is_some()).then(|| json!({ "hookSpecificOutput": out }))
 }
 
 #[cfg(test)]

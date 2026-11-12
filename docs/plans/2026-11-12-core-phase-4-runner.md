@@ -242,3 +242,13 @@ are in [the decision](../decisions/agent-protocols.md).
   and the new `landedBase` (the commit its rebase sat on) once it landed.
   The operator and the Overseer (tool `run_diff`) read any run's; a run's
   own session only its own.
+- **`run.message`** (`person.rs`): the person talks to a run's agent, with
+  no gate. Between turns (`waiting`, `ready`) it resumes the agent's
+  session with their words as the next turn (`Step::PersonSaid`), and a
+  ready run goes back through review and verify; mid-turn, Claude Code's
+  hook asks `run.heard` before each tool call and hands the agent the words
+  as `additionalContext`; otherwise it waits for the turn to end. The log
+  shows `person` entries: `sending <id>: <text>`, then `delivered <id>`. A
+  landed, failed, stopped or handed-off run refuses and says to start a new
+  run. Not built: mid-turn delivery to Codex (no hook): it hears at the end
+  of its turn.

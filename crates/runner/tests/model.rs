@@ -152,6 +152,28 @@ fn a_run_that_asks_waits_and_an_answer_resumes_it_where_it_was() {
 }
 
 #[test]
+fn a_persons_word_resumes_a_run_between_turns_only() {
+    for state in [RunState::Waiting, RunState::Ready] {
+        assert_eq!(
+            advance(&run(state, 0), &Step::PersonSaid, POLICY),
+            (RunState::Working, Action::Resume),
+            "{state:?}"
+        );
+    }
+    assert_eq!(
+        advance(&run(RunState::Ready, 1), &Step::PersonSaid, POLICY),
+        (RunState::Fixing, Action::Resume)
+    );
+    for state in [RunState::Working, RunState::Reviewing, RunState::Landed] {
+        assert_eq!(
+            advance(&run(state, 0), &Step::PersonSaid, POLICY).1,
+            Action::Nothing,
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
 fn caps_say_which_were_reached_each_under_its_own_key() {
     let used = Usage {
         cost_usd: 2.0,

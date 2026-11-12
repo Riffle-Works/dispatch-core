@@ -17581,6 +17581,31 @@
       }
     },
     {
+      "name": "run.heard",
+      "summary": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.",
+      "description": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.\n\nCalled by the run's own session (Claude Code's hook).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The person's words for the agent, or none."
+            }
+          },
+          "description": "What the agent mid-turn should hear now.",
+          "title": "Heard"
+        }
+      }
+    },
+    {
       "name": "run.hello",
       "summary": "What a run's host starts: its phase, agent, prompt and caps.",
       "description": "What a run's host starts: its phase, agent, prompt and caps.\n\nCalled by the run's own session.",
@@ -19590,6 +19615,60 @@
           ],
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
+        }
+      }
+    },
+    {
+      "name": "run.message",
+      "summary": "Say something to a run's agent, as its person.",
+      "description": "Say something to a run's agent, as its person.\n\nBetween turns (the run waits on you, or is ready) it resumes the agent with it as the next turn; a ready run then goes back through review and verify. Mid-turn the agent hears it at its next tool call, or when its turn ends. The run's log shows it (`person`: sending, then delivered). Refused for a run that has ended.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What to say to its agent, as the person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "run": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` until the agent hears it, then `delivered`."
+            }
+          },
+          "required": [
+            "id",
+            "run",
+            "text",
+            "state"
+          ],
+          "description": "A person's message to a run's agent.",
+          "title": "PersonMessage"
         }
       }
     },
