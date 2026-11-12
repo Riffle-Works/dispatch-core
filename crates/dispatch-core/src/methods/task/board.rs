@@ -25,6 +25,7 @@ use crate::homes::Homes;
 use crate::links::Links;
 use crate::links::outbox;
 use crate::links::worker::BoardReset;
+use crate::methods::caller::Reach;
 use crate::methods::project::{self, Project};
 
 /// Eight random hex digits, from the standard library's seeded hasher.
@@ -213,11 +214,21 @@ pub struct Board {
 }
 
 impl Board {
-    /// The project `key` names, if the caller may reach it.
+    /// The project `key` names, if the caller may change it.
     pub fn project(ctx: &Ctx<'_>, key: &str) -> Result<Project, RpcError> {
+        Self::reach(ctx, key, Reach::Write)
+    }
+
+    /// The project `key` names, if the caller may read it. Only methods
+    /// that change nothing use this: it lets the Overseer's session in.
+    pub fn project_to_read(ctx: &Ctx<'_>, key: &str) -> Result<Project, RpcError> {
+        Self::reach(ctx, key, Reach::Read)
+    }
+
+    fn reach(ctx: &Ctx<'_>, key: &str, reach: Reach) -> Result<Project, RpcError> {
         ctx.kernel.read(|conn| {
             let project = project::resolve(conn, key)?;
-            crate::methods::caller::check_project(ctx, conn, &project)?;
+            crate::methods::caller::check_project(ctx, conn, &project, reach)?;
             Ok(project)
         })
     }

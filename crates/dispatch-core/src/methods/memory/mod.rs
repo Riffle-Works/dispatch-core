@@ -121,7 +121,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.list",
             "List memory entries, active ones unless --all.",
             move |ctx, p: ListParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let now = kernel::now_ms();
                 let recalled = ctx.kernel.read(shelf::recalls)?;
                 let entries: Vec<EntryView> = shelf::entries(&b, ctx, &project)?
@@ -146,7 +146,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.search",
             "Find memory by words; every word must appear.",
             move |ctx, p: SearchParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 Ok(EntryList {
                     entries: handlers::search(&b, ctx, &project, &p)?,
                 })
@@ -162,7 +162,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "memory.get",
             "Read one memory entry by `#handle` or id.",
             move |ctx, p: GetParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let now = kernel::now_ms();
                 let all = shelf::entries(&b, ctx, &project)?;
                 let wanted = p.entry.trim().to_uppercase();

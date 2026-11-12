@@ -14,8 +14,10 @@
 //! picks the steps), `cost`, `turns`, `tokens` (the context size Claude
 //! reports), `echoPrompt` (say the prompt first), `fail`. A step is
 //! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
-//! `{"mcp", "arguments"}` (call a tool on the `dispatch` MCP server and say
-//! what it answered), `{"commit"}` or `{"sleepMs"}`.
+//! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
+//! and say what it answered), `{"core", "params"}` (call a core method
+//! with `dispatch-core call` as this session and say what came of it),
+//! `{"commit"}` or `{"sleepMs"}`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};

@@ -37,9 +37,17 @@ pub fn personal_refused() -> RpcError {
     )
 }
 
+/// What a call does in a project: only read it, or change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Read,
+    Write,
+}
+
 /// Refuse a session reaching a project its working folder is not inside.
-/// The operator reaches every project, and so does the Overseer's session
-/// (it reads across the team); a run's session, its run's. The
+/// The operator reaches every project; the Overseer's session reads every
+/// project but changes none directly (its changes are actions, which ask
+/// first); a run's session reaches its run's. The
 /// folder is the one recorded when
 /// the operator made the session (`terminal.run`, `session.join`, both
 /// operator-only), and nothing lets a session change it: opening either to
@@ -48,11 +56,12 @@ pub fn check_project(
     ctx: &Ctx<'_>,
     conn: &rusqlite::Connection,
     project: &Project,
+    reach: Reach,
 ) -> Result<(), RpcError> {
     let Some(n) = ctx.caller.session_row() else {
         return Ok(());
     };
-    if super::overseer::role::is_overseer(conn, n) {
+    if reach == Reach::Read && super::overseer::role::is_overseer(conn, n) {
         return Ok(());
     }
     // A session working for a run belongs to that run's project; its

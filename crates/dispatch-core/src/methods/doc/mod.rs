@@ -76,7 +76,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "doc.list",
             "List docs, team and personal. Archived ones only with --include-archived.",
             move |ctx, p: ListParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let mut docs = Vec::new();
                 for scope in [Scope::Team, Scope::Personal] {
                     if p.scope.is_some_and(|s| s != scope) {
@@ -115,7 +115,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "doc.get",
             "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
             move |ctx, p: GetParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 handlers::get(&b, ctx, &project, &p)
             },
         )
@@ -129,7 +129,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             "doc.search",
             "Search docs by words: titles count most, then headings, then text.",
             move |ctx, p: SearchParams| {
-                let project = Board::project(ctx, &p.project)?;
+                let project = Board::project_to_read(ctx, &p.project)?;
                 let limit = p.limit.unwrap_or(10).min(50) as usize;
                 let mut hits = Vec::new();
                 for scope in [Scope::Team, Scope::Personal] {

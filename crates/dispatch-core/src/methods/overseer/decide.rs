@@ -1,8 +1,11 @@
 //! `overseer.decide`: the Overseer's own tool calls (Claude Code's hook and
 //! prompt tool, Codex's approval requests), decided by the runner's policy
-//! as a run in manual mode with no declared files would be. Its Dispatch
-//! tools are allowed outright: what they do is ruled inside the core, and
-//! an action asks its person there.
+//! as a run in manual mode with no declared files would be. Only an exact
+//! list of its Dispatch tools is allowed outright: the ones that read, and
+//! `overseer_act`, which asks its person (or checks a grant) inside the
+//! core, so asking here too would ask twice and make grants useless.
+//! Every other tool, a Dispatch tool that writes included, is decided as
+//! usual.
 
 use std::sync::Arc;
 
@@ -18,9 +21,35 @@ use super::live::{Live, say};
 use super::role;
 use super::store::{self, Conversation};
 
-/// The prefix Claude Code gives the tools of the MCP server named
-/// `dispatch`.
-const OWN_TOOLS: &str = "mcp__dispatch__";
+/// The Dispatch tools the Overseer calls without asking, by the exact names
+/// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
+const ALLOWED: &[&str] = &[
+    "mcp__dispatch__overseer_stuck",
+    "mcp__dispatch__overseer_collisions",
+    "mcp__dispatch__overseer_attention",
+    "mcp__dispatch__overseer_status",
+    "mcp__dispatch__overseer_grants",
+    "mcp__dispatch__overseer_cost",
+    "mcp__dispatch__overseer_reports",
+    "mcp__dispatch__overseer_actions",
+    "mcp__dispatch__overseer_act",
+    "mcp__dispatch__whoami",
+    "mcp__dispatch__agent_list",
+    "mcp__dispatch__session_get",
+    "mcp__dispatch__task_get",
+    "mcp__dispatch__task_list",
+    "mcp__dispatch__run_list",
+    "mcp__dispatch__doc_list",
+    "mcp__dispatch__doc_read",
+    "mcp__dispatch__doc_search",
+    "mcp__dispatch__memory_search",
+    "mcp__dispatch__memory_read",
+];
+
+/// Whether the Overseer may call `tool` without anyone deciding.
+fn allowed_outright(tool: &str) -> bool {
+    ALLOWED.contains(&tool)
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -93,7 +122,7 @@ fn answered(ctx: &Ctx<'_>, c: &Conversation, tool: &str, gate: &str) -> Result<D
 
 fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcError> {
     let c = role::mine(ctx)?;
-    if p.tool.starts_with(OWN_TOOLS) {
+    if allowed_outright(&p.tool) {
         return Ok(decided("allow", None, None));
     }
     let stage = match p.stage.as_str() {
@@ -165,4 +194,26 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
         )
         .access(Access::Overseer),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_exact_read_tools_are_allowed_outright() {
+        assert!(allowed_outright("mcp__dispatch__overseer_stuck"));
+        assert!(allowed_outright("mcp__dispatch__task_get"));
+        for tool in [
+            "mcp__dispatch__evil",
+            "mcp__dispatch__x__y",
+            "mcp__dispatch__overseer_stuck__x",
+            "mcp__dispatch__task_comment",
+            "mcp__dispatch__doc_save",
+            "mcp__dispatch__msg_send",
+            "Bash",
+        ] {
+            assert!(!allowed_outright(tool), "{tool}");
+        }
+    }
 }

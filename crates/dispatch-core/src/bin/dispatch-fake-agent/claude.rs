@@ -34,19 +34,43 @@ fn say(text: &str) {
     );
 }
 
+/// Ask the permission prompt tool about a call: whether it was allowed,
+/// and why not.
+fn approve(mcp: &mut Option<Mcp>, config: &Value, tool: &str, input: &Value) -> (bool, String) {
+    if mcp.is_none() {
+        *mcp = Mcp::start(config);
+    }
+    let answer = mcp.as_mut().and_then(|m| {
+        m.call(
+            "tools/call",
+            &json!({ "name": "approve", "arguments": {
+            "tool_name": tool, "input": input, "tool_use_id": "toolu_fake" } }),
+        )
+    });
+    let text = answer
+        .as_ref()
+        .and_then(|a| a["content"][0]["text"].as_str())
+        .and_then(|t| serde_json::from_str::<Value>(t).ok())
+        .unwrap_or_default();
+    (
+        text["behavior"] == "allow",
+        text["message"].as_str().unwrap_or("").to_owned(),
+    )
+}
+
 /// Call a tool on Dispatch's MCP server, as Claude Code would: the hook
-/// first, then the call, then what it answered as the next thing said.
-fn call_tool(
-    settings: &Value,
-    config: &Value,
-    mcp: &mut Option<Mcp>,
-    tool: &str,
-    arguments: &Value,
-) {
+/// first, the permission prompt when the step asks, then the call, then
+/// what it answered as the next thing said.
+fn call_tool(settings: &Value, config: &Value, mcp: &mut Option<Mcp>, step: &Value, tool: &str) {
+    let arguments = &step["arguments"];
     let name = format!("mcp__dispatch__{tool}");
     emit(&json!({ "type": "assistant", "message": { "content": [
         { "type": "tool_use", "id": "toolu_fake", "name": name, "input": arguments }] } }));
-    if let Some((false, why)) = hook(settings, &name, arguments) {
+    let mut verdict = hook(settings, &name, arguments);
+    if verdict.is_none() && step["ask"] == true {
+        verdict = Some(approve(mcp, config, &name, arguments));
+    }
+    if let Some((false, why)) = verdict {
         say(&format!("{tool} was refused: {why}"));
         return;
     }
@@ -65,6 +89,17 @@ fn call_tool(
         .unwrap_or("no answer")
         .to_owned();
     say(&format!("{tool} said: {text}"));
+}
+
+/// Call a core method as this agent's session, through `dispatch-core
+/// call`, and say what came of it.
+fn call_core(config: &Value, method: &str, params: &Value) {
+    let exe = config["mcpServers"]["dispatch"]["command"]
+        .as_str()
+        .unwrap_or("dispatch-core");
+    let quoted = params.to_string().replace('\'', "'\\''");
+    let (_, out) = sh(&format!("'{exe}' call {method} '{quoted}' 2>&1"));
+    say(&format!("{method} said: {}", out.trim()));
 }
 
 pub fn run(args: &[String], script: &Value) {
@@ -91,7 +126,10 @@ pub fn run(args: &[String], script: &Value) {
     let mut mcp: Option<Mcp> = None;
     for step in &steps {
         if let Some(tool) = step["mcp"].as_str() {
-            call_tool(&settings, &mcp_config, &mut mcp, tool, &step["arguments"]);
+            call_tool(&settings, &mcp_config, &mut mcp, step, tool);
+        }
+        if let Some(method) = step["core"].as_str() {
+            call_core(&mcp_config, method, &step["params"]);
         }
         if let Some(ms) = step["sleepMs"].as_u64() {
             std::thread::sleep(std::time::Duration::from_millis(ms));
@@ -105,25 +143,7 @@ pub fn run(args: &[String], script: &Value) {
                 { "type": "tool_use", "id": "toolu_fake", "name": tool, "input": input }] } }));
             let mut verdict = hook(&settings, &tool, &input);
             if verdict.is_none() && step["ask"] == true {
-                if mcp.is_none() {
-                    mcp = Mcp::start(&mcp_config);
-                }
-                let answer = mcp.as_mut().and_then(|m| {
-                    m.call(
-                        "tools/call",
-                        &json!({ "name": "approve", "arguments": {
-                        "tool_name": tool, "input": input, "tool_use_id": "toolu_fake" } }),
-                    )
-                });
-                let text = answer
-                    .as_ref()
-                    .and_then(|a| a["content"][0]["text"].as_str())
-                    .and_then(|t| serde_json::from_str::<Value>(t).ok())
-                    .unwrap_or_default();
-                verdict = Some((
-                    text["behavior"] == "allow",
-                    text["message"].as_str().unwrap_or("").to_owned(),
-                ));
+                verdict = Some(approve(&mut mcp, &mcp_config, &tool, &input));
             }
             let (allowed, why) = verdict.unwrap_or((true, String::new()));
             if allowed {
