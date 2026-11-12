@@ -28,6 +28,45 @@ fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
     }
 }
 
+fn say(text: &str) {
+    emit(
+        &json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": text }] } }),
+    );
+}
+
+/// Call a tool on Dispatch's MCP server, as Claude Code would: the hook
+/// first, then the call, then what it answered as the next thing said.
+fn call_tool(
+    settings: &Value,
+    config: &Value,
+    mcp: &mut Option<Mcp>,
+    tool: &str,
+    arguments: &Value,
+) {
+    let name = format!("mcp__dispatch__{tool}");
+    emit(&json!({ "type": "assistant", "message": { "content": [
+        { "type": "tool_use", "id": "toolu_fake", "name": name, "input": arguments }] } }));
+    if let Some((false, why)) = hook(settings, &name, arguments) {
+        say(&format!("{tool} was refused: {why}"));
+        return;
+    }
+    if mcp.is_none() {
+        *mcp = Mcp::start(config);
+    }
+    let answer = mcp.as_mut().and_then(|m| {
+        m.call(
+            "tools/call",
+            &json!({ "name": tool, "arguments": arguments }),
+        )
+    });
+    let text = answer
+        .as_ref()
+        .and_then(|a| a["content"][0]["text"].as_str())
+        .unwrap_or("no answer")
+        .to_owned();
+    say(&format!("{tool} said: {text}"));
+}
+
 pub fn run(args: &[String], script: &Value) {
     let mut first = String::new();
     let _ = std::io::stdin().lock().read_line(&mut first);
@@ -45,16 +84,20 @@ pub fn run(args: &[String], script: &Value) {
     let session = super::arg_after(args, "--resume")
         .unwrap_or_else(|| format!("fake-session-{}", std::process::id()));
     emit(&json!({ "type": "system", "subtype": "init", "session_id": session, "model": "fake" }));
+    if script["echoPrompt"] == true {
+        say(&format!("prompt: {prompt}"));
+    }
     let (steps, review) = plan(script, &prompt);
     let mut mcp: Option<Mcp> = None;
     for step in &steps {
+        if let Some(tool) = step["mcp"].as_str() {
+            call_tool(&settings, &mcp_config, &mut mcp, tool, &step["arguments"]);
+        }
         if let Some(ms) = step["sleepMs"].as_u64() {
             std::thread::sleep(std::time::Duration::from_millis(ms));
         }
         if let Some(text) = step["say"].as_str() {
-            emit(
-                &json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": text }] } }),
-            );
+            say(text);
         }
         if step.get("write").is_some() || step.get("tool").is_some() {
             let (tool, input) = tool_of(step);
@@ -101,9 +144,11 @@ pub fn run(args: &[String], script: &Value) {
         (_, Some(max)) if cost >= max => ("error_max_budget_usd", None),
         _ => ("success", None),
     };
-    emit(
-        &json!({ "type": "result", "subtype": subtype, "is_error": subtype != "success",
+    let mut result = json!({ "type": "result", "subtype": subtype, "is_error": subtype != "success",
         "result": error.or(review).unwrap_or_else(|| "Done.".into()), "session_id": session,
-        "total_cost_usd": cost, "num_turns": script["turns"].as_u64().unwrap_or(1) }),
-    );
+        "total_cost_usd": cost, "num_turns": script["turns"].as_u64().unwrap_or(1) });
+    if let Some(tokens) = script["tokens"].as_u64() {
+        result["usage"] = json!({ "input_tokens": tokens });
+    }
+    emit(&result);
 }

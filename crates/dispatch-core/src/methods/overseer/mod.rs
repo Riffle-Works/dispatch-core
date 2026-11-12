@@ -7,14 +7,23 @@
 //! a person allow a kind of action for a while; anything outside a grant
 //! asks first.
 
+mod cost;
+mod decide;
 mod grants;
+pub mod live;
 mod reads;
+pub mod role;
+mod store;
+mod talk;
+mod talk_api;
 
 use std::collections::BTreeMap;
 
 use home::Command;
 use home::lead::Lead;
-use kernel::methods::{Ctx, MethodTable, event, method};
+use std::sync::Arc;
+
+use kernel::methods::{Access, Ctx, MethodDef, MethodTable, event, method};
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use schemars::JsonSchema;
@@ -95,6 +104,10 @@ struct GrantParams {
     kind: String,
     /// For how long, in minutes.
     minutes: u32,
+    /// The Overseer conversation the grant belongs to: it ends when that
+    /// conversation ends or rolls over to a fresh session. Left out, it
+    /// lasts its minutes whatever the conversation.
+    conversation: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -144,39 +157,62 @@ fn name_lead(board: &Board, ctx: &Ctx<'_>, p: LeadParams) -> Result<Value, RpcEr
     Ok(json!({ "project": project.id, "lead": core }))
 }
 
-pub fn register(table: &mut MethodTable, board: &Board) {
-    table.add_migrations(MIGRATIONS);
-    table.add_event(event::<LeadEvent>(
-        "lead.changed",
-        "A project's lead core changed.",
-        "Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone.",
-    ));
+/// The Overseer's reads: its operator, and its own session, reach them.
+fn overseer_only(table: &mut MethodTable, def: MethodDef) {
+    table.add(def.access(Access::Overseer));
+}
+
+fn register_reads(table: &mut MethodTable, board: &Board) {
     let b = board.clone();
-    table.add(method(
-        "overseer.lead",
-        "Name the core whose Overseer acts for everyone on a project.\n\nFor one person's \
-         machines the project's home names it; for a team, the server does. Pass the lead \
-         now as `previous`, so two namings racing cannot both win.",
-        move |ctx, p: LeadParams| name_lead(&b, ctx, p),
-    ));
+    overseer_only(
+        table,
+        method(
+            "overseer.stuck",
+            "Claimed work whose holder stalled, ended or is blocked.",
+            move |ctx, _: NoParams| stuck(&b, ctx),
+        ),
+    );
     let b = board.clone();
-    table.add(method(
-        "overseer.stuck",
-        "Claimed work whose holder stalled, ended or is blocked.",
-        move |ctx, _: NoParams| stuck(&b, ctx),
-    ));
+    overseer_only(
+        table,
+        method(
+            "overseer.collisions",
+            "Open tasks that declare paths a claim already writes.",
+            move |ctx, _: NoParams| collisions(&b, ctx),
+        ),
+    );
     let b = board.clone();
-    table.add(method(
-        "overseer.collisions",
-        "Open tasks that declare paths a claim already writes.",
-        move |ctx, _: NoParams| collisions(&b, ctx),
-    ));
-    let b = board.clone();
-    table.add(method(
-        "overseer.attention",
-        "What needs a person: open gates and tasks in review.",
-        move |ctx, _: NoParams| attention(&b, ctx),
-    ));
+    overseer_only(
+        table,
+        method(
+            "overseer.attention",
+            "What needs a person: open gates and tasks in review.",
+            move |ctx, _: NoParams| attention(&b, ctx),
+        ),
+    );
+    overseer_only(
+        table,
+        method(
+            "overseer.status",
+            "Whether this core's Overseer is on and willing to lead.",
+            |ctx, _: NoParams| {
+                Ok(Willing {
+                    willing: ctx.kernel.read(willing)?,
+                })
+            },
+        ),
+    );
+    overseer_only(
+        table,
+        method(
+            "overseer.grants",
+            "The grants in force.",
+            |ctx, _: NoParams| grants(ctx),
+        ),
+    );
+}
+
+fn register_grants(table: &mut MethodTable) {
     table.add(method(
         "overseer.grant",
         "Let the Overseer take one kind of action without asking, for a while.",
@@ -200,18 +236,28 @@ pub fn register(table: &mut MethodTable, board: &Board) {
          willing is never named.",
         |ctx, p: WillingParams| set_willing(ctx, &p),
     ));
-    table.add(method(
-        "overseer.status",
-        "Whether this core's Overseer is on and willing to lead.",
-        |ctx, _: NoParams| {
-            Ok(Willing {
-                willing: ctx.kernel.read(willing)?,
-            })
-        },
+}
+
+pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) {
+    table.add_migrations(MIGRATIONS);
+    table.add_event(event::<LeadEvent>(
+        "lead.changed",
+        "A project's lead core changed.",
+        "Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone.",
     ));
+    let b = board.clone();
     table.add(method(
-        "overseer.grants",
-        "The grants in force.",
-        |ctx, _: NoParams| grants(ctx),
+        "overseer.lead",
+        "Name the core whose Overseer acts for everyone on a project.\n\nFor one person's \
+         machines the project's home names it; for a team, the server does. Pass the lead \
+         now as `previous`, so two namings racing cannot both win.",
+        move |ctx, p: LeadParams| name_lead(&b, ctx, p),
     ));
+    register_reads(table, board);
+    register_grants(table);
+    talk_api::register(table, live);
+    decide::register(table, live);
+    cost::register(table);
+    table.set_overseer_check(Box::new(role::check));
+    live.terminals.observe(live.clone());
 }

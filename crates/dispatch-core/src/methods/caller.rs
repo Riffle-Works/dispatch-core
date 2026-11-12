@@ -38,7 +38,8 @@ pub fn personal_refused() -> RpcError {
 }
 
 /// Refuse a session reaching a project its working folder is not inside.
-/// The operator reaches every project; a run's session, its run's. The
+/// The operator reaches every project, and so does the Overseer's session
+/// (it reads across the team); a run's session, its run's. The
 /// folder is the one recorded when
 /// the operator made the session (`terminal.run`, `session.join`, both
 /// operator-only), and nothing lets a session change it: opening either to
@@ -51,6 +52,9 @@ pub fn check_project(
     let Some(n) = ctx.caller.session_row() else {
         return Ok(());
     };
+    if super::overseer::role::is_overseer(conn, n) {
+        return Ok(());
+    }
     // A session working for a run belongs to that run's project; its
     // folder is the run's worktree, which lives outside the project.
     let id: Option<String> = conn

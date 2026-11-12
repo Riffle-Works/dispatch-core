@@ -10960,7 +10960,7 @@
       "summary": "What needs a person: open gates and tasks in review.",
       "description": "What needs a person: open gates and tasks in review.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "overseer",
       "params": [],
       "result": {
         "name": "result",
@@ -11010,11 +11010,89 @@
       }
     },
     {
+      "name": "overseer.cap",
+      "summary": "Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.",
+      "description": "Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "usd",
+          "required": false,
+          "schema": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The most the Overseer may spend, in dollars, over every conversation;\nleft out, no cap."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "What the Overseer has spent, over every conversation, in dollars."
+            },
+            "capUsd": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "description": "Its cap, when its person set one."
+            },
+            "conversations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "costUsd": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "turns": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "contextTokens": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "costUsd",
+                  "turns",
+                  "contextTokens"
+                ]
+              }
+            }
+          },
+          "required": [
+            "spentUsd",
+            "conversations"
+          ],
+          "title": "Cost"
+        }
+      }
+    },
+    {
       "name": "overseer.collisions",
       "summary": "Open tasks that declare paths a claim already writes.",
       "description": "Open tasks that declare paths a claim already writes.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "overseer",
       "params": [],
       "result": {
         "name": "result",
@@ -11057,6 +11135,718 @@
       }
     },
     {
+      "name": "overseer.conversation",
+      "summary": "A conversation with the Overseer, line by line.",
+      "description": "A conversation with the Overseer, line by line.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "conversation": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Stable id, such as `o-3f9a1c2b`."
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "`claude` or `codex`."
+                },
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "Waiting for its person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "thinking",
+                      "description": "A turn is running: the agent is answering."
+                    },
+                    {
+                      "type": "string",
+                      "const": "capped",
+                      "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ended",
+                      "description": "Over: no more turns."
+                    }
+                  ],
+                  "description": "Where a conversation is."
+                },
+                "generation": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+                },
+                "agentSession": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The agent session to resume for the next turn; none at the start of\na generation."
+                },
+                "session": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The session the running turn's terminal is."
+                },
+                "contextTokens": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "How large the agent's context was at its last report."
+                },
+                "spentUsd": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Dollars spent by finished turns."
+                },
+                "turnUsd": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Dollars the running turn has spent so far."
+                },
+                "turns": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Agent turns, over every turn of the conversation."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "updatedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "agent",
+                "state",
+                "generation",
+                "contextTokens",
+                "spentUsd",
+                "turnUsd",
+                "turns",
+                "createdAtMs",
+                "updatedAtMs"
+              ],
+              "description": "A conversation with this machine's Overseer."
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "description": "One line of a conversation.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "description": "Its place in the conversation, from 1.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "role": {
+                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, or `notice` (Dispatch telling both of them something).",
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "delivered": {
+                    "description": "Whether the agent has been given it.",
+                    "type": "boolean"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "n",
+                  "role",
+                  "text",
+                  "delivered",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "conversation",
+            "lines"
+          ],
+          "title": "Transcript"
+        }
+      }
+    },
+    {
+      "name": "overseer.conversations",
+      "summary": "Every conversation with the Overseer, oldest first.",
+      "description": "Every conversation with the Overseer, oldest first.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "conversations": {
+              "type": "array",
+              "items": {
+                "description": "A conversation with this machine's Overseer.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Stable id, such as `o-3f9a1c2b`.",
+                    "type": "string"
+                  },
+                  "agent": {
+                    "description": "`claude` or `codex`.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Where a conversation is.",
+                    "oneOf": [
+                      {
+                        "description": "Waiting for its person.",
+                        "type": "string",
+                        "const": "idle"
+                      },
+                      {
+                        "description": "A turn is running: the agent is answering.",
+                        "type": "string",
+                        "const": "thinking"
+                      },
+                      {
+                        "description": "The Overseer reached its spend cap and thinks no more until it is\nraised.",
+                        "type": "string",
+                        "const": "capped"
+                      },
+                      {
+                        "description": "Over: no more turns.",
+                        "type": "string",
+                        "const": "ended"
+                      }
+                    ]
+                  },
+                  "generation": {
+                    "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "agentSession": {
+                    "description": "The agent session to resume for the next turn; none at the start of\na generation.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session": {
+                    "description": "The session the running turn's terminal is.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "contextTokens": {
+                    "description": "How large the agent's context was at its last report.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "spentUsd": {
+                    "description": "Dollars spent by finished turns.",
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "turnUsd": {
+                    "description": "Dollars the running turn has spent so far.",
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "turns": {
+                    "description": "Agent turns, over every turn of the conversation.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "agent",
+                  "state",
+                  "generation",
+                  "contextTokens",
+                  "spentUsd",
+                  "turnUsd",
+                  "turns",
+                  "createdAtMs",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "conversations"
+          ],
+          "title": "Conversations"
+        }
+      }
+    },
+    {
+      "name": "overseer.cost",
+      "summary": "What the Overseer has spent, per conversation and in all, and its cap.",
+      "description": "What the Overseer has spent, per conversation and in all, and its cap.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "What the Overseer has spent, over every conversation, in dollars."
+            },
+            "capUsd": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "description": "Its cap, when its person set one."
+            },
+            "conversations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "costUsd": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "turns": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "contextTokens": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "costUsd",
+                  "turns",
+                  "contextTokens"
+                ]
+              }
+            }
+          },
+          "required": [
+            "spentUsd",
+            "conversations"
+          ],
+          "title": "Cost"
+        }
+      }
+    },
+    {
+      "name": "overseer.decide",
+      "summary": "Decide a tool call the Overseer's agent wants to make.",
+      "description": "Decide a tool call the Overseer's agent wants to make.\n\nAllows, denies, has no opinion, or asks its person through a gate and answers `wait`; call again with the gate once it is answered.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "tool",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The tool, as the agent names it."
+          }
+        },
+        {
+          "name": "input",
+          "required": false,
+          "schema": {
+            "default": null
+          }
+        },
+        {
+          "name": "stage",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`hook` or `approval`."
+          }
+        },
+        {
+          "name": "gate",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A gate this call is waiting on: the decision once it is answered."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "type": "string",
+              "description": "`allow`, `deny`, `pass` or `wait`."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "decision"
+          ],
+          "description": "A decision, in the shape `run.decide` answers.",
+          "title": "Decided"
+        }
+      }
+    },
+    {
+      "name": "overseer.end",
+      "summary": "End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.",
+      "description": "End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
+      "name": "overseer.finish",
+      "summary": "Say the Overseer's turn is over.",
+      "description": "Say the Overseer's turn is over.\n\nCalled by the Overseer's own session.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "ok",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "error",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
       "name": "overseer.grant",
       "summary": "Let the Overseer take one kind of action without asking, for a while.",
       "description": "Let the Overseer take one kind of action without asking, for a while.",
@@ -11079,6 +11869,17 @@
             "format": "uint32",
             "minimum": 0,
             "description": "For how long, in minutes."
+          }
+        },
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Overseer conversation the grant belongs to: it ends when that\nconversation ends or rolls over to a fresh session. Left out, it\nlasts its minutes whatever the conversation."
           }
         }
       ],
@@ -11108,7 +11909,7 @@
       "summary": "The grants in force.",
       "description": "The grants in force.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "overseer",
       "params": [],
       "result": {
         "name": "result",
@@ -11128,6 +11929,243 @@
             "grants"
           ],
           "title": "Grants"
+        }
+      }
+    },
+    {
+      "name": "overseer.hello",
+      "summary": "What a turn's host starts: the agent, what to say, and what is left of the cap.",
+      "description": "What a turn's host starts: the agent, what to say, and what is left of the cap.\n\nCalled by the Overseer's own session.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "conversation": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Stable id, such as `o-3f9a1c2b`."
+                },
+                "agent": {
+                  "type": "string",
+                  "description": "`claude` or `codex`."
+                },
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "Waiting for its person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "thinking",
+                      "description": "A turn is running: the agent is answering."
+                    },
+                    {
+                      "type": "string",
+                      "const": "capped",
+                      "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ended",
+                      "description": "Over: no more turns."
+                    }
+                  ],
+                  "description": "Where a conversation is."
+                },
+                "generation": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+                },
+                "agentSession": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The agent session to resume for the next turn; none at the start of\na generation."
+                },
+                "session": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The session the running turn's terminal is."
+                },
+                "contextTokens": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "How large the agent's context was at its last report."
+                },
+                "spentUsd": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Dollars spent by finished turns."
+                },
+                "turnUsd": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Dollars the running turn has spent so far."
+                },
+                "turns": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Agent turns, over every turn of the conversation."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "updatedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "agent",
+                "state",
+                "generation",
+                "contextTokens",
+                "spentUsd",
+                "turnUsd",
+                "turns",
+                "createdAtMs",
+                "updatedAtMs"
+              ],
+              "description": "A conversation with this machine's Overseer."
+            },
+            "phase": {
+              "type": "string",
+              "description": "Always `work`: a conversation has no review or fix phases."
+            },
+            "adapter": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "claude",
+                  "description": "`claude -p` with stream-json in and out."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "`codex app-server`, JSON-RPC over stdio."
+                },
+                {
+                  "type": "string",
+                  "const": "one-shot",
+                  "description": "\"Run this prompt and exit\": no gates, no cost, no resume."
+                }
+              ],
+              "description": "How an agent CLI is driven."
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "manual",
+                  "description": "Every call the agent asks about goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "acceptEdits",
+                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "bypassPermissions",
+                  "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                }
+              ],
+              "description": "Always `manual`: every built-in tool call the agent asks about goes\nto its person."
+            },
+            "program": {
+              "type": "string"
+            },
+            "template": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "resume": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to pick up; none on a fresh one."
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "maxUsd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
+                "maxTurns": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "description": "What is left of the Overseer's spend cap."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Where the agent works."
+            }
+          },
+          "required": [
+            "conversation",
+            "phase",
+            "adapter",
+            "mode",
+            "program",
+            "template",
+            "prompt",
+            "env",
+            "caps",
+            "cwd"
+          ],
+          "description": "What a turn's host starts: the same shape a run's host gets, so one\ndriver serves both.",
+          "title": "HostSpec"
         }
       }
     },
@@ -11176,6 +12214,262 @@
       }
     },
     {
+      "name": "overseer.open",
+      "summary": "Open a conversation with this machine's Overseer.",
+      "description": "Open a conversation with this machine's Overseer.\n\nIts agent (Claude Code or Codex) starts with the first thing you say.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (the default) or `codex`."
+          }
+        },
+        {
+          "name": "program",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's program, instead of the one on `PATH`."
+          }
+        },
+        {
+          "name": "model",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model, for agents that take one."
+          }
+        },
+        {
+          "name": "env",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Extra environment for the agent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
+      "name": "overseer.report",
+      "summary": "Report what the Overseer's agent said and spent.",
+      "description": "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own session. Answers `stop` at the spend cap.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "entries",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "description": "The host's own name for the entry; sending one twice adds it once.",
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "kind",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "agentSession",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's own session or thread id."
+          }
+        },
+        {
+          "name": "costUsd",
+          "required": false,
+          "schema": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "This turn's totals so far, as the agent reported them."
+          }
+        },
+        {
+          "name": "tokens",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How large the agent's context is."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "stop": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set when the turn must stop now, saying why."
+            }
+          },
+          "title": "ReportResult"
+        }
+      }
+    },
+    {
       "name": "overseer.revoke",
       "summary": "Withdraw a grant: that action asks again.",
       "description": "Withdraw a grant: that action asks again.",
@@ -11212,11 +12506,150 @@
       }
     },
     {
+      "name": "overseer.say",
+      "summary": "Say something to the Overseer. A turn starts at once, or after the one running now.",
+      "description": "Say something to the Overseer. A turn starts at once, or after the one running now.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What to say."
+          }
+        },
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
       "name": "overseer.status",
       "summary": "Whether this core's Overseer is on and willing to lead.",
       "description": "Whether this core's Overseer is on and willing to lead.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "overseer",
       "params": [],
       "result": {
         "name": "result",
@@ -11239,7 +12672,7 @@
       "summary": "Claimed work whose holder stalled, ended or is blocked.",
       "description": "Claimed work whose holder stalled, ended or is blocked.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "overseer",
       "params": [],
       "result": {
         "name": "result",
@@ -23828,6 +25261,183 @@
         ],
         "description": "What `message.send` answers and `message.sent` carries.",
         "title": "Sent"
+      }
+    },
+    {
+      "name": "overseer.changed",
+      "summary": "An Overseer conversation changed: its state, spending or session.",
+      "description": "An Overseer conversation changed: its state, spending or session.",
+      "apply": "Replace the conversation you hold with `conversation`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable id, such as `o-3f9a1c2b`."
+              },
+              "agent": {
+                "type": "string",
+                "description": "`claude` or `codex`."
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "idle",
+                    "description": "Waiting for its person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "thinking",
+                    "description": "A turn is running: the agent is answering."
+                  },
+                  {
+                    "type": "string",
+                    "const": "capped",
+                    "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                  },
+                  {
+                    "type": "string",
+                    "const": "ended",
+                    "description": "Over: no more turns."
+                  }
+                ],
+                "description": "Where a conversation is."
+              },
+              "generation": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+              },
+              "agentSession": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The agent session to resume for the next turn; none at the start of\na generation."
+              },
+              "session": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session the running turn's terminal is."
+              },
+              "contextTokens": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "description": "How large the agent's context was at its last report."
+              },
+              "spentUsd": {
+                "type": "number",
+                "format": "double",
+                "description": "Dollars spent by finished turns."
+              },
+              "turnUsd": {
+                "type": "number",
+                "format": "double",
+                "description": "Dollars the running turn has spent so far."
+              },
+              "turns": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "Agent turns, over every turn of the conversation."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAtMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "agent",
+              "state",
+              "generation",
+              "contextTokens",
+              "spentUsd",
+              "turnUsd",
+              "turns",
+              "createdAtMs",
+              "updatedAtMs"
+            ],
+            "description": "A conversation with this machine's Overseer."
+          }
+        },
+        "required": [
+          "conversation"
+        ],
+        "description": "What `overseer.changed` carries.",
+        "title": "ChangedEvent"
+      }
+    },
+    {
+      "name": "overseer.line",
+      "summary": "A new line in an Overseer conversation.",
+      "description": "A new line in an Overseer conversation.",
+      "apply": "Append `line` to the conversation's lines.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "string"
+          },
+          "line": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "description": "Its place in the conversation, from 1."
+              },
+              "role": {
+                "type": "string",
+                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, or `notice` (Dispatch telling both of them something)."
+              },
+              "text": {
+                "type": "string"
+              },
+              "delivered": {
+                "type": "boolean",
+                "description": "Whether the agent has been given it."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "n",
+              "role",
+              "text",
+              "delivered",
+              "atMs"
+            ],
+            "description": "One line of a conversation."
+          }
+        },
+        "required": [
+          "conversation",
+          "line"
+        ],
+        "description": "What `overseer.line` carries: one new line in a conversation.",
+        "title": "LineEvent"
       }
     },
     {

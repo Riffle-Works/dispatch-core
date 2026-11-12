@@ -83,6 +83,8 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
         // The program in a run's terminal, and Claude Code's hook inside it.
         ["run-host", id] => run::host::run(Paths::from_env()?, id),
         ["run-hook"] => run::hook::run(Paths::from_env()?),
+        // The program in each turn of an Overseer conversation.
+        ["overseer-host", id] => run::host::overseer(Paths::from_env()?, id),
         _ => {
             if let Some(builtin) = commands::builtin(&words) {
                 let rest = &words[builtin.words.len()..];

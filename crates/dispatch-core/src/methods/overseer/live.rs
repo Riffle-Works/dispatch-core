@@ -1,0 +1,231 @@
+//! The Overseer's live side: starting each turn of a conversation in a held
+//! terminal, and noticing a turn whose terminal ended without finishing.
+//!
+//! A turn is one agent invocation, like a run's phase: the terminal runs
+//! `dispatch-core overseer-host <conversation>`, which asks the core what to
+//! say (`overseer.hello`), drives Claude Code or Codex through the runner's
+//! adapters, and reports back. The next turn resumes the agent's session,
+//! until the conversation rolls over to a fresh one.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use kernel::rpc::RpcError;
+use kernel::{Kernel, Write};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use super::store::{self, Conversation, Line, TalkState};
+use super::talk;
+
+/// What `overseer.changed` carries.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangedEvent {
+    pub conversation: Conversation,
+}
+
+/// What `overseer.line` carries: one new line in a conversation.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineEvent {
+    pub conversation: String,
+    pub line: Line,
+}
+
+/// The Overseer's live state: where its turns run and what runs them.
+#[derive(Debug)]
+pub struct Live {
+    pub terminals: Arc<terminals::Terminals>,
+    /// This program, which hosts each turn as `<exe> overseer-host <id>`.
+    pub exe: PathBuf,
+    /// The folder the Overseer's agent works in: its own, inside the core's
+    /// state, since it oversees every project rather than one.
+    pub dir: PathBuf,
+}
+
+/// Save a conversation and say so.
+pub fn save(w: &mut Write<'_>, c: &mut Conversation) -> Result<(), RpcError> {
+    c.updated_at_ms = kernel::now_ms();
+    store::save(w.conn(), c)?;
+    w.emit(
+        "overseer.changed",
+        &ChangedEvent {
+            conversation: c.clone(),
+        },
+    )?;
+    Ok(())
+}
+
+/// Add a line to a conversation and say so.
+pub fn say(
+    w: &mut Write<'_>,
+    conversation: &str,
+    key: Option<&str>,
+    role: &str,
+    text: &str,
+    delivered: bool,
+) -> Result<(), RpcError> {
+    if let Some(line) = store::add_line(w.conn(), conversation, key, role, text, delivered)? {
+        w.emit(
+            "overseer.line",
+            &LineEvent {
+                conversation: conversation.to_owned(),
+                line,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Fold a turn's spending into the conversation and leave it waiting.
+pub fn end_turn(c: &mut Conversation) {
+    c.spent_usd += c.turn_usd;
+    c.turn_usd = 0.0;
+    c.session = None;
+    if c.state == TalkState::Thinking {
+        c.state = TalkState::Idle;
+    }
+}
+
+/// Roll a conversation over to a fresh agent session: the grants made in it
+/// end, and both sides are told.
+fn roll_over(w: &mut Write<'_>, c: &mut Conversation) -> Result<(), RpcError> {
+    w.conn().execute(
+        "DELETE FROM overseer_grants WHERE conversation = ?1",
+        [&c.id],
+    )?;
+    let mut spec = store::spec(w.conn(), &c.id)?;
+    spec.approved.clear();
+    store::save_spec(w.conn(), &c.id, &spec)?;
+    c.generation += 1;
+    c.agent_session = None;
+    c.context_tokens = 0;
+    say(
+        w,
+        &c.id,
+        None,
+        "notice",
+        "New context: the Overseer continues from a recap of recent lines; grants made \
+         in this conversation before now have ended.",
+        true,
+    )
+}
+
+/// Make the conversation ready for a turn, inside one write: `false` when
+/// there is nothing to say, a turn is already running, or the cap holds it.
+fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<bool, RpcError> {
+    let mut c = store::find(w.conn(), id)?;
+    if matches!(c.state, TalkState::Thinking | TalkState::Ended) {
+        return Ok(false);
+    }
+    if let Some(why) = super::cost::over_cap(super::cost::spent_all(w.conn())?, cap) {
+        if c.state != TalkState::Capped {
+            c.state = TalkState::Capped;
+            say(w, id, None, "notice", &why, true)?;
+            save(w, &mut c)?;
+        }
+        return Ok(false);
+    }
+    let pending: Vec<Line> = store::lines(w.conn(), id)?
+        .into_iter()
+        .filter(|l| !l.delivered)
+        .collect();
+    if pending.is_empty() {
+        return Ok(false);
+    }
+    let rollover = talk::rolls_over(c.context_tokens);
+    let recap = rollover.then(|| talk::recap(&store::lines(w.conn(), id).unwrap_or_default()));
+    if rollover {
+        roll_over(w, &mut c)?;
+    }
+    let fresh = c.agent_session.is_none();
+    let mut spec = store::spec(w.conn(), id)?;
+    spec.prompt = talk::turn_prompt(fresh, recap.as_deref(), &pending);
+    store::save_spec(w.conn(), id, &spec)?;
+    store::mark_delivered(w.conn(), id)?;
+    c.state = TalkState::Thinking;
+    c.turn_usd = 0.0;
+    save(w, &mut c)?;
+    Ok(true)
+}
+
+impl Live {
+    /// Start a turn when the conversation has something new to say and no
+    /// turn is running. Answers the conversation as it is after.
+    pub fn start_turn(&self, kernel: &Kernel, id: &str) -> Result<Conversation, RpcError> {
+        let cap = kernel.read(super::cost::cap)?;
+        if !kernel.write(|w| prepare(w, id, cap))? {
+            return kernel.read(|c| store::find(c, id));
+        }
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|err| RpcError::internal(format!("create {}: {err}", self.dir.display())))?;
+        let turns = kernel.read(|c| store::find(c, id))?.turns;
+        let new = terminals::store::New {
+            name: Some(format!("{id}-turn{turns}")),
+            argv: vec![
+                self.exe.to_string_lossy().into_owned(),
+                "overseer-host".into(),
+                id.to_owned(),
+            ],
+            cwd: self.dir.to_string_lossy().into_owned(),
+            keep: false,
+            parent: None,
+            outlive: false,
+        };
+        let env = vec![("DISPATCH_OVERSEER".to_owned(), id.to_owned())];
+        match self.terminals.run(kernel, &new, env) {
+            Ok(t) => kernel.write(|w| {
+                store::bind_session(w.conn(), &t.id, id)?;
+                let mut c = store::find(w.conn(), id)?;
+                c.session = Some(t.id.clone());
+                save(w, &mut c)?;
+                Ok(c)
+            }),
+            Err(err) => {
+                kernel.write(|w| {
+                    let mut c = store::find(w.conn(), id)?;
+                    end_turn(&mut c);
+                    let text = format!("The Overseer's turn did not start: {}", err.message);
+                    say(w, id, None, "error", &text, true)?;
+                    save(w, &mut c)
+                })?;
+                Err(err)
+            }
+        }
+    }
+}
+
+impl terminals::observe::Observer for Live {
+    /// A turn's terminal ended without its host saying the turn was over:
+    /// the conversation waits again, and says what happened.
+    fn terminal(
+        &self,
+        w: &mut Write<'_>,
+        change: terminals::observe::Change,
+        t: &terminals::store::Terminal,
+    ) -> Result<(), RpcError> {
+        if change != terminals::observe::Change::Ended {
+            return Ok(());
+        }
+        let Some(id) = store::conversation_of(w.conn(), &t.id)? else {
+            return Ok(());
+        };
+        let Some(mut c) = store::get(w.conn(), &id)? else {
+            return Ok(());
+        };
+        if c.session.as_deref() != Some(t.id.as_str()) {
+            return Ok(());
+        }
+        end_turn(&mut c);
+        say(
+            w,
+            &id,
+            None,
+            "error",
+            "The Overseer's turn ended before it finished.",
+            true,
+        )?;
+        save(w, &mut c)
+    }
+}

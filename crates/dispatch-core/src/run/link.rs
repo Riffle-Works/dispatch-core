@@ -66,6 +66,16 @@ pub enum Verdict {
     Pass,
 }
 
+/// The method that decides a tool call here: the Overseer's agent asks
+/// `overseer.decide` (its terminal says it is one), a run's `run.decide`.
+fn decide_method() -> &'static str {
+    if std::env::var_os("DISPATCH_OVERSEER").is_some() {
+        "overseer.decide"
+    } else {
+        "run.decide"
+    }
+}
+
 /// Ask the core about a tool call and, when it asks a person, wait for the
 /// answer. `waiting` is told once, with the question, when that happens.
 pub fn decide(
@@ -76,7 +86,8 @@ pub fn decide(
     mut waiting: impl FnMut(&str),
 ) -> Result<Verdict, RpcError> {
     let ask = json!({ "tool": tool, "input": input, "stage": stage });
-    let mut answer = link.call("run.decide", &ask)?;
+    let method = decide_method();
+    let mut answer = link.call(method, &ask)?;
     if answer["decision"] == "wait" {
         let gate = answer["gate"].as_str().unwrap_or_default().to_owned();
         waiting(answer["reason"].as_str().unwrap_or("a person is asked"));
@@ -88,7 +99,7 @@ pub fn decide(
             std::thread::sleep(POLL);
         }
         let again = json!({ "tool": tool, "input": input, "stage": stage, "gate": gate });
-        answer = link.call("run.decide", &again)?;
+        answer = link.call(method, &again)?;
     }
     Ok(match answer["decision"].as_str() {
         Some("allow") => Verdict::Allow,

@@ -159,6 +159,23 @@ fn content(msg: &Value, each: impl Fn(&Value) -> Option<Out>) -> Vec<Out> {
         .collect()
 }
 
+/// How many tokens a `usage` object counts, input of every kind and output:
+/// how large the conversation's context has grown.
+fn usage_tokens(usage: &Value) -> Option<u64> {
+    let usage = usage.as_object()?;
+    Some(
+        [
+            "input_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+            "output_tokens",
+        ]
+        .iter()
+        .filter_map(|k| usage.get(*k).and_then(Value::as_u64))
+        .sum(),
+    )
+}
+
 fn result(msg: &Value) -> Vec<Out> {
     let subtype = msg["subtype"].as_str().unwrap_or("");
     let ok = subtype == "success" && msg["is_error"] != true;
@@ -179,7 +196,7 @@ fn result(msg: &Value) -> Vec<Out> {
         turns: msg["num_turns"]
             .as_u64()
             .and_then(|n| u32::try_from(n).ok()),
-        tokens: None,
+        tokens: usage_tokens(&msg["usage"]),
     });
     out.push(Out::Done {
         ok,
@@ -224,6 +241,14 @@ mod tests {
             tokens: None
         }));
         assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
+        let used = parse(
+            r#"{"type":"result","subtype":"success","usage":{"input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}"#,
+        );
+        assert!(used.contains(&Out::Usage {
+            cost_usd: None,
+            turns: None,
+            tokens: Some(115)
+        }));
         let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
         assert!(
             matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))

@@ -121,6 +121,7 @@ pub fn all() -> Vec<Tool> {
     ]
     .into_iter()
     .chain(super::run_tools::all())
+    .chain(super::overseer_tools::all())
     .collect()
 }
 

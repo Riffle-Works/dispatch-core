@@ -1,0 +1,216 @@
+//! Step 1: talking to the Overseer, and step 11: what it spends.
+
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::runs::{FAKE, Repo};
+
+/// Open a conversation whose agent is the fake Claude Code playing `script`.
+pub fn open(repo: &Repo, script: &Value) -> String {
+    let file = repo.session.home.path().join("overseer-script.json");
+    std::fs::write(&file, script.to_string()).unwrap();
+    let c = repo.call(
+        "overseer.open",
+        &json!({ "agent": "claude", "program": FAKE, "env": { "DISPATCH_FAKE_SCRIPT": file } }),
+    );
+    c["id"].as_str().unwrap().to_owned()
+}
+
+/// Say something and wait (up to a minute) until no turn is running.
+pub fn say(repo: &Repo, id: &str, text: &str) -> Value {
+    repo.call("overseer.say", &json!({ "conversation": id, "text": text }));
+    wait_quiet(repo, id)
+}
+
+pub fn wait_quiet(repo: &Repo, id: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_mins(1);
+    loop {
+        let t = repo.call("overseer.conversation", &json!({ "conversation": id }));
+        if t["conversation"]["state"] != "thinking" {
+            return t;
+        }
+        assert!(Instant::now() < deadline, "timed out; it is {t:#}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Every line of a transcript, as `[role] text`.
+pub fn text(transcript: &Value) -> String {
+    transcript["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "[{}] {}",
+                l["role"].as_str().unwrap(),
+                l["text"].as_str().unwrap()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_conversation_resumes_its_agent_session_each_turn() {
+    let repo = Repo::new("");
+    let id = open(
+        &repo,
+        &json!({ "echoPrompt": true, "work": [{ "say": "noted" }] }),
+    );
+    let first = say(&repo, &id, "who is stuck?");
+    let log = text(&first);
+    assert!(log.contains("[user] who is stuck?"), "{log}");
+    assert!(
+        log.contains("[assistant] prompt: You are this machine's Dispatch Overseer"),
+        "a fresh session starts with the Overseer's instructions: {log}"
+    );
+    assert!(log.contains("[assistant] noted"), "{log}");
+    let session = first["conversation"]["agentSession"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(session.starts_with("fake-session-"), "{first}");
+
+    let second = say(&repo, &id, "and now?");
+    let log = text(&second);
+    assert!(
+        log.contains("[assistant] prompt: and now?"),
+        "a resumed turn says only what is new: {log}"
+    );
+    assert_eq!(second["conversation"]["agentSession"], session.as_str());
+    assert_eq!(second["conversation"]["generation"], 1);
+    assert_eq!(second["conversation"]["turns"], 2);
+}
+
+#[test]
+fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
+    let repo = Repo::new("");
+    let id = open(
+        &repo,
+        &json!({ "echoPrompt": true, "tokens": 160_000, "work": [{ "say": "noted" }] }),
+    );
+    repo.call(
+        "overseer.grant",
+        &json!({ "kind": "requeue", "minutes": 60, "conversation": id }),
+    );
+    repo.call("overseer.grant", &json!({ "kind": "split", "minutes": 60 }));
+    let first = say(&repo, &id, "remember the login task");
+    assert_eq!(first["conversation"]["contextTokens"], 160_000);
+
+    let second = say(&repo, &id, "what was it?");
+    let log = text(&second);
+    assert!(
+        log.contains("[notice] New context: the Overseer continues from a recap"),
+        "{log}"
+    );
+    let echoed = second["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|l| l["text"].as_str().unwrap().starts_with("prompt:"))
+        .unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        echoed.contains("You are this machine's Dispatch Overseer"),
+        "{echoed}"
+    );
+    assert!(
+        echoed.contains("Person: remember the login task"),
+        "{echoed}"
+    );
+    assert!(echoed.contains("You: noted"), "{echoed}");
+    assert!(
+        echoed.ends_with("Your person now says:\nwhat was it?"),
+        "{echoed}"
+    );
+    assert_eq!(second["conversation"]["generation"], 2);
+    let first_session = first["conversation"]["agentSession"].as_str().unwrap();
+    assert_ne!(
+        second["conversation"]["agentSession"].as_str().unwrap(),
+        first_session,
+        "a fresh agent session"
+    );
+    let grants = repo.call("overseer.grants", &json!({}))["grants"].clone();
+    assert!(
+        grants.get("requeue").is_none(),
+        "the conversation's grant ended: {grants}"
+    );
+    assert!(
+        grants.get("split").is_some(),
+        "a standing grant stays: {grants}"
+    );
+}
+
+#[test]
+fn only_the_overseers_session_reads_across_projects() {
+    let repo = Repo::new("");
+    let task = repo.task("Fix the login", &[]);
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "overseer_stuck", "arguments": {} },
+            { "mcp": "task_get", "arguments": { "project": "p", "id": task } },
+        ] }),
+    );
+    let log = text(&say(&repo, &id, "look around"));
+    assert!(
+        log.contains(r#"[assistant] overseer_stuck said: {"items":[]}"#),
+        "{log}"
+    );
+    assert!(
+        log.contains("task_get said: {") && log.contains("Fix the login"),
+        "{log}"
+    );
+
+    // Any other session, a hand-driven one here, is refused the reads.
+    let (_, token) = repo.session.token_terminal_in(Some(&repo.dir));
+    let out = repo
+        .session
+        .run_as(&token, &["call", "overseer.stuck", "{}"]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("the Overseer's own session"), "{err}");
+    // And the operator is not the Overseer's session.
+    let err = repo.refused("overseer.hello", &json!({}));
+    assert!(err.contains("only the Overseer's own session"), "{err}");
+}
+
+#[test]
+fn an_overseer_at_its_cap_stops_thinking_and_says_so() {
+    let repo = Repo::new("");
+    repo.call("overseer.cap", &json!({ "usd": 0.05 }));
+    let id = open(
+        &repo,
+        &json!({ "cost": 0.1, "work": [{ "say": "thinking hard" }] }),
+    );
+    let capped = say(&repo, &id, "plan the week");
+    assert_eq!(capped["conversation"]["state"], "capped", "{capped}");
+    let log = text(&capped);
+    assert!(
+        log.contains("[notice] The Overseer has spent $0.10 of its $0.05 cap"),
+        "{log}"
+    );
+    let cost = repo.call("overseer.cost", &json!({}));
+    assert!(
+        (cost["spentUsd"].as_f64().unwrap() - 0.1).abs() < 1e-9,
+        "{cost}"
+    );
+    assert_eq!(cost["capUsd"], 0.05);
+
+    // Capped, it does not think again: what is said waits.
+    let held = say(&repo, &id, "still there?");
+    assert_eq!(held["conversation"]["state"], "capped");
+    assert_eq!(held["conversation"]["turns"], 1, "no new turn: {held}");
+
+    // Raising the cap lets it go on.
+    let raised = repo.call("overseer.cap", &json!({ "usd": 1.0 }));
+    assert_eq!(raised["capUsd"], 1.0);
+    let again = say(&repo, &id, "go on");
+    assert_eq!(again["conversation"]["state"], "idle", "{again}");
+    assert_eq!(again["conversation"]["turns"], 2);
+}

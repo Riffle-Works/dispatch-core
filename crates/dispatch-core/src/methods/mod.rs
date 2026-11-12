@@ -42,6 +42,8 @@ pub struct Modules {
     pub blind: Arc<BlindLogs>,
     /// Runs: agents working tasks in worktrees.
     pub runner: Arc<runner::Runner>,
+    /// The Overseer's conversations, each turn in a held terminal.
+    pub overseer: Arc<overseer::live::Live>,
 }
 
 impl Modules {
@@ -58,9 +60,15 @@ impl Modules {
             sessions.clone(),
             terminals.clone(),
             paths.dir.join("worktrees"),
-            exe,
+            exe.clone(),
         );
+        let overseer = Arc::new(overseer::live::Live {
+            terminals: terminals.clone(),
+            exe,
+            dir: paths.dir.join("overseer"),
+        });
         Ok(Modules {
+            overseer,
             terminals,
             sessions,
             runner,
@@ -83,7 +91,13 @@ impl Modules {
             scratch.join("worktrees"),
             PathBuf::from("dispatch-core"),
         );
+        let overseer = Arc::new(overseer::live::Live {
+            terminals: terminals.clone(),
+            exe: PathBuf::from("dispatch-core"),
+            dir: scratch.join("overseer"),
+        });
         Modules {
+            overseer,
             terminals,
             sessions,
             runner,
@@ -150,7 +164,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);
-    overseer::register(&mut table, &board);
+    overseer::register(&mut table, &board, &modules.overseer);
     open_to_runs(&mut table);
     table
 }

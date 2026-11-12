@@ -40,8 +40,9 @@ pub(super) fn grant(ctx: &Ctx<'_>, p: &GrantParams) -> Result<Grants, RpcError> 
     let by = crate::methods::caller::principal(ctx);
     ctx.kernel.write(|w| {
         w.conn().execute(
-            "INSERT OR REPLACE INTO overseer_grants (kind, until_ms, by) VALUES (?1, ?2, ?3)",
-            (&p.kind, until, by),
+            "INSERT OR REPLACE INTO overseer_grants (kind, until_ms, by, conversation)
+             VALUES (?1, ?2, ?3, ?4)",
+            (&p.kind, until, by, &p.conversation),
         )?;
         Ok(())
     })?;
