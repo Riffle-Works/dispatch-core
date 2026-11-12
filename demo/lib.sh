@@ -163,20 +163,62 @@ A cached answer older than six hours is shown with its age." >/dev/null
   echo "$m"
 }
 
-# The app, once built (phase 9). `open_app <core home> <name>`.
-open_app() {
-  local home=$1 name=$2
-  local app=$APP_REPO/target/debug/dispatch-app
-  if [ ! -x "$app" ]; then
-    note "(the app is not built yet; the core is running without it)"
-    return 0
-  fi
-  say "Opening the app"
-  DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo nohup "$app" >"$DEMO/app-$name.log" 2>&1 &
-  echo $! >"$DEMO/app-$name.pid"
+# The app for one person: its own app folder under $DEMO, on that person's
+# core. Never ~/.config/dispatch-app. `open_app <core home> <name>`.
+APP=$APP_REPO/target/debug/dispatch-app
+
+build_app() {
+  if [ ! -d "$APP_REPO" ]; then return 1; fi
+  say "Building dispatch-app (first time takes several minutes)"
+  (cd "$APP_REPO" && cargo build -q -p dispatch-app)
 }
 
-# What to try in the modular GUI for a core home.
+# Run the app, or one of its commands, as one person: `as_app <name> <args…>`.
+as_app() {
+  local name=$1
+  shift
+  local home
+  home=$(cat "$DEMO/app-$name.core")
+  DISPATCH_APP_HOME=$DEMO/app-$name DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo \
+    DISPATCH_CORE_BIN=$CORE "$APP" "$@"
+}
+
+open_app() {
+  local home=$1 name=$2
+  if ! build_app; then
+    note "(dispatch-app is not next to this repository; the core runs without it)"
+    return 0
+  fi
+  rm -rf "$DEMO/app-$name" && mkdir -p "$DEMO/app-$name"
+  echo "$home" >"$DEMO/app-$name.core"
+  say "Opening the app for $name"
+  DISPATCH_APP_HOME=$DEMO/app-$name DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo \
+    DISPATCH_CORE_BIN=$CORE nohup "$APP" >"$DEMO/app-$name.log" 2>&1 &
+  echo $! >"$DEMO/app-$name.pid"
+  wait_for "the $name window" as_app "$name" status
+}
+
+# What to try in the modular GUI for one person's app.
 app_tips() {
-  note "  (app tips appear here once the app is built)"
+  local name=$1 dir=$DEMO/app-$1
+  cat <<EOF
+      Every panel is a small JavaScript mod in $dir.
+      demo/app.sh $name status           what is on screen, and any errors
+      demo/app.sh $name ls               every mod and layout, shipped and yours
+
+      Change a panel live: copy the shipped board and edit it; it redraws on save.
+        cp -R $dir/shipped/mods/board $dir/mods/board
+        \$EDITOR $dir/mods/board/main.js      (change a title, save, watch)
+
+      Break it on purpose: add a stray '{' and save. The last good panel stays,
+      a 'Reload failed' banner shows, and $dir/mods/board.error says where.
+      Fix it and the panel comes back.
+
+      Rearrange the window by editing its layout file, or switch layouts:
+        cp $dir/shipped/layouts/default.json $dir/layouts/default.json
+        demo/app.sh $name run layout.use '{"name": "wide"}'
+      cmd-escape always brings back the built-in default layout.
+
+      The guide the app writes for people and agents: $dir/AGENTS.md
+EOF
 }

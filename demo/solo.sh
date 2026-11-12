@@ -13,12 +13,16 @@ REPO=$DEMO/repos/pocket-weather
 
 "$HERE/stop.sh" quiet
 build_core
+build_app || true
 rm -rf "$HOME_DIR" && mkdir -p "$HOME_DIR" "$DEMO/repos"
 
 say "Making a sample project: pocket-weather"
 make_repo "$REPO"
 as_core "$HOME_DIR" project add "$REPO" --name pocket-weather >/dev/null
 seed_board "$HOME_DIR" pocket-weather >/dev/null
+
+# The window first, so the agents below are seen working from the start.
+open_app "$HOME_DIR" solo
 
 say "Starting an agent on 'Cache the last forecast on disk'"
 cache=$(as_core "$HOME_DIR" task list --project pocket-weather |
@@ -63,8 +67,6 @@ EOF
 )" "Add a --units flag"
 review=$(start_run "$HOME_DIR" pocket-weather "$units" "$HOME_DIR/units.json")
 
-open_app "$HOME_DIR" solo
-
 cat <<EOF
 
 $(say "Solo demo is running")
@@ -81,7 +83,7 @@ $(say "Solo demo is running")
       git -C $REPO.origin.git log --oneline main
 
     The modular GUI:
-$(app_tips "$HOME_DIR")
+$(app_tips solo)
 
     Stop everything: demo/stop.sh
 EOF

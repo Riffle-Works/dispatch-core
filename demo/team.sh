@@ -19,6 +19,7 @@ JARS=$DEMO/jars
 "$HERE/stop.sh" quiet
 build_core
 build_server
+build_app || true
 rm -rf "$ADA" "$BOB" "$JARS" "$DEMO/server"
 mkdir -p "$ADA" "$BOB" "$JARS" "$DEMO/server" "$DEMO/repos"
 
@@ -83,6 +84,10 @@ as_core "$BOB" project link --machine team --project "$SEALED" --path "$BOB_REPO
 wait_for "Bob to see the board" bash -c \
   "DISPATCH_CORE_HOME=$BOB DISPATCH_SESSION=demo '$CORE' task list --project pocket-weather --json | grep -q 'Offline mode'"
 
+# The windows first, so Ada's agent is seen working from the start.
+open_app "$ADA" ada
+open_app "$BOB" bob
+
 say "Ada starts an agent; Bob will see it working"
 cache=$(as_core "$ADA" task list --project pocket-weather |
   json_get "next(t['id'] for t in d['tasks'] if t['fields']['title'].startswith('Cache'))")
@@ -90,9 +95,6 @@ fake_script "$ADA/cache.json" src/forecast.py 'def today(city: str) -> str:
     return f"{city}: sunny, 21°C (cached)"
 ' "Cache the last forecast per city" 120
 run=$(start_run "$ADA" pocket-weather "$cache" "$ADA/cache.json")
-
-open_app "$ADA" ada
-open_app "$BOB" bob
 
 cat <<EOF
 
@@ -116,7 +118,7 @@ $(say "Team demo is running")
       grep -r "Offline mode" $DEMO/server/data || echo "not readable by the server"
 
     The modular GUI:
-$(app_tips "$BOB")
+$(app_tips bob)
 
     Stop everything: demo/stop.sh
 EOF
