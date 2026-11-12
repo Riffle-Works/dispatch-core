@@ -37,9 +37,16 @@ fn ending_a_parent_ends_its_children_unless_they_were_started_to_outlive_it() {
     let parent = session.run_json(&["terminal", "run", &format!("sh {}", script.display())]);
     let parent_id = parent["id"].as_str().unwrap().to_owned();
     wait_for(|| dir.join("ready").exists());
+    // When a child's `terminal run` fails (seen once on a loaded CI runner),
+    // say what it printed and what the core logged instead of a bare unwrap.
     let child = |file: &str| -> String {
-        let v: Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap();
+        let text = std::fs::read_to_string(dir.join(file)).unwrap_or_default();
+        let v: Value = serde_json::from_str(&text).unwrap_or_else(|e| {
+            panic!(
+                "{file} is not JSON ({e}): {text:?}\ncore log:\n{}",
+                session.log()
+            )
+        });
         v["id"].as_str().unwrap().to_owned()
     };
     let (c1, c2, c3) = (child("c1"), child("c2"), child("c3"));
