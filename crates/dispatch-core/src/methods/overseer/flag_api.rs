@@ -194,6 +194,8 @@ pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
 
 /// The key a flag's report line carries in the conversation, so an answer
 /// can be matched to exactly what was reported, never by reading its words.
+/// It names the waiting episode too (when the item began waiting), so a
+/// report of an earlier round never covers a later one.
 pub fn report_key(item: &super::flag::Waiting) -> String {
-    format!("flag:{}", super::flag::key(item))
+    format!("flag:{}:{}", super::flag::key(item), item.at_ms)
 }

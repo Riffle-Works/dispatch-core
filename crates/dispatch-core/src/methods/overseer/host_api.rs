@@ -129,7 +129,10 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
     let cap = ctx.kernel.read(cost::cap)?;
     ctx.kernel.write(|w| {
         for e in &p.entries {
-            say(w, &c.id, Some(&e.key), role_of(&e.kind), &e.text, true)?;
+            // The host names its own entries; keep them out of the keys the
+            // core gives its own lines, such as a flag's report.
+            let key = format!("host:{}", e.key);
+            say(w, &c.id, Some(&key), role_of(&e.kind), &e.text, true)?;
         }
         let mut c = store::find(w.conn(), &c.id)?;
         if let Some(id) = p.agent_session {

@@ -280,11 +280,11 @@ mod tests {
             "CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, key TEXT, role TEXT,
              text TEXT, delivered INTEGER, at_ms INTEGER);
              INSERT INTO overseer_lines VALUES
-               ('o-1', 1, 'flag:review:r-early', 'report', 'Run r-early is ready.', 1, 0),
-               ('o-1', 2, 'flag:gate:m-g', 'report', 'Run r-1 waits on you: m-g.', 1, 0),
-               ('o-1', 3, 'flag:review:r-12', 'report', 'Run r-12 is ready.', 1, 0),
+               ('o-1', 1, 'flag:review:r-early:0', 'report', 'Run r-early is ready.', 1, 0),
+               ('o-1', 2, 'flag:gate:m-g:0', 'report', 'Run r-1 waits on you: m-g.', 1, 0),
+               ('o-1', 3, 'flag:review:r-12:0', 'report', 'Run r-12 is ready.', 1, 0),
                ('o-1', 4, NULL, 'user', 'merge it', 1, 0),
-               ('o-1', 5, 'flag:review:r-late', 'report', 'Run r-late is ready.', 1, 0);",
+               ('o-1', 5, 'flag:review:r-late:0', 'report', 'Run r-late is ready.', 1, 0);",
         )
         .unwrap();
         let items = vec![
@@ -303,5 +303,29 @@ mod tests {
             ["r-early"],
             "not the gate, not what came after, and not r-1 for r-12's report"
         );
+    }
+
+    #[test]
+    fn a_report_of_an_earlier_round_never_covers_a_later_one() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, key TEXT, role TEXT,
+             text TEXT, delivered INTEGER, at_ms INTEGER);
+             INSERT INTO overseer_lines VALUES
+               ('o-1', 1, 'flag:review:r-1:100', 'report', 'Run r-1 is ready.', 1, 0),
+               ('o-1', 2, NULL, 'user', 'merge it', 1, 0);",
+        )
+        .unwrap();
+        // r-1 went back to work and is ready again: a new round, not reported.
+        let again = Waiting {
+            at_ms: 500,
+            ..waiting("r-1", "review")
+        };
+        assert!(relayable(&conn, "o-1", 2, vec![again]).unwrap().is_empty());
+        let same = Waiting {
+            at_ms: 100,
+            ..waiting("r-1", "review")
+        };
+        assert_eq!(relayable(&conn, "o-1", 2, vec![same]).unwrap().len(), 1);
     }
 }
