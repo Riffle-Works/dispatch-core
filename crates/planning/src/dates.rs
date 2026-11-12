@@ -42,11 +42,11 @@ pub fn diff(later: &str, earlier: &str) -> Option<i64> {
     Some((parse(later)? - parse(earlier)?).whole_days())
 }
 
-/// `date` plus `days` (negative goes back).
+/// `date` plus `days` (negative goes back); `None` past the calendar's
+/// range, never a panic.
 pub fn add(date: &str, days: i64) -> Option<String> {
-    parse(date)
-        .and_then(|d| d.checked_add(Duration::days(days)))
-        .map(format)
+    let span = Duration::seconds(days.checked_mul(86_400)?);
+    parse(date).and_then(|d| d.checked_add(span)).map(format)
 }
 
 /// The UTC calendar day at `now_ms`.
@@ -98,6 +98,9 @@ mod tests {
         assert_eq!(diff("2026-01-01", "2026-01-03"), Some(-2));
         assert_eq!(add("2026-12-30", 3).as_deref(), Some("2027-01-02"));
         assert_eq!(add("2026-03-01", -1).as_deref(), Some("2026-02-28"));
+        for huge in [i64::MAX, i64::MIN, 10_000_000] {
+            assert_eq!(add("2026-03-01", huge), None, "{huge} days");
+        }
     }
 
     #[test]

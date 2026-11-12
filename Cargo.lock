@@ -399,6 +399,7 @@ dependencies = [
  "memory",
  "messages",
  "nix 0.31.3",
+ "planning",
  "runner",
  "rusqlite",
  "rustix",

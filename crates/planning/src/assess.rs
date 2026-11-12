@@ -73,7 +73,9 @@ pub fn risk_reasons(
     if progress.open_unassigned > 0 {
         reasons.push(Risk::UnassignedOpen);
     }
-    if last_change_ms.is_some_and(|ms| plan.now_ms - ms > tuning.stall_days * DAY_MS) {
+    if last_change_ms
+        .is_some_and(|ms| plan.now_ms.saturating_sub(ms) > tuning.stall_days.saturating_mul(DAY_MS))
+    {
         reasons.push(Risk::Stalled);
     }
     let window = tuning.pace_window_days;

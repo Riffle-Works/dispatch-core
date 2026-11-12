@@ -28,6 +28,30 @@ pub struct Tuning {
     pub active_project_statuses: Vec<String>,
 }
 
+/// The most days any threshold may be: ten years.
+pub const MAX_DAYS: i64 = 3650;
+
+impl Tuning {
+    /// Refuse a threshold below 0 or above [`MAX_DAYS`], naming it.
+    pub fn check(&self) -> Result<(), String> {
+        for (name, days) in [
+            ("warnLeadDays", self.warn_lead_days),
+            ("stallDays", self.stall_days),
+            ("paceWindowDays", self.pace_window_days),
+            ("newBadgeDays", self.new_badge_days),
+            ("timelineDaysBack", self.timeline_days_back),
+            ("timelineDaysAhead", self.timeline_days_ahead),
+        ] {
+            if !(0..=MAX_DAYS).contains(&days) {
+                return Err(format!(
+                    "`planning.{name}` must be 0 to {MAX_DAYS} days; got {days}"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Default for Tuning {
     fn default() -> Self {
         Tuning {
@@ -98,7 +122,10 @@ impl Settings {
         match config.get("planning") {
             None | Some(Value::Null) => Ok(Settings::default()),
             Some(block) => {
-                serde_json::from_value(block.clone()).map_err(|e| format!("`planning`: {e}"))
+                let settings: Settings = serde_json::from_value(block.clone())
+                    .map_err(|e| format!("`planning`: {e}"))?;
+                settings.tuning.check()?;
+                Ok(settings)
             }
         }
     }
@@ -201,6 +228,22 @@ mod tests {
         let err =
             Settings::from_config(&json!({ "planning": { "estimates": "huge" } })).unwrap_err();
         assert!(err.contains("planning"), "{err}");
+    }
+
+    #[test]
+    fn out_of_range_thresholds_are_refused_by_name() {
+        for (key, bad) in [
+            ("stallDays", json!(-1)),
+            ("timelineDaysAhead", json!(i64::MAX)),
+            ("warnLeadDays", json!(3651)),
+        ] {
+            let err = Settings::from_config(&json!({ "planning": { key: bad } })).unwrap_err();
+            assert!(err.contains(key), "{err}");
+        }
+        assert!(
+            Settings::from_config(&json!({ "planning": { "paceWindowDays": 0 } })).is_ok(),
+            "0 turns the pace check off"
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod link;
 pub(crate) mod machine;
 mod memory;
 pub(crate) mod overseer;
+pub(crate) mod planning;
 pub mod project;
 mod remote;
 mod run_diff;
@@ -192,6 +193,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);
+    planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
     open_to_runs(&mut table);
     table

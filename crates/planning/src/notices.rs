@@ -129,7 +129,8 @@ fn milestone_lines(
             }
             Risk::Stalled => {
                 if let Some(ms) = a.last_change.as_deref().and_then(dates::instant_ms) {
-                    let days = usize::try_from((plan.now_ms - ms) / dates::DAY_MS).unwrap_or(0);
+                    let days = usize::try_from(plan.now_ms.saturating_sub(ms) / dates::DAY_MS)
+                        .unwrap_or(0);
                     lines.push(format!("no change in {}", count_label(days, "day")));
                 }
             }
