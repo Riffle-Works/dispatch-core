@@ -4286,6 +4286,34 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "machine": {
+                    "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "device": {
+                    "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "description": "For a teammate's session: the task it works on.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "For a teammate's session: the run it works for.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -19097,6 +19125,34 @@
                 "null"
               ],
               "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the task it works on."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the run it works for."
             }
           },
           "required": [
@@ -19318,6 +19374,34 @@
                 "null"
               ],
               "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the task it works on."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the run it works for."
             }
           },
           "required": [
@@ -19564,6 +19648,34 @@
                     "null"
                   ],
                   "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+                },
+                "machine": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+                },
+                "device": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+                },
+                "task": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a teammate's session: the task it works on."
+                },
+                "run": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a teammate's session: the run it works for."
                 }
               },
               "required": [
@@ -19807,6 +19919,34 @@
                 "null"
               ],
               "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the task it works on."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the run it works for."
             }
           },
           "required": [
@@ -20019,6 +20159,34 @@
                 "null"
               ],
               "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the task it works on."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the run it works for."
             }
           },
           "required": [
@@ -20034,8 +20202,8 @@
     },
     {
       "name": "session.list",
-      "summary": "List the sessions on this machine and where each one is.",
-      "description": "List the sessions on this machine and where each one is.",
+      "summary": "List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).",
+      "description": "List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -20243,6 +20411,34 @@
                   },
                   "waitingOn": {
                     "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "machine": {
+                    "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "device": {
+                    "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "description": "For a teammate's session: the task it works on.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "For a teammate's session: the run it works for.",
                     "type": [
                       "string",
                       "null"
@@ -20464,6 +20660,34 @@
                 "null"
               ],
               "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the task it works on."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the run it works for."
             }
           },
           "required": [
@@ -27686,6 +27910,34 @@
                   "null"
                 ],
                 "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+              },
+              "machine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+              },
+              "device": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the task it works on."
+              },
+              "run": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the run it works for."
               }
             },
             "required": [
@@ -27920,6 +28172,34 @@
                   "null"
                 ],
                 "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
+              },
+              "machine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
+              },
+              "device": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the task it works on."
+              },
+              "run": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the run it works for."
               }
             },
             "required": [

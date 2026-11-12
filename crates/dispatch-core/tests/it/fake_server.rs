@@ -40,6 +40,8 @@ pub struct State {
     pub whoami: Option<String>,
     /// How many times each method was called.
     pub calls: BTreeMap<String, u32>,
+    /// Each run's sealed log chunks, as `runlog.append` stored them.
+    pub runlogs: BTreeMap<String, Vec<Value>>,
 }
 
 pub struct FakeServer {
@@ -235,6 +237,27 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
             ok(json!({ "bound": device }))
         }
         "server.standing" => ok(s.standing.clone()),
+        "runlog.append" => {
+            let run = params["run"].as_str().unwrap_or_default().to_owned();
+            let chunks = s.runlogs.entry(run).or_default();
+            let n = chunks.len() + 1;
+            chunks.push(json!({ "n": n, "sealed": params["sealed"], "atMs": kernel::now_ms() }));
+            ok(json!({ "n": n }))
+        }
+        "runlog.read" => {
+            let after = params["after"].as_u64().unwrap_or(0);
+            let run = params["run"].as_str().unwrap_or_default();
+            let entries: Vec<Value> = s
+                .runlogs
+                .get(run)
+                .into_iter()
+                .flatten()
+                .filter(|c| c["n"].as_u64().unwrap_or(0) > after)
+                .take(500)
+                .cloned()
+                .collect();
+            ok(json!({ "entries": entries }))
+        }
         "machine.whoami" if s.whoami.is_some() => ok(json!({ "id": s.whoami })),
         "line.hello" => {
             let after = params["after"].as_u64().unwrap_or(0);
