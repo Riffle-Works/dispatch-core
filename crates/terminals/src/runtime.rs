@@ -13,6 +13,7 @@ use kernel::rpc::{ErrorKind, RpcError};
 use crate::attach::Viewer;
 use crate::frame::{Exit, Spec};
 use crate::link::{ConnectError, FromHolder, Link, Opening};
+use crate::observe::{Change, Observer};
 use crate::platform::{self, Stream};
 use crate::screen::Screen;
 use crate::status::Report;
@@ -78,6 +79,7 @@ pub struct Terminals {
     kernel: OnceLock<Weak<Kernel>>,
     live: Mutex<HashMap<String, Arc<Live>>>,
     attachments: Mutex<HashMap<String, Arc<Viewer>>>,
+    observers: Mutex<Vec<Arc<dyn Observer>>>,
 }
 
 fn unavailable() -> RpcError {
@@ -96,6 +98,7 @@ impl Terminals {
             kernel: OnceLock::new(),
             live: Mutex::new(HashMap::new()),
             attachments: Mutex::new(HashMap::new()),
+            observers: Mutex::new(Vec::new()),
         })
     }
 
@@ -103,6 +106,39 @@ impl Terminals {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Follow every terminal change from now on.
+    pub fn observe(&self, observer: Arc<dyn Observer>) {
+        self.observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(observer);
+    }
+
+    fn observers(&self) -> Vec<Arc<dyn Observer>> {
+        self.observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Emit a terminal event and tell every observer, inside `w`.
+    pub(crate) fn emit(
+        &self,
+        w: &mut kernel::Write<'_>,
+        change: Change,
+        t: &Terminal,
+    ) -> Result<(), RpcError> {
+        match change {
+            Change::Started => events::started(w, t)?,
+            Change::Changed => events::changed(w, t)?,
+            Change::Ended => events::ended(w, t)?,
+        }
+        for observer in self.observers() {
+            observer.terminal(w, change, t)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn attachments(&self) -> MutexGuard<'_, HashMap<String, Arc<Viewer>>> {
@@ -137,7 +173,7 @@ impl Terminals {
             if let Ok((link, opening, reader)) = Link::connect(&self.terminal_dir(&t.id)) {
                 self.follow(&t.id, link, &opening, reader);
             } else {
-                Self::lost(kernel, &t)?;
+                self.lost(kernel, &t)?;
                 if t.keep {
                     self.recover(kernel, &t);
                 }
@@ -170,7 +206,7 @@ impl Terminals {
                 let t = kernel.write(|w| {
                     store::set_live(w.conn(), &id, pid)?;
                     let t = store::get(w.conn(), &id)?.ok_or_else(|| RpcError::internal("lost"))?;
-                    events::started(w, &t)?;
+                    self.emit(w, Change::Started, &t)?;
                     Ok(t)
                 })?;
                 self.follow(&id, link, &opening, reader);
@@ -180,8 +216,8 @@ impl Terminals {
                 kernel.write(|w| {
                     store::set_ended(w.conn(), &id, Reason::Failed, None, kernel::now_ms())?;
                     let t = store::get(w.conn(), &id)?.ok_or_else(|| RpcError::internal("lost"))?;
-                    events::started(w, &t)?;
-                    events::ended(w, &t)
+                    self.emit(w, Change::Started, &t)?;
+                    self.emit(w, Change::Ended, &t)
                 })?;
                 Err(error)
             }
@@ -273,6 +309,9 @@ impl Terminals {
             let mut end = None;
             Link::read_from(reader, |msg| match msg {
                 FromHolder::Output(bytes) => {
+                    for observer in terminals.observers() {
+                        observer.activity(&live.id);
+                    }
                     let reports = live.output(&bytes);
                     terminals.reported(&live, reports);
                 }
@@ -306,7 +345,7 @@ impl Terminals {
             }
             store::set_status(w.conn(), &live.id, status.as_ref())?;
             let t = store::find(w.conn(), &live.id)?;
-            events::changed(w, &t)
+            self.emit(w, Change::Changed, &t)
         });
         if let Err(err) = result {
             eprintln!(
@@ -331,7 +370,7 @@ impl Terminals {
             let result = kernel.write(|w| {
                 store::set_ended(w.conn(), &live.id, reason, code, kernel::now_ms())?;
                 if let Some(t) = store::get(w.conn(), &live.id)? {
-                    events::ended(w, &t)?;
+                    self.emit(w, Change::Ended, &t)?;
                 }
                 Ok(())
             });
@@ -366,11 +405,11 @@ impl Terminals {
     }
 
     /// A terminal whose holder is gone when the core starts.
-    pub(crate) fn lost(kernel: &Kernel, t: &Terminal) -> Result<(), RpcError> {
+    pub(crate) fn lost(&self, kernel: &Kernel, t: &Terminal) -> Result<(), RpcError> {
         kernel.write(|w| {
             store::set_ended(w.conn(), &t.id, Reason::Lost, None, kernel::now_ms())?;
             if let Some(t) = store::get(w.conn(), &t.id)? {
-                events::ended(w, &t)?;
+                self.emit(w, Change::Ended, &t)?;
             }
             Ok(())
         })

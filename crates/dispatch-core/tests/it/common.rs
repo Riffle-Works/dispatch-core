@@ -100,8 +100,14 @@ impl Session {
 
     /// Start `core run` in the foreground and wait until it listens.
     pub fn start_foreground(&self) -> Foreground {
+        self.start_foreground_with(&[])
+    }
+
+    /// The same, with extra environment for the core.
+    pub fn start_foreground_with(&self, env: &[(&str, &str)]) -> Foreground {
         let child = self
             .command()
+            .envs(env.iter().copied())
             .args(["core", "run"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -152,8 +158,13 @@ pub fn alive(pid: u32) -> bool {
 
 /// SIGKILL one exact pid this test started.
 pub fn kill(pid: u32) {
+    signal(pid, "KILL");
+}
+
+/// Send a signal by name to one exact pid this test started.
+pub fn signal(pid: u32, name: &str) {
     let _ = Command::new("kill")
-        .args(["-9", &pid.to_string()])
+        .args([&format!("-{name}"), &pid.to_string()])
         .stderr(Stdio::null())
         .status();
 }

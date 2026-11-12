@@ -42,5 +42,7 @@ The toolchain is pinned in `rust-toolchain.toml`. The crates:
   and WebSocket). It knows nothing about projects.
 - `crates/terminals`: programs held in terminals that outlive the core. The
   holder process, the holder protocol, the `terminal.*` methods.
+- `crates/sessions`: every session on the machine, its reported status and
+  its lease (`stalled` after silence).
 - `crates/dispatch-core`: the binary. The CLI, starting and stopping the core,
   the `platform` module, and the core's own methods (`methods/`).

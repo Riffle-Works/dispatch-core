@@ -5,5 +5,6 @@ mod cli;
 mod common;
 mod lifecycle;
 mod projects;
+mod sessions;
 mod socket_and_stdio;
 mod terminals;

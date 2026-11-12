@@ -7,6 +7,7 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 
 use crate::frame::{Signal, Spec};
+use crate::observe::Change;
 use crate::runtime::{DEFAULT_COLS, DEFAULT_ROWS, Terminals};
 use crate::store::{self, State, Terminal};
 use crate::{blocking, events};
@@ -44,7 +45,7 @@ impl Terminals {
             let t = store::find(w.conn(), key)?;
             store::set_keep(w.conn(), &t.id, keep)?;
             let t = store::find(w.conn(), &t.id)?;
-            events::changed(w, &t)?;
+            self.emit(w, Change::Changed, &t)?;
             Ok(t)
         })
     }
@@ -91,7 +92,7 @@ impl Terminals {
             store::set_argv(w.conn(), &t.id, &spec.argv)?;
             store::set_live(w.conn(), &t.id, opening.hello.pid)?;
             let t = store::find(w.conn(), &t.id)?;
-            events::changed(w, &t)
+            self.emit(w, Change::Changed, &t)
         });
         if let Err(err) = recorded {
             eprintln!("terminals: record recovering {}: {}", t.id, err.message);

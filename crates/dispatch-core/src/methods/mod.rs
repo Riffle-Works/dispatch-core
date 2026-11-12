@@ -18,6 +18,7 @@ use crate::paths::Paths;
 #[derive(Debug)]
 pub struct Modules {
     pub terminals: Arc<terminals::Terminals>,
+    pub sessions: Arc<sessions::Sessions>,
 }
 
 impl Modules {
@@ -27,6 +28,10 @@ impl Modules {
             .map_err(|err| RpcError::internal(format!("find this program: {err}")))?;
         Ok(Modules {
             terminals: terminals::Terminals::new(paths.terminals.clone(), exe),
+            sessions: sessions::Sessions::new(
+                sessions::operator_from_env(),
+                sessions::stall_after_from_env(),
+            ),
         })
     }
 
@@ -34,11 +39,13 @@ impl Modules {
     fn idle() -> Modules {
         Modules {
             terminals: terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core")),
+            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
         }
     }
 
     /// Start serving: reconnect to whatever outlived the last core.
     pub fn start(&self, kernel: &Arc<Kernel>) -> Result<(), RpcError> {
+        self.sessions.start(kernel)?;
         self.terminals.start(kernel)
     }
 }
@@ -54,6 +61,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
     project::register(&mut table);
     terminals::register(&mut table, &modules.terminals);
+    sessions::register(&mut table, &modules.sessions, &modules.terminals);
     table
 }
 

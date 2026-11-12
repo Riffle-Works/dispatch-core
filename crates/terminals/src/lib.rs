@@ -13,6 +13,7 @@ mod events;
 pub mod frame;
 pub mod holder;
 pub mod link;
+pub mod observe;
 mod platform;
 mod runtime;
 mod screen;

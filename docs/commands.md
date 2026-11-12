@@ -14,6 +14,9 @@ Commands:
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core session get       Show one session.
+  dispatch-core session label     Say what a session is working on.
+  dispatch-core session list      List the sessions on this machine and where each one is.
   dispatch-core terminal attach   Attach to a running terminal: see its screen, then everything it prints.
   dispatch-core terminal credit   Give an attachment with a `window` more credit.
   dispatch-core terminal detach   Detach from a terminal. Its program keeps running.
@@ -179,6 +182,46 @@ Calls `project.remove`. Add --json for the raw result.
 Usage: dispatch-core schema
 
 Print the API as an OpenRPC document.
+```
+
+## `dispatch-core session get`
+
+```text
+Usage: dispatch-core session get <session>
+
+Show one session.
+
+Inputs:
+  <session>        required. The session's id or address.
+
+Calls `session.get`. Add --json for the raw result.
+```
+
+## `dispatch-core session label`
+
+```text
+Usage: dispatch-core session label <session> <label>
+
+Say what a session is working on.
+
+Inputs:
+  <session>        required. The session's id or address.
+  <label>          required. What it is working on, 1 to 200 characters.
+
+Calls `session.label`. Add --json for the raw result.
+```
+
+## `dispatch-core session list`
+
+```text
+Usage: dispatch-core session list [--ended]
+
+List the sessions on this machine and where each one is.
+
+Inputs:
+  --ended          optional. Include sessions that ended (they are kept for a day).
+
+Calls `session.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core terminal attach`

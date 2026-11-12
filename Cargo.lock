@@ -139,6 +139,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sessions",
  "tempfile",
  "terminals",
  "tokio",
@@ -651,6 +652,18 @@ dependencies = [
  "cfg-if",
  "libc",
  "windows-sys",
+]
+
+[[package]]
+name = "sessions"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "terminals",
 ]
 
 [[package]]
