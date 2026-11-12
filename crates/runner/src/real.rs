@@ -24,56 +24,23 @@ pub fn real(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// `path` with `.` and `..` resolved by name alone; `None` when it climbs
-/// above the filesystem's root.
-fn collapse(path: &Path) -> Option<PathBuf> {
-    let mut out = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::ParentDir => {
-                if !out.pop() || out.as_os_str().is_empty() {
-                    return None;
-                }
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    Some(out)
-}
-
-/// Where `full` lands, read both ways a write might take it: collapsed by
-/// name and then resolved, and resolved through the filesystem and then
-/// collapsed (`a/link/../x` lands beside the link's target). `None` when
-/// either cannot be resolved or a `.` or `..` is left in the part that
-/// does not exist yet.
-fn landings(full: &Path) -> Option<[PathBuf; 2]> {
-    let by_name = real(&collapse(full)?)?;
-    let leftover = by_name
-        .components()
-        .any(|c| matches!(c, Component::ParentDir | Component::CurDir));
-    if leftover {
+/// `path` (absolute, or relative to `root`) relative to the worktree
+/// `root`, both resolved through the filesystem: the path the write
+/// really takes. `None` when it leaves `root` through a symlink, and for
+/// any path naming `.` or `..`: the kernel resolves `link/..` from the
+/// link's target, not by name, so such a path is never taken as inside.
+pub fn inside(root: &Path, path: &str) -> Option<String> {
+    if path.split('/').any(|part| part == "." || part == "..") {
         return None;
     }
-    let by_fs = collapse(&real(full)?)?;
-    Some([by_name, by_fs])
-}
-
-/// `path` (absolute, or relative to `root`) relative to the worktree
-/// `root` once both are resolved through the filesystem; `None` when it
-/// leaves `root` either way: by `..`, before or after a part that does not
-/// exist yet, or through a symlink.
-pub fn inside(root: &Path, path: &str) -> Option<String> {
     let root = real(root).unwrap_or_else(|| root.to_path_buf());
     let full = if Path::new(path).is_absolute() {
         PathBuf::from(path)
     } else {
         root.join(path)
     };
-    let [by_name, by_fs] = landings(&full)?;
-    let inside = crate::policy::relative(&root, &by_name.to_string_lossy())?;
-    crate::policy::relative(&root, &by_fs.to_string_lossy())?;
-    Some(inside)
+    let resolved = real(&full)?;
+    crate::policy::relative(&root, &resolved.to_string_lossy())
 }
 
 #[cfg(test)]
@@ -100,12 +67,11 @@ mod tests {
             assert!(inside(root, &at(&file)).is_some(), "{file:?}");
         }
         assert_eq!(inside(&via_link, "src/a.rs").as_deref(), Some("src/a.rs"));
-        assert_eq!(
-            inside(&via_link, &at(&real_root.join("src/../b.md"))).as_deref(),
-            Some("b.md")
-        );
-
-        // `..` still climbs out, through the link or not.
+        // A `.` or `..` anywhere is never inside, even one that would land
+        // inside by name.
+        assert_eq!(inside(&via_link, &at(&real_root.join("src/../b.md"))), None);
+        assert_eq!(inside(&via_link, "./src/a.rs"), None);
+        assert_eq!(inside(&via_link, "src/./a.rs"), None);
         assert_eq!(inside(&via_link, "../escape.md"), None);
         assert_eq!(inside(&via_link, &at(&via_link.join("new/../../x"))), None);
         assert_eq!(inside(&via_link, "missing/../../outside"), None);
@@ -125,5 +91,13 @@ mod tests {
             "`..` past a link out"
         );
         assert_eq!(inside(&via_link, "dangle"), None);
+        assert_eq!(inside(&via_link, "out/.."), None);
+
+        // A link inside that stays inside counts as the file it reaches.
+        std::os::unix::fs::symlink(real_root.join("src"), real_root.join("alias")).unwrap();
+        assert_eq!(
+            inside(&via_link, "alias/new.rs").as_deref(),
+            Some("src/new.rs")
+        );
     }
 }
