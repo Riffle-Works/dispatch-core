@@ -59,21 +59,28 @@ pub fn team_wide(kind: &str) -> bool {
     matches!(kind, "requeue" | "reassign" | "split")
 }
 
-/// A name the action runs on must read exactly as the gate shows it.
-fn plain(what: &str, value: &str) -> Result<(), String> {
-    if value.is_empty() || one_line(value, 80) != value {
-        Err(format!(
-            "`{what}` must be one plain line of at most 80 characters, with no hidden characters"
-        ))
-    } else {
+/// A name the action runs on must read exactly as the gate shows it, so
+/// it may hold only plain ASCII: letters, digits, `._:@/-` and single
+/// spaces between words, at most 80 characters.
+pub fn plain(what: &str, value: &str) -> Result<(), String> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || "._:@/- ".contains(c);
+    let ok = !value.is_empty()
+        && value.len() <= 80
+        && value.chars().all(allowed)
+        && value.trim() == value
+        && !value.contains("  ");
+    if ok {
         Ok(())
+    } else {
+        Err(format!(
+            "`{what}` must be plain ASCII (letters, digits, `._:@/-`, single spaces), at most 80 characters"
+        ))
     }
 }
 
 /// Refuse an action missing what its kind needs, or naming its targets in
 /// a way the person deciding would not see as written.
 pub fn check(p: &ActParams) -> Result<(), String> {
-    plain("project", &p.project)?;
     plain("task", &p.task)?;
     for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
         if let Some(v) = value {

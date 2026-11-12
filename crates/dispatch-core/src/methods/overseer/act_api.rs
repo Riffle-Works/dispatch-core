@@ -178,6 +178,7 @@ fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Action,
     let project = ctx
         .kernel
         .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
+    act::plain("project", &project.id).map_err(RpcError::invalid_params)?;
     let pinned = ActParams {
         project: project.id.clone(),
         ..asked.clone()
