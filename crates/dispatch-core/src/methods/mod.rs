@@ -122,6 +122,13 @@ impl Modules {
             sessions: self.sessions.clone(),
         };
         overseer::start(kernel, board);
+        let shared = Arc::new(crate::links::team::Shared {
+            kernel: Arc::downgrade(kernel),
+            homes: self.homes.clone(),
+            links: self.links.clone(),
+        });
+        self.sessions.set_teammates(shared.clone());
+        self.runner.set_remote(shared);
         Ok(())
     }
 }
@@ -152,6 +159,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     machine::register(&mut table, &modules.links);
     remote::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
+    table.add_migrations(crate::links::team::MIGRATIONS);
     let board = task::register(
         &mut table,
         modules.homes.clone(),

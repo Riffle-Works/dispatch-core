@@ -122,7 +122,7 @@ Commands:
   dispatch-core session join            Join as an agent session; answers with its token.
   dispatch-core session label           Say what a session is working on.
   dispatch-core session leave           End the calling session: the agent is done.
-  dispatch-core session list            List the sessions on this machine and where each one is.
+  dispatch-core session list            List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
   dispatch-core session whoami          Show the calling session.
   dispatch-core sync release            Stop this core syncing the project.
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
@@ -1977,7 +1977,7 @@ Calls `session.leave`. Add --json for the raw result.
 ```text
 Usage: dispatch-core session list [--ended]
 
-List the sessions on this machine and where each one is.
+List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
 
 Inputs:
   --ended          optional. Include sessions that ended (they are kept for a day).

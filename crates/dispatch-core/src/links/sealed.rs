@@ -247,8 +247,20 @@ async fn open_entry(
         cid: payload.cid,
         at_ms: entry.at_ms,
         actor: payload.actor,
-        command: payload.command,
+        command: stamp_sender(payload.command, &sealed.header.device),
     })
+}
+
+/// A session record names the device it was opened from, whatever the
+/// sender wrote: the rules keep each record under that device, so a
+/// device can only ever replace or end its own records.
+fn stamp_sender(mut command: Value, device: &str) -> Value {
+    if command["type"] == "session"
+        && let Some(fields) = command.as_object_mut()
+    {
+        fields.insert("device".into(), Value::from(device));
+    }
+    command
 }
 
 fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(), RpcError> {
@@ -382,7 +394,7 @@ pub async fn sync(
                 )
                 .map(|_| ())
             })?;
-            if !matches!(refusal, home::Refusal::UnknownTask { .. }) {
+            if !task.is_empty() && !matches!(refusal, home::Refusal::UnknownTask { .. }) {
                 let comment = Command::Append {
                     id: task,
                     kind: "comment".into(),
@@ -466,5 +478,17 @@ mod tests {
         assert_eq!(log.state(), &before, "the board is untouched");
         assert_eq!(log.last(), 2);
         log.check_replay().unwrap();
+    }
+
+    #[test]
+    fn a_session_record_names_the_device_it_was_opened_from() {
+        let claimed = json!({ "type": "session", "device": "k-alice",
+                              "record": { "machine": "m-a" } });
+        let stamped = stamp_sender(claimed, "k-bob");
+        assert_eq!(stamped["device"], "k-bob");
+        let unsigned = stamp_sender(json!({ "type": "session", "record": {} }), "k-bob");
+        assert_eq!(unsigned["device"], "k-bob");
+        let other = stamp_sender(json!({ "type": "create", "id": "t-1" }), "k-bob");
+        assert!(other.get("device").is_none());
     }
 }

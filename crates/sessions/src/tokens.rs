@@ -68,6 +68,18 @@ impl Sessions {
         caller: Caller,
         named: Option<&str>,
     ) -> Result<Session, RpcError> {
+        if let Some(key) = named
+            && let Some(theirs) = self
+                .teammates(conn)?
+                .into_iter()
+                .find(|s| s.id == key || s.address == key)
+        {
+            return Err(forbidden(format!(
+                "session `{}` runs on machine `{}`; only its own core can act on it",
+                theirs.id,
+                theirs.machine.unwrap_or_default()
+            )));
+        }
         match (self.caller(conn, caller)?, named) {
             (Some(me), None) => Ok(me),
             (Some(me), Some(key)) => {

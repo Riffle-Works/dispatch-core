@@ -13,6 +13,7 @@ mod pipe;
 mod plain;
 mod sealed;
 pub mod server;
+pub mod team;
 pub mod worker;
 
 use std::collections::BTreeMap;

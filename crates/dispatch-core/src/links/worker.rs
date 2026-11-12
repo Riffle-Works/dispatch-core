@@ -336,9 +336,21 @@ async fn sync_sealed(
     {
         return Ok(());
     }
+    if let Err(err) = super::team::publish_sessions(kernel, homes, &project.local) {
+        eprintln!("links: publish sessions: {}", err.message);
+    }
     match super::sealed::sync(kernel, homes, &links.secrets(), pipe, project).await {
         Ok(()) => {
             links.set_hold(machine, &project.team, None);
+            if links.servers().contains_key(machine) {
+                let sent =
+                    super::team::upload_runlogs(kernel, &links.secrets(), pipe, project).await;
+                match sent {
+                    Err(err) if err.kind == ErrorKind::Unavailable => return Err(err),
+                    Err(err) => eprintln!("links: run logs: {}", err.message),
+                    Ok(()) => {}
+                }
+            }
             Ok(())
         }
         Err(err) if err.kind == ErrorKind::Forbidden && links.servers().contains_key(machine) => {

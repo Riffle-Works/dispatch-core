@@ -81,6 +81,7 @@ pub fn refused(refusal: Refusal) -> RpcError {
             None => "no core syncs this project".to_owned(),
         })
         .hint("Name the core that syncs now as `from` to take over from it."),
+        Refusal::BadSession { reason } => RpcError::invalid_params(reason),
         Refusal::UnknownRecordKind { kind } => RpcError::invalid_params(format!(
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
@@ -200,6 +201,8 @@ pub fn emit(
                 crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
                 0
             }
+            // Teammates' sessions are read through `session.list`.
+            HomeEvent::Session { .. } => 0,
         };
     }
     Ok(())

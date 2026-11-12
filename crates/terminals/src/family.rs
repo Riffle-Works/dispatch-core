@@ -39,8 +39,19 @@ impl Terminals {
     }
 
     /// Find a terminal the caller may act on: any for the operator; for a
-    /// session, its children and its own terminal.
+    /// session, its children and its own terminal. A name with a machine in
+    /// it (`machine/id`) is another machine's, which only that core can act
+    /// on: this one refuses rather than look for a local match.
     pub fn owned(&self, kernel: &Kernel, caller: Caller, key: &str) -> Result<Terminal, RpcError> {
+        if let Some((machine, _)) = key.split_once('/') {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!(
+                    "terminal `{key}` is on machine `{machine}`; only its own core can act on it"
+                ),
+            )
+            .hint("Use `--on <machine>` for one of your own machines."));
+        }
         kernel.read(|c| {
             let t = store::find(c, key)?;
             match self.caller_session(c, caller)? {
