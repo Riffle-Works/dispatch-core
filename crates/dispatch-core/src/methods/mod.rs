@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use kernel::Kernel;
 use kernel::events::EventConfig;
-use kernel::methods::MethodTable;
+use kernel::methods::{Access, MethodTable};
 use kernel::rpc::RpcError;
 
 use crate::homes::Homes;
@@ -124,7 +124,37 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);
     overseer::register(&mut table, &board);
+    open_to_runs(&mut table);
     table
+}
+
+/// What a run's session may call besides the session-tier methods its own
+/// crates declare: read, search and save docs and memory (a run's edit to an
+/// accepted doc, or its lesson, becomes a proposal), and the Overseer's
+/// reads. Deciding a proposal needs a person; everything else stays with
+/// the operator.
+fn open_to_runs(table: &mut MethodTable) {
+    for name in [
+        "doc.list",
+        "doc.get",
+        "doc.search",
+        "doc.save",
+        "doc.link",
+        "memory.list",
+        "memory.search",
+        "memory.get",
+        "memory.save",
+        "overseer.stuck",
+        "overseer.collisions",
+        "overseer.attention",
+        "overseer.status",
+        "overseer.grants",
+    ] {
+        table.set_access(name, Access::Session);
+    }
+    for name in ["doc.decide", "memory.decide"] {
+        table.set_access(name, Access::Decide);
+    }
 }
 
 /// The whole API (the core's methods plus the kernel's own) over a scratch

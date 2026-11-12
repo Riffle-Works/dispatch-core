@@ -127,3 +127,42 @@ fn the_cli_inside_a_session_never_falls_back_to_the_operator_token() {
     let text = read["screen"].to_string();
     assert!(text.contains("exit=77"), "refused as forbidden: {text}");
 }
+
+#[test]
+fn a_run_reads_docs_and_memory_but_never_decides() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let folder = tempfile::tempdir().unwrap();
+    let project = session.run_json(&["project", "add", folder.path().to_str().unwrap()])["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, token) = session.token_terminal();
+    let params = format!(r#"{{"project":"{project}"}}"#);
+
+    let docs = json(&session.run_as(&token, &["call", "doc.list", &params, "--json"]));
+    assert!(docs["docs"].is_array(), "{docs}");
+    let found = json(&session.run_as(
+        &token,
+        &[
+            "call",
+            "memory.search",
+            &format!(r#"{{"project":"{project}","query":"x"}}"#),
+            "--json",
+        ],
+    ));
+    assert!(found.is_object(), "{found}");
+    json(&session.run_as(&token, &["call", "overseer.attention", "--json"]));
+
+    let decide = format!(r#"{{"project":"{project}","id":"d-1","accept":true}}"#);
+    refused(&session.run_as(&token, &["call", "doc.decide", &decide, "--json"]));
+    refused(&session.run_as(
+        &token,
+        &[
+            "call",
+            "overseer.grant",
+            r#"{"kind":"requeue","minutes":5}"#,
+            "--json",
+        ],
+    ));
+}
