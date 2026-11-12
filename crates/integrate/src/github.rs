@@ -10,12 +10,14 @@ use serde_json::{Value, json};
 
 use crate::http::{Http, Request, Response};
 use crate::merge::Values;
-use crate::pr::{Feedback, MergeMethod, NewPull, PullRequest, Review};
+use crate::pr::{Feedback, Merge, MergeMethod, NewPull, PullRequest, Review};
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
 
 /// GitHub's API, unless a client is made for another (GitHub Enterprise).
 pub const API: &str = "https://api.github.com";
 const MAX_PAGES: usize = 50;
+/// Pages of statuses and of check runs read for one commit's CI.
+const CI_PAGES: usize = 10;
 
 #[derive(Debug)]
 pub struct Github<H: Http> {
@@ -113,14 +115,15 @@ impl<H: Http> Github<H> {
         }
     }
 
-    fn call(
+    /// Send a request and take whatever status comes back.
+    fn send(
         &self,
         method: &'static str,
         path: &str,
         body: Option<Value>,
         accept: &str,
     ) -> Result<Response> {
-        let answer = self.http.send(&Request {
+        self.http.send(&Request {
             method,
             url: format!("{}/repos/{}{path}", self.api, self.repo),
             headers: vec![
@@ -130,37 +133,54 @@ impl<H: Http> Github<H> {
                 ("X-GitHub-Api-Version".into(), "2022-11-28".into()),
             ],
             body: body.map(|b| b.to_string()),
-        })?;
-        let out_of_calls = answer.header("x-ratelimit-remaining") == Some("0");
-        if answer.status == 429 || (answer.status == 403 && out_of_calls) {
-            let reset = answer
-                .header("x-ratelimit-reset")
-                .and_then(|v| v.parse::<i64>().ok())
-                .map(|s| s * 1000);
-            return Err(TrackerError::new(
-                ErrorKind::RateLimit {
-                    retry_after_ms: reset,
-                },
-                "GitHub rate limit",
-            ));
-        }
-        if answer.status == 401 {
-            return Err(TrackerError::new(
-                ErrorKind::Auth,
-                "GitHub refused the token",
-            ));
-        }
-        if answer.status >= 400 {
-            let parsed: Value = serde_json::from_str(&answer.body).unwrap_or(Value::Null);
-            let why = parsed["message"].as_str().unwrap_or("an error");
-            return Err(api(format!(
-                "GitHub answered HTTP {}: {why}",
-                answer.status
-            )));
-        }
-        Ok(answer)
+        })
     }
 
+    fn call(
+        &self,
+        method: &'static str,
+        path: &str,
+        body: Option<Value>,
+        accept: &str,
+    ) -> Result<Response> {
+        let answer = self.send(method, path, body, accept)?;
+        checked(answer)
+    }
+}
+
+/// An answer, or the error its status means.
+fn checked(answer: Response) -> Result<Response> {
+    let out_of_calls = answer.header("x-ratelimit-remaining") == Some("0");
+    if answer.status == 429 || (answer.status == 403 && out_of_calls) {
+        let reset = answer
+            .header("x-ratelimit-reset")
+            .and_then(|v| v.parse::<i64>().ok())
+            .map(|s| s * 1000);
+        return Err(TrackerError::new(
+            ErrorKind::RateLimit {
+                retry_after_ms: reset,
+            },
+            "GitHub rate limit",
+        ));
+    }
+    if answer.status == 401 {
+        return Err(TrackerError::new(
+            ErrorKind::Auth,
+            "GitHub refused the token",
+        ));
+    }
+    if answer.status >= 400 {
+        let parsed: Value = serde_json::from_str(&answer.body).unwrap_or(Value::Null);
+        let why = parsed["message"].as_str().unwrap_or("an error");
+        return Err(api(format!(
+            "GitHub answered HTTP {}: {why}",
+            answer.status
+        )));
+    }
+    Ok(answer)
+}
+
+impl<H: Http> Github<H> {
     fn json(&self, method: &'static str, path: &str, body: Option<Value>) -> Result<Value> {
         let answer = self.call(method, path, body, "application/vnd.github+json")?;
         serde_json::from_str(&answer.body).map_err(|e| api(format!("GitHub sent bad JSON: {e}")))
@@ -336,17 +356,18 @@ impl<H: Http> Github<H> {
 
     /// CI on a commit, from its statuses and check runs together:
     /// `failure` when any failed, `pending` while any runs, `success` when
-    /// all passed, and `None` when there is none.
+    /// all passed, and `None` when there is none. Both lists are read page
+    /// by page; when fewer came back than GitHub counts, or the page cap
+    /// was reached, the answer is `pending` at best, never `success`.
     pub fn ci(&self, sha: &str) -> Result<Option<String>> {
         if sha.is_empty() || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(api(format!("`{sha}` is not a commit")));
         }
-        let status = self.json("GET", &format!("/commits/{sha}/status"), None)?;
-        let checks = self.json("GET", &format!("/commits/{sha}/check-runs"), None)?;
-        let mut words: Vec<&str> = status["statuses"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let (statuses, whole_statuses) =
+            self.every(&format!("/commits/{sha}/status"), "statuses")?;
+        let (runs, whole_runs) = self.every(&format!("/commits/{sha}/check-runs"), "check_runs")?;
+        let mut words: Vec<&str> = statuses
+            .iter()
             .map(|s| match s["state"].as_str() {
                 Some("success") => "success",
                 Some("pending") => "pending",
@@ -354,20 +375,44 @@ impl<H: Http> Github<H> {
             })
             .collect();
         words.extend(
-            checks["check_runs"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            runs.iter()
                 .map(|c| match (c["status"].as_str(), c["conclusion"].as_str()) {
                     (Some("completed"), Some("success" | "neutral" | "skipped")) => "success",
                     (Some("completed"), _) => "failure",
                     _ => "pending",
                 }),
         );
+        if !(whole_statuses && whole_runs) {
+            words.push("pending");
+        }
         Ok(["failure", "pending", "success"]
             .into_iter()
             .find(|w| words.contains(w))
             .map(str::to_owned))
+    }
+
+    /// Every item of a counted list (`{total_count, <key>: [...]}`), page
+    /// by page up to [`CI_PAGES`]; and whether that was all of them.
+    fn every(&self, path: &str, key: &str) -> Result<(Vec<Value>, bool)> {
+        let mut out = Vec::new();
+        for page in 1..=CI_PAGES {
+            let v = self.json("GET", &format!("{path}?per_page=100&page={page}"), None)?;
+            let items = v[key]
+                .as_array()
+                .ok_or_else(|| api(format!("GitHub sent no `{key}` list")))?;
+            out.extend(items.iter().cloned());
+            let total = v["total_count"]
+                .as_u64()
+                .and_then(|t| usize::try_from(t).ok())
+                .unwrap_or(out.len());
+            if out.len() >= total {
+                return Ok((out, true));
+            }
+            if items.is_empty() {
+                return Ok((out, false));
+            }
+        }
+        Ok((out, false))
     }
 
     /// How the repository lets pull requests merge: a merge commit, else a
@@ -385,20 +430,34 @@ impl<H: Http> Github<H> {
         .map(|(_, m)| m))
     }
 
-    /// Merge a pull request. GitHub refuses one its branch protection or
-    /// its checks do not allow, with its reason as the error. The commit it
-    /// made, on success.
-    pub fn merge_pull(&self, number: u64, method: MergeMethod) -> Result<String> {
-        let v = self.json(
+    /// Merge a pull request at `head`, the commit whoever said "merge it"
+    /// saw and the checks ran on. GitHub refuses one its branch protection
+    /// or its checks do not allow, with its reason as the error; when the
+    /// head moved since, nothing merges and the answer is the new head.
+    pub fn merge_pull(&self, number: u64, method: MergeMethod, head: &str) -> Result<Merge> {
+        if head.is_empty() || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(api(format!("`{head}` is not a commit to merge at")));
+        }
+        let answer = self.send(
             "PUT",
             &format!("/pulls/{number}/merge"),
-            Some(json!({ "merge_method": method.word() })),
+            Some(json!({ "merge_method": method.word(), "sha": head })),
+            "application/vnd.github+json",
         )?;
+        if answer.status == 409 {
+            let now = self.pull(number)?;
+            return Ok(Merge::HeadMoved { head: now.head_sha });
+        }
+        let answer = checked(answer)?;
+        let v: Value = serde_json::from_str(&answer.body)
+            .map_err(|e| api(format!("GitHub sent bad JSON: {e}")))?;
         if v["merged"] != true {
             let why = v["message"].as_str().unwrap_or("it did not say why");
             return Err(api(format!("GitHub did not merge #{number}: {why}")));
         }
-        Ok(v["sha"].as_str().unwrap_or_default().to_owned())
+        Ok(Merge::Merged {
+            sha: v["sha"].as_str().unwrap_or_default().to_owned(),
+        })
     }
 }
 

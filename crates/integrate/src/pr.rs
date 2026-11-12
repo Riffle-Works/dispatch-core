@@ -98,6 +98,16 @@ pub struct Feedback {
     pub line: Option<u64>,
 }
 
+/// What came of asking GitHub to merge a pull request at a head.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merge {
+    /// It merged as this commit.
+    Merged { sha: String },
+    /// Its head is no longer the commit asked for: someone pushed since.
+    /// Nothing merged.
+    HeadMoved { head: String },
+}
+
 /// How a pull request merges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MergeMethod {

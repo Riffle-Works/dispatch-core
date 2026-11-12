@@ -285,8 +285,9 @@ pub struct GithubState {
     pub reviews: BTreeMap<u64, Vec<Value>>,
     pub line_comments: BTreeMap<u64, Vec<Value>>,
     pub comments: BTreeMap<u64, Vec<Value>>,
-    /// CI by commit: `success`, `pending` or `failure`.
-    pub ci: BTreeMap<String, String>,
+    /// CI by commit, as GitHub's JSON: commit statuses and check runs.
+    pub statuses: BTreeMap<String, Vec<Value>>,
+    pub check_runs: BTreeMap<String, Vec<Value>>,
     /// Merge methods the repository allows; all of them when empty.
     pub disallow: Vec<String>,
     /// The next merge is refused with this (branch protection, say).
@@ -311,6 +312,34 @@ fn answer(status: u16, body: &Value) -> crate::http::Response {
         headers: Vec::new(),
         body: body.to_string(),
     }
+}
+
+/// One page of a commit's counted list, as GitHub pages it.
+fn paged(
+    lists: &BTreeMap<String, Vec<Value>>,
+    sha: &str,
+    query: &str,
+    key: &str,
+) -> crate::http::Response {
+    let arg = |k: &str| {
+        query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix(k))
+            .and_then(|v| v.parse::<usize>().ok())
+    };
+    let per = arg("per_page=").unwrap_or(30).max(1);
+    let page = arg("page=").unwrap_or(1).max(1);
+    let all = lists.get(sha).cloned().unwrap_or_default();
+    let items: Vec<Value> = all
+        .iter()
+        .skip((page - 1) * per)
+        .take(per)
+        .cloned()
+        .collect();
+    answer(
+        200,
+        &serde_json::json!({ "total_count": all.len(), key: items }),
+    )
 }
 
 /// What one of a pull request's lists holds, as GitHub's JSON.
@@ -393,6 +422,32 @@ impl FakeGithub {
             "id": id, "body": body, "user": { "login": author } }));
     }
 
+    /// Someone pushes `sha` to its branch.
+    pub fn push(&self, number: u64, sha: &str) {
+        let mut s = self.state();
+        if let Some(p) = s.pulls.iter_mut().find(|p| p.number == number) {
+            sha.clone_into(&mut p.head_sha);
+        }
+    }
+
+    /// A commit status on `sha`: `success`, `pending`, `failure` or `error`.
+    pub fn status(&self, sha: &str, state: &str) {
+        self.state()
+            .statuses
+            .entry(sha.to_owned())
+            .or_default()
+            .push(serde_json::json!({ "state": state, "context": "ci" }));
+    }
+
+    /// A check run on `sha`: its `status` and, once completed, `conclusion`.
+    pub fn check_run(&self, sha: &str, status: &str, conclusion: Option<&str>) {
+        self.state()
+            .check_runs
+            .entry(sha.to_owned())
+            .or_default()
+            .push(serde_json::json!({ "status": status, "conclusion": conclusion }));
+    }
+
     pub fn pull(&self, number: u64) -> Option<FakePull> {
         self.state()
             .pulls
@@ -428,7 +483,23 @@ impl FakeGithub {
         answer(201, &pull_json(&p))
     }
 
-    fn merged(s: &mut GithubState, n: Option<u64>, method: &str) -> crate::http::Response {
+    fn merged(
+        s: &mut GithubState,
+        n: Option<u64>,
+        method: &str,
+        sha: &str,
+    ) -> crate::http::Response {
+        let head = s
+            .pulls
+            .iter()
+            .find(|p| Some(p.number) == n)
+            .map(|p| p.head_sha.clone());
+        if head.is_some_and(|h| !sha.is_empty() && h != sha) {
+            return answer(
+                409,
+                &serde_json::json!({ "message": "Head branch was modified. Review and try the merge again." }),
+            );
+        }
         if let Some(why) = s.refuse_merge.take() {
             return answer(405, &serde_json::json!({ "message": why }));
         }
@@ -522,21 +593,14 @@ impl FakeGithub {
                 }
             }
             ("PUT", ["pulls", _, "merge"]) => {
-                Self::merged(&mut s, number(1), &text("merge_method"))
+                Self::merged(&mut s, number(1), &text("merge_method"), &text("sha"))
             }
             ("GET", ["pulls", _, "reviews"]) => listed(&s.reviews, number(1)),
             ("GET", ["pulls", _, "comments"]) => listed(&s.line_comments, number(1)),
             ("GET", ["issues", _, "comments"]) => listed(&s.comments, number(1)),
-            ("GET", ["commits", sha, "status"]) => {
-                let statuses: Vec<Value> =
-                    s.ci.get(*sha)
-                        .map(|state| serde_json::json!({ "state": state, "context": "ci" }))
-                        .into_iter()
-                        .collect();
-                answer(200, &serde_json::json!({ "statuses": statuses }))
-            }
-            ("GET", ["commits", _, "check-runs"]) => {
-                answer(200, &serde_json::json!({ "check_runs": [] }))
+            ("GET", ["commits", sha, "status"]) => paged(&s.statuses, sha, query, "statuses"),
+            ("GET", ["commits", sha, "check-runs"]) => {
+                paged(&s.check_runs, sha, query, "check_runs")
             }
             _ => answer(404, &serde_json::json!({ "message": "Not Found" })),
         }
