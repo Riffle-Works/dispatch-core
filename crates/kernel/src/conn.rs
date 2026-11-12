@@ -74,6 +74,9 @@ impl Connection {
             let heartbeat = self.kernel.config().heartbeat;
             self.forwarder = Some(tokio::spawn(forward(sub, self.out.clone(), heartbeat)));
         }
+        if let Some(caller) = self.slot.take_caller() {
+            self.caller = caller;
+        }
         let tasks = self.slot.take_tasks();
         if !tasks.is_empty() {
             self.streams.retain(|s| !s.is_finished());

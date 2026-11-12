@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use kernel::methods::{MethodTable, event, method, snapshot};
-use kernel::rpc::RpcError;
+use kernel::methods::{Access, Caller, MethodTable, event, method, snapshot};
+use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,9 +34,17 @@ struct GetParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AuthParams {
+    /// The session's token, from `DISPATCH_SESSION_TOKEN`.
+    token: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct LabelParams {
-    /// The session's id or address.
-    session: String,
+    /// The session's id or address. A session labels itself and may leave
+    /// it out.
+    session: Option<String>,
     /// What it is working on, 1 to 200 characters.
     label: String,
 }
@@ -75,6 +83,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
                 Ok(SessionList { sessions: all })
             },
         )
+        .access(Access::Session)
         .render(render_list),
     );
     let get = sessions.clone();
@@ -85,6 +94,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
             move |ctx, p: GetParams| ctx.kernel.read(|c| get.reader.find(c, &p.session)),
         )
         .positional(&["session"])
+        .access(Access::Session)
         .render(line),
     );
     let label = sessions.clone();
@@ -100,7 +110,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
                     ));
                 }
                 ctx.kernel.write(|w| {
-                    let s = label.reader.find(w.conn(), &p.session)?;
+                    let s = label.target(w.conn(), ctx.caller, p.session.as_deref())?;
                     store::set_label(w.conn(), &s.id, text)?;
                     label.emit_changed(w, &s.id)?;
                     label.reader.find(w.conn(), &s.id)
@@ -108,6 +118,27 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
             },
         )
         .positional(&["session", "label"])
+        .access(Access::Session)
+        .render(line),
+    );
+    let auth = sessions.clone();
+    table.add(
+        method(
+            "session.auth",
+            "Act as a session from now on, on this connection.\n\n\
+             Present the token the core gave the session's program in \
+             `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that \
+             session's: it may not act as the operator or on other sessions' things.",
+            move |ctx, p: AuthParams| {
+                let slot = ctx.stream.ok_or_else(|| {
+                    RpcError::new(ErrorKind::Unavailable, "this transport keeps no identity")
+                })?;
+                let (n, session) = ctx.kernel.read(|c| auth.authenticate(c, &p.token))?;
+                slot.become_caller(Caller::session(ctx.caller.transport, n));
+                Ok(session)
+            },
+        )
+        .access(Access::Session)
         .render(line),
     );
 }

@@ -73,10 +73,12 @@ impl Terminals {
     /// The lost program is never run again: it may have been half way
     /// through something.
     pub(crate) fn recover(self: &Arc<Self>, kernel: &Kernel, t: &Terminal) {
+        let mut env = vec![("DISPATCH_TERMINAL".into(), t.id.clone())];
+        env.extend(self.prepare(&t.id));
         let spec = Spec {
             argv: vec![shell()],
             cwd: t.cwd.clone(),
-            env: vec![("DISPATCH_TERMINAL".into(), t.id.clone())],
+            env,
             cols: DEFAULT_COLS,
             rows: DEFAULT_ROWS,
         };

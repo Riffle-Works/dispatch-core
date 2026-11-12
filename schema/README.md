@@ -27,6 +27,19 @@ The core numbers these requests 1, 2, 3… per connection.
 Unknown fields in params are refused, so a misspelled input is an error, not a
 silent no-op.
 
+## Who may call
+
+A connection starts as the operator: the socket sits in a directory only the
+operator's OS user can read. A program the core starts in a terminal gets its
+session's token in `DISPATCH_SESSION_TOKEN`; after `session.auth` with it,
+the connection is that session's. Each method's `x-access` says who may call
+it: `session` (sessions and the operator), `operator`, or `decide` (a person
+answering a gate; the operator holds it). A session is also refused anything
+that touches another session's things. Refusals are `forbidden`.
+
+A session that skips `session.auth` and opens the socket itself still gets
+the operator's tier. Closing that needs sandboxing and is out of scope.
+
 ## Errors
 
 Every error carries a stable `kind` and a `hint`:
@@ -49,6 +62,7 @@ Every error carries a stable `kind` and a `hint`:
 | `conflict`         | -32002 | 73       | The change clashes with what exists                 |
 | `unavailable`      | -32003 | 69       | No core could be reached, or it cannot do this here |
 | `incompatible`     | -32004 | 78       | The state on disk was written by a newer build      |
+| `forbidden`        | -32005 | 77       | The caller's tier may not do this                   |
 | `internal`         | -32603 | 70       | A bug or an IO failure; see `dispatch-core core logs` |
 
 ## Events

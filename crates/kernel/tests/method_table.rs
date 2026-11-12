@@ -180,3 +180,27 @@ fn a_notification_gets_no_answer() {
     );
     assert_eq!(none, None);
 }
+
+#[test]
+fn a_session_caller_reaches_only_methods_declared_for_sessions() {
+    let k = kernel();
+    let session = Caller::session(Transport::InProcess, 7);
+    let err = k
+        .call(session, "echo.say", json!({ "text": "hi" }))
+        .unwrap_err();
+    assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
+    assert!(
+        k.call(session, "core.status", json!({})).is_err(),
+        "core methods need the operator"
+    );
+    assert!(
+        k.call(
+            Caller::new(Transport::InProcess),
+            "echo.say",
+            json!({ "text": "hi" })
+        )
+        .is_ok()
+    );
+    let doc = schema::openrpc("test", k.table());
+    assert_eq!(doc["methods"][0]["x-access"], "operator");
+}

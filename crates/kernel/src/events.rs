@@ -91,6 +91,7 @@ pub type StreamTask =
 pub struct StreamSlot {
     sub: Mutex<Option<Subscription>>,
     tasks: Mutex<Vec<StreamTask>>,
+    caller: Mutex<Option<crate::methods::Caller>>,
 }
 
 impl std::fmt::Debug for StreamSlot {
@@ -120,6 +121,22 @@ impl StreamSlot {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(task);
+    }
+
+    /// Make every later call on this connection come from `caller` (a
+    /// session that presented its token).
+    pub fn become_caller(&self, caller: crate::methods::Caller) {
+        *self
+            .caller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(caller);
+    }
+
+    pub fn take_caller(&self) -> Option<crate::methods::Caller> {
+        self.caller
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
     }
 
     pub fn take_tasks(&self) -> Vec<StreamTask> {

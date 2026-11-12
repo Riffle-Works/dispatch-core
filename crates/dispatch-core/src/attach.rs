@@ -37,6 +37,18 @@ pub fn run(paths: &Paths, mut params: Value) -> Result<(), RpcError> {
     let stream = platform::connect(&paths.socket)?;
     let writer: Writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| lost(&e))?));
     let mut reader = BufReader::new(stream);
+    if let Some(token) = crate::client::session_token() {
+        send(&writer, 0, "session.auth", &json!({ "token": token }));
+        let answer = loop {
+            let message = read(&mut reader)?;
+            if message["id"] == 0 {
+                break message;
+            }
+        };
+        if let Some(error) = answer.get("error") {
+            return Err(RpcError::from_json(error));
+        }
+    }
     let size = platform::window_size();
     if let Some((cols, rows)) = size {
         params["cols"] = cols.into();

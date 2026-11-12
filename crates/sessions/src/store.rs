@@ -7,9 +7,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use terminals::status::{Status, StatusState};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "sessions/0001-sessions",
-    sql: "CREATE TABLE sessions (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "sessions/0001-sessions",
+        sql: "CREATE TABLE sessions (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               kind TEXT NOT NULL,
@@ -23,7 +24,13 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               started_at_ms INTEGER NOT NULL,
               ended_at_ms INTEGER
           );",
-}];
+    },
+    Migration {
+        id: "sessions/0002-tokens",
+        sql: "ALTER TABLE sessions ADD COLUMN token_hash TEXT;
+              CREATE UNIQUE INDEX sessions_token ON sessions (token_hash);",
+    },
+];
 
 /// What kind of thing a session is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -241,6 +248,32 @@ pub fn ended_before(conn: &Connection, before_ms: i64) -> Result<Vec<String>, Rp
         .query_map([before_ms], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     Ok(ids)
+}
+
+pub fn set_token_hash(conn: &Connection, id: &str, hash: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE sessions SET token_hash = ?2 WHERE id = ?1",
+        (id, hash),
+    )?;
+    Ok(())
+}
+
+/// The session a token hash belongs to, and its row number.
+pub fn by_token_hash(conn: &Connection, hash: &str) -> Result<Option<(i64, String)>, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT n, id FROM sessions WHERE token_hash = ?1",
+            [hash],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// A session's id from its row number.
+pub fn id_of_row(conn: &Connection, n: i64) -> Result<Option<String>, RpcError> {
+    Ok(conn
+        .query_row("SELECT id FROM sessions WHERE n = ?1", [n], |r| r.get(0))
+        .optional()?)
 }
 
 pub fn remove(conn: &Connection, id: &str) -> Result<(), RpcError> {

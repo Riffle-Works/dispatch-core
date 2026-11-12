@@ -8,3 +8,4 @@ mod projects;
 mod sessions;
 mod socket_and_stdio;
 mod terminals;
+mod tiers;

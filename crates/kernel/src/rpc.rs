@@ -47,11 +47,14 @@ pub enum ErrorKind {
     Incompatible,
     /// A bug or an IO failure inside the core.
     Internal,
+    /// The caller's tier may not do this: a session acting as the operator,
+    /// or on another session's things.
+    Forbidden,
 }
 
 impl ErrorKind {
     /// Every kind, in the order the docs list them.
-    pub const ALL: [ErrorKind; 9] = [
+    pub const ALL: [ErrorKind; 10] = [
         ErrorKind::Parse,
         ErrorKind::InvalidRequest,
         ErrorKind::MethodNotFound,
@@ -61,6 +64,7 @@ impl ErrorKind {
         ErrorKind::Unavailable,
         ErrorKind::Incompatible,
         ErrorKind::Internal,
+        ErrorKind::Forbidden,
     ];
 
     /// The kind's name on the wire.
@@ -75,6 +79,7 @@ impl ErrorKind {
             ErrorKind::Unavailable => "unavailable",
             ErrorKind::Incompatible => "incompatible",
             ErrorKind::Internal => "internal",
+            ErrorKind::Forbidden => "forbidden",
         }
     }
 
@@ -90,6 +95,7 @@ impl ErrorKind {
             ErrorKind::Conflict => -32002,
             ErrorKind::Unavailable => -32003,
             ErrorKind::Incompatible => -32004,
+            ErrorKind::Forbidden => -32005,
         }
     }
 
@@ -104,6 +110,7 @@ impl ErrorKind {
             ErrorKind::Conflict => 73,
             ErrorKind::Unavailable => 69,
             ErrorKind::Incompatible => 78,
+            ErrorKind::Forbidden => 77,
         }
     }
 
@@ -121,6 +128,7 @@ impl ErrorKind {
             ErrorKind::Unavailable => "Run `dispatch-core core status`.",
             ErrorKind::Incompatible => "Run the newer dispatch-core that wrote this state.",
             ErrorKind::Internal => "Run `dispatch-core core logs` and report what it shows.",
+            ErrorKind::Forbidden => "Ask the operator to do it, or do it from their own shell.",
         }
     }
 }

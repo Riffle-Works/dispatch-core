@@ -25,6 +25,12 @@ pub trait Observer: Send + Sync + std::fmt::Debug {
     /// A change, inside the write that records it.
     fn terminal(&self, w: &mut Write<'_>, change: Change, t: &Terminal) -> Result<(), RpcError>;
 
+    /// Environment for the program about to start in terminal `terminal`
+    /// (a new one, or a kept one getting a fresh shell).
+    fn prepare(&self, _terminal: &str) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
     /// The program printed something. Called often and outside any write:
     /// keep it cheap.
     fn activity(&self, _terminal: &str) {}

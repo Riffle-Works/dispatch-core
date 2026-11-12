@@ -116,6 +116,14 @@ impl Terminals {
             .push(observer);
     }
 
+    /// What every observer adds to a starting program's environment.
+    pub(crate) fn prepare(&self, id: &str) -> Vec<(String, String)> {
+        self.observers()
+            .iter()
+            .flat_map(|o| o.prepare(id))
+            .collect()
+    }
+
     fn observers(&self) -> Vec<Arc<dyn Observer>> {
         self.observers
             .lock()
@@ -192,6 +200,7 @@ impl Terminals {
         self.running()?;
         let id = kernel.write(|w| store::insert(w.conn(), new, kernel::now_ms()))?;
         env.push(("DISPATCH_TERMINAL".into(), id.clone()));
+        env.extend(self.prepare(&id));
         let spec = Spec {
             argv: new.argv.clone(),
             cwd: new.cwd.clone(),

@@ -14,6 +14,7 @@ Commands:
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core session auth      Act as a session from now on, on this connection.
   dispatch-core session get       Show one session.
   dispatch-core session label     Say what a session is working on.
   dispatch-core session list      List the sessions on this machine and where each one is.
@@ -184,6 +185,21 @@ Usage: dispatch-core schema
 Print the API as an OpenRPC document.
 ```
 
+## `dispatch-core session auth`
+
+```text
+Usage: dispatch-core session auth --token <string>
+
+Act as a session from now on, on this connection.
+
+Present the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.
+
+Inputs:
+  --token          required. The session's token, from `DISPATCH_SESSION_TOKEN`.
+
+Calls `session.auth`. Add --json for the raw result.
+```
+
 ## `dispatch-core session get`
 
 ```text
@@ -200,12 +216,12 @@ Calls `session.get`. Add --json for the raw result.
 ## `dispatch-core session label`
 
 ```text
-Usage: dispatch-core session label <session> <label>
+Usage: dispatch-core session label [<session>] <label>
 
 Say what a session is working on.
 
 Inputs:
-  <session>        required. The session's id or address.
+  <session>        optional. The session's id or address. A session labels itself and may leave it out.
   <label>          required. What it is working on, 1 to 200 characters.
 
 Calls `session.label`. Add --json for the raw result.

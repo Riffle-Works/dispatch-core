@@ -24,11 +24,15 @@ impl Client {
     pub fn connect(paths: &Paths) -> Result<Client, RpcError> {
         let stream = platform::connect(&paths.socket)?;
         let writer = stream.try_clone().map_err(|e| lost(&e))?;
-        Ok(Client {
+        let mut client = Client {
             reader: BufReader::new(stream),
             writer,
             next_id: 0,
-        })
+        };
+        if let Some(token) = session_token() {
+            client.call("session.auth", &json!({ "token": token }))?;
+        }
+        Ok(client)
     }
 
     /// Call a method and wait for its answer, skipping notifications.
@@ -62,4 +66,12 @@ impl Client {
         serde_json::from_str(&line)
             .map_err(|err| RpcError::internal(format!("the core sent bad JSON: {err}")))
     }
+}
+
+/// The token of the session this process runs in, when the core started it:
+/// every call is then that session's, never the operator's.
+pub fn session_token() -> Option<String> {
+    std::env::var(sessions::tokens::TOKEN_ENV)
+        .ok()
+        .filter(|t| !t.trim().is_empty())
 }

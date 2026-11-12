@@ -8,6 +8,7 @@
 mod api;
 mod registry;
 pub mod store;
+pub mod tokens;
 
 use std::sync::Arc;
 

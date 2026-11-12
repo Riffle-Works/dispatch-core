@@ -147,6 +147,36 @@ impl Session {
     }
 }
 
+impl Session {
+    /// Start `exec sleep 1000` in a terminal that first writes its session
+    /// token to a file. Returns the terminal's id and the token.
+    pub fn token_terminal(&self) -> (String, String) {
+        let file = self
+            .home
+            .path()
+            .join(format!("token-{}", self.terminal_pids().len()));
+        let script = format!(
+            "printf %s \"$DISPATCH_SESSION_TOKEN\" > {}.tmp && mv {0}.tmp {0}; exec sleep 1000",
+            file.display()
+        );
+        let t = self.run_json(&["terminal", "run", &script]);
+        wait_for(|| file.exists());
+        let token = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        (t["id"].as_str().unwrap().to_owned(), token)
+    }
+
+    /// Run a command as the session holding `token`.
+    pub fn run_as(&self, token: &str, args: &[&str]) -> Output {
+        self.command()
+            .env("DISPATCH_SESSION_TOKEN", token)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    }
+}
+
 /// Whether a process with this pid exists.
 pub fn alive(pid: u32) -> bool {
     Command::new("kill")

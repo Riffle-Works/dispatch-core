@@ -244,6 +244,7 @@ impl Kernel {
             if let Some(slot) = stream {
                 slot.take();
                 slot.take_tasks();
+                slot.take_caller();
             }
             return None;
         };

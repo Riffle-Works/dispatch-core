@@ -27,6 +27,8 @@ pub struct Sessions {
     kernel: OnceLock<Weak<Kernel>>,
     /// When each session not yet ended was last heard from.
     seen: Mutex<HashMap<String, Instant>>,
+    /// Token hashes minted for programs about to start, by terminal id.
+    pending: Mutex<HashMap<String, String>>,
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -56,7 +58,24 @@ impl Sessions {
             stall_after,
             kernel: OnceLock::new(),
             seen: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
         })
+    }
+
+    fn pending(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Store the token minted for a terminal's program, once its session
+    /// exists.
+    fn adopt_token(&self, w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
+        let hash = self.pending().remove(id);
+        match hash {
+            Some(hash) => store::set_token_hash(w.conn(), id, &hash),
+            None => Ok(()),
+        }
     }
 
     fn seen(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
@@ -194,6 +213,7 @@ impl Observer for Sessions {
                     ..New::default()
                 };
                 store::insert(w.conn(), Kind::Terminal, &new, kernel::now_ms())?;
+                self.adopt_token(w, &t.id)?;
                 self.seen().insert(t.id.clone(), Instant::now());
                 self.emit_started(w, &t.id)
             }
@@ -204,6 +224,7 @@ impl Observer for Sessions {
                 };
                 if t.state == TerminalState::Live && s.observed == Some(Observed::Ended) {
                     // A kept terminal came back with a fresh shell.
+                    self.adopt_token(w, &t.id)?;
                     store::set_observed(w.conn(), &t.id, None, kernel::now_ms())?;
                     self.seen().insert(t.id.clone(), Instant::now());
                     store::set_status(w.conn(), &t.id, t.status.as_ref())?;
@@ -218,6 +239,13 @@ impl Observer for Sessions {
                 self.report(w, &t.id, t.status.as_ref())
             }
         }
+    }
+
+    /// Mint the session's token; the program gets it in its environment.
+    fn prepare(&self, terminal: &str) -> Vec<(String, String)> {
+        let (token, hash) = crate::tokens::mint();
+        self.pending().insert(terminal.to_owned(), hash);
+        vec![(crate::tokens::TOKEN_ENV.to_owned(), token)]
     }
 
     fn activity(&self, terminal: &str) {

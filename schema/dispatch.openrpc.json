@@ -10,6 +10,7 @@
       "summary": "Show what is running and since when.",
       "description": "Show what is running and since when.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -63,6 +64,7 @@
       "summary": "Stop the core.",
       "description": "Stop the core.\n\nIt answers first, then closes every connection and exits. The next command starts it again.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -86,6 +88,7 @@
       "summary": "Follow every change: a snapshot now, then each event in order.",
       "description": "Follow every change: a snapshot now, then each event in order.\n\nAnswers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -548,6 +551,7 @@
       "summary": "Register a folder as a project.",
       "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "path",
@@ -608,6 +612,7 @@
       "summary": "List registered projects.",
       "description": "List registered projects.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -659,6 +664,7 @@
       "summary": "Unregister a project. Its folder is left untouched.",
       "description": "Unregister a project. Its folder is left untouched.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "project",
@@ -704,10 +710,225 @@
       }
     },
     {
+      "name": "session.auth",
+      "summary": "Act as a session from now on, on this connection.",
+      "description": "Act as a session from now on, on this connection.\n\nPresent the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "token",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The session's token, from `DISPATCH_SESSION_TOKEN`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: a terminal's id (`t3`), or `<client>-<sid>` for an agent\nthat joined through the MCP."
+            },
+            "address": {
+              "type": "string",
+              "description": "How others address it: `agent:<operator>/<id>`."
+            },
+            "kind": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "terminal",
+                  "description": "A program the core started in a held terminal."
+                },
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent that joined through the MCP (`dispatch-core mcp`)."
+                }
+              ],
+              "description": "What kind of thing a session is."
+            },
+            "client": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent program, such as `claude-code`, when known."
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it says it is working on."
+            },
+            "terminal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The terminal it runs in, when the core holds one."
+            },
+            "cwd": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its working folder, when known."
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "`state` in one word; `null` when it reported nothing and the core saw\nnothing wrong."
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What it reported last (the status signal or the MCP)."
+            },
+            "observed": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "stalled",
+                      "description": "The core stopped hearing from it."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ended",
+                      "description": "It is over: its program ended, or it left."
+                    }
+                  ],
+                  "description": "What the core saw itself, beside what the session reported."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the core saw itself: `stalled` or `ended`."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "address",
+            "kind",
+            "startedAtMs"
+          ],
+          "description": "Anything doing work on this machine.",
+          "title": "Session"
+        }
+      }
+    },
+    {
       "name": "session.get",
       "summary": "Show one session.",
       "description": "Show one session.",
       "paramStructure": "by-name",
+      "x-access": "session",
       "params": [
         {
           "name": "session",
@@ -921,13 +1142,17 @@
       "summary": "Say what a session is working on.",
       "description": "Say what a session is working on.",
       "paramStructure": "by-name",
+      "x-access": "session",
       "params": [
         {
           "name": "session",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
-            "description": "The session's id or address."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's id or address. A session labels itself and may leave\nit out."
           }
         },
         {
@@ -1142,6 +1367,7 @@
       "summary": "List the sessions on this machine and where each one is.",
       "description": "List the sessions on this machine and where each one is.",
       "paramStructure": "by-name",
+      "x-access": "session",
       "params": [
         {
           "name": "ended",
@@ -1367,6 +1593,7 @@
       "summary": "Attach to a running terminal: see its screen, then everything it prints.",
       "description": "Attach to a running terminal: see its screen, then everything it prints.\n\nAnswers with an `attach` id, then sends notifications on this connection:\n\n- `terminal.output` `{attach, data, repaint}`: `data` is base64 bytes for your terminal. The first one is the current screen. `repaint: true` means you fell more than `backlog` bytes behind: the held output was dropped and this redraws the screen from scratch.\n- `terminal.closed` `{attach, reason, exitCode}`: `reason` is `detached` or `ended`. Nothing follows it.\n\nType with `terminal.input`, and send `terminal.resize` and `terminal.focus` as they change; the last viewer to act sets the terminal's size. With `window`, send `terminal.credit` for the bytes you have written out; output waits for credit. A stalled viewer never holds up the program or other viewers.\n\nNeeds a connection that can stream (the socket, `connect`, a WebSocket).",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -1483,6 +1710,7 @@
       "summary": "Give an attachment with a `window` more credit.",
       "description": "Give an attachment with a `window` more credit.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "attach",
@@ -1525,6 +1753,7 @@
       "summary": "Detach from a terminal. Its program keeps running.",
       "description": "Detach from a terminal. Its program keeps running.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "attach",
@@ -1557,6 +1786,7 @@
       "summary": "Tell a terminal you attached to that your window gained or lost focus.",
       "description": "Tell a terminal you attached to that your window gained or lost focus.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "attach",
@@ -1597,6 +1827,7 @@
       "summary": "Show one terminal.",
       "description": "Show one terminal.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -1819,6 +2050,7 @@
       "summary": "Type into a terminal you attached to.",
       "description": "Type into a terminal you attached to.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "attach",
@@ -1873,6 +2105,7 @@
       "summary": "Recover a terminal if its program is lost.",
       "description": "Recover a terminal if its program is lost.\n\nA kept terminal whose holder vanishes (the machine restarted, or the holder was killed) gets a fresh shell in its folder, under the same id. The lost program is never run again. An exit or a kill is final either way.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -2104,6 +2337,7 @@
       "summary": "End a terminal's program.",
       "description": "End a terminal's program.\n\nSends SIGTERM to its process group, then SIGKILL after three seconds. Answers once it ended (or after five seconds); the record stays until removed.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -2326,6 +2560,7 @@
       "summary": "List terminals: running ones and finished ones not yet removed.",
       "description": "List terminals: running ones and finished ones not yet removed.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [],
       "result": {
         "name": "result",
@@ -2550,6 +2785,7 @@
       "summary": "Read a terminal's screen as text, without attaching.",
       "description": "Read a terminal's screen as text, without attaching.\n\nWorks on running terminals and on finished ones until they are removed.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -2663,6 +2899,7 @@
       "summary": "Forget a finished terminal and delete its saved output.",
       "description": "Forget a finished terminal and delete its saved output.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -2885,6 +3122,7 @@
       "summary": "Tell a terminal you attached to your new size.",
       "description": "Tell a terminal you attached to your new size.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "attach",
@@ -2937,6 +3175,7 @@
       "summary": "Start a program in a new terminal that outlives the core.",
       "description": "Start a program in a new terminal that outlives the core.\n\nRuns `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "command",
@@ -3229,6 +3468,7 @@
       "summary": "Type text into a running terminal.",
       "description": "Type text into a running terminal.",
       "paramStructure": "by-name",
+      "x-access": "operator",
       "params": [
         {
           "name": "terminal",
@@ -4492,6 +4732,11 @@
       "kind": "internal",
       "code": -32603,
       "exitCode": 70
+    },
+    {
+      "kind": "forbidden",
+      "code": -32005,
+      "exitCode": 77
     }
   ]
 }

@@ -27,16 +27,68 @@ pub enum Transport {
     InProcess,
 }
 
-/// Who is calling. Phase 1 trusts the socket's file permissions, so every
-/// caller is the operator.
+/// Who a caller is. A connection starts as the operator (the socket is in a
+/// directory only the operator's user can read) and becomes a session when
+/// it presents that session's token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    /// The person who runs this core: every method.
+    Operator,
+    /// One session, by its row number in the session registry: only what
+    /// a session may do, and only to its own things.
+    Session(i64),
+}
+
+/// The tier a method needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Access {
+    /// Anyone who reaches the core: sessions and the operator.
+    Session,
+    /// The operator only.
+    Operator,
+    /// A person deciding: answering a gate. The operator holds it.
+    Decide,
+}
+
+/// Who is calling, and over what.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Caller {
     pub transport: Transport,
+    pub tier: Tier,
 }
 
 impl Caller {
+    /// The operator, over `transport`.
     pub fn new(transport: Transport) -> Self {
-        Caller { transport }
+        Caller {
+            transport,
+            tier: Tier::Operator,
+        }
+    }
+
+    /// The session with row number `n`.
+    pub fn session(transport: Transport, n: i64) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Session(n),
+        }
+    }
+
+    /// The session's row number, when the caller is one.
+    pub fn session_row(self) -> Option<i64> {
+        match self.tier {
+            Tier::Session(n) => Some(n),
+            Tier::Operator => None,
+        }
+    }
+
+    /// Whether this caller may call a method that needs `access`.
+    pub fn may(self, access: Access) -> bool {
+        match self.tier {
+            Tier::Operator => true,
+            Tier::Session(_) => access == Access::Session,
+        }
     }
 }
 
@@ -75,6 +127,8 @@ pub struct MethodDef {
     /// Params that are file paths. The CLI makes a relative one absolute
     /// against its own working directory before calling.
     pub paths: &'static [&'static str],
+    /// The tier a caller needs. The operator's, unless declared otherwise.
+    pub access: Access,
     handler: Handler,
 }
 
@@ -100,6 +154,14 @@ impl MethodDef {
     #[must_use]
     pub fn paths(mut self, names: &'static [&'static str]) -> Self {
         self.paths = names;
+        self
+    }
+
+    /// Let callers of a lower tier call it. The handler still checks what
+    /// a session may touch.
+    #[must_use]
+    pub fn access(mut self, access: Access) -> Self {
+        self.access = access;
         self
     }
 
@@ -153,6 +215,7 @@ where
         positional: &[],
         render: None,
         paths: &[],
+        access: Access::Operator,
         handler,
     }
 }
@@ -302,6 +365,12 @@ impl MethodTable {
         let def = self.methods.get(method).ok_or_else(|| {
             RpcError::new(ErrorKind::MethodNotFound, format!("no method `{method}`"))
         })?;
+        if !ctx.caller.may(def.access) {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!("a session may not call `{method}`; it needs the operator"),
+            ));
+        }
         (def.handler)(ctx, params)
     }
 }

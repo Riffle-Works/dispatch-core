@@ -27,6 +27,7 @@ vt100 = "0.18"
 portable-pty = "0.9"
 base64 = "0.22"
 getrandom = "0.3"
+sha2 = "0.10"
 rustix = { version = "1", features = ["termios"] }
 
 [workspace.lints.rust]
