@@ -204,10 +204,11 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
                 r.pending = Some(model::Action::Judge);
             } else {
                 r.state = model::RunState::Failed;
-                r.reason = Some(format!(
-                    "its review did not finish: {}",
-                    p.error.as_deref().unwrap_or("no reason given")
-                ));
+                let said = p.error.as_deref().unwrap_or("no reason given");
+                r.reason = Some(
+                    crate::protocol::signed_out(r.adapter, said)
+                        .unwrap_or_else(|| format!("its review did not finish: {said}")),
+                );
             }
             return Ok(());
         }
@@ -218,7 +219,8 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
         let (state, action) = advance(r, &step, policy);
         r.state = state;
         if state == model::RunState::Failed {
-            r.reason = Some(p.error.clone().unwrap_or_else(|| "the agent failed".into()));
+            let said = p.error.clone().unwrap_or_else(|| "the agent failed".into());
+            r.reason = Some(crate::protocol::signed_out(r.adapter, &said).unwrap_or(said));
         }
         r.pending = (action != model::Action::Nothing).then_some(action);
         Ok(())

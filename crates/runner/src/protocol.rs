@@ -48,3 +48,56 @@ pub fn brief(input: &Value) -> String {
         one_line
     }
 }
+
+/// What an agent CLI says when its own sign-in has run out, lowercased.
+const SIGNED_OUT: &[&str] = &[
+    "could not be refreshed",
+    "log out and sign in again",
+    "sign in again",
+    "log in again",
+    "unauthorized (401)",
+    "401 unauthorized",
+    "please run /login",
+    "invalid api key",
+    "oauth token has expired",
+    "not logged in",
+];
+
+/// The reason to give when an agent failed because its CLI's own sign-in
+/// expired, read from what it said; `None` for any other failure.
+pub fn signed_out(adapter: crate::model::Adapter, said: &str) -> Option<String> {
+    let lower = said.to_lowercase();
+    if !SIGNED_OUT.iter().any(|p| lower.contains(p)) {
+        return None;
+    }
+    let how = match adapter {
+        crate::model::Adapter::Codex => "run `codex logout && codex login`",
+        crate::model::Adapter::Claude => "run `claude` and then `/login`",
+        crate::model::Adapter::OneShot => "sign its CLI in again",
+    };
+    Some(format!(
+        "the agent needs signing in again: {how}, then start the run again ({})",
+        crate::text::inline(said.trim())
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Adapter;
+
+    #[test]
+    fn an_expired_sign_in_says_how_to_sign_in_again() {
+        let codex = signed_out(
+            Adapter::Codex,
+            "workspace routing discovery unauthorized (401)",
+        )
+        .unwrap();
+        assert!(codex.contains("codex logout && codex login"), "{codex}");
+        let refresh = "Your access token could not be refreshed. Please log out and sign in again.";
+        assert!(signed_out(Adapter::Codex, refresh).is_some());
+        let claude = signed_out(Adapter::Claude, "Invalid API key · Please run /login").unwrap();
+        assert!(claude.contains("/login"), "{claude}");
+        assert_eq!(signed_out(Adapter::Codex, "the tests failed"), None);
+    }
+}

@@ -119,6 +119,25 @@ fn a_run_past_its_spend_cap_keeps_going_and_the_task_is_told_once() {
 }
 
 #[test]
+fn a_run_whose_agent_is_signed_out_says_to_sign_it_in_again() {
+    let repo = Repo::new("");
+    let task = repo.task("Add a file", &["src/**"]);
+    let script = json!({ "fail": "workspace routing discovery unauthorized (401)", "work": [] });
+    let id = repo.start(
+        &task,
+        "codex",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let run = repo.wait_state(&id, "failed");
+    let why = run["reason"].as_str().unwrap();
+    assert!(
+        why.contains("needs signing in again") && why.contains("codex logout && codex login"),
+        "{why}"
+    );
+}
+
+#[test]
 fn a_session_changes_only_the_tasks_it_holds() {
     let repo = Repo::new("");
     let task = repo.task("Someone's task", &[]);
