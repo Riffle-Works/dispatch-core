@@ -38,7 +38,10 @@ pub fn personal_refused() -> RpcError {
 }
 
 /// Refuse a session reaching a project its working folder is not inside.
-/// The operator reaches every project.
+/// The operator reaches every project. The folder is the one recorded when
+/// the operator made the session (`terminal.run`, `session.join`, both
+/// operator-only), and nothing lets a session change it: opening either to
+/// sessions would let one leave its project.
 pub fn check_project(
     ctx: &Ctx<'_>,
     conn: &rusqlite::Connection,
