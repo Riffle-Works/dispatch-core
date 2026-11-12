@@ -12,6 +12,7 @@ mod generated;
 mod homes;
 mod lifecycle;
 mod links;
+mod login;
 mod mcp;
 mod methods;
 mod output;
@@ -283,6 +284,10 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             let paths = Paths::from_env()?;
             drop(lifecycle::connect_or_start(&paths)?);
             connect::run(&paths)
+        }
+        (["server", "login"], [url]) => login::run(url, "dispatch-core", out),
+        (["server", "login"], [url, "--client", client] | ["--client", client, url]) => {
+            login::run(url, client, out)
         }
         (["connect"], ["--no-start"]) => connect::run(&Paths::from_env()?),
         (["call"], [method, rest @ ..]) => {

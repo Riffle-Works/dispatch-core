@@ -9,6 +9,7 @@ use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::links::server::Reach;
 use crate::links::{Links, Status};
 
 const MIGRATIONS: &[Migration] = &[
@@ -51,7 +52,11 @@ struct WhoAmI {
 pub struct Machine {
     pub name: String,
     /// The program run to reach its core; its stdin and stdout carry the API.
+    /// Empty for a server.
     pub command: Vec<String>,
+    /// The Dispatch server's address, when the machine is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     pub added_at_ms: i64,
     pub status: Status,
 }
@@ -67,6 +72,10 @@ struct AddParams {
     /// Any other program that carries stdin and stdout to the core there,
     /// one word per item. Use instead of `target`.
     command: Option<Vec<String>>,
+    /// A Dispatch server's address, such as `https://app.dispatch.foo`,
+    /// reached over a WebSocket with the token `server login` keeps. Use
+    /// instead of `target`.
+    server: Option<String>,
     /// Copy this program to the target first (to `~/.local/bin`), for a
     /// machine that has no dispatch-core yet. Needs `--target`.
     #[serde(default)]
@@ -225,21 +234,27 @@ struct Removed {
 
 fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> {
     check_name(&p.name)?;
-    let command = match (p.target, p.command) {
-        (Some(target), None) if p.install => {
+    let reach = match (p.target, p.command, p.server) {
+        (Some(target), None, None) if p.install => {
             install(&target)?;
-            installed_command(&target)
+            Reach::Command(installed_command(&target))
         }
-        (Some(target), None) => ssh_command(&target),
-        (None, Some(command)) if !command.is_empty() => command,
+        (Some(target), None, None) => Reach::Command(ssh_command(&target)),
+        (None, Some(command), None) if !command.is_empty() => Reach::Command(command),
+        (None, None, Some(server)) if !p.install => {
+            crate::links::server::token_name(&server)?;
+            Reach::Server {
+                server: server.trim_end_matches('/').to_owned(),
+            }
+        }
         _ => {
             return Err(RpcError::invalid_params(
-                "give exactly one of --target or --command",
+                "give exactly one of --target, --command or --server",
             ));
         }
     };
     let at = kernel::now_ms();
-    let json = serde_json::to_string(&command).map_err(|e| RpcError::internal(e.to_string()))?;
+    let json = serde_json::to_string(&reach).map_err(|e| RpcError::internal(e.to_string()))?;
     ctx.kernel.write(|w| {
         let taken: Option<String> = w
             .conn()
@@ -262,12 +277,22 @@ fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> 
         Ok(())
     })?;
     links.refresh();
-    Ok(Machine {
-        status: links.status(&p.name),
-        name: p.name,
+    Ok(machine(p.name, &reach, at, links))
+}
+
+/// A machine as the API shows it.
+fn machine(name: String, reach: &Reach, added_at_ms: i64, links: &Links) -> Machine {
+    let (command, server) = match reach {
+        Reach::Command(command) => (command.clone(), None),
+        Reach::Server { server } => (Vec::new(), Some(server.clone())),
+    };
+    Machine {
+        status: links.status(&name),
+        name,
         command,
-        added_at_ms: at,
-    })
+        server,
+        added_at_ms,
+    }
 }
 
 fn list(ctx: &Ctx<'_>, links: &Links) -> Result<MachineList, RpcError> {
@@ -279,11 +304,9 @@ fn list(ctx: &Ctx<'_>, links: &Links) -> Result<MachineList, RpcError> {
     })?;
     let machines = rows
         .into_iter()
-        .map(|(name, command, added_at_ms)| Machine {
-            status: links.status(&name),
-            command: serde_json::from_str(&command).unwrap_or_default(),
-            name,
-            added_at_ms,
+        .map(|(name, command, added_at_ms)| {
+            let reach = Reach::parse(&command).unwrap_or(Reach::Command(Vec::new()));
+            machine(name, &reach, added_at_ms, links)
         })
         .collect();
     Ok(MachineList { machines })
@@ -333,8 +356,10 @@ pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
     table.add(
         method(
             "machine.add",
-            "Add one of your other machines.\n\nIts core is reached through a pipe: SSH to \
-             `--target`, or any `--command` that carries stdin and stdout.",
+            "Add one of your other machines, or a Dispatch server.\n\nA core is reached \
+             through a pipe: SSH to `--target`, or any `--command` that carries stdin and \
+             stdout. A server (`--server <https url>`) is reached over a WebSocket, signed in \
+             with the token `server login` keeps.",
             move |ctx, p: AddParams| add(ctx, p, &l),
         )
         .positional(&["name"])

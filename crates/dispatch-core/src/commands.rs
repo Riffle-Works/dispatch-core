@@ -43,6 +43,15 @@ pub const BUILTINS: &[Builtin] = &[
               With --no-start, fail instead of starting a core that is not running.",
     },
     Builtin {
+        words: &["server", "login"],
+        usage: "server login <url> [--client <name>]",
+        doc: "Sign this core in to a Dispatch server, such as https://app.dispatch.foo.\n\n\
+              Prints a code to approve on the server's website, then waits. The device \
+              token is kept in a private file in this core's state, never in the API; \
+              `machine add <name> --server <url>` then links to the server. `--client` \
+              names this device on the website.",
+    },
+    Builtin {
         words: &["call"],
         usage: "call <method> [<params-json>]",
         doc: "Call any method by name with JSON params, and print the raw result.",

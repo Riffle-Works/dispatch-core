@@ -42,7 +42,7 @@ Commands:
   dispatch-core link handover         For a core taking a project over: move the project's home there.
   dispatch-core link hello            For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit           For a linked core: sequence one of its changes to a project here.
-  dispatch-core machine add           Add one of your other machines.
+  dispatch-core machine add           Add one of your other machines, or a Dispatch server.
   dispatch-core machine call          Call a method on one of your other machines and return its answer.
   dispatch-core machine list          List your machines and whether each is reachable.
   dispatch-core machine remove        Forget a machine. Refused while a project's home is on it.
@@ -136,15 +136,16 @@ Commands:
   dispatch-core terminal send         Type text into a running terminal.
 
 Also:
-  dispatch-core core run                       Run the core in this terminal instead of the background.
-  dispatch-core core restart                   Stop the core if it runs, start a new one, and show its status.
-  dispatch-core core logs [--lines <n>]        Show the end of the background core's log (default 50 lines).
-  dispatch-core connect [--no-start]           Carry the API over stdin and stdout, starting the core if needed.
-  dispatch-core call <method> [<params-json>]  Call any method by name with JSON params, and print the raw result.
-  dispatch-core mcp                            Serve MCP over stdin and stdout, for an agent.
-  dispatch-core mcp hook <client> <event>      Print what an agent's hook should show about waiting mail.
-  dispatch-core schema                         Print the API as an OpenRPC document.
-  dispatch-core help [<command>...]            List every command, or show one command's help.
+  dispatch-core core run                              Run the core in this terminal instead of the background.
+  dispatch-core core restart                          Stop the core if it runs, start a new one, and show its status.
+  dispatch-core core logs [--lines <n>]               Show the end of the background core's log (default 50 lines).
+  dispatch-core connect [--no-start]                  Carry the API over stdin and stdout, starting the core if needed.
+  dispatch-core server login <url> [--client <name>]  Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
+  dispatch-core call <method> [<params-json>]         Call any method by name with JSON params, and print the raw result.
+  dispatch-core mcp                                   Serve MCP over stdin and stdout, for an agent.
+  dispatch-core mcp hook <client> <event>             Print what an agent's hook should show about waiting mail.
+  dispatch-core schema                                Print the API as an OpenRPC document.
+  dispatch-core help [<command>...]                   List every command, or show one command's help.
 
 Options for every command:
   --json     Print the raw JSON result (and errors as JSON).
@@ -743,16 +744,17 @@ Calls `link.submit`. Add --json for the raw result.
 ## `dispatch-core machine add`
 
 ```text
-Usage: dispatch-core machine add <name> [--target <string>] [--command <array>] [--install]
+Usage: dispatch-core machine add <name> [--target <string>] [--command <array>] [--server <string>] [--install]
 
-Add one of your other machines.
+Add one of your other machines, or a Dispatch server.
 
-Its core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout.
+A core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout. A server (`--server <https url>`) is reached over a WebSocket, signed in with the token `server login` keeps.
 
 Inputs:
   <name>           required. What to call it here, such as `box`.
   --target         optional. `user@host` (or a host from your SSH config): reached with `ssh -T <target> dispatch-core connect`.
   --command        optional. Any other program that carries stdin and stdout to the core there, one word per item. Use instead of `target`.
+  --server         optional. A Dispatch server's address, such as `https://app.dispatch.foo`, reached over a WebSocket with the token `server login` keeps. Use instead of `target`.
   --install        optional. Copy this program to the target first (to `~/.local/bin`), for a machine that has no dispatch-core yet. Needs `--target`.
 
 Calls `machine.add`. Add --json for the raw result.
@@ -1421,6 +1423,16 @@ Inputs:
   --sealed         required. 
 
 Calls `sealed.submit`. Add --json for the raw result.
+```
+
+## `dispatch-core server login`
+
+```text
+Usage: dispatch-core server login <url> [--client <name>]
+
+Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
+
+Prints a code to approve on the server's website, then waits. The device token is kept in a private file in this core's state, never in the API; `machine add <name> --server <url>` then links to the server. `--client` names this device on the website.
 ```
 
 ## `dispatch-core session auth`

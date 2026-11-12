@@ -6935,8 +6935,8 @@
     },
     {
       "name": "machine.add",
-      "summary": "Add one of your other machines.",
-      "description": "Add one of your other machines.\n\nIts core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout.",
+      "summary": "Add one of your other machines, or a Dispatch server.",
+      "description": "Add one of your other machines, or a Dispatch server.\n\nA core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout. A server (`--server <https url>`) is reached over a WebSocket, signed in with the token `server login` keeps.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -6974,6 +6974,17 @@
           }
         },
         {
+          "name": "server",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Dispatch server's address, such as `https://app.dispatch.foo`,\nreached over a WebSocket with the token `server login` keeps. Use\ninstead of `target`."
+          }
+        },
+        {
           "name": "install",
           "required": false,
           "schema": {
@@ -6996,7 +7007,14 @@
               "items": {
                 "type": "string"
               },
-              "description": "The program run to reach its core; its stdin and stdout carry the API."
+              "description": "The program run to reach its core; its stdin and stdout carry the API.\nEmpty for a server."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Dispatch server's address, when the machine is one."
             },
             "addedAtMs": {
               "type": "integer",
@@ -7112,11 +7130,18 @@
                     "type": "string"
                   },
                   "command": {
-                    "description": "The program run to reach its core; its stdin and stdout carry the API.",
+                    "description": "The program run to reach its core; its stdin and stdout carry the API.\nEmpty for a server.",
                     "type": "array",
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "server": {
+                    "description": "The Dispatch server's address, when the machine is one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "addedAtMs": {
                     "type": "integer",

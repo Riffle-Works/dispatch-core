@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use super::pipe::Pipe;
+use super::server::Reach;
 use super::{Links, Msg, Status, outbox};
 use crate::homes::Homes;
 use crate::methods::task::board::emit;
@@ -40,9 +41,9 @@ pub struct LinkRefused {
     pub note: String,
 }
 
-/// A running worker: the command it was started with, its inbox, its task.
+/// A running worker: how it reaches its machine, its inbox, its task.
 struct Worker {
-    argv: Vec<String>,
+    reach: Reach,
     tx: mpsc::UnboundedSender<Msg>,
     handle: JoinHandle<()>,
 }
@@ -66,18 +67,18 @@ pub async fn supervise(
                     Ok(rows.collect::<Result<Vec<_>, _>>()?)
                 })
                 .unwrap_or_default();
-            let wanted: BTreeMap<String, Vec<String>> = machines
+            let wanted: BTreeMap<String, Reach> = machines
                 .into_iter()
-                .filter_map(|(name, cmd)| Some((name, serde_json::from_str(&cmd).ok()?)))
+                .filter_map(|(name, cmd)| Some((name, Reach::parse(&cmd)?)))
                 .collect();
             workers.retain(|name, worker| {
-                let keep = wanted.get(name) == Some(&worker.argv);
+                let keep = wanted.get(name) == Some(&worker.reach);
                 if !keep {
                     worker.handle.abort();
                 }
                 keep
             });
-            for (name, argv) in wanted {
+            for (name, reach) in wanted {
                 if workers.contains_key(&name) {
                     continue;
                 }
@@ -87,10 +88,10 @@ pub async fn supervise(
                     kernel.clone(),
                     homes.clone(),
                     name.clone(),
-                    argv.clone(),
+                    reach.clone(),
                     wrx,
                 ));
-                workers.insert(name, Worker { argv, tx, handle });
+                workers.insert(name, Worker { reach, tx, handle });
             }
             refresh = false;
         }
@@ -128,21 +129,13 @@ async fn run(
     kernel: Arc<Kernel>,
     homes: Arc<Homes>,
     machine: String,
-    argv: Vec<String>,
+    reach: Reach,
     mut rx: mpsc::UnboundedReceiver<Msg>,
 ) {
     let mut attempt: u32 = 0;
     loop {
         links.set_status(&machine, Status::new("connecting", None, attempt));
-        let opened = async {
-            let mut pipe = Pipe::open(&argv)?;
-            pipe.call("core.status", json!({})).await?;
-            let id = pipe.call("machine.whoami", json!({})).await.ok();
-            let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
-            Ok::<(Pipe, Option<String>), RpcError>((pipe, id))
-        }
-        .await;
-        let (mut pipe, remote_id) = match opened {
+        let (mut pipe, remote_id) = match open(&links, &reach).await {
             Ok(opened) => opened,
             Err(err) => {
                 let status = Status::new("down", Some(err.message), attempt);
@@ -172,6 +165,30 @@ async fn run(
         let err = serve(&links, &kernel, &homes, &machine, &mut pipe, &mut rx).await;
         links.set_status(&machine, Status::new("down", Some(err.message), 0));
     }
+}
+
+/// Open a machine's pipe and ask who is at the other end. A server's
+/// device token is read here, at each open, and never kept elsewhere.
+async fn open(links: &Links, reach: &Reach) -> Result<(Pipe, Option<String>), RpcError> {
+    let mut pipe = match reach {
+        Reach::Command(argv) => Pipe::open(argv)?,
+        Reach::Server { server } => {
+            let token = links.secrets().server_token(server)?.ok_or_else(|| {
+                RpcError::new(
+                    ErrorKind::Unavailable,
+                    format!(
+                        "this core is not signed in to {server}: run \
+                         `dispatch-core server login {server}`"
+                    ),
+                )
+            })?;
+            Pipe::open_ws(server, &token).await?
+        }
+    };
+    pipe.call("core.status", json!({})).await?;
+    let id = pipe.call("machine.whoami", json!({})).await.ok();
+    let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
+    Ok((pipe, id))
 }
 
 /// Keep one open pipe in use until it fails; returns why.

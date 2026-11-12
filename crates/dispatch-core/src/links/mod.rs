@@ -8,6 +8,7 @@
 pub mod outbox;
 mod pipe;
 mod sealed;
+pub mod server;
 pub mod worker;
 
 use std::collections::BTreeMap;
