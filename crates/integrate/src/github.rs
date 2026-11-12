@@ -155,15 +155,44 @@ impl<H: Http> Github<H> {
         serde_json::from_str(&answer.body).map_err(|e| api(format!("GitHub sent bad JSON: {e}")))
     }
 
-    /// Pull requests in a state (`open`, `closed` or `all`).
+    /// Every pull request in a state (`open`, `closed` or `all`), following
+    /// the `Link` header page by page. Anything but a full list is an error,
+    /// never a short list.
     pub fn pulls(&self, state: &str) -> Result<Vec<PullRequest>> {
-        let list = self.json("GET", &format!("/pulls?state={state}&per_page=100"), None)?;
-        Ok(list
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(PullRequest::from_json)
-            .collect())
+        let mut out = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let path = format!("/pulls?state={state}&per_page=100&page={page}");
+            let answer = self.call("GET", &path, None, "application/vnd.github+json")?;
+            let list: Value = serde_json::from_str(&answer.body)
+                .map_err(|e| api(format!("GitHub sent bad JSON: {e}")))?;
+            let items = list
+                .as_array()
+                .ok_or_else(|| api("GitHub did not answer with a list of pull requests"))?;
+            if items.iter().any(|p| p["number"].as_u64().is_none()) {
+                return Err(api("GitHub listed a pull request without a number"));
+            }
+            out.extend(items.iter().map(PullRequest::from_json));
+            let more = answer
+                .header("link")
+                .is_some_and(|l| l.contains("rel=\"next\""));
+            if !more {
+                return Ok(out);
+            }
+        }
+        Err(api(
+            "GitHub listed more pull requests than one pass pages through",
+        ))
+    }
+
+    /// One pull request, by number.
+    pub fn pull(&self, number: u64) -> Result<PullRequest> {
+        let v = self.json("GET", &format!("/pulls/{number}"), None)?;
+        if v["number"].as_u64() != Some(number) || v["state"].as_str().is_none() {
+            return Err(api(format!(
+                "GitHub sent an odd answer for pull request #{number}"
+            )));
+        }
+        Ok(PullRequest::from_json(&v))
     }
 
     /// A pull request's diff.
@@ -339,6 +368,34 @@ mod tests {
             assert!(client.update(bad, &Values::new()).is_err(), "{bad}");
         }
         assert!(client.http.sent.borrow().is_empty());
+    }
+
+    #[test]
+    fn pull_requests_are_paged_and_a_bad_answer_is_an_error_not_an_empty_list() {
+        let http = Canned::new([
+            (200, r#"[{"number":1,"state":"open"}]"#),
+            (200, r#"[{"number":2,"state":"open"}]"#),
+        ]);
+        http.answers.borrow_mut()[0].headers =
+            vec![("link".into(), "<https://x?page=2>; rel=\"next\"".into())];
+        let client = Github::new(http, "t", "a/b");
+        let numbers: Vec<u64> = client
+            .pulls("open")
+            .unwrap()
+            .iter()
+            .map(|p| p.number)
+            .collect();
+        assert_eq!(numbers, [1, 2]);
+        for odd in [
+            r#"{"message":"x"}"#,
+            "not json",
+            r#"[{"title":"no number"}]"#,
+        ] {
+            let client = Github::new(Canned::new([(200, odd)]), "t", "a/b");
+            assert!(client.pulls("open").is_err(), "{odd}");
+        }
+        let client = Github::new(Canned::new([(200, r#"{"number":3}"#)]), "t", "a/b");
+        assert!(client.pull(3).is_err(), "a pull request without a state");
     }
 
     #[test]

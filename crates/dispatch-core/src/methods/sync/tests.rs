@@ -174,3 +174,67 @@ fn a_comment_from_github_keeps_its_author_apart_and_is_marked_outside() {
         "a closed issue closes its task"
     );
 }
+
+#[test]
+fn a_review_task_retires_only_when_its_pull_request_is_confirmed_closed() {
+    use integrate::github::Github;
+    use integrate::http::Canned;
+
+    let core = Core::new();
+    let ctx = Ctx {
+        caller: Caller::new(Transport::InProcess),
+        kernel: &core.kernel,
+        stream: None,
+    };
+    let board = Board {
+        homes: core.homes.clone(),
+    };
+    let project = Board::project(&ctx, "p").unwrap();
+    let model = home::model::StatusModel::default();
+    let mut local = super::local::BoardLocal {
+        board: &board,
+        ctx: &ctx,
+        project: &project,
+        model: &model,
+    };
+    let open = r#"[{"number":4,"title":"Fix","state":"open","user":{"login":"octocat"}}]"#;
+    let mut s = integrate::engine::Summary::default();
+    let made = Github::new(Canned::new([(200, open)]), "t", "a/b");
+    super::run::review_pulls(&made, &mut local, &model, 0, &mut s);
+    let tasks = core.call("task.list", json!({ "project": "p" }));
+    let id = tasks["tasks"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(tasks["tasks"][0]["fields"]["title"], "Review PR #4");
+    let status = || core.task(&id)["fields"]["status"].clone();
+    let before = status();
+
+    // Gone from the list, but its own answer says it is still open.
+    let still_open = Github::new(
+        Canned::new([(200, "[]"), (200, r#"{"number":4,"state":"open"}"#)]),
+        "t",
+        "a/b",
+    );
+    super::run::review_pulls(&still_open, &mut local, &model, 0, &mut s);
+    assert_eq!(status(), before);
+    // A list that is not a list retires nothing.
+    let broken = Github::new(Canned::new([(200, r#"{"message":"oops"}"#)]), "t", "a/b");
+    super::run::review_pulls(&broken, &mut local, &model, 0, &mut s);
+    assert_eq!(status(), before);
+    // The pull request cannot be read: nothing retires.
+    let unreadable = Github::new(Canned::new([(200, "[]"), (500, "{}")]), "t", "a/b");
+    super::run::review_pulls(&unreadable, &mut local, &model, 0, &mut s);
+    assert_eq!(status(), before);
+    // Confirmed closed: it retires.
+    let closed = Github::new(
+        Canned::new([
+            (200, "[]"),
+            (
+                200,
+                r#"{"number":4,"state":"closed","merged_at":"2026-07-01T00:00:00Z"}"#,
+            ),
+        ]),
+        "t",
+        "a/b",
+    );
+    super::run::review_pulls(&closed, &mut local, &model, 0, &mut s);
+    assert_eq!(status(), "landed");
+}

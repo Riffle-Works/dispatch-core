@@ -41,7 +41,7 @@ pub fn check_role(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<(),
 
 /// Make review tasks for open pull requests and retire those whose pull
 /// request ended.
-fn review_pulls<H: Http>(
+pub(super) fn review_pulls<H: Http>(
     github: &Github<H>,
     local: &mut BoardLocal<'_>,
     model: &StatusModel,
@@ -72,6 +72,21 @@ fn review_pulls<H: Http>(
         }
     }
     for id in retire {
+        // Missing from the open list is not enough: retire only when the
+        // pull request itself says it is closed (or merged).
+        let number = tasks
+            .iter()
+            .find(|(t, _, _)| *t == id)
+            .and_then(|(_, from, _)| pr::number_of(from));
+        let closed = number.map(|n| github.pull(n));
+        match closed {
+            Some(Ok(p)) if p.state == "closed" => {}
+            Some(Err(e)) => {
+                s.errors.push(format!("pull request of {id}: {e}"));
+                continue;
+            }
+            Some(Ok(_)) | None => continue,
+        }
         let mut fields = integrate::merge::Values::new();
         fields.insert("status".into(), Value::from(model.roles.landed.as_str()));
         fields.insert("archivedAt".into(), Value::from(iso(now)));
