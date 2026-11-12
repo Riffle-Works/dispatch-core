@@ -70,4 +70,39 @@ The board is the old planning model already, through `parent`:
 
 ## What was built
 
-(Kept current as steps land.)
+All five steps. Where it differs from the plan, or from the old code:
+
+- **`crates/planning`** (Apache-2.0 like every core crate; this repository
+  has no per-crate license check to update). Modules: `dates`, `settings`,
+  `index`, `order`, `progress`, `assess`, `rubric`, `allocation`, `notices`,
+  `digest`, `audit`, `graph`, `timeline`, `week`.
+- **Methods** (`crates/dispatch-core/src/methods/planning/`), each taking
+  `project` (the CLI fills it) and most an optional `today`:
+  `planning.settings`, `.progress`, `.rubric`, `.allocation`, `.runs`,
+  `.week`, `.digest`, `.audit`, `.graph`, `.timeline` are session tier;
+  `planning.allocate` is operator.
+- **Rubric** keeps the old four items (target date, done means, lead, tasks)
+  and adds a `score` (share met). The planner's own "done means" field is gone:
+  only the body's `Done means` line counts. There is no `lead_inactive`: the
+  core has no deactivated people.
+- **Capacity** is points per week; a person's load is the estimates of their
+  unstarted and started tasks. It never stops an action; one past capacity
+  says `overCapacity`.
+- **Digest**: the old send rule (tell each notice once until it changes) needs
+  memory across days and is not built; `planning.digest` is the notices as of
+  now plus what changed since a moment (`updated` stamps, since the board
+  keeps no status history). Delivery (mail or webhook) is not built: the
+  Overseer reads it (`planning_digest`) and tells its person.
+- **Audit** is the warnings list. The old "planning audit" (a log of settings
+  edits made through the app) has no counterpart: settings live in the
+  committed config, so git is their log.
+- **Daily allocation** rides the sync timer: once per UTC day per project
+  whose config says `allocation: daily`. Runs are logged in the machine
+  database (`planning_runs`), which also feeds My week's "new" marks.
+- **Hardening:** day arithmetic is checked (`dates::add` returns `None` past
+  the calendar), thresholds are refused outside 0 to 3650 days, and
+  millisecond math saturates, so no value from a task or config panics.
+- **Not built:** estimate validation on `task.set` (the scale's options are
+  only offered), a method to edit capacity (edit the config), the old graph's
+  milestone/project/initiative aggregation levels and Mermaid export, the
+  timeline's per-initiative "No project" lanes (one shared lane instead).
