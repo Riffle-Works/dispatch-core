@@ -116,6 +116,7 @@ impl Modules {
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
         self.runner.start(kernel);
+        overseer::start(kernel);
         Ok(())
     }
 }

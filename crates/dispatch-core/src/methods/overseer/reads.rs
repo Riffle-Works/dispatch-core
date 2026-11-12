@@ -23,7 +23,7 @@ pub(super) fn text(task: &home::Task, field: &str) -> String {
 pub(super) fn session_states(ctx: &Ctx<'_>) -> BTreeMap<String, String> {
     let Ok(list) = ctx
         .kernel
-        .call(ctx.caller, "session.list", json!({ "all": true }))
+        .call(ctx.caller, "session.list", json!({ "ended": true }))
     else {
         return BTreeMap::new();
     };

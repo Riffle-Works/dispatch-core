@@ -67,6 +67,7 @@ Commands:
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
   dispatch-core overseer attention      What needs a person: open gates and tasks in review.
   dispatch-core overseer cap            Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
+  dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer collisions     Open tasks that declare paths a claim already writes.
   dispatch-core overseer conversation   A conversation with the Overseer, line by line.
   dispatch-core overseer conversations  Every conversation with the Overseer, oldest first.
@@ -80,6 +81,7 @@ Commands:
   dispatch-core overseer lead           Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer open           Open a conversation with this machine's Overseer.
   dispatch-core overseer report         Report what the Overseer's agent said and spent.
+  dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
   dispatch-core overseer revoke         Withdraw a grant: that action asks again.
   dispatch-core overseer say            Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
@@ -1162,6 +1164,16 @@ Inputs:
 Calls `overseer.cap`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer care`
+
+```text
+Usage: dispatch-core overseer care
+
+Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
+
+Calls `overseer.care`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer collisions`
 
 ```text
@@ -1340,6 +1352,16 @@ Inputs:
   --tokens         optional. How large the agent's context is.
 
 Calls `overseer.report`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer reports`
+
+```text
+Usage: dispatch-core overseer reports
+
+What the Overseer has reported about this machine's sessions, the latest 100.
+
+Calls `overseer.reports`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer revoke`

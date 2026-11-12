@@ -11088,6 +11088,65 @@
       }
     },
     {
+      "name": "overseer.care",
+      "summary": "Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.",
+      "description": "Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reports": {
+              "type": "array",
+              "items": {
+                "description": "One report to the operator about a session on this machine.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "session": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`stalled`, `blocked` or `finished`.",
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "nudged": {
+                    "description": "Whether the session was sent a nudge.",
+                    "type": "boolean"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "n",
+                  "session",
+                  "state",
+                  "text",
+                  "nudged",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "reports"
+          ],
+          "title": "Reports"
+        }
+      }
+    },
+    {
       "name": "overseer.collisions",
       "summary": "Open tasks that declare paths a claim already writes.",
       "description": "Open tasks that declare paths a claim already writes.",
@@ -12466,6 +12525,65 @@
             }
           },
           "title": "ReportResult"
+        }
+      }
+    },
+    {
+      "name": "overseer.reports",
+      "summary": "What the Overseer has reported about this machine's sessions, the latest 100.",
+      "description": "What the Overseer has reported about this machine's sessions, the latest 100.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reports": {
+              "type": "array",
+              "items": {
+                "description": "One report to the operator about a session on this machine.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "session": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`stalled`, `blocked` or `finished`.",
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "nudged": {
+                    "description": "Whether the session was sent a nudge.",
+                    "type": "boolean"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "n",
+                  "session",
+                  "state",
+                  "text",
+                  "nudged",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "reports"
+          ],
+          "title": "Reports"
         }
       }
     },
@@ -25438,6 +25556,58 @@
         ],
         "description": "What `overseer.line` carries: one new line in a conversation.",
         "title": "LineEvent"
+      }
+    },
+    {
+      "name": "overseer.reported",
+      "summary": "The Overseer reported a session on this machine to its person: it stalled, waits on a person, or finished.",
+      "description": "The Overseer reported a session on this machine to its person: it stalled, waits on a person, or finished.",
+      "apply": "Show `report` to the person; each is sent once.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "session": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "description": "`stalled`, `blocked` or `finished`."
+              },
+              "text": {
+                "type": "string"
+              },
+              "nudged": {
+                "type": "boolean",
+                "description": "Whether the session was sent a nudge."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "n",
+              "session",
+              "state",
+              "text",
+              "nudged",
+              "atMs"
+            ],
+            "description": "One report to the operator about a session on this machine."
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "description": "What `overseer.reported` carries.",
+        "title": "ReportedEvent"
       }
     },
     {

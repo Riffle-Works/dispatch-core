@@ -66,14 +66,10 @@ fn pick(ctx: &Ctx<'_>, named: Option<&str>) -> Result<Conversation, RpcError> {
         if let Some(id) = named {
             return store::find(conn, id);
         }
-        store::list(conn)?
-            .into_iter()
-            .rev()
-            .find(|c| c.state != TalkState::Ended)
-            .ok_or_else(|| {
-                RpcError::not_found("no Overseer conversation is open")
-                    .hint("`dispatch-core overseer open` starts one.")
-            })
+        store::latest_open(conn)?.ok_or_else(|| {
+            RpcError::not_found("no Overseer conversation is open")
+                .hint("`dispatch-core overseer open` starts one.")
+        })
     })
 }
 

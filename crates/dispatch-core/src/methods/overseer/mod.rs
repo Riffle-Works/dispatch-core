@@ -7,6 +7,8 @@
 //! a person allow a kind of action for a while; anything outside a grant
 //! asks first.
 
+mod care;
+mod care_api;
 mod cost;
 mod decide;
 mod grants;
@@ -239,6 +241,24 @@ fn register_grants(table: &mut MethodTable) {
     ));
 }
 
+/// Start the Overseer's worker: every few seconds it looks after this
+/// machine's sessions and settles the actions people have answered.
+pub fn start(kernel: &Arc<kernel::Kernel>) {
+    let kernel = Arc::downgrade(kernel);
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(TICK);
+            let Some(kernel) = kernel.upgrade() else {
+                return;
+            };
+            let _ = care_api::sweep(&kernel);
+        }
+    });
+}
+
+/// How often the worker looks.
+const TICK: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) {
     table.add_migrations(MIGRATIONS);
     table.add_event(event::<LeadEvent>(
@@ -259,6 +279,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     talk_api::register(table, live);
     decide::register(table, live);
     cost::register(table);
+    care_api::register(table);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());
 }

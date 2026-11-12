@@ -271,3 +271,11 @@ pub fn conversation_of(conn: &Connection, session: &str) -> Result<Option<String
         )
         .optional()?)
 }
+
+/// The latest conversation that has not ended, where Dispatch's notices go.
+pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> {
+    Ok(list(conn)?
+        .into_iter()
+        .rev()
+        .find(|c| c.state != TalkState::Ended))
+}
