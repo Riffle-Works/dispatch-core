@@ -128,14 +128,19 @@ impl Member {
     }
 }
 
-fn record_team(ctx: &Ctx<'_>, team: &str, machine: &str) -> Result<(), RpcError> {
+/// Remember which machine hosts `team`, and prove to it (when it is a
+/// Dispatch server) which key device this core holds. A failed proof does
+/// not undo the step before it: the link proves again each time it opens.
+fn record_team(member: &Member, ctx: &Ctx<'_>, team: &str, machine: &str) -> Result<(), RpcError> {
     ctx.kernel.write(|w| {
         w.conn().execute(
             "INSERT OR REPLACE INTO teams (id, machine, joined_ms) VALUES (?1, ?2, ?3)",
             (team, machine, kernel::now_ms()),
         )?;
         Ok(())
-    })
+    })?;
+    let _ = member.links.prove(machine);
+    Ok(())
 }
 
 // ---- params and results ----
@@ -272,7 +277,7 @@ fn found(member: &Member, ctx: &Ctx<'_>, p: &FoundParams) -> Result<Founded, Rpc
     let key = TeamKey::generate();
     member.share_key(&p.machine, &list, 0, &key, &me)?;
     member.secrets.put_team_key(&team, 0, &key)?;
-    record_team(ctx, &team, &p.machine)?;
+    record_team(member, ctx, &team, &p.machine)?;
     Ok(Founded {
         team,
         recovery_phrase: phrase.to_string(),
@@ -305,10 +310,13 @@ fn invite(member: &Member, ctx: &Ctx<'_>, p: &InviteParams) -> Result<Invited, R
     let params =
         json!({ "team": p.team, "id": secret.id(), "sealed": sealed, "expiresMs": expires_ms });
     member.links.call(&machine, "team.putInvite", params)?;
+    // A server is named by its address, which a joining core matches
+    // against its own machines; a core by the id it reported.
     let home = member
         .links
-        .status(&machine)
-        .machine_id
+        .servers()
+        .remove(&machine)
+        .or_else(|| member.links.status(&machine).machine_id)
         .unwrap_or_else(|| machine.clone());
     Ok(Invited {
         link: secret.link(&p.team, &home),
@@ -321,12 +329,16 @@ fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, Rp
         InviteSecret::parse(&p.link).map_err(|e| RpcError::invalid_params(e.0))?;
     let machine = match &p.machine {
         Some(machine) => machine.clone(),
-        None => member.links.machine_with_id(&home).ok_or_else(|| {
-            RpcError::not_found(format!(
-                "this core cannot reach the machine hosting the team ({home})"
-            ))
-            .hint("`machine add` it first, or pass --machine.")
-        })?,
+        None => member
+            .links
+            .machine_with_id(&home)
+            .or_else(|| member.links.machine_for_server(&home))
+            .ok_or_else(|| {
+                RpcError::not_found(format!(
+                    "this core cannot reach the machine hosting the team ({home})"
+                ))
+                .hint("`machine add` it first, or pass --machine.")
+            })?,
     };
     let answer = member
         .links
@@ -353,7 +365,7 @@ fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, Rp
             &TeamKey::from_bytes(bytes),
         )?;
     }
-    record_team(ctx, &team, &machine)?;
+    record_team(member, ctx, &team, &machine)?;
     devices(member, ctx, &team)
 }
 
@@ -399,7 +411,7 @@ fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceLi
         },
         &recovery_keys,
     )?;
-    record_team(ctx, &p.team, &p.machine)?;
+    record_team(member, ctx, &p.team, &p.machine)?;
     devices(member, ctx, &p.team)
 }
 

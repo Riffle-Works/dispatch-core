@@ -71,6 +71,15 @@ pub async fn supervise(
                 .into_iter()
                 .filter_map(|(name, cmd)| Some((name, Reach::parse(&cmd)?)))
                 .collect();
+            links.set_servers(
+                wanted
+                    .iter()
+                    .filter_map(|(name, reach)| match reach {
+                        Reach::Server { server } => Some((name.clone(), server.clone())),
+                        Reach::Command(_) => None,
+                    })
+                    .collect(),
+            );
             workers.retain(|name, worker| {
                 let keep = wanted.get(name) == Some(&worker.reach);
                 if !keep {
@@ -167,8 +176,9 @@ async fn run(
     }
 }
 
-/// Open a machine's pipe and ask who is at the other end. A server's
-/// device token is read here, at each open, and never kept elsewhere.
+/// Open a machine's pipe and ask a core who it is. A server's device token
+/// is read here, at each open, and never kept elsewhere. A server is never
+/// asked its machine id: it could claim another core's and be routed to.
 async fn open(links: &Links, reach: &Reach) -> Result<(Pipe, Option<String>), RpcError> {
     let mut pipe = match reach {
         Reach::Command(argv) => Pipe::open(argv)?,
@@ -186,6 +196,12 @@ async fn open(links: &Links, reach: &Reach) -> Result<(Pipe, Option<String>), Rp
         }
     };
     pipe.call("core.status", json!({})).await?;
+    if matches!(reach, Reach::Server { .. }) {
+        // Refused until this device is on the team's list; founding,
+        // joining and recovering prove again once it is.
+        let _ = super::server::prove(&mut pipe, &*links.secrets().device()?).await;
+        return Ok((pipe, None));
+    }
     let id = pipe.call("machine.whoami", json!({})).await.ok();
     let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
     Ok((pipe, id))
@@ -245,6 +261,7 @@ async fn sync_machine(
     machine: &str,
     pipe: &mut Pipe,
 ) -> Result<(), RpcError> {
+    let server = links.servers().contains_key(machine);
     for (local, remote, team) in linked(kernel, machine)? {
         if let Some(team) = team {
             let project = super::sealed::SealedProject {
@@ -253,6 +270,11 @@ async fn sync_machine(
                 team,
             };
             super::sealed::sync(kernel, homes, &links.secrets(), pipe, &project).await?;
+            continue;
+        }
+        if server {
+            // A server homes only sealed projects; nothing it says about
+            // an unsealed one is followed.
             continue;
         }
         pull(kernel, homes, pipe, &local, &remote).await?;

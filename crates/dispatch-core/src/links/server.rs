@@ -1,8 +1,12 @@
-//! Machines that are Dispatch servers: how one is stored, and where its
-//! device token is kept.
+//! Machines that are Dispatch servers: how one is stored, where its device
+//! token is kept, and proving which key device a connection holds.
 
 use kernel::rpc::RpcError;
+use keys::device::DeviceKeys;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::pipe::Pipe;
 
 /// How a machine is reached, as the machines table's `command` column
 /// holds it: a program's words, or `{"server": url}`.
@@ -47,6 +51,34 @@ pub fn token_name(server: &str) -> Result<String, RpcError> {
     Ok(format!("server-{host}.token"))
 }
 
+/// What `link.prove` sends for a `link.challenge` answer: this device's key
+/// id and its signature over the nonce, the connection's account device and
+/// its team, exactly as the server builds them.
+pub fn proof(challenge: &Value, me: &DeviceKeys) -> Result<Value, RpcError> {
+    let field = |name: &str| {
+        challenge[name]
+            .as_str()
+            .ok_or_else(|| RpcError::internal(format!("the challenge has no `{name}`")))
+    };
+    let message = keys::message(
+        "dispatch-server/prove-device/v1",
+        &[
+            field("nonce")?.as_bytes(),
+            field("accountDevice")?.as_bytes(),
+            field("team")?.as_bytes(),
+        ],
+    );
+    Ok(json!({ "device": me.id(), "sig": me.sign(&message) }))
+}
+
+/// Prove to the server at the other end of `pipe` that this connection
+/// holds `me`. Refused until `me` is on the team's device list.
+pub async fn prove(pipe: &mut Pipe, me: &DeviceKeys) -> Result<(), RpcError> {
+    let challenge = pipe.call("link.challenge", json!({})).await?;
+    pipe.call("link.prove", proof(&challenge, me)?).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +119,31 @@ mod tests {
         assert!(token_name("https://../../etc").is_err());
         assert!(token_name("https:///x").is_err());
         assert!(token_name("ftp://box").is_err());
+    }
+
+    #[test]
+    fn the_proof_signs_what_the_server_checks() {
+        let me = DeviceKeys::generate();
+        let challenge = json!({ "nonce": "n1", "accountDevice": "dev_a", "team": "team_1",
+                                "expiresMs": 0 });
+        let proof = proof(&challenge, &me).unwrap();
+        assert_eq!(proof["device"], me.id());
+        let signed = keys::message(
+            "dispatch-server/prove-device/v1",
+            &[b"n1".as_slice(), b"dev_a", b"team_1"],
+        );
+        me.public("me")
+            .verify(&signed, proof["sig"].as_str().unwrap())
+            .unwrap();
+        let other = keys::message(
+            "dispatch-server/prove-device/v1",
+            &[b"n1".as_slice(), b"dev_b", b"team_1"],
+        );
+        assert!(
+            me.public("me")
+                .verify(&other, proof["sig"].as_str().unwrap())
+                .is_err()
+        );
+        assert!(super::proof(&json!({}), &me).is_err());
     }
 }

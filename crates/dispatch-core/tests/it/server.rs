@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::common::Session;
+use crate::common::{BIN, Session};
 use crate::fake_server::FakeServer;
 
 fn json_out(cmd: &mut Command) -> Value {
@@ -74,6 +74,19 @@ impl Device {
         )
     }
 
+    /// This device's key id in `team`.
+    pub fn me(&self, team: &str) -> String {
+        self.run(&["team", "devices", team])["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["me"] == true)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
     pub fn titles(&self) -> Vec<String> {
         let mut titles: Vec<String> = self.run(&["task", "list", "--all"])["tasks"]
             .as_array()
@@ -97,14 +110,20 @@ pub fn linked(name: &str, server: &FakeServer) -> Device {
     device
 }
 
-/// Alice founds a team on the server and shares a project with one task;
-/// returns her device, the team and the sealed project.
-pub fn found_and_share(server: &FakeServer) -> (Device, String, String) {
+/// What founding and sharing made.
+pub struct Founded {
+    pub alice: Device,
+    pub team: String,
+    pub sealed: String,
+    pub phrase: String,
+}
+
+/// Alice founds a team on the server and shares a project with one task.
+pub fn found_and_share(server: &FakeServer) -> Founded {
     let alice = linked("alice", server);
-    let team = alice.run(&["team", "found", "--machine", "team", "--name", "alice"])["team"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let founded = alice.run(&["team", "found", "--machine", "team", "--name", "alice"]);
+    let team = founded["team"].as_str().unwrap().to_owned();
+    let phrase = founded["recoveryPhrase"].as_str().unwrap().to_owned();
     alice.run(&[
         "project",
         "add",
@@ -118,7 +137,12 @@ pub fn found_and_share(server: &FakeServer) -> (Device, String, String) {
     wait_until("alice's board after sharing", || {
         alice.titles() == ["Plan the launch"]
     });
-    (alice, team, sealed)
+    Founded {
+        alice,
+        team,
+        sealed,
+        phrase,
+    }
 }
 
 /// Bob joins with an invite link Alice makes and links the project.
@@ -127,6 +151,10 @@ pub fn join_bob(server: &FakeServer, alice: &Device, team: &str, sealed: &str) -
         .as_str()
         .unwrap()
         .to_owned();
+    assert!(
+        link.contains(&format!("@{}#", server.url)),
+        "a server is named by its address: {link}"
+    );
     let bob = linked("bob", server);
     bob.run(&["team", "join", &link, "--name", "bob"]);
     bob.run(&[
@@ -148,7 +176,12 @@ pub fn join_bob(server: &FakeServer, alice: &Device, team: &str, sealed: &str) -
 #[test]
 fn two_devices_share_a_board_through_a_server_over_websockets() {
     let server = FakeServer::start("tok-good");
-    let (alice, team, sealed) = found_and_share(&server);
+    let Founded {
+        alice,
+        team,
+        sealed,
+        ..
+    } = found_and_share(&server);
     let bob = join_bob(&server, &alice, &team, &sealed);
     bob.run(&["task", "create", "Bob's follow-up"]);
     wait_until("alice to see bob's task", || {
@@ -207,4 +240,96 @@ fn a_server_without_a_token_says_to_sign_in() {
         .output()
         .unwrap();
     assert!(!bad.status.success());
+}
+
+#[test]
+fn each_device_proves_its_key_on_the_server_after_founding_joining_or_recovering() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    let bob = join_bob(&server, &f.alice, &f.team, &f.sealed);
+    let carol = linked("carol", &server);
+    carol.run(&[
+        "team",
+        "recover",
+        "--team",
+        &f.team,
+        "--machine",
+        "team",
+        "--phrase",
+        &f.phrase,
+        "--name",
+        "carol",
+    ]);
+    let proofs = server.with(|s| s.proofs.clone());
+    for device in [&f.alice, &bob, &carol] {
+        let id = device.me(&f.team);
+        assert!(
+            proofs.contains(&(id.clone(), true)),
+            "{id} proved: {proofs:?}"
+        );
+    }
+    assert!(proofs.iter().all(|(_, ok)| *ok), "{proofs:?}");
+
+    // A link that opens again proves again.
+    let bob_id = bob.me(&f.team);
+    let count = || server.with(|s| s.proofs.iter().filter(|(d, _)| *d == bob_id).count());
+    let before = count();
+    bob.run(&["core", "restart"]);
+    bob.run(&["machine", "list"]);
+    wait_until("bob's core to prove again", || count() > before);
+}
+
+#[test]
+fn a_server_claiming_another_machines_id_is_never_routed_to() {
+    let server = FakeServer::start("tok-good");
+    let device = linked("alice", &server);
+    let other = Session::new();
+    let mut add = device.session.command();
+    add.args(["machine", "add", "box"]);
+    for word in [
+        "env",
+        "DISPATCH_SESSION=test",
+        &format!("DISPATCH_CORE_HOME={}", other.home.path().display()),
+        BIN,
+        "connect",
+    ] {
+        add.args(["--command", word]);
+    }
+    json_out(&mut add);
+    let machines = || device.run(&["machine", "list"])["machines"].clone();
+    wait_until("box to be reachable", || {
+        machines()[0]["status"]["machineId"].is_string()
+    });
+    let box_id = machines()[0]["status"]["machineId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The server now claims to be box, and its link opens again.
+    server.with(|s| s.whoami = Some(box_id.clone()));
+    device.run(&["core", "restart"]);
+    wait_until("both to be up", || {
+        let m = machines();
+        m[0]["status"]["state"] == "up" && m[1]["status"]["state"] == "up"
+    });
+    let m = machines();
+    assert_eq!(m[1]["name"], "team");
+    assert!(m[1]["status"].get("machineId").is_none(), "{m}");
+    assert_eq!(m[0]["status"]["machineId"], box_id.as_str());
+    assert_eq!(server.calls("machine.whoami"), 0, "a server is never asked");
+
+    // A handover to box's id goes to box, never the server.
+    let project = device.run(&["project", "add", device.folder.path().to_str().unwrap()]);
+    let id = project["id"].as_str().unwrap().to_owned();
+    let handed = device.run(&[
+        "link",
+        "handover",
+        "--project",
+        &id,
+        "--to",
+        &box_id,
+        "--project-there",
+        "p-there",
+    ]);
+    assert_eq!(handed["machine"], "box");
 }

@@ -32,6 +32,8 @@ pub struct State {
     pub line: Vec<Value>,
     /// Methods answered with this error instead of relayed.
     pub refuse: BTreeMap<String, Value>,
+    /// A machine id to claim when asked `machine.whoami`.
+    pub whoami: Option<String>,
     /// How many times each method was called.
     pub calls: BTreeMap<String, u32>,
 }
@@ -79,6 +81,10 @@ impl FakeServer {
 
     pub fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
         f(&mut self.state.lock().unwrap())
+    }
+
+    pub fn calls(&self, method: &str) -> u32 {
+        self.with(|s| s.calls.get(method).copied().unwrap_or(0))
     }
 }
 
@@ -212,6 +218,7 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
             ok(json!({ "bound": device }))
         }
         "server.standing" => ok(s.standing.clone()),
+        "machine.whoami" if s.whoami.is_some() => ok(json!({ "id": s.whoami })),
         "line.hello" => {
             let after = params["after"].as_u64().unwrap_or(0);
             let entries: Vec<Value> = s
