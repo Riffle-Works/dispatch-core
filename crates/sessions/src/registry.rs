@@ -29,6 +29,14 @@ pub struct Sessions {
     seen: Mutex<HashMap<String, Instant>>,
     /// Token hashes minted for programs about to start, by terminal id.
     pending: Mutex<HashMap<String, String>>,
+    hooks: Mutex<Vec<Arc<dyn SessionHook>>>,
+}
+
+/// A module that acts when a session comes back after it ended (an agent
+/// rejoining, a kept terminal getting a fresh shell): mail waiting for it
+/// arrives then.
+pub trait SessionHook: Send + Sync + std::fmt::Debug {
+    fn returned(&self, w: &mut Write<'_>, session: &Session) -> Result<(), RpcError>;
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -59,7 +67,30 @@ impl Sessions {
             kernel: OnceLock::new(),
             seen: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
+            hooks: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Be told when a session comes back.
+    pub fn hook(&self, hook: Arc<dyn SessionHook>) {
+        self.hooks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(hook);
+    }
+
+    /// A session that had ended is back: tell every hook, inside `w`.
+    pub fn returned(&self, w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
+        let session = self.reader.find(w.conn(), id)?;
+        let hooks = self
+            .hooks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for hook in hooks {
+            hook.returned(w, &session)?;
+        }
+        Ok(())
     }
 
     fn pending(&self) -> MutexGuard<'_, HashMap<String, String>> {
@@ -228,7 +259,8 @@ impl Observer for Sessions {
                     store::set_observed(w.conn(), &t.id, None, kernel::now_ms())?;
                     self.seen().insert(t.id.clone(), Instant::now());
                     store::set_status(w.conn(), &t.id, t.status.as_ref())?;
-                    return self.emit_changed(w, &t.id);
+                    self.emit_changed(w, &t.id)?;
+                    return self.returned(w, &t.id);
                 }
                 self.seen().insert(t.id.clone(), Instant::now());
                 if s.observed == Some(Observed::Stalled) {

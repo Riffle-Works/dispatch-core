@@ -12,6 +12,10 @@ Commands:
   dispatch-core core status       Show what is running and since when.
   dispatch-core core stop         Stop the core.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
+  dispatch-core message inbox     Read an inbox, newest first.
+  dispatch-core message reply     Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
+  dispatch-core message send      Send a message to sessions, people or channels.
+  dispatch-core message thread    Read a whole thread, oldest first. Only its participants may.
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
@@ -166,6 +170,74 @@ Usage: dispatch-core mcp
 Serve MCP over stdin and stdout, for an agent.
 
 The agent becomes a session: the one its terminal's token names, or a new one named `<client>-<sid>` from its own session key (`DISPATCH_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `GEMINI_SESSION_ID`). Its tools are core calls made as that session. Configure it in an agent as `{"command": "dispatch-core", "args": ["mcp"]}`.
+```
+
+## `dispatch-core message inbox`
+
+```text
+Usage: dispatch-core message inbox [--recipient <string>] [--state <array>] [--limit <integer>] [--mark-read]
+
+Read an inbox, newest first.
+
+Inputs:
+  --recipient      optional. Whose inbox. A session reads only its own and leaves this out; the operator's own is `human:<operator>`, the default for the operator.
+  --state          optional. Which deliveries (default: `held` and `notified`, the unread ones).
+  --limit          optional. At most this many, newest first (default 50).
+  --mark-read      optional. Mark what is returned as read.
+
+Calls `message.inbox`. Add --json for the raw result.
+```
+
+## `dispatch-core message reply`
+
+```text
+Usage: dispatch-core message reply --message <string> --body <string> [--choice <string>] [--data <json>]
+
+Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
+
+Inputs:
+  --message        required. The message to reply to; the reply goes to its sender.
+  --body           required. 
+  --choice         optional. For a question with choices: the one picked.
+  --data           optional. 
+
+Calls `message.reply`. Add --json for the raw result.
+```
+
+## `dispatch-core message send`
+
+```text
+Usage: dispatch-core message send --to <array> --body <string> [--kind <json>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>]
+
+Send a message to sessions, people or channels.
+
+A recipient whose session ended gets it held until the session returns.
+
+Inputs:
+  --to             required. Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`.
+  --body           required. 
+  --kind           optional. `message` (default), `question`, `answer`, `handoff` or `notice`.
+  --reply-to       optional. The message this replies to; it joins that thread.
+  --data           optional. Structured data, at most 64 KiB as JSON.
+  --urgent         optional. 
+  --blocking       optional. The sender waits for an answer (questions and handoffs only).
+  --choices        optional. The answers a question allows.
+  --choice         optional. The answer picked, on an answer to a question with choices.
+
+Calls `message.send`. Add --json for the raw result.
+```
+
+## `dispatch-core message thread`
+
+```text
+Usage: dispatch-core message thread <message>
+
+Read a whole thread, oldest first. Only its participants may.
+
+Inputs:
+  <message>        required. Any message in the thread.
+
+Calls `message.thread`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project add`

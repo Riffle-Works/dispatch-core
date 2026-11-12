@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kernel", "crates/terminals", "crates/sessions", "crates/dispatch-core"]
+members = ["crates/kernel", "crates/terminals", "crates/sessions", "crates/messages", "crates/dispatch-core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ rust-version = "1.99"
 kernel = { path = "crates/kernel" }
 terminals = { path = "crates/terminals" }
 sessions = { path = "crates/sessions" }
+messages = { path = "crates/messages" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }

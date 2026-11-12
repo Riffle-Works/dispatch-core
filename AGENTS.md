@@ -44,5 +44,7 @@ The toolchain is pinned in `rust-toolchain.toml`. The crates:
   holder process, the holder protocol, the `terminal.*` methods.
 - `crates/sessions`: every session on the machine, its reported status and
   its lease (`stalled` after silence).
+- `crates/messages`: mail between sessions and the operator: deliveries,
+  inboxes, threads, channels and gates.
 - `crates/dispatch-core`: the binary. The CLI, starting and stopping the core,
   the `platform` module, and the core's own methods (`methods/`).

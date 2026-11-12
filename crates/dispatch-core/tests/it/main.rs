@@ -4,6 +4,7 @@ mod attach;
 mod cli;
 mod common;
 mod lifecycle;
+mod mail;
 mod mcp;
 mod projects;
 mod sessions;

@@ -81,10 +81,13 @@ impl Sessions {
         let key_hash = tokens::hash(&key);
         let (token, token_hash) = tokens::mint();
         let session = kernel.write(|w| {
-            if self.reader.get(w.conn(), &id)?.is_some() {
+            if let Some(before) = self.reader.get(w.conn(), &id)? {
                 store::set_observed(w.conn(), &id, None, kernel::now_ms())?;
                 store::set_token_hash(w.conn(), &id, &token_hash)?;
                 self.emit_changed(w, &id)?;
+                if before.observed == Some(Observed::Ended) {
+                    self.returned(w, &id)?;
+                }
             } else {
                 let new = New {
                     id: id.clone(),

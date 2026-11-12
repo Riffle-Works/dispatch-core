@@ -68,6 +68,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     project::register(&mut table);
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
+    messages::register(&mut table, &modules.sessions);
     table
 }
 

@@ -82,6 +82,23 @@ pub fn all() -> Vec<Tool> {
             call: Box::new(|client, _| agent_list(client)),
         },
         method_tool("session_get", "session.get"),
+        method_tool("msg_send", "message.send"),
+        method_tool("msg_reply", "message.reply"),
+        method_tool("msg_thread", "message.thread"),
+        Tool {
+            name: "inbox_read",
+            description: "Read your unread mail, newest first, and mark it read.".into(),
+            input_schema: object(
+                &json!({ "limit": { "type": "integer", "minimum": 1, "description": "At most this many (default 50)." } }),
+                &[],
+            ),
+            call: Box::new(|client, input| {
+                client.call(
+                    "message.inbox",
+                    &json!({ "limit": input.get("limit").cloned().unwrap_or(json!(50)), "markRead": true }),
+                )
+            }),
+        },
     ]
 }
 

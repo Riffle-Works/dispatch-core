@@ -580,6 +580,955 @@
       }
     },
     {
+      "name": "message.inbox",
+      "summary": "Read an inbox, newest first.",
+      "description": "Read an inbox, newest first.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "recipient",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose inbox. A session reads only its own and leaves this out; the\noperator's own is `human:<operator>`, the default for the operator."
+          }
+        },
+        {
+          "name": "state",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "Where one delivery of a message is.",
+              "oneOf": [
+                {
+                  "description": "The recipient is away (its session ended); it arrives when it returns.",
+                  "type": "string",
+                  "const": "held"
+                },
+                {
+                  "description": "It is in the recipient's inbox, unread.",
+                  "type": "string",
+                  "const": "notified"
+                },
+                {
+                  "description": "The recipient read it.",
+                  "type": "string",
+                  "const": "read"
+                },
+                {
+                  "description": "The question it carries was answered.",
+                  "type": "string",
+                  "const": "answered"
+                }
+              ]
+            },
+            "description": "Which deliveries (default: `held` and `notified`, the unread ones)."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "description": "At most this many, newest first (default 50)."
+          }
+        },
+        {
+          "name": "markRead",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Mark what is returned as read.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "recipient": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "delivery": {
+                    "description": "One recipient's copy of a message.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`d-` and hex.",
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "recipient": {
+                        "type": "string"
+                      },
+                      "via": {
+                        "description": "How a delivery reached its recipient.",
+                        "type": "string",
+                        "enum": [
+                          "direct",
+                          "channel"
+                        ]
+                      },
+                      "state": {
+                        "description": "Where one delivery of a message is.",
+                        "oneOf": [
+                          {
+                            "description": "The recipient is away (its session ended); it arrives when it returns.",
+                            "type": "string",
+                            "const": "held"
+                          },
+                          {
+                            "description": "It is in the recipient's inbox, unread.",
+                            "type": "string",
+                            "const": "notified"
+                          },
+                          {
+                            "description": "The recipient read it.",
+                            "type": "string",
+                            "const": "read"
+                          },
+                          {
+                            "description": "The question it carries was answered.",
+                            "type": "string",
+                            "const": "answered"
+                          }
+                        ]
+                      },
+                      "updatedAtMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "message",
+                      "recipient",
+                      "via",
+                      "state",
+                      "updatedAtMs"
+                    ]
+                  },
+                  "message": {
+                    "description": "One message.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`m-` and hex.",
+                        "type": "string"
+                      },
+                      "thread": {
+                        "description": "The id of the thread's first message.",
+                        "type": "string"
+                      },
+                      "replyTo": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "from": {
+                        "description": "The sender's address.",
+                        "type": "string"
+                      },
+                      "to": {
+                        "description": "The addresses it was sent to, as given.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "kind": {
+                        "description": "What a message is for. Built-in kinds only; custom ones are `x-…`.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "message"
+                            ]
+                          },
+                          {
+                            "description": "Asks something; can carry `choices` and be `blocking`.",
+                            "type": "string",
+                            "const": "question"
+                          },
+                          {
+                            "description": "Answers a question or a handoff, with `choice` when it had choices.",
+                            "type": "string",
+                            "const": "answer"
+                          },
+                          {
+                            "description": "Hands work over; answered `accept` or `decline` by default.",
+                            "type": "string",
+                            "const": "handoff"
+                          },
+                          {
+                            "description": "From the core itself: something happened.",
+                            "type": "string",
+                            "const": "notice"
+                          }
+                        ]
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "data": {
+                        "description": "Structured data; a gate's typed data lives here."
+                      },
+                      "urgent": {
+                        "type": "boolean"
+                      },
+                      "blocking": {
+                        "description": "The sender waits for the answer.",
+                        "type": "boolean"
+                      },
+                      "choices": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "choice": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "createdAtMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "thread",
+                      "from",
+                      "to",
+                      "kind",
+                      "body",
+                      "urgent",
+                      "blocking",
+                      "createdAtMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "delivery",
+                  "message"
+                ]
+              }
+            }
+          },
+          "required": [
+            "recipient",
+            "items"
+          ],
+          "title": "Inbox"
+        }
+      }
+    },
+    {
+      "name": "message.reply",
+      "summary": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.",
+      "description": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "message",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The message to reply to; the reply goes to its sender."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "choice",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a question with choices: the one picked."
+          }
+        },
+        {
+          "name": "data",
+          "required": false,
+          "schema": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "One message."
+            },
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One recipient's copy of a message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`d-` and hex.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How a delivery reached its recipient.",
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "channel"
+                    ]
+                  },
+                  "state": {
+                    "description": "Where one delivery of a message is.",
+                    "oneOf": [
+                      {
+                        "description": "The recipient is away (its session ended); it arrives when it returns.",
+                        "type": "string",
+                        "const": "held"
+                      },
+                      {
+                        "description": "It is in the recipient's inbox, unread.",
+                        "type": "string",
+                        "const": "notified"
+                      },
+                      {
+                        "description": "The recipient read it.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "The question it carries was answered.",
+                        "type": "string",
+                        "const": "answered"
+                      }
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "message",
+                  "recipient",
+                  "via",
+                  "state",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "message",
+            "deliveries"
+          ],
+          "description": "What `message.send` answers and `message.sent` carries.",
+          "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "message.send",
+      "summary": "Send a message to sessions, people or channels.",
+      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "message"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "question",
+                    "description": "Asks something; can carry `choices` and be `blocking`."
+                  },
+                  {
+                    "type": "string",
+                    "const": "answer",
+                    "description": "Answers a question or a handoff, with `choice` when it had choices."
+                  },
+                  {
+                    "type": "string",
+                    "const": "handoff",
+                    "description": "Hands work over; answered `accept` or `decline` by default."
+                  },
+                  {
+                    "type": "string",
+                    "const": "notice",
+                    "description": "From the core itself: something happened."
+                  }
+                ],
+                "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`message` (default), `question`, `answer`, `handoff` or `notice`."
+          }
+        },
+        {
+          "name": "replyTo",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message this replies to; it joins that thread."
+          }
+        },
+        {
+          "name": "data",
+          "required": false,
+          "schema": {
+            "description": "Structured data, at most 64 KiB as JSON."
+          }
+        },
+        {
+          "name": "urgent",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "blocking",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "The sender waits for an answer (questions and handoffs only).",
+            "default": false
+          }
+        },
+        {
+          "name": "choices",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The answers a question allows."
+          }
+        },
+        {
+          "name": "choice",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The answer picked, on an answer to a question with choices."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`m-` and hex."
+                },
+                "thread": {
+                  "type": "string",
+                  "description": "The id of the thread's first message."
+                },
+                "replyTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "description": "The sender's address."
+                },
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses it was sent to, as given."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "message"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "question",
+                      "description": "Asks something; can carry `choices` and be `blocking`."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "Answers a question or a handoff, with `choice` when it had choices."
+                    },
+                    {
+                      "type": "string",
+                      "const": "handoff",
+                      "description": "Hands work over; answered `accept` or `decline` by default."
+                    },
+                    {
+                      "type": "string",
+                      "const": "notice",
+                      "description": "From the core itself: something happened."
+                    }
+                  ],
+                  "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+                },
+                "body": {
+                  "type": "string"
+                },
+                "data": {
+                  "description": "Structured data; a gate's typed data lives here."
+                },
+                "urgent": {
+                  "type": "boolean"
+                },
+                "blocking": {
+                  "type": "boolean",
+                  "description": "The sender waits for the answer."
+                },
+                "choices": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "choice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "thread",
+                "from",
+                "to",
+                "kind",
+                "body",
+                "urgent",
+                "blocking",
+                "createdAtMs"
+              ],
+              "description": "One message."
+            },
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One recipient's copy of a message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`d-` and hex.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How a delivery reached its recipient.",
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "channel"
+                    ]
+                  },
+                  "state": {
+                    "description": "Where one delivery of a message is.",
+                    "oneOf": [
+                      {
+                        "description": "The recipient is away (its session ended); it arrives when it returns.",
+                        "type": "string",
+                        "const": "held"
+                      },
+                      {
+                        "description": "It is in the recipient's inbox, unread.",
+                        "type": "string",
+                        "const": "notified"
+                      },
+                      {
+                        "description": "The recipient read it.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "The question it carries was answered.",
+                        "type": "string",
+                        "const": "answered"
+                      }
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "message",
+                  "recipient",
+                  "via",
+                  "state",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "message",
+            "deliveries"
+          ],
+          "description": "What `message.send` answers and `message.sent` carries.",
+          "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "message.thread",
+      "summary": "Read a whole thread, oldest first. Only its participants may.",
+      "description": "Read a whole thread, oldest first. Only its participants may.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "message",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Any message in the thread."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "thread": {
+              "type": "string"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "description": "One message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`m-` and hex.",
+                    "type": "string"
+                  },
+                  "thread": {
+                    "description": "The id of the thread's first message.",
+                    "type": "string"
+                  },
+                  "replyTo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "from": {
+                    "description": "The sender's address.",
+                    "type": "string"
+                  },
+                  "to": {
+                    "description": "The addresses it was sent to, as given.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "kind": {
+                    "description": "What a message is for. Built-in kinds only; custom ones are `x-…`.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "message"
+                        ]
+                      },
+                      {
+                        "description": "Asks something; can carry `choices` and be `blocking`.",
+                        "type": "string",
+                        "const": "question"
+                      },
+                      {
+                        "description": "Answers a question or a handoff, with `choice` when it had choices.",
+                        "type": "string",
+                        "const": "answer"
+                      },
+                      {
+                        "description": "Hands work over; answered `accept` or `decline` by default.",
+                        "type": "string",
+                        "const": "handoff"
+                      },
+                      {
+                        "description": "From the core itself: something happened.",
+                        "type": "string",
+                        "const": "notice"
+                      }
+                    ]
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "description": "Structured data; a gate's typed data lives here."
+                  },
+                  "urgent": {
+                    "type": "boolean"
+                  },
+                  "blocking": {
+                    "description": "The sender waits for the answer.",
+                    "type": "boolean"
+                  },
+                  "choices": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "choice": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "thread",
+                  "from",
+                  "to",
+                  "kind",
+                  "body",
+                  "urgent",
+                  "blocking",
+                  "createdAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "thread",
+            "messages"
+          ],
+          "title": "Thread"
+        }
+      }
+    },
+    {
       "name": "project.add",
       "summary": "Register a folder as a project.",
       "description": "Register a folder as a project.\n\nThe folder must exist. Its path and name must not already be registered.",
@@ -4211,6 +5160,268 @@
     }
   ],
   "x-events": [
+    {
+      "name": "delivery.changed",
+      "summary": "A delivery moved: it arrived, was read, or its question was answered.",
+      "description": "A delivery moved: it arrived, was read, or its question was answered.",
+      "apply": "Replace the delivery whose `id` matches, if you keep it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "delivery": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`d-` and hex."
+              },
+              "message": {
+                "type": "string"
+              },
+              "recipient": {
+                "type": "string"
+              },
+              "via": {
+                "type": "string",
+                "enum": [
+                  "direct",
+                  "channel"
+                ],
+                "description": "How a delivery reached its recipient."
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "held",
+                    "description": "The recipient is away (its session ended); it arrives when it returns."
+                  },
+                  {
+                    "type": "string",
+                    "const": "notified",
+                    "description": "It is in the recipient's inbox, unread."
+                  },
+                  {
+                    "type": "string",
+                    "const": "read",
+                    "description": "The recipient read it."
+                  },
+                  {
+                    "type": "string",
+                    "const": "answered",
+                    "description": "The question it carries was answered."
+                  }
+                ],
+                "description": "Where one delivery of a message is."
+              },
+              "updatedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "message",
+              "recipient",
+              "via",
+              "state",
+              "updatedAtMs"
+            ],
+            "description": "One recipient's copy of a message."
+          }
+        },
+        "required": [
+          "delivery"
+        ],
+        "title": "DeliveryChanged"
+      }
+    },
+    {
+      "name": "message.sent",
+      "summary": "A message was sent, with a delivery for each recipient.",
+      "description": "A message was sent, with a delivery for each recipient.",
+      "apply": "Mail is not in the snapshot: read it with `message.inbox` and `message.thread`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`m-` and hex."
+              },
+              "thread": {
+                "type": "string",
+                "description": "The id of the thread's first message."
+              },
+              "replyTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from": {
+                "type": "string",
+                "description": "The sender's address."
+              },
+              "to": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The addresses it was sent to, as given."
+              },
+              "kind": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "message"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "question",
+                    "description": "Asks something; can carry `choices` and be `blocking`."
+                  },
+                  {
+                    "type": "string",
+                    "const": "answer",
+                    "description": "Answers a question or a handoff, with `choice` when it had choices."
+                  },
+                  {
+                    "type": "string",
+                    "const": "handoff",
+                    "description": "Hands work over; answered `accept` or `decline` by default."
+                  },
+                  {
+                    "type": "string",
+                    "const": "notice",
+                    "description": "From the core itself: something happened."
+                  }
+                ],
+                "description": "What a message is for. Built-in kinds only; custom ones are `x-…`."
+              },
+              "body": {
+                "type": "string"
+              },
+              "data": {
+                "description": "Structured data; a gate's typed data lives here."
+              },
+              "urgent": {
+                "type": "boolean"
+              },
+              "blocking": {
+                "type": "boolean",
+                "description": "The sender waits for the answer."
+              },
+              "choices": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "choice": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAtMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "thread",
+              "from",
+              "to",
+              "kind",
+              "body",
+              "urgent",
+              "blocking",
+              "createdAtMs"
+            ],
+            "description": "One message."
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "description": "One recipient's copy of a message.",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "description": "`d-` and hex.",
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "recipient": {
+                  "type": "string"
+                },
+                "via": {
+                  "description": "How a delivery reached its recipient.",
+                  "type": "string",
+                  "enum": [
+                    "direct",
+                    "channel"
+                  ]
+                },
+                "state": {
+                  "description": "Where one delivery of a message is.",
+                  "oneOf": [
+                    {
+                      "description": "The recipient is away (its session ended); it arrives when it returns.",
+                      "type": "string",
+                      "const": "held"
+                    },
+                    {
+                      "description": "It is in the recipient's inbox, unread.",
+                      "type": "string",
+                      "const": "notified"
+                    },
+                    {
+                      "description": "The recipient read it.",
+                      "type": "string",
+                      "const": "read"
+                    },
+                    {
+                      "description": "The question it carries was answered.",
+                      "type": "string",
+                      "const": "answered"
+                    }
+                  ]
+                },
+                "updatedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "message",
+                "recipient",
+                "via",
+                "state",
+                "updatedAtMs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "deliveries"
+        ],
+        "description": "What `message.send` answers and `message.sent` carries.",
+        "title": "Sent"
+      }
+    },
     {
       "name": "project.added",
       "summary": "A project was registered.",

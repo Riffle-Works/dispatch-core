@@ -99,6 +99,8 @@ phases add rows, never a second mechanism.
 <!-- events:start -->
 | Event | Fields | Apply to the snapshot |
 | --- | --- | --- |
+| `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
+| `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
