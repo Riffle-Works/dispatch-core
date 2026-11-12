@@ -74,9 +74,15 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
     table.add(
         method(
             "session.list",
-            "List the sessions on this machine and where each one is.",
+            "List the sessions on this machine and where each one is, then \
+             teammates' sessions in the projects this core shares (each with \
+             its `machine`; only its own core can act on it).",
             move |ctx, p: ListParams| {
-                let mut all = ctx.kernel.read(|c| list.reader.list(c))?;
+                let mut all = ctx.kernel.read(|c| {
+                    let mut all = list.reader.list(c)?;
+                    all.extend(list.teammates(c)?);
+                    Ok(all)
+                })?;
                 if !p.ended {
                     all.retain(|s| s.observed != Some(Observed::Ended));
                 }

@@ -30,6 +30,16 @@ pub struct Sessions {
     /// Token hashes minted for programs about to start, by terminal id.
     pending: Mutex<HashMap<String, String>>,
     hooks: Mutex<Vec<Arc<dyn SessionHook>>>,
+    teammates: OnceLock<Arc<dyn Teammates>>,
+}
+
+/// Where teammates' sessions come from: the records other machines
+/// published into the projects this core shares.
+pub trait Teammates: Send + Sync + std::fmt::Debug {
+    /// Every teammate's session this core knows of, ended ones included.
+    /// `conn` is the machine database, already open for the caller's read
+    /// or write: the source must not take the kernel again.
+    fn sessions(&self, conn: &rusqlite::Connection) -> Result<Vec<Session>, RpcError>;
 }
 
 /// A module that acts when a session comes back after it ended (an agent
@@ -68,7 +78,20 @@ impl Sessions {
             seen: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             hooks: Mutex::new(Vec::new()),
+            teammates: OnceLock::new(),
         })
+    }
+
+    /// Show teammates' sessions from `source` beside this machine's.
+    pub fn set_teammates(&self, source: Arc<dyn Teammates>) {
+        let _ = self.teammates.set(source);
+    }
+
+    /// Teammates' sessions, none when no source is set.
+    pub fn teammates(&self, conn: &rusqlite::Connection) -> Result<Vec<Session>, RpcError> {
+        self.teammates
+            .get()
+            .map_or(Ok(Vec::new()), |t| t.sessions(conn))
     }
 
     /// Be told when a session comes back.

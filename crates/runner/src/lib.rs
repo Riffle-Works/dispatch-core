@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
-pub use runtime::{Runner, operator};
+pub use runtime::{RemoteLog, Runner, operator};
 
 /// Add the run methods, events, snapshot part and migrations, and follow
 /// the terminals runs are hosted in.

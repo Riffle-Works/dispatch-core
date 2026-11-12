@@ -208,11 +208,22 @@ fn register_follow(table: &mut MethodTable, runner: &Arc<Runner>) {
                 RpcError::new(ErrorKind::Unavailable, "this transport cannot stream")
             })?;
             let rx = r.entries.subscribe();
+            let after = p.after.unwrap_or(0);
+            let local = ctx.kernel.read(|c| store::get(c, &p.run))?;
+            if local.is_none()
+                && let Some(remote) = r.remote()
+                && let Some((mut entries, next)) = remote.read(&p.run, 0)?
+            {
+                entries.retain(|e| e.n > after);
+                let last = entries.last().map_or(after, |e| e.n);
+                slot.spawn(crate::follow::remote(remote, p.run, last, next));
+                return Ok(Log { entries });
+            }
             let entries = ctx.kernel.read(|c| {
                 store::find(c, &p.run)?;
-                store::entries(c, &p.run, p.after.unwrap_or(0))
+                store::entries(c, &p.run, after)
             })?;
-            let last = entries.last().map_or(p.after.unwrap_or(0), |e| e.n);
+            let last = entries.last().map_or(after, |e| e.n);
             slot.spawn(crate::follow::task(r.clone(), p.run, last, rx));
             Ok(Log { entries })
         })

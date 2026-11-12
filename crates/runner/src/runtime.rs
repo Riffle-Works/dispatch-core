@@ -44,6 +44,16 @@ pub struct Runner {
     woken: Condvar,
     /// Every new log entry, for `run.log` followers.
     pub(crate) entries: broadcast::Sender<Arc<EntryEvent>>,
+    /// Where a teammate's run's log is read from.
+    remote: OnceLock<Arc<dyn RemoteLog>>,
+}
+
+/// A teammate's run's log, read from where their core sends it.
+pub trait RemoteLog: Send + Sync + std::fmt::Debug {
+    /// The log of run `run` from its sent chunk `after_chunk` on: its
+    /// entries and the chunk to read after next time. `None` when no shared
+    /// project knows the run.
+    fn read(&self, run: &str, after_chunk: u64) -> Result<Option<(Vec<Entry>, u64)>, RpcError>;
 }
 
 fn unavailable() -> RpcError {
@@ -76,6 +86,7 @@ impl Runner {
             wake: Mutex::new(false),
             woken: Condvar::new(),
             entries,
+            remote: OnceLock::new(),
         })
     }
 
@@ -84,6 +95,15 @@ impl Runner {
             .get()
             .and_then(Weak::upgrade)
             .ok_or_else(unavailable)
+    }
+
+    /// Read teammates' runs' logs from `remote`.
+    pub fn set_remote(&self, remote: Arc<dyn RemoteLog>) {
+        let _ = self.remote.set(remote);
+    }
+
+    pub(crate) fn remote(&self) -> Option<Arc<dyn RemoteLog>> {
+        self.remote.get().cloned()
     }
 
     /// Start the pipeline worker over `kernel`.

@@ -100,6 +100,20 @@ pub struct Session {
     /// The gate (a blocking question to a person) it waits on, while blocked
     /// by one.
     pub waiting_on: Option<String>,
+    /// For a teammate's session: the machine it runs on. Such a session is
+    /// only shown here; nothing on this machine can act on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    /// For a teammate's session: the key device that published it, which
+    /// is whose it is (the machine is only what that device says).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// For a teammate's session: the task it works on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    /// For a teammate's session: the run it works for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 
 const COLUMNS: &str = "id, kind, client, label, terminal, cwd, status, observed, started_at_ms, \
@@ -164,6 +178,10 @@ impl Reader {
             started_at_ms: row.get(8)?,
             ended_at_ms: row.get(9)?,
             waiting_on: row.get(10)?,
+            machine: None,
+            device: None,
+            task: None,
+            run: None,
         })
     }
 
