@@ -1,6 +1,7 @@
 //! The kernel: everything a Dispatch core and a Dispatch server share.
 
 pub mod cli;
+pub mod conn;
 pub mod events;
 mod kernel;
 pub mod methods;

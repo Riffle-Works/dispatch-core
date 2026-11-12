@@ -1,0 +1,122 @@
+//! Helpers for tests that run the real binary in an isolated session.
+//!
+//! Every test gets its own `DISPATCH_CORE_HOME` under `/tmp` (short, so the
+//! socket path fits) and never touches a real core.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+pub const BIN: &str = env!("CARGO_BIN_EXE_dispatch-core");
+
+/// An isolated session: its own home directory and session name.
+pub struct Session {
+    pub home: tempfile::TempDir,
+    pub name: String,
+}
+
+impl Session {
+    pub fn new() -> Session {
+        let home = tempfile::Builder::new()
+            .prefix("dc-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        Session {
+            home,
+            name: "test".into(),
+        }
+    }
+
+    pub fn dir(&self) -> PathBuf {
+        self.home.path().join(&self.name)
+    }
+
+    pub fn socket(&self) -> PathBuf {
+        self.dir().join("core.sock")
+    }
+
+    /// The binary, with this session's environment.
+    pub fn command(&self) -> Command {
+        let mut cmd = Command::new(BIN);
+        cmd.env("DISPATCH_CORE_HOME", self.home.path())
+            .env("DISPATCH_SESSION", &self.name)
+            .env_remove("NO_COLOR");
+        cmd
+    }
+
+    /// Run a command with `stdin` and return what it printed.
+    pub fn run_with_stdin(&self, args: &[&str], stdin: &str) -> Output {
+        let mut child = self
+            .command()
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stdin.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    /// Start `core run` in the foreground and wait until it listens.
+    pub fn start_foreground(&self) -> Foreground {
+        let child = self
+            .command()
+            .args(["core", "run"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let fg = Foreground(child);
+        wait_for(|| UnixStream::connect(self.socket()).is_ok());
+        fg
+    }
+
+    /// Send one line over the socket and read one line back.
+    pub fn socket_request(&self, line: &str) -> Value {
+        let stream = UnixStream::connect(self.socket()).unwrap();
+        let mut writer = stream.try_clone().unwrap();
+        writeln!(writer, "{line}").unwrap();
+        let mut answer = String::new();
+        BufReader::new(stream).read_line(&mut answer).unwrap();
+        serde_json::from_str(&answer).unwrap()
+    }
+}
+
+/// A core started by the test; killed when dropped.
+pub struct Foreground(pub Child);
+
+impl Drop for Foreground {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Poll `ready` until it holds, failing the test after ten seconds.
+pub fn wait_for(mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ready() {
+        assert!(Instant::now() < deadline, "timed out waiting");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Parse each line of output as JSON.
+pub fn json_lines(bytes: &[u8]) -> Vec<Value> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}")))
+        .collect()
+}
