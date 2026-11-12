@@ -204,3 +204,43 @@ fn a_session_caller_reaches_only_methods_declared_for_sessions() {
     let doc = schema::openrpc("test", k.table());
     assert_eq!(doc["methods"][0]["x-access"], "operator");
 }
+
+#[test]
+fn an_overseer_method_reaches_only_the_session_the_role_check_names() {
+    let mut table = MethodTable::new();
+    table.add(
+        method("watch.look", "Look.", |_, _: Empty| {
+            Ok(json!({ "ok": true }))
+        })
+        .access(kernel::methods::Access::Overseer),
+    );
+    table.set_overseer_check(Box::new(|_, n| n == 3));
+    let info = CoreInfo {
+        name: "t".into(),
+        version: "0".into(),
+        session: "t".into(),
+    };
+    let k = Kernel::in_memory(info, table, EventConfig::default()).unwrap();
+    let overseer = Caller::session(Transport::InProcess, 3);
+    let other = Caller::session(Transport::InProcess, 4);
+    assert!(k.call(overseer, "watch.look", json!({})).is_ok());
+    let err = k.call(other, "watch.look", json!({})).unwrap_err();
+    assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
+    assert!(
+        k.call(Caller::new(Transport::InProcess), "watch.look", json!({}))
+            .is_ok(),
+        "the operator reaches it too"
+    );
+    let doc = schema::openrpc("t", k.table());
+    let look = doc["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "watch.look")
+        .unwrap();
+    assert_eq!(look["x-access"], "overseer");
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Empty {}

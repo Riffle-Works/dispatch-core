@@ -55,6 +55,9 @@ pub enum Access {
     Operator,
     /// A person deciding: answering a gate. The operator holds it.
     Decide,
+    /// The operator, and the one session the core started as its Overseer
+    /// agent. The table asks its role check which session that is.
+    Overseer,
 }
 
 /// Who is calling, and over what.
@@ -102,7 +105,9 @@ impl Caller {
     pub fn may(self, access: Access) -> bool {
         match self.tier {
             Tier::Operator => true,
-            Tier::Session(_) => matches!(access, Access::Public | Access::Session),
+            Tier::Session(_) => {
+                matches!(access, Access::Public | Access::Session | Access::Overseer)
+            }
             Tier::Anonymous => access == Access::Public,
         }
     }
@@ -307,14 +312,30 @@ where
     }
 }
 
+/// Whether the session with this row number holds the Overseer's role.
+pub type RoleCheck = Box<dyn Fn(&Ctx<'_>, i64) -> bool + Send + Sync>;
+
 /// Every method, event and snapshot part, by name, and the migrations the
 /// modules behind them need. A module adds all of its parts here.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct MethodTable {
     methods: BTreeMap<&'static str, MethodDef>,
     events: BTreeMap<&'static str, EventDef>,
     snapshot: Vec<SnapshotPart>,
     migrations: Vec<crate::store::Migration>,
+    /// Which session is the Overseer's; none when no module says.
+    overseer: Option<RoleCheck>,
+}
+
+impl fmt::Debug for MethodTable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MethodTable")
+            .field("methods", &self.methods)
+            .field("events", &self.events)
+            .field("snapshot", &self.snapshot)
+            .field("migrations", &self.migrations)
+            .finish_non_exhaustive()
+    }
 }
 
 impl MethodTable {
@@ -397,6 +418,23 @@ impl MethodTable {
         &self.snapshot
     }
 
+    /// Say how to tell the Overseer's session from any other, for methods
+    /// that need [`Access::Overseer`].
+    pub fn set_overseer_check(&mut self, check: RoleCheck) {
+        self.overseer = Some(check);
+    }
+
+    /// Whether a session caller may call a method that needs `access`
+    /// beyond what its tier allows: the Overseer's role.
+    fn holds_role(&self, ctx: &Ctx<'_>, access: Access) -> bool {
+        match (access, ctx.caller.session_row()) {
+            (Access::Overseer, Some(n)) => {
+                self.overseer.as_ref().is_some_and(|check| check(ctx, n))
+            }
+            _ => true,
+        }
+    }
+
     /// Call a method by name.
     pub fn call(&self, ctx: &Ctx<'_>, method: &str, params: Value) -> Result<Value, RpcError> {
         let def = self.methods.get(method).ok_or_else(|| {
@@ -417,6 +455,12 @@ impl MethodTable {
                     format!("a session may not call `{method}`; it needs the operator"),
                 ),
             });
+        }
+        if !self.holds_role(ctx, def.access) {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!("only the operator and the Overseer's own session may call `{method}`"),
+            ));
         }
         (def.handler)(ctx, params)
     }
