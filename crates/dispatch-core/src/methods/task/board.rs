@@ -81,9 +81,6 @@ pub fn refused(refusal: Refusal) -> RpcError {
             None => "no core syncs this project".to_owned(),
         })
         .hint("Name the core that syncs now as `from` to take over from it."),
-        Refusal::NotYourMachine { machine } => RpcError::conflict(format!(
-            "another device publishes machine `{machine}`'s sessions"
-        )),
         Refusal::BadSession { reason } => RpcError::invalid_params(reason),
         Refusal::UnknownRecordKind { kind } => RpcError::invalid_params(format!(
             "`{kind}` is not a record kind; use one of: {}",

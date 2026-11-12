@@ -2,11 +2,12 @@
 //!
 //! A core publishes a small record of each of its own sessions working on a
 //! shared project: what it is, where it is and what it holds. Every core
-//! applies them, so each sees the others' sessions. A device publishes only
-//! for its own machine: the first record a device sends binds its machine
-//! to it, and a later record naming a machine bound to another device (or a
-//! second machine for the same device) is refused and changes nothing.
-//! Ended records are forgotten a day after they ended, by the line's clock.
+//! applies them, so each sees the others' sessions. On a sealed line a
+//! record is kept under the device it was opened from (the core that opens
+//! it stamps the verified sender; the sender cannot), so a device only ever
+//! replaces or ends its own records. The machine a record names is shown
+//! beside it and never decides whose it is. Ended records are forgotten a
+//! day after they ended, by the line's clock.
 
 use std::collections::BTreeMap;
 
@@ -19,11 +20,17 @@ use crate::rules::{Ack, Board, HomeEvent, Refusal};
 /// How long an ended session stays on the board.
 pub const KEEP_ENDED_MS: i64 = 86_400_000;
 
+/// The most live records one publisher keeps on a board.
+pub const MAX_LIVE: usize = 200;
+
+/// The kinds a session may be.
+pub const KINDS: &[&str] = &["terminal", "agent"];
+
 /// One session, as its core publishes it. No folder, no token, no text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRecord {
-    /// The publishing core's machine id.
+    /// The publishing core's machine id, for display only.
     pub machine: String,
     /// The session's id on that machine.
     pub session: String,
@@ -47,20 +54,29 @@ pub struct SessionRecord {
     pub ended_ms: Option<i64>,
 }
 
-impl SessionRecord {
-    /// Where the board keeps it: `machine/session`.
-    pub fn key(&self) -> String {
-        format!("{}/{}", self.machine, self.session)
-    }
-}
-
-/// A record as the board holds it, with when the line last carried it.
+/// A record as the board holds it: who published it (the verified device;
+/// `None` on a line no device signs) and when the line last carried it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
     pub record: SessionRecord,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
     pub seq: u64,
     pub at_ms: i64,
+}
+
+impl Seen {
+    /// Whose record it is: the device, or on an unsigned line the machine.
+    pub fn owner(&self) -> &str {
+        self.device.as_deref().unwrap_or(&self.record.machine)
+    }
+}
+
+/// Where the board keeps a record: `owner/session`. Device ids are URL-safe
+/// base64 and machine ids plain words, so neither holds a `/`.
+pub fn key(owner: &str, session: &str) -> String {
+    format!("{owner}/{session}")
 }
 
 fn applied(seq: u64) -> Ack {
@@ -71,6 +87,7 @@ fn applied(seq: u64) -> Ack {
     }
 }
 
+/// A plain word of 1 to 64 letters, digits, `-`, `_` or `.`.
 fn word_ok(word: &str) -> bool {
     !word.is_empty()
         && word.len() <= 64
@@ -84,12 +101,24 @@ fn malformed(record: &SessionRecord) -> Option<&'static str> {
     if !word_ok(&record.machine) || !word_ok(&record.session) {
         return Some("a session record names its machine and session in plain words");
     }
+    if !KINDS.contains(&record.kind.as_str()) {
+        return Some("a session is a `terminal` or an `agent`");
+    }
+    let words = [&record.client, &record.state, &record.task, &record.run];
+    if words
+        .iter()
+        .any(|w| w.as_deref().is_some_and(|w| !word_ok(w)))
+    {
+        return Some(
+            "a session's client, state, task and run are plain words of 1 to 64 characters",
+        );
+    }
     if record
         .label
         .as_ref()
-        .is_some_and(|l| l.chars().count() > 200)
+        .is_some_and(|l| l.chars().count() > 200 || l.contains('\n'))
     {
-        return Some("a session's label is at most 200 characters");
+        return Some("a session's label is one line of at most 200 characters");
     }
     None
 }
@@ -106,38 +135,29 @@ pub(crate) fn record(
     if let Some(why) = malformed(record) {
         return Ack::Refused(Refusal::BadSession { reason: why.into() });
     }
-    if let Some(device) = device {
-        let held = board.machines.get(&record.machine);
-        let elsewhere = board
-            .machines
-            .iter()
-            .any(|(machine, d)| d == device && *machine != record.machine);
-        if held.is_some_and(|d| d != device) || elsewhere {
-            return Ack::Refused(Refusal::NotYourMachine {
-                machine: record.machine.clone(),
-            });
-        }
-        board
-            .machines
-            .entry(record.machine.clone())
-            .or_insert_with(|| device.to_owned());
-    }
-    let key = record.key();
-    if board
-        .sessions
-        .get(&key)
-        .is_some_and(|s| s.record == *record)
-    {
+    let seen = Seen {
+        record: record.clone(),
+        device: device.map(str::to_owned),
+        seq: stamp.seq,
+        at_ms: stamp.at_ms,
+    };
+    let owner = seen.owner().to_owned();
+    let key = key(&owner, &record.session);
+    let held = board.sessions.get(&key);
+    if held.is_some_and(|s| s.record == *record) {
         return applied(stamp.seq - 1);
     }
-    board.sessions.insert(
-        key.clone(),
-        Seen {
-            record: record.clone(),
-            seq: stamp.seq,
-            at_ms: stamp.at_ms,
-        },
-    );
+    let live = board
+        .sessions
+        .values()
+        .filter(|s| s.owner() == owner && s.record.ended_ms.is_none())
+        .count();
+    if held.is_none() && record.ended_ms.is_none() && live >= MAX_LIVE {
+        return Ack::Refused(Refusal::BadSession {
+            reason: format!("one device keeps at most {MAX_LIVE} live sessions on a board"),
+        });
+    }
+    board.sessions.insert(key.clone(), seen);
     events.push(HomeEvent::Session {
         key,
         record: Some(record.clone()),

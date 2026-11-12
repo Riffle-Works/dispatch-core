@@ -166,9 +166,6 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
             Some(s) => format!("core `{}` already syncs this project", s.core),
             None => "the syncing core changed first".to_owned(),
         },
-        Refusal::NotYourMachine { machine } => {
-            format!("another device publishes machine `{machine}`'s sessions")
-        }
         Refusal::BadSession { reason } => reason.clone(),
     };
     format!(

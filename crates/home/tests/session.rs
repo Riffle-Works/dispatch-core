@@ -1,8 +1,8 @@
-//! Teammates' sessions on the line: a device publishes only its own
-//! machine's, a forged record changes nothing, and ended ones are forgotten
-//! a day later.
+//! Teammates' sessions on the line: each record is kept under the device it
+//! was opened from, whatever machine it names; malformed and excess records
+//! change nothing; ended ones are forgotten a day later.
 
-use home::session::{KEEP_ENDED_MS, SessionRecord};
+use home::session::{KEEP_ENDED_MS, MAX_LIVE, SessionRecord};
 use home::{Ack, Command, HomeRules, Refusal};
 use sequence::Sequencer;
 
@@ -38,7 +38,7 @@ fn publish(
 }
 
 #[test]
-fn a_device_publishes_its_own_machine_and_a_forgery_changes_nothing() {
+fn a_record_naming_another_members_machine_lands_under_its_own_device() {
     let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
     let ack = publish(
         &mut log,
@@ -48,14 +48,10 @@ fn a_device_publishes_its_own_machine_and_a_forgery_changes_nothing() {
         record("m-a", "t1", "working"),
     );
     assert!(matches!(ack, Ack::Applied { seq: 1, .. }), "{ack:?}");
-    assert_eq!(log.state().machines["m-a"], "k-alice");
-    assert_eq!(
-        log.state().sessions["m-a/t1"].record.state.as_deref(),
-        Some("working")
-    );
+    let alices = log.state().sessions["k-alice/t1"].clone();
 
-    // Bob's device names alice's machine: refused, the board as it was.
-    let before = log.state().clone();
+    // Bob's device names alice's machine and session, even before she
+    // publishes anything else: it is kept as bob's, hers is untouched.
     let forged = publish(
         &mut log,
         "c2",
@@ -63,36 +59,121 @@ fn a_device_publishes_its_own_machine_and_a_forgery_changes_nothing() {
         Some("k-bob"),
         record("m-a", "t1", "ended"),
     );
-    assert_eq!(
-        forged,
-        Ack::Refused(Refusal::NotYourMachine {
-            machine: "m-a".into()
-        })
+    assert!(matches!(forged, Ack::Applied { .. }), "{forged:?}");
+    let state = log.state();
+    assert_eq!(state.sessions["k-alice/t1"], alices);
+    let bobs = &state.sessions["k-bob/t1"];
+    assert_eq!(bobs.device.as_deref(), Some("k-bob"));
+    assert_eq!(bobs.record.machine, "m-a", "the machine is only shown");
+    assert_eq!(state.sessions.len(), 2);
+    log.check_replay().unwrap();
+}
+
+#[test]
+fn a_malformed_record_changes_nothing() {
+    let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+    publish(
+        &mut log,
+        "c0",
+        1,
+        Some("k-a"),
+        record("m-a", "t1", "working"),
+    );
+    let before = log.state().clone();
+    let oversized = "x".repeat(65);
+    let bad = [
+        SessionRecord {
+            kind: "daemon".into(),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            state: Some(oversized.clone()),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            task: Some("t 1".into()),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            run: Some(oversized.clone()),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            client: Some("../x".into()),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            label: Some("y".repeat(201)),
+            ..record("m-a", "t2", "working")
+        },
+        SessionRecord {
+            label: Some("a\nb".into()),
+            ..record("m-a", "t2", "working")
+        },
+        record("../m", "t2", "working"),
+        record("m-a", &oversized, "working"),
+    ];
+    for (i, r) in bad.into_iter().enumerate() {
+        let ack = publish(&mut log, &format!("b{i}"), 2, Some("k-a"), r);
+        assert!(
+            matches!(ack, Ack::Refused(Refusal::BadSession { .. })),
+            "{i}: {ack:?}"
+        );
+        assert_eq!(log.state(), &before, "{i}");
+    }
+}
+
+#[test]
+fn one_device_keeps_at_most_the_cap_of_live_records() {
+    let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+    for i in 0..MAX_LIVE {
+        let ack = publish(
+            &mut log,
+            &format!("c{i}"),
+            1,
+            Some("k-a"),
+            record("m-a", &format!("t{i}"), "working"),
+        );
+        assert!(matches!(ack, Ack::Applied { .. }));
+    }
+    let before = log.state().clone();
+    let over = publish(
+        &mut log,
+        "over",
+        2,
+        Some("k-a"),
+        record("m-a", "t-extra", "working"),
+    );
+    assert!(
+        matches!(over, Ack::Refused(Refusal::BadSession { .. })),
+        "{over:?}"
     );
     assert_eq!(log.state(), &before);
-
-    // Bob publishes his own; then cannot publish for a second machine.
-    let own = publish(
+    // Its own records still change and end; other devices are not held.
+    let ended = publish(
         &mut log,
-        "c3",
-        12,
-        Some("k-bob"),
-        record("m-b", "t1", "idle"),
+        "end",
+        3,
+        Some("k-a"),
+        record("m-a", "t0", "ended"),
     );
-    assert!(matches!(own, Ack::Applied { .. }));
-    let second = publish(
+    assert!(matches!(ended, Ack::Applied { .. }));
+    let other = publish(
         &mut log,
-        "c4",
-        13,
-        Some("k-bob"),
-        record("m-c", "t9", "idle"),
+        "other",
+        3,
+        Some("k-b"),
+        record("m-b", "t0", "working"),
     );
-    assert!(matches!(
-        second,
-        Ack::Refused(Refusal::NotYourMachine { .. })
-    ));
-    assert_eq!(log.state().sessions.len(), 2);
-    log.check_replay().unwrap();
+    assert!(matches!(other, Ack::Applied { .. }));
+    let room = publish(
+        &mut log,
+        "room",
+        4,
+        Some("k-a"),
+        record("m-a", "t-extra", "working"),
+    );
+    assert!(matches!(room, Ack::Applied { .. }), "{room:?}");
 }
 
 #[test]
@@ -114,13 +195,11 @@ fn ended_records_are_forgotten_a_day_later_by_the_lines_clock() {
 }
 
 #[test]
-fn a_record_unchanged_is_not_a_change_and_a_malformed_one_is_refused() {
+fn a_record_unchanged_is_not_a_change_and_none_rides_inside_as_lead() {
     let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
     publish(&mut log, "c1", 10, None, record("m-a", "t1", "working"));
     let again = publish(&mut log, "c2", 11, None, record("m-a", "t1", "working"));
     assert!(matches!(again, Ack::Applied { seq: 1, .. }), "{again:?}");
-    let bad = publish(&mut log, "c3", 12, None, record("../m", "t1", "working"));
-    assert!(matches!(bad, Ack::Refused(Refusal::BadSession { .. })));
     let nested = Command::AsLead {
         core: "m-a".into(),
         command: Box::new(Command::Session {

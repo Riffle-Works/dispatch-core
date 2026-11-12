@@ -252,8 +252,8 @@ async fn open_entry(
 }
 
 /// A session record names the device it was opened from, whatever the
-/// sender wrote: the rules hold each machine to the device that publishes
-/// it, so a record naming another device's machine changes nothing.
+/// sender wrote: the rules keep each record under that device, so a
+/// device can only ever replace or end its own records.
 fn stamp_sender(mut command: Value, device: &str) -> Value {
     if command["type"] == "session"
         && let Some(fields) = command.as_object_mut()

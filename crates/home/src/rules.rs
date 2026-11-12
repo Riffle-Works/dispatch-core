@@ -87,12 +87,9 @@ pub struct Board {
     #[serde(default)]
     pub lead: Option<crate::lead::Lead>,
     /// Sessions the cores sharing this project published, by
-    /// `machine/session`; see `session`.
+    /// `owner/session`; see `session`.
     #[serde(default)]
     pub sessions: BTreeMap<String, crate::session::Seen>,
-    /// Which device publishes each machine's sessions: machine to device.
-    #[serde(default)]
-    pub machines: BTreeMap<String, String>,
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -186,9 +183,9 @@ pub enum Command {
         core: String,
         command: Box<Command>,
     },
-    /// A session of the publishing core, as it now stands. `device` is the
-    /// sender a sealed change was opened from, set by the core that opened
-    /// it, never by the sender; `None` on a line no device signs.
+    /// A session of the publishing core, as it now stands, kept under
+    /// `device`: the sender a sealed change was opened from, set by the core
+    /// that opened it, never by the sender; `None` on a line no device signs.
     Session {
         #[serde(default)]
         device: Option<String>,
@@ -233,11 +230,6 @@ pub enum Refusal {
     /// The core acting, or naming, is not the lead at this point.
     NotLead {
         lead: Option<crate::lead::Lead>,
-    },
-    /// A session record names a machine whose sessions another device
-    /// publishes.
-    NotYourMachine {
-        machine: String,
     },
     /// A session record that is not well formed.
     BadSession {
