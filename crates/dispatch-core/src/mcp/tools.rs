@@ -183,25 +183,34 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
 mod tests {
     use std::collections::BTreeSet;
 
-    /// The runner lets a run call its own Dispatch tools without asking, by
-    /// a list it keeps itself: it must name exactly what this MCP gives a
-    /// run, its permission prompt aside.
+    /// The runner lets a run call some of its own Dispatch tools without
+    /// asking, by lists it keeps itself. Every tool this MCP gives a run is
+    /// on exactly one side, and the ones that reach beyond the run (other
+    /// sessions, channels, links) are never allowed outright.
     #[test]
-    fn the_runners_allow_list_is_exactly_a_runs_tools() {
+    fn the_runners_allow_list_covers_a_runs_tools_and_leaves_out_its_writes() {
+        use runner::own::{COMMENT, OWN_TOOLS, SEND};
+        // Allowed by their arguments only, or never without asking.
+        let by_arguments = [SEND, COMMENT];
+        let asks = [
+            "mcp__dispatch__msg_reply",
+            "mcp__dispatch__channel_join",
+            "mcp__dispatch__doc_link",
+            runner::claude::PROMPT_TOOL,
+        ];
         let given: BTreeSet<String> = super::for_runs()
             .iter()
-            .filter(|t| t.name != "approve")
             .map(|t| format!("mcp__dispatch__{}", t.name))
             .collect();
-        let allowed: BTreeSet<String> = runner::policy::OWN_TOOLS
+        let sorted: BTreeSet<String> = OWN_TOOLS
             .iter()
+            .chain(&by_arguments)
+            .chain(&asks)
             .map(|t| (*t).to_owned())
             .collect();
-        assert_eq!(given, allowed);
-        assert_eq!(
-            runner::claude::PROMPT_TOOL,
-            "mcp__dispatch__approve",
-            "the server is named `dispatch`"
-        );
+        assert_eq!(given, sorted, "every tool a run gets is sorted");
+        for t in by_arguments.iter().chain(&asks) {
+            assert!(!OWN_TOOLS.contains(t), "{t} is never allowed outright");
+        }
     }
 }

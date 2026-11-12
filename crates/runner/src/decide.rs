@@ -184,7 +184,13 @@ pub(crate) fn decide(
         approved: &run.approved_tools,
         rung,
     };
-    let decision = policy::decide_run(&call);
+    let person = format!("human:{}", runner.sessions.reader.operator);
+    let own = crate::own::Own {
+        person: &person,
+        project: &run.project,
+        task: &run.task,
+    };
+    let decision = crate::own::decide_run(&call, &own);
     // Declared files are advisory: a write they do not cover, once it may
     // go ahead, is recorded onto the task. One a person is asked about is
     // recorded when the run's diff is known.
