@@ -6,6 +6,7 @@ mod doc;
 mod import;
 mod memory;
 pub mod project;
+mod sync;
 mod task;
 
 use std::path::PathBuf;
@@ -25,7 +26,8 @@ pub fn table(projects_dir: PathBuf) -> MethodTable {
     project::register(&mut table, homes.clone());
     task::register(&mut table, homes.clone());
     doc::register(&mut table, homes.clone());
-    memory::register(&mut table, homes);
+    memory::register(&mut table, homes.clone());
+    sync::register(&mut table, homes);
     table
 }
 

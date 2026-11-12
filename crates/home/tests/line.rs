@@ -119,3 +119,35 @@ fn team_memory_replays_to_the_same_state() {
     assert_eq!(log.state().memory.entries.len(), 1);
     log.check_replay().unwrap();
 }
+
+#[test]
+fn two_cores_never_both_sync_one_board() {
+    let mut log = Sequencer::<HomeRules>::in_memory().unwrap();
+    let mut n = 0;
+    let take = |core: &str, previous: Option<&str>| Command::Syncer {
+        core: Some(core.into()),
+        previous: previous.map(str::to_owned),
+    };
+    let first = send(&mut log, &mut n, ALICE, &take("core-a", None));
+    let second = send(&mut log, &mut n, "human:bob", &take("core-b", None));
+    assert!(matches!(first, Ack::Applied { .. }));
+    let Ack::Refused(home::Refusal::SyncHeld { syncer: Some(held) }) = second else {
+        panic!("{second:?}")
+    };
+    assert_eq!(held.core, "core-a");
+    assert_eq!(log.state().syncer.as_ref().unwrap().core, "core-a");
+    let handover = send(
+        &mut log,
+        &mut n,
+        "human:bob",
+        &take("core-b", Some("core-a")),
+    );
+    assert!(matches!(handover, Ack::Applied { .. }));
+    let stale = send(&mut log, &mut n, ALICE, &take("core-a", None));
+    assert!(
+        matches!(stale, Ack::Refused(_)),
+        "a stale handover is refused"
+    );
+    assert_eq!(log.state().syncer.as_ref().unwrap().core, "core-b");
+    log.check_replay().unwrap();
+}

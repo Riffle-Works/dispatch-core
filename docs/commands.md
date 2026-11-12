@@ -40,6 +40,9 @@ Commands:
   dispatch-core project import    Copy a project's board from today's Dispatch.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core sync release      Stop this core syncing the project.
+  dispatch-core sync role         Which core syncs this project with Linear or GitHub.
+  dispatch-core sync take         Make this core the one that syncs the project.
   dispatch-core task append       Append a record to a task: a comment, finding, ledger entry or evidence.
   dispatch-core task claim        Claim a task for a holder, declaring the paths it will change.
   dispatch-core task comment      Comment on a task.
@@ -640,6 +643,51 @@ Calls `project.remove`. Add --json for the raw result.
 Usage: dispatch-core schema
 
 Print the API as an OpenRPC document.
+```
+
+## `dispatch-core sync release`
+
+```text
+Usage: dispatch-core sync release [--project <string>] [--from <string>] [--cid <string>]
+
+Stop this core syncing the project.
+
+Inputs:
+  --project        optional. 
+  --from           optional. The core that syncs now, when taking over from it.
+  --cid            optional. 
+
+Calls `sync.release`. Add --json for the raw result.
+```
+
+## `dispatch-core sync role`
+
+```text
+Usage: dispatch-core sync role [--project <string>]
+
+Which core syncs this project with Linear or GitHub.
+
+Inputs:
+  --project        optional. 
+
+Calls `sync.role`. Add --json for the raw result.
+```
+
+## `dispatch-core sync take`
+
+```text
+Usage: dispatch-core sync take [--project <string>] [--from <string>] [--cid <string>]
+
+Make this core the one that syncs the project.
+
+If another core syncs it, name that core with --from to take over; otherwise the change is refused.
+
+Inputs:
+  --project        optional. 
+  --from           optional. The core that syncs now, when taking over from it.
+  --cid            optional. 
+
+Calls `sync.take`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task append`

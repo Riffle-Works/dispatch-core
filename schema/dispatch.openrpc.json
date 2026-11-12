@@ -6348,6 +6348,243 @@
       }
     },
     {
+      "name": "sync.release",
+      "summary": "Stop this core syncing the project.",
+      "description": "Stop this core syncing the project.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The core that syncs now, when taking over from it."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "syncer": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "core": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string",
+                  "description": "Who named it."
+                },
+                "sinceMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "core",
+                "by",
+                "sinceMs"
+              ],
+              "description": "The core that syncs the project, if any."
+            },
+            "thisCore": {
+              "type": "string",
+              "description": "This core's id."
+            },
+            "mine": {
+              "type": "boolean",
+              "description": "Whether this core is the one."
+            }
+          },
+          "required": [
+            "project",
+            "thisCore",
+            "mine"
+          ],
+          "title": "Role"
+        }
+      }
+    },
+    {
+      "name": "sync.role",
+      "summary": "Which core syncs this project with Linear or GitHub.",
+      "description": "Which core syncs this project with Linear or GitHub.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "syncer": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "core": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string",
+                  "description": "Who named it."
+                },
+                "sinceMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "core",
+                "by",
+                "sinceMs"
+              ],
+              "description": "The core that syncs the project, if any."
+            },
+            "thisCore": {
+              "type": "string",
+              "description": "This core's id."
+            },
+            "mine": {
+              "type": "boolean",
+              "description": "Whether this core is the one."
+            }
+          },
+          "required": [
+            "project",
+            "thisCore",
+            "mine"
+          ],
+          "title": "Role"
+        }
+      }
+    },
+    {
+      "name": "sync.take",
+      "summary": "Make this core the one that syncs the project.",
+      "description": "Make this core the one that syncs the project.\n\nIf another core syncs it, name that core with --from to take over; otherwise the change is refused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The core that syncs now, when taking over from it."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "syncer": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "core": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string",
+                  "description": "Who named it."
+                },
+                "sinceMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "core",
+                "by",
+                "sinceMs"
+              ],
+              "description": "The core that syncs the project, if any."
+            },
+            "thisCore": {
+              "type": "string",
+              "description": "This core's id."
+            },
+            "mine": {
+              "type": "boolean",
+              "description": "Whether this core is the one."
+            }
+          },
+          "required": [
+            "project",
+            "thisCore",
+            "mine"
+          ],
+          "title": "Role"
+        }
+      }
+    },
+    {
       "name": "task.append",
       "summary": "Append a record to a task: a comment, finding, ledger entry or evidence.",
       "description": "Append a record to a task: a comment, finding, ledger entry or evidence.",
@@ -8198,6 +8435,55 @@
           "id"
         ],
         "title": "ProjectRemoved"
+      }
+    },
+    {
+      "name": "sync.role",
+      "summary": "The core that syncs a project changed.",
+      "description": "The core that syncs a project changed.",
+      "apply": "Set the project's syncer to `syncer`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "syncer": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "core": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "description": "Who named it."
+              },
+              "sinceMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "core",
+              "by",
+              "sinceMs"
+            ],
+            "description": "The core that does a project's syncing. One at a time: two cores\nsyncing one board would write every change twice."
+          },
+          "rev": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "project",
+          "rev"
+        ],
+        "title": "RoleEvent"
       }
     },
     {

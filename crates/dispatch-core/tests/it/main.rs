@@ -7,4 +7,5 @@ mod lifecycle;
 mod memory;
 mod projects;
 mod socket_and_stdio;
+mod sync;
 mod tasks;

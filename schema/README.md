@@ -84,6 +84,7 @@ phases add rows, never a second mechanism.
 | `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
+| `sync.role` | `project`, `syncer`, `rev` | Set the project's syncer to `syncer`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |
 | `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
 | `task.created` | `project`, `id`, `rev`, `actor`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |

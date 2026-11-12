@@ -65,6 +65,11 @@ pub fn refused(refusal: Refusal) -> RpcError {
         ))
         .hint("Narrow `writes`, or wait for that claim to end."),
         Refusal::NotHolder => RpcError::conflict("only the holder can release a claim"),
+        Refusal::SyncHeld { syncer } => RpcError::conflict(match syncer {
+            Some(s) => format!("core `{}` syncs this project (named by {})", s.core, s.by),
+            None => "no core syncs this project".to_owned(),
+        })
+        .hint("Name the core that syncs now as `from` to take over from it."),
         Refusal::UnknownRecordKind { kind } => RpcError::invalid_params(format!(
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
@@ -154,6 +159,14 @@ pub fn emit(
                 crate::methods::doc::emit(w, project, vec![event], &state.docs)?;
                 0
             }
+            HomeEvent::SyncerChanged { syncer, rev } => w.emit(
+                "sync.role",
+                &crate::methods::sync::RoleEvent {
+                    project: p.clone(),
+                    syncer,
+                    rev,
+                },
+            )?,
             HomeEvent::Memory { event } => {
                 crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
                 0

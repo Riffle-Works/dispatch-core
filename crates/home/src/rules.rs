@@ -76,6 +76,20 @@ pub struct Board {
     /// Team memory, likewise added later.
     #[serde(default)]
     pub memory: memory::Shelf,
+    /// The one core that syncs this project with Linear or GitHub.
+    #[serde(default)]
+    pub syncer: Option<Syncer>,
+}
+
+/// The core that does a project's syncing. One at a time: two cores
+/// syncing one board would write every change twice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Syncer {
+    pub core: String,
+    /// Who named it.
+    pub by: String,
+    pub since_ms: i64,
 }
 
 impl Board {
@@ -128,6 +142,12 @@ pub enum Command {
     Memory {
         op: memory::Op,
     },
+    /// Name the core that syncs (or none), replacing `previous`, which must
+    /// be the one named now.
+    Syncer {
+        core: Option<String>,
+        previous: Option<String>,
+    },
 }
 
 /// Why a command was refused.
@@ -154,6 +174,10 @@ pub enum Refusal {
     /// Records may only be of the known kinds.
     UnknownRecordKind {
         kind: String,
+    },
+    /// Another core syncs this project; name it to take over.
+    SyncHeld {
+        syncer: Option<Syncer>,
     },
 }
 
@@ -224,6 +248,8 @@ pub enum HomeEvent {
     /// Team memory changed; the event names the entry or proposal.
     #[serde(rename = "memory")]
     Memory { event: memory::Event },
+    #[serde(rename = "sync.role")]
+    SyncerChanged { syncer: Option<Syncer>, rev: u64 },
 }
 
 /// `home`'s rules for the sequencer.
@@ -315,6 +341,13 @@ impl Step<'_> {
             Command::Memory { op } => {
                 crate::shared::memory(self.board, self.stamp, op, &mut self.events)
             }
+            Command::Syncer { core, previous } => crate::shared::syncer(
+                self.board,
+                self.stamp,
+                core.as_deref(),
+                previous.as_deref(),
+                &mut self.events,
+            ),
         }
     }
 
