@@ -1,6 +1,6 @@
 # Dispatch core, phase 3: sessions, terminals and messages — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 3 of
+2026-11-12. Status: **built on branch `phase-3`**, awaiting merge. Phase 3 of
 [the design](../spec.md). Needs phase 1; can run beside
 phase 2.
 
@@ -76,11 +76,21 @@ machines (5). The bridge to outside agents, A2A (later).
   status signal. The comparison and what it does not model are in
   [the decision](../decisions/terminal-library.md). Still not verified: a real
   Claude Code or Codex session replayed through it.
-- **A Rust MCP library.** I assume one exists that is good enough; step 8 starts
-  by confirming it, or writes the small stdio server by hand.
-- **Which clients let an MCP write to the terminal**, which decides whether a
-  hand-driven session can print the status signal itself or the core has to
-  print it on its behalf.
+- **A Rust MCP library.** One exists (`rmcp`, the official SDK). The server
+  was written by hand anyway: it is four stdio methods, and tools mirror core
+  methods whose schemas the method table already has, so a library would add
+  a second set of schema types. Tested against a scripted client, not against
+  Claude Code or Codex themselves.
+- **Which clients let an MCP write to the terminal.** Not settled. A session
+  in a core terminal reports status through OSC 7501; a hand-driven agent
+  reaches `blocked` only through a gate. There is no `session_status` tool,
+  and the core does not print the signal on an agent's behalf yet.
+- **Task tools in the MCP (step 8).** Phase 2 was built in parallel, so the
+  MCP ships `whoami`, `session_label`, `agent_list`, mail, gate and channel
+  tools. A tool that is one core method is one line in
+  `crates/dispatch-core/src/mcp/tools.rs` (`method_tool("task_list",
+  "task.list")`); that is where phase 2's task tools go, once their methods
+  allow the `session` tier.
 - **A session can still read the operator token from disk.** Built in step 7
   and its follow-up: a socket connection has no tier until it presents the
   operator token (`core.auth`, from `operator.token` in the 0700 state
@@ -91,3 +101,50 @@ machines (5). The bridge to outside agents, A2A (later).
   operator token. But a program running as the operator's OS user can read
   `operator.token` itself and act as the operator. Closing that needs a
   sandbox or a separate OS user for sessions, in a later phase.
+
+## What the build decided that this plan did not
+
+- **One holder per terminal**, each its own process and socket, as step 1
+  says (herdr runs one holder for every terminal). The holder only pumps
+  bytes and keeps a 1 MiB tail; all parsing is in the core, so a core update
+  never needs a holder update. The holder protocol only grows. Programs run
+  on a PTY through `portable-pty`, since forking safely needs `unsafe`.
+- **Attach rides the API connection** instead of a separate framed socket:
+  `terminal.attach` answers, then sends `terminal.output` and
+  `terminal.closed` notifications (base64 bytes) on the same connection, so
+  it works over the socket, `connect` and a WebSocket alike. The kernel
+  gained method-started streams for it. Each viewer has its own queue:
+  output waits up to `backlog` bytes (default 4 MiB), then is replaced by
+  one repaint; `window` turns on credit-based flow control. The CLI's
+  `terminal attach` is interactive (raw mode, Ctrl-\ detaches).
+- **Stalled** applies only to a session that says it is working or says
+  nothing. Idle, done, blocked and failed programs are quiet on purpose. The
+  lease is renewed by output, status reports and the session's own calls;
+  `DISPATCH_STALL_AFTER_MS` shrinks the two minutes for tests. Ended sessions
+  are forgotten after a day.
+- **Every terminal is a session** whose id is the terminal's id (`t3`); an
+  MCP agent's id is `<client>-<sid>`. Addresses are
+  `agent:<operator>/<id>`, with the operator's handle taken from `$USER`.
+- **Deny by default** (after the security review): a socket connection has
+  no tier until `core.auth` (operator token, rewritten by each core into
+  `operator.token`, 0600) or `session.auth`. Tiers are `public`, `session`,
+  `operator` and `decide`; the operator holds `decide`. `forbidden` is a new
+  error kind (code -32005, exit 77). Session tokens reach a holder on its
+  stdin and are stored only as hashes.
+- **No client approval gate** for MCP sessions. Reaching the socket already
+  needs the operator token, so the MCP joins as the operator and then acts as
+  its own session. `agent-registration` stays a gate type for the server.
+- **The MCP heartbeats** every quarter of the stall time, so a hand-driven
+  session is present while its MCP process lives.
+- **Mail kept today's rules** for addresses, kinds, choices, one answer per
+  question, participation and channels. Delivery states are `held`,
+  `notified`, `read`, `answered`; `sending` and `pushed` wait for the runner
+  to push into a live agent. Not ported yet: the urgent quota, the ping-pong
+  breaker, muting, wake requests and `run:`/`task:` recipients.
+- **A gate is answered only through the decide tier**; a session's reply to
+  a gate is refused by either method. Answering unblocks the session as
+  `working`. While a session waits on a gate, its terminal's own status
+  reports do not unblock it.
+- **Parents are terminal sessions.** Ending a terminal ends its
+  non-`outlive` children. Children of an MCP agent session are noted to it
+  but not ended when the agent leaves.

@@ -5,7 +5,7 @@ says what the phase builds, the check that says it is done, the small decisions
 it makes, its steps with the test that proves each, what in today's code to read
 first, and what was not verified when the plan was written.
 
-Phase 1 is built. The rest are drafts for Wyat's review. The server and app
+Phase 1 is built; phase 3 is built on its branch. The rest are drafts for Wyat's review. The server and app
 plans move to their own repositories when those exist.
 
 | #   | Phase                         | Plan                                                                                     | Repository        | Needs     |
