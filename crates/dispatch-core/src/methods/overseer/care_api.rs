@@ -1,7 +1,8 @@
 //! Own-machine care, done: sweep this machine's sessions, report each new
 //! stall, wait or finish to the operator once, and nudge a stalled agent.
-//! A report is kept (`overseer.reports`), said in the open conversation
-//! for the person and the agent alike, and sent as `overseer.reported`.
+//! A report is kept (`overseer.reports`), added to the open conversation as
+//! a `report` line (which the agent is given as data, never as Dispatch's
+//! or its person's words), and sent as `overseer.reported`.
 //!
 //! Runs and the Overseer's own turns are left out: the runner reports a
 //! run's outcome on its task, and a turn is the Overseer itself. Nothing is
@@ -75,7 +76,6 @@ fn seen(s: &Value) -> Seen {
         id: text("id").unwrap_or_default(),
         address: text("address").unwrap_or_default(),
         client: text("client"),
-        label: text("label"),
         state: text("state"),
         waiting_on: text("waitingOn"),
         ended_at_ms: s["endedAtMs"].as_i64(),
@@ -142,7 +142,7 @@ fn keep(w: &mut kernel::Write<'_>, plan: &Plan, since: i64) -> Result<Vec<Report
             at_ms,
         };
         if let Some(c) = &open {
-            say(w, &c.id, None, "notice", &r.text, false)?;
+            say(w, &c.id, None, "report", &r.text, false)?;
         }
         w.emit(
             "overseer.reported",

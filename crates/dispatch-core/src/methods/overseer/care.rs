@@ -2,6 +2,11 @@
 //! operator about. A session that stalled, waits on a person, or finished
 //! is reported once; a session that stalls again after it recovered is a
 //! new report. Values in, values out.
+//!
+//! A report's text is fixed wording naming the session by its id, which
+//! the core makes from safe characters. Nothing a session can set (its
+//! label, its status message) goes into it: reports reach the Overseer's
+//! agent, and a session must not be able to speak to it through one.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +17,6 @@ pub struct Seen {
     pub address: String,
     /// The program, such as `claude-code`, when the session says.
     pub client: Option<String>,
-    pub label: Option<String>,
     /// The session's state in one word, when it has one.
     pub state: Option<String>,
     /// The gate it waits on, while blocked by one.
@@ -43,13 +47,6 @@ pub struct Plan {
     pub forget: Vec<String>,
 }
 
-fn name(s: &Seen) -> String {
-    match &s.label {
-        Some(label) => format!("{} (\"{label}\")", s.id),
-        None => s.id.clone(),
-    }
-}
-
 /// What one session calls for, if anything. Ended sessions count only when
 /// they ended after care began (`since_ms`), so a core's first sweep does
 /// not report every session that ever ended.
@@ -60,28 +57,22 @@ fn report_of(s: &Seen, since_ms: i64) -> Option<Report> {
             format!(
                 "Session {} has gone quiet: this machine has not heard from it since its \
                  lease ran out.",
-                name(s)
+                s.id
             ),
             s.client.is_some(),
         ),
-        "blocked" => {
-            let on = s
-                .waiting_on
-                .as_deref()
-                .map_or_else(String::new, |g| format!(" (gate {g})"));
-            (
-                "blocked",
-                format!("Session {} is waiting on a person{on}.", name(s)),
-                false,
-            )
-        }
+        "blocked" => (
+            "blocked",
+            format!("Session {} is waiting on a person.", s.id),
+            false,
+        ),
         "done" => (
             "finished",
-            format!("Session {} says it is done.", name(s)),
+            format!("Session {} says it is done.", s.id),
             false,
         ),
         "ended" if s.ended_at_ms.is_some_and(|at| at >= since_ms) => {
-            ("finished", format!("Session {} ended.", name(s)), false)
+            ("finished", format!("Session {} ended.", s.id), false)
         }
         _ => return None,
     };
@@ -163,7 +154,7 @@ mod tests {
         noticed.insert(one.reports[0].key.clone());
         let two = plan(&[blocked("m-2")], &noticed, 0);
         assert_eq!(two.reports.len(), 1, "another gate is news");
-        assert!(two.reports[0].text.contains("gate m-2"));
+        assert_eq!(two.reports[0].key, "t2:blocked:m-2");
 
         let old = Seen {
             ended_at_ms: Some(5),

@@ -11337,7 +11337,7 @@
                     "minimum": 0
                   },
                   "role": {
-                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, or `notice` (Dispatch telling both of them something).",
+                    "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something), or\n`report` (what care saw of a session, which the agent gets as data).",
                     "type": "string"
                   },
                   "text": {
@@ -25526,7 +25526,7 @@
               },
               "role": {
                 "type": "string",
-                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, or `notice` (Dispatch telling both of them something)."
+                "description": "`user` (the person), `assistant` (the Overseer), `tool`, `error`,\n`system`, `notice` (Dispatch telling both of them something), or\n`report` (what care saw of a session, which the agent gets as data)."
               },
               "text": {
                 "type": "string"
