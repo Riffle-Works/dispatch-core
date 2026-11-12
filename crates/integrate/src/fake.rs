@@ -1,0 +1,257 @@
+//! An in-memory tracker and board for tests: no network, no core.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use crate::engine::{Local, LocalComment, LocalTask, iso};
+use crate::merge::{Values, millis};
+use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
+
+/// A tracker whose issues live in memory, with its own clock: every write
+/// moves `now` on by a second.
+#[derive(Debug)]
+pub struct FakeTracker {
+    pub provider: Provider,
+    pub issues: RefCell<BTreeMap<String, Issue>>,
+    pub comments: RefCell<BTreeMap<String, Vec<Comment>>>,
+    pub now: RefCell<i64>,
+    /// Every call, by name.
+    pub calls: RefCell<Vec<String>>,
+    /// The next call fails with this.
+    pub fail_next: RefCell<Option<TrackerError>>,
+}
+
+impl FakeTracker {
+    pub fn new(provider: Provider, now: i64) -> Self {
+        FakeTracker {
+            provider,
+            issues: RefCell::new(BTreeMap::new()),
+            comments: RefCell::new(BTreeMap::new()),
+            now: RefCell::new(now),
+            calls: RefCell::new(Vec::new()),
+            fail_next: RefCell::new(None),
+        }
+    }
+
+    fn tick(&self) -> String {
+        *self.now.borrow_mut() += 1000;
+        iso(*self.now.borrow())
+    }
+
+    fn call(&self, name: &str) -> Result<()> {
+        self.calls.borrow_mut().push(name.to_owned());
+        self.fail_next.borrow_mut().take().map_or(Ok(()), Err)
+    }
+
+    /// A person edits an issue on the service.
+    pub fn edit(&self, id: &str, field: &str, value: Value) {
+        let at = self.tick();
+        let mut issues = self.issues.borrow_mut();
+        let issue = issues.get_mut(id).expect("an issue");
+        issue.values.insert(field.to_owned(), value);
+        issue.updated_at = at;
+    }
+
+    /// A person opens an issue on the service.
+    pub fn open(&self, values: Values) -> String {
+        let n = self.issues.borrow().len() + 1;
+        let id = format!("i-{n}");
+        let at = self.tick();
+        self.issues.borrow_mut().insert(
+            id.clone(),
+            Issue {
+                id: id.clone(),
+                key: format!("#{n}"),
+                url: format!("https://example.invalid/{n}"),
+                updated_at: at,
+                values,
+                archived: false,
+            },
+        );
+        id
+    }
+
+    pub fn value(&self, id: &str, field: &str) -> Value {
+        self.issues.borrow()[id]
+            .values
+            .get(field)
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
+    /// Someone comments on the service.
+    pub fn add_comment_as(&self, id: &str, body: &str, author: &str) {
+        let mut all = self.comments.borrow_mut();
+        let list = all.entry(id.to_owned()).or_default();
+        list.push(Comment {
+            id: format!("c-{id}-{}", list.len() + 1),
+            body: body.to_owned(),
+            author: author.to_owned(),
+        });
+    }
+
+    pub fn rate_limit_next(&self) {
+        *self.fail_next.borrow_mut() = Some(TrackerError::new(
+            ErrorKind::RateLimit {
+                retry_after_ms: None,
+            },
+            "rate limited",
+        ));
+    }
+}
+
+impl Tracker for FakeTracker {
+    fn provider(&self) -> Provider {
+        self.provider
+    }
+
+    fn changed_since(&self, since: Option<&str>) -> Result<Vec<Issue>> {
+        self.call("changed_since")?;
+        let since = since.and_then(millis).unwrap_or(i64::MIN);
+        Ok(self
+            .issues
+            .borrow()
+            .values()
+            .filter(|i| millis(&i.updated_at).unwrap_or(0) >= since)
+            .cloned()
+            .collect())
+    }
+
+    fn get(&self, ids: &[String]) -> Result<Vec<Issue>> {
+        self.call("get")?;
+        let issues = self.issues.borrow();
+        Ok(ids
+            .iter()
+            .filter_map(|id| issues.get(id).cloned())
+            .collect())
+    }
+
+    fn create(&self, values: &Values) -> Result<Issue> {
+        self.call("create")?;
+        let id = self.open(values.clone());
+        Ok(self.issues.borrow()[&id].clone())
+    }
+
+    fn update(&self, id: &str, values: &Values) -> Result<Issue> {
+        self.call("update")?;
+        let at = self.tick();
+        let mut issues = self.issues.borrow_mut();
+        let issue = issues
+            .get_mut(id)
+            .ok_or_else(|| TrackerError::new(ErrorKind::Api, "no such issue"))?;
+        issue.values.extend(values.clone());
+        issue.updated_at = at;
+        Ok(issue.clone())
+    }
+
+    fn comments(&self, id: &str) -> Result<Vec<Comment>> {
+        self.call("comments")?;
+        Ok(self.comments.borrow().get(id).cloned().unwrap_or_default())
+    }
+
+    fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {
+        self.call("add_comment")?;
+        let mut all = self.comments.borrow_mut();
+        let list = all.entry(id.to_owned()).or_default();
+        let c = Comment {
+            id: format!("c-{id}-{}", list.len() + 1),
+            body: body.to_owned(),
+            author: "sync-bot".into(),
+        };
+        list.push(c.clone());
+        Ok(c)
+    }
+}
+
+/// A board in memory. Writes stamp `updated` from its own clock.
+#[derive(Debug, Default)]
+pub struct FakeBoard {
+    pub tasks: BTreeMap<String, LocalTask>,
+    pub notes: Vec<(String, String)>,
+    pub now: i64,
+}
+
+impl FakeBoard {
+    pub fn new(now: i64) -> Self {
+        FakeBoard {
+            now,
+            ..FakeBoard::default()
+        }
+    }
+
+    fn tick(&mut self) -> String {
+        self.now += 1000;
+        iso(self.now)
+    }
+
+    /// A person edits a task.
+    pub fn edit(&mut self, id: &str, field: &str, value: Value) {
+        let at = self.tick();
+        let task = self.tasks.get_mut(id).expect("a task");
+        task.fields.insert(field.to_owned(), value);
+        task.updated = at;
+    }
+
+    pub fn add(&mut self, id: &str, fields: Values) {
+        let at = self.tick();
+        let mut fields = fields;
+        fields
+            .entry("created".into())
+            .or_insert_with(|| Value::from(at.clone()));
+        self.tasks.insert(
+            id.to_owned(),
+            LocalTask {
+                id: id.to_owned(),
+                fields,
+                updated: at,
+                comments: Vec::new(),
+            },
+        );
+    }
+
+    pub fn value(&self, id: &str, field: &str) -> Value {
+        self.tasks[id]
+            .fields
+            .get(field)
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+}
+
+impl Local for FakeBoard {
+    fn tasks(&mut self) -> std::result::Result<Vec<LocalTask>, String> {
+        Ok(self.tasks.values().cloned().collect())
+    }
+
+    fn create(&mut self, fields: Values) -> std::result::Result<String, String> {
+        let id = format!("t-{}", self.tasks.len() + 1);
+        self.add(&id, fields);
+        Ok(id)
+    }
+
+    fn set(&mut self, id: &str, fields: Values) -> std::result::Result<(), String> {
+        let at = self.tick();
+        let task = self.tasks.get_mut(id).ok_or("no task")?;
+        task.fields.extend(fields);
+        task.updated = at;
+        Ok(())
+    }
+
+    fn comment(&mut self, id: &str, text: &str, external: &str) -> std::result::Result<(), String> {
+        let task = self.tasks.get_mut(id).ok_or("no task")?;
+        let key = format!("{id}/{}", task.comments.len() + 1);
+        task.comments.push(LocalComment {
+            key,
+            text: text.to_owned(),
+            external: Some(external.to_owned()),
+        });
+        Ok(())
+    }
+
+    fn note(&mut self, id: &str, text: &str) -> std::result::Result<(), String> {
+        self.notes.push((id.to_owned(), text.to_owned()));
+        Ok(())
+    }
+}

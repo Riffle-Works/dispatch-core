@@ -345,6 +345,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "integrate"
+version = "0.1.0"
+dependencies = [
+ "home",
+ "integrate",
+ "schemars",
+ "serde",
+ "serde_json",
+ "time",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

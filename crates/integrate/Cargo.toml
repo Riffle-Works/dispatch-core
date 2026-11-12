@@ -1,0 +1,26 @@
+[package]
+name = "integrate"
+description = "Keeps the board in step with Linear and GitHub Issues; pull requests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+# An in-memory tracker for other crates' tests.
+fake = []
+
+[dependencies]
+home = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+integrate = { path = ".", features = ["fake"] }

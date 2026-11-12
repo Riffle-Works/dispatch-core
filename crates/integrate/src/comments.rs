@@ -1,0 +1,65 @@
+//! Carrying comments between a task and its issue. Appends are never
+//! edited in Dispatch, so a comment is copied once each way and later edits
+//! on the service are not followed.
+
+use std::collections::BTreeMap;
+
+use crate::engine::{Halt, Local, Pass, Summary};
+use crate::tracker::Tracker;
+
+impl<L: Local, T: Tracker> Pass<'_, L, T> {
+    /// Carry comments across: a remote comment not seen before becomes a
+    /// task comment; a task comment that came from nowhere is posted.
+    pub(crate) fn comments(&mut self, s: &mut Summary) -> Result<(), Halt> {
+        let provider = self.tracker.provider().word();
+        for task in self.tasks(s)? {
+            let Some(issue) = self.linked(&task).map(str::to_owned) else {
+                continue;
+            };
+            let remote = match self.tracker.comments(&issue) {
+                Ok(c) => c,
+                Err(e) => {
+                    self.failed(s, &format!("comments of {issue}"), &e)?;
+                    continue;
+                }
+            };
+            let posted: BTreeMap<&String, &String> =
+                self.state.comments.iter().map(|(r, l)| (l, r)).collect();
+            let mut to_post = Vec::new();
+            for c in &task.comments {
+                if c.external.is_none() && !posted.contains_key(&c.key) {
+                    to_post.push(c.clone());
+                }
+            }
+            let fresh: Vec<_> = remote
+                .iter()
+                .filter(|c| !self.state.comments.contains_key(&c.id))
+                .collect();
+            for c in fresh {
+                let text = format!("{}: {}", c.author, c.body);
+                match self
+                    .local
+                    .comment(&task.id, &text, &format!("{provider}-comment:{}", c.id))
+                {
+                    Ok(()) => {
+                        self.state
+                            .comments
+                            .insert(c.id.clone(), format!("{}/pulled", task.id));
+                        s.comments_pulled += 1;
+                    }
+                    Err(e) => s.errors.push(e),
+                }
+            }
+            for c in to_post {
+                match self.tracker.add_comment(&issue, &c.text) {
+                    Ok(made) => {
+                        self.state.comments.insert(made.id, c.key.clone());
+                        s.comments_pushed += 1;
+                    }
+                    Err(e) => self.failed(s, &format!("comment on {issue}"), &e)?,
+                }
+            }
+        }
+        Ok(())
+    }
+}
