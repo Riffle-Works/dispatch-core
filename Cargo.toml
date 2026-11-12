@@ -13,6 +13,7 @@ members = [
     "crates/memory",
     "crates/integrate",
     "crates/runner",
+    "crates/planning",
     "crates/dispatch-core",
 ]
 
@@ -39,6 +40,7 @@ memory = { path = "crates/memory" }
 integrate = { path = "crates/integrate" }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 runner = { path = "crates/runner" }
+planning = { path = "crates/planning" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
