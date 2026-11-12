@@ -7468,8 +7468,8 @@
     },
     {
       "name": "machine.add",
-      "summary": "Add one of your other machines.",
-      "description": "Add one of your other machines.\n\nIts core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout.",
+      "summary": "Add one of your other machines, or a Dispatch server.",
+      "description": "Add one of your other machines, or a Dispatch server.\n\nA core is reached through a pipe: SSH to `--target`, or any `--command` that carries stdin and stdout. A server (`--server <https url>`) is reached over a WebSocket, signed in with the token `server login` keeps.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -7507,6 +7507,17 @@
           }
         },
         {
+          "name": "server",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Dispatch server's address, such as `https://app.dispatch.foo`,\nreached over a WebSocket with the token `server login` keeps. Use\ninstead of `target`."
+          }
+        },
+        {
           "name": "install",
           "required": false,
           "schema": {
@@ -7529,7 +7540,14 @@
               "items": {
                 "type": "string"
               },
-              "description": "The program run to reach its core; its stdin and stdout carry the API."
+              "description": "The program run to reach its core; its stdin and stdout carry the API.\nEmpty for a server."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Dispatch server's address, when the machine is one."
             },
             "addedAtMs": {
               "type": "integer",
@@ -7565,7 +7583,46 @@
                     "string",
                     "null"
                   ],
-                  "description": "The machine id its core reported when last up."
+                  "description": "The machine id its core reported when last up. Never a server's."
+                },
+                "teams": {
+                  "type": "array",
+                  "items": {
+                    "description": "A team held back on a server, as `machine list` shows it.",
+                    "type": "object",
+                    "properties": {
+                      "team": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "description": "`paused` (the team's hosted service waits for payment) or `refused`\n(the server will not take this device's changes for it).",
+                        "type": "string"
+                      },
+                      "why": {
+                        "description": "Why, as the server's answers say.",
+                        "type": "string"
+                      },
+                      "retryAtMs": {
+                        "description": "When its projects are tried again, in milliseconds since the epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "tries": {
+                        "description": "Refusals in a row.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "team",
+                      "state",
+                      "why",
+                      "retryAtMs",
+                      "tries"
+                    ]
+                  },
+                  "description": "Teams a server is holding back: paused for payment, or refusing\nthis device. Their projects wait; the rest go on."
                 }
               },
               "required": [
@@ -7645,11 +7702,18 @@
                     "type": "string"
                   },
                   "command": {
-                    "description": "The program run to reach its core; its stdin and stdout carry the API.",
+                    "description": "The program run to reach its core; its stdin and stdout carry the API.\nEmpty for a server.",
                     "type": "array",
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "server": {
+                    "description": "The Dispatch server's address, when the machine is one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "addedAtMs": {
                     "type": "integer",
@@ -7682,11 +7746,50 @@
                         "minimum": 0
                       },
                       "machineId": {
-                        "description": "The machine id its core reported when last up.",
+                        "description": "The machine id its core reported when last up. Never a server's.",
                         "type": [
                           "string",
                           "null"
                         ]
+                      },
+                      "teams": {
+                        "description": "Teams a server is holding back: paused for payment, or refusing\nthis device. Their projects wait; the rest go on.",
+                        "type": "array",
+                        "items": {
+                          "description": "A team held back on a server, as `machine list` shows it.",
+                          "type": "object",
+                          "properties": {
+                            "team": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "description": "`paused` (the team's hosted service waits for payment) or `refused`\n(the server will not take this device's changes for it).",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why, as the server's answers say.",
+                              "type": "string"
+                            },
+                            "retryAtMs": {
+                              "description": "When its projects are tried again, in milliseconds since the epoch.",
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "tries": {
+                              "description": "Refusals in a row.",
+                              "type": "integer",
+                              "format": "uint32",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "team",
+                            "state",
+                            "why",
+                            "retryAtMs",
+                            "tries"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -20071,6 +20174,149 @@
       }
     },
     {
+      "name": "team.depart",
+      "summary": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
+      "description": "Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.",
+      "paramStructure": "by-name",
+      "x-access": "decide",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "device",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "choice",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`approve` removes the device from the team's key; `deny` keeps it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "device": {
+              "type": "string",
+              "description": "The key device's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name on the team's list."
+            },
+            "why": {
+              "type": "string",
+              "description": "What the server said: `member.removed` or `device.revoked`."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "state": {
+              "type": "string",
+              "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+            }
+          },
+          "required": [
+            "team",
+            "device",
+            "name",
+            "why",
+            "atMs",
+            "state"
+          ],
+          "description": "A device a server says has left a team, waiting on the operator.",
+          "title": "Departure"
+        }
+      }
+    },
+    {
+      "name": "team.departures",
+      "summary": "Devices a server says have left a team, and what was decided.",
+      "description": "Devices a server says have left a team, and what was decided.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "team",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "departures": {
+              "type": "array",
+              "items": {
+                "description": "A device a server says has left a team, waiting on the operator.",
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "device": {
+                    "description": "The key device's id.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Its name on the team's list.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "What the server said: `member.removed` or `device.revoked`.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "state": {
+                    "description": "`asked`, `removed`, `kept` (denied) or `failed`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "team",
+                  "device",
+                  "name",
+                  "why",
+                  "atMs",
+                  "state"
+                ]
+              }
+            }
+          },
+          "required": [
+            "departures"
+          ],
+          "title": "Departures"
+        }
+      }
+    },
+    {
       "name": "team.devices",
       "summary": "The team's devices, checked against the signed list.",
       "description": "The team's devices, checked against the signed list.",
@@ -20112,6 +20358,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -20383,6 +20651,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -20582,6 +20872,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -20651,6 +20963,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -25731,6 +26065,50 @@
           "rev"
         ],
         "title": "TaskRemovedEvent"
+      }
+    },
+    {
+      "name": "team.departure",
+      "summary": "A server says a device left a team. Nothing changes until the operator decides.",
+      "description": "A server says a device left a team. Nothing changes until the operator decides.",
+      "apply": "Ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "team": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string",
+            "description": "The key device's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name on the team's list."
+          },
+          "why": {
+            "type": "string",
+            "description": "What the server said: `member.removed` or `device.revoked`."
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+          }
+        },
+        "required": [
+          "team",
+          "device",
+          "name",
+          "why",
+          "atMs",
+          "state"
+        ],
+        "description": "A device a server says has left a team, waiting on the operator.",
+        "title": "Departure"
       }
     },
     {

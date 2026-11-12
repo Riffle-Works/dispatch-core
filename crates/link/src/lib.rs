@@ -48,7 +48,8 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Doc { .. }
         | Command::Memory { .. }
         | Command::Syncer { .. }
-        | Command::Lead { .. } => "",
+        | Command::Lead { .. }
+        | Command::Clear { .. } => "",
         Command::AsLead { command, .. } => task_of(command),
     }
 }

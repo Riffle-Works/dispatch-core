@@ -5,9 +5,13 @@
 //! is that machine up to date and sends its outbox. Method handlers, which
 //! are synchronous, reach a worker through [`Links`].
 
+pub mod hold;
+mod line;
 pub mod outbox;
 mod pipe;
+mod plain;
 mod sealed;
+pub mod server;
 pub mod worker;
 
 use std::collections::BTreeMap;
@@ -19,7 +23,7 @@ use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
 use crate::homes::Homes;
@@ -38,9 +42,13 @@ pub struct Status {
     pub error: Option<String>,
     /// Reconnect attempts since it was last up.
     pub attempts: u32,
-    /// The machine id its core reported when last up.
+    /// The machine id its core reported when last up. Never a server's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine_id: Option<String>,
+    /// Teams a server is holding back: paused for payment, or refusing
+    /// this device. Their projects wait; the rest go on.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub teams: Vec<hold::TeamHold>,
 }
 
 impl Status {
@@ -51,6 +59,7 @@ impl Status {
             error,
             attempts,
             machine_id: None,
+            teams: Vec::new(),
         }
     }
 }
@@ -99,6 +108,10 @@ pub struct Links {
     tx: mpsc::UnboundedSender<Msg>,
     rx: Mutex<Option<mpsc::UnboundedReceiver<Msg>>>,
     status: Mutex<BTreeMap<String, Status>>,
+    /// The machines that are Dispatch servers, by name, with their address.
+    servers: Mutex<BTreeMap<String, String>>,
+    /// Each machine's held teams, by team.
+    holds: Mutex<BTreeMap<String, BTreeMap<String, hold::TeamHold>>>,
 }
 
 impl Links {
@@ -111,6 +124,8 @@ impl Links {
             tx,
             rx: Mutex::new(Some(rx)),
             status: Mutex::new(BTreeMap::new()),
+            servers: Mutex::new(BTreeMap::new()),
+            holds: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -161,24 +176,87 @@ impl Links {
         })?
     }
 
+    /// Prove to `machine`, when it is a Dispatch server, which key device
+    /// this core's connection holds, so the server can name the device when
+    /// its member is removed. A core home has no such method: nothing to do.
+    pub fn prove(&self, machine: &str) -> Result<(), RpcError> {
+        let challenge = match self.call(machine, "link.challenge", Value::Object(Map::new())) {
+            Err(e) if e.kind == ErrorKind::MethodNotFound => return Ok(()),
+            other => other?,
+        };
+        let proof = server::proof(&challenge, &*self.secrets.device()?)?;
+        self.call(machine, "link.prove", proof).map(|_| ())
+    }
+
     pub fn status(&self, machine: &str) -> Status {
-        self.status
+        let mut status = self
+            .status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(machine)
             .cloned()
-            .unwrap_or_else(|| Status::new("connecting", None, 0))
+            .unwrap_or_else(|| Status::new("connecting", None, 0));
+        status.teams = self.holds(machine).into_values().collect();
+        status
     }
 
-    /// The name this core gives the machine whose id is `id`, if it has
-    /// reached it.
+    /// The teams `machine` is holding back, by team.
+    pub fn holds(&self, machine: &str) -> BTreeMap<String, hold::TeamHold> {
+        self.holds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(machine)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Hold `team` back on `machine`, or (`None`) let it go on.
+    fn set_hold(&self, machine: &str, team: &str, hold: Option<hold::TeamHold>) {
+        let mut holds = self
+            .holds
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let teams = holds.entry(machine.to_owned()).or_default();
+        match hold {
+            Some(hold) => teams.insert(team.to_owned(), hold),
+            None => teams.remove(team),
+        };
+    }
+
+    /// The name this core gives the core whose machine id is `id`, if it
+    /// has reached it. A server is never one: it could claim any id.
     pub fn machine_with_id(&self, id: &str) -> Option<String> {
+        let servers = self.servers();
         self.status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .find(|(_, s)| s.machine_id.as_deref() == Some(id))
+            .find(|(name, s)| s.machine_id.as_deref() == Some(id) && !servers.contains_key(*name))
             .map(|(name, _)| name.clone())
+    }
+
+    /// The machines that are Dispatch servers: name to address.
+    pub fn servers(&self) -> BTreeMap<String, String> {
+        self.servers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The name of the machine that is the server at `address`.
+    pub fn machine_for_server(&self, address: &str) -> Option<String> {
+        let address = address.trim_end_matches('/');
+        self.servers()
+            .into_iter()
+            .find(|(_, url)| url == address)
+            .map(|(name, _)| name)
+    }
+
+    fn set_servers(&self, servers: BTreeMap<String, String>) {
+        *self
+            .servers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = servers;
     }
 
     fn set_status(&self, machine: &str, status: Status) {

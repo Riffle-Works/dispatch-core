@@ -2,6 +2,7 @@
 //! the device list, removing a device, recovering with the phrase, and
 //! sharing a project into the team.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use kernel::methods::{Ctx, MethodTable, method};
@@ -24,12 +25,25 @@ use crate::homes::Homes;
 use crate::links::Links;
 use crate::methods::project;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "team/0002-member",
-    sql: "CREATE TABLE teams (id TEXT PRIMARY KEY, machine TEXT NOT NULL, joined_ms INTEGER NOT NULL);
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "team/0002-member",
+        sql: "CREATE TABLE teams (id TEXT PRIMARY KEY, machine TEXT NOT NULL, joined_ms INTEGER NOT NULL);
           ALTER TABLE projects ADD COLUMN team TEXT;
           ALTER TABLE projects ADD COLUMN newer_rules INTEGER;",
-}];
+    },
+    // What a server's clear line last said of each key device.
+    Migration {
+        id: "team/0003-presence",
+        sql: "CREATE TABLE team_presence (
+                  team TEXT NOT NULL,
+                  device TEXT NOT NULL,
+                  state TEXT NOT NULL,
+                  since_ms INTEGER NOT NULL,
+                  PRIMARY KEY (team, device)
+              );",
+    },
+];
 
 /// What a member method needs.
 #[derive(Debug, Clone)]
@@ -128,14 +142,19 @@ impl Member {
     }
 }
 
-fn record_team(ctx: &Ctx<'_>, team: &str, machine: &str) -> Result<(), RpcError> {
+/// Remember which machine hosts `team`, and prove to it (when it is a
+/// Dispatch server) which key device this core holds. A failed proof does
+/// not undo the step before it: the link proves again each time it opens.
+fn record_team(member: &Member, ctx: &Ctx<'_>, team: &str, machine: &str) -> Result<(), RpcError> {
     ctx.kernel.write(|w| {
         w.conn().execute(
             "INSERT OR REPLACE INTO teams (id, machine, joined_ms) VALUES (?1, ?2, ?3)",
             (team, machine, kernel::now_ms()),
         )?;
         Ok(())
-    })
+    })?;
+    let _ = member.links.prove(machine);
+    Ok(())
 }
 
 // ---- params and results ----
@@ -197,6 +216,36 @@ struct Device {
     name: String,
     /// This device.
     me: bool,
+    /// What the hosting server last saw of it, when the team is on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presence: Option<Presence>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Presence {
+    /// `connected` or `silent`.
+    state: String,
+    /// Since when, in milliseconds since the Unix epoch.
+    since_ms: i64,
+}
+
+/// What a server's clear line last said of each of `team`'s devices.
+fn presence(ctx: &Ctx<'_>, team: &str) -> Result<BTreeMap<String, Presence>, RpcError> {
+    ctx.kernel.read(|conn| {
+        let mut stmt =
+            conn.prepare("SELECT device, state, since_ms FROM team_presence WHERE team = ?1")?;
+        let rows = stmt.query_map([team], |r| {
+            Ok((
+                r.get(0)?,
+                Presence {
+                    state: r.get(1)?,
+                    since_ms: r.get(2)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<Result<BTreeMap<String, Presence>, _>>()?)
+    })
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -237,6 +286,7 @@ fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, Rpc
     let machine = Member::machine_of(ctx, team)?;
     let list = member.roster(&machine, team)?;
     let me = member.secrets.device()?.id();
+    let mut seen = presence(ctx, team)?;
     let devices = list
         .devices
         .values()
@@ -245,6 +295,7 @@ fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, Rpc
             id: d.id.clone(),
             name: d.name.clone(),
             me: d.id == me,
+            presence: seen.remove(&d.id),
         })
         .collect();
     Ok(DeviceList {
@@ -272,7 +323,7 @@ fn found(member: &Member, ctx: &Ctx<'_>, p: &FoundParams) -> Result<Founded, Rpc
     let key = TeamKey::generate();
     member.share_key(&p.machine, &list, 0, &key, &me)?;
     member.secrets.put_team_key(&team, 0, &key)?;
-    record_team(ctx, &team, &p.machine)?;
+    record_team(member, ctx, &team, &p.machine)?;
     Ok(Founded {
         team,
         recovery_phrase: phrase.to_string(),
@@ -305,10 +356,13 @@ fn invite(member: &Member, ctx: &Ctx<'_>, p: &InviteParams) -> Result<Invited, R
     let params =
         json!({ "team": p.team, "id": secret.id(), "sealed": sealed, "expiresMs": expires_ms });
     member.links.call(&machine, "team.putInvite", params)?;
+    // A server is named by its address, which a joining core matches
+    // against its own machines; a core by the id it reported.
     let home = member
         .links
-        .status(&machine)
-        .machine_id
+        .servers()
+        .remove(&machine)
+        .or_else(|| member.links.status(&machine).machine_id)
         .unwrap_or_else(|| machine.clone());
     Ok(Invited {
         link: secret.link(&p.team, &home),
@@ -316,12 +370,37 @@ fn invite(member: &Member, ctx: &Ctx<'_>, p: &InviteParams) -> Result<Invited, R
     })
 }
 
+/// Where an invite link says the team is hosted. The two kinds are told
+/// apart by form and resolved separately, so a core reporting a server's
+/// address as its id is never taken for that server, nor a server for a core.
+#[derive(Debug, PartialEq)]
+enum Home<'a> {
+    /// A Dispatch server, by its `http(s)://` address.
+    Server(&'a str),
+    /// A core, by the machine id it reported.
+    Core(&'a str),
+}
+
+impl Home<'_> {
+    fn of(home: &str) -> Home<'_> {
+        if home.starts_with("https://") || home.starts_with("http://") {
+            Home::Server(home)
+        } else {
+            Home::Core(home)
+        }
+    }
+}
+
 fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, RpcError> {
     let (team, home, secret) =
         InviteSecret::parse(&p.link).map_err(|e| RpcError::invalid_params(e.0))?;
     let machine = match &p.machine {
         Some(machine) => machine.clone(),
-        None => member.links.machine_with_id(&home).ok_or_else(|| {
+        None => match Home::of(&home) {
+            Home::Server(address) => member.links.machine_for_server(address),
+            Home::Core(id) => member.links.machine_with_id(id),
+        }
+        .ok_or_else(|| {
             RpcError::not_found(format!(
                 "this core cannot reach the machine hosting the team ({home})"
             ))
@@ -353,28 +432,48 @@ fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, Rp
             &TeamKey::from_bytes(bytes),
         )?;
     }
-    record_team(ctx, &team, &machine)?;
+    record_team(member, ctx, &team, &machine)?;
     devices(member, ctx, &team)
 }
 
 fn remove(member: &Member, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<DeviceList, RpcError> {
-    let machine = Member::machine_of(ctx, &p.team)?;
+    if !remove_device(member, ctx, &p.team, &p.device)? {
+        return Err(RpcError::not_found(format!(
+            "device `{}` is not on team `{}`'s list",
+            p.device, p.team
+        )));
+    }
+    devices(member, ctx, &p.team)
+}
+
+/// Take `device` off `team`'s list and start a new epoch without it.
+/// Returns false, changing nothing, when it is not on the list.
+pub fn remove_device(
+    member: &Member,
+    ctx: &Ctx<'_>,
+    team: &str,
+    device: &str,
+) -> Result<bool, RpcError> {
+    let machine = Member::machine_of(ctx, team)?;
     let me = member.secrets.device()?;
-    let list = member.roster(&machine, &p.team)?;
+    let list = member.roster(&machine, team)?;
+    if list.device(device).is_none() {
+        return Ok(false);
+    }
     member.append(
         &machine,
-        &p.team,
+        team,
         &list,
         Body::Remove {
-            device: p.device.clone(),
+            device: device.to_owned(),
         },
         &me,
     )?;
-    let list = member.roster(&machine, &p.team)?;
+    let list = member.roster(&machine, team)?;
     let key = TeamKey::generate();
     member.share_key(&machine, &list, list.epoch, &key, &me)?;
-    member.secrets.put_team_key(&p.team, list.epoch, &key)?;
-    devices(member, ctx, &p.team)
+    member.secrets.put_team_key(team, list.epoch, &key)?;
+    Ok(true)
 }
 
 fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceList, RpcError> {
@@ -399,7 +498,7 @@ fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceLi
         },
         &recovery_keys,
     )?;
-    record_team(ctx, &p.team, &p.machine)?;
+    record_team(member, ctx, &p.team, &p.machine)?;
     devices(member, ctx, &p.team)
 }
 
@@ -527,4 +626,22 @@ pub fn register(table: &mut MethodTable, member: &Member) {
         .positional(&["project"])
         .cli_fills(&["project"]),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Home;
+
+    #[test]
+    fn an_invites_home_is_a_server_address_or_a_core_id_never_both() {
+        assert_eq!(
+            Home::of("https://app.dispatch.foo"),
+            Home::Server("https://app.dispatch.foo")
+        );
+        assert_eq!(
+            Home::of("http://127.0.0.1:9"),
+            Home::Server("http://127.0.0.1:9")
+        );
+        assert_eq!(Home::of("m-0a1b2c"), Home::Core("m-0a1b2c"));
+    }
 }

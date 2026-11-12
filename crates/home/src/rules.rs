@@ -179,6 +179,11 @@ pub enum Command {
         core: String,
         command: Box<Command>,
     },
+    /// A fact a server wrote in the clear into a sealed project's line
+    /// (`{"clear": …}`). It keeps its place in the log and changes nothing.
+    Clear {
+        fact: Value,
+    },
 }
 
 /// Why a command was refused.
@@ -401,6 +406,7 @@ impl Step<'_> {
                     self.run(command)
                 }
             }
+            Command::Clear { .. } => applied(head(self.stamp)),
             Command::Syncer { core, previous } => crate::shared::syncer(
                 self.board,
                 self.stamp,

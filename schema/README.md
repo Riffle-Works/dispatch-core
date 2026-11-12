@@ -102,6 +102,7 @@ phases add rows, never a second mechanism.
 | `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
 | `task.created` | `project`, `id`, `rev`, `actor`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |
 | `task.removed` | `project`, `id`, `rev` | Remove task {project, id}. |
+| `team.departure` | `team`, `device`, `name`, `why`, `atMs`, `state` | Ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it. |
 | `terminal.changed` | `terminal` | Replace the terminal whose `id` matches with `terminal`. |
 | `terminal.ended` | `terminal` | Replace the terminal whose `id` matches with `terminal`. |
 | `terminal.removed` | `id` | Remove the terminal whose `id` matches from `terminals`. |

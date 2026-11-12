@@ -24,8 +24,17 @@ fn json_err(e: &serde_json::Error) -> RpcError {
     RpcError::internal(format!("outbox: {e}"))
 }
 
+/// The prefix of the ids a sealed line's clear entries are kept under
+/// (`clear:<n>`), so none can stand for a device's change.
+pub const CLEAR_CID: &str = "clear:";
+
 /// Queue a change for `project`'s home.
 pub fn queue(conn: &Connection, project: &str, queued: &Queued) -> Result<(), RpcError> {
+    if queued.cid.starts_with(CLEAR_CID) {
+        return Err(RpcError::invalid_params(format!(
+            "a change's id may not start with `{CLEAR_CID}`"
+        )));
+    }
     let command = serde_json::to_string(&queued.command).map_err(|e| json_err(&e))?;
     conn.execute(
         "INSERT INTO outbox (project, cid, actor, at_ms, command) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -77,4 +86,24 @@ pub fn queued(conn: &Connection, project: &str) -> Result<Vec<Queued>, RpcError>
 pub fn done(conn: &Connection, seq: i64) -> Result<(), RpcError> {
     conn.execute("DELETE FROM outbox WHERE seq = ?1", [seq])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_under_a_clear_id_is_never_queued() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0].sql).unwrap();
+        let change = |cid: &str| Queued {
+            cid: cid.into(),
+            actor: "human:alice".into(),
+            at_ms: 1,
+            command: home::Command::Remove { id: "t-1".into() },
+        };
+        assert!(queue(&conn, "p", &change("clear:3")).is_err());
+        queue(&conn, "p", &change("c-1")).unwrap();
+        assert_eq!(queued(&conn, "p").unwrap().len(), 1);
+    }
 }

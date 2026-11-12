@@ -183,25 +183,9 @@ pub async fn pull(
             return Ok(());
         }
         for entry in entries {
-            let sealed: Sealed = serde_json::from_value(entry.command.clone())
-                .map_err(|e| RpcError::internal(format!("entry: {e}")))?;
-            let plain =
-                open_sealed(pipe, secrets, &me, list, project, &sealed, entry.at_ms).await?;
-            let payload: Payload = serde_json::from_slice(&plain)
-                .map_err(|e| RpcError::internal(format!("payload: {e}")))?;
-            if payload.rules > HomeRules::VERSION {
-                mark_newer(kernel, &project.local, payload.rules)?;
-                return Err(RpcError::new(
-                    ErrorKind::Incompatible,
-                    "this project has changes from newer rules",
-                ));
-            }
-            let opened = Entry {
-                n: entry.n,
-                cid: payload.cid,
-                at_ms: entry.at_ms,
-                actor: payload.actor,
-                command: payload.command,
+            let opened = match clear_fact(&entry) {
+                Some(kept) => kept,
+                None => open_entry(pipe, secrets, &me, list, project, kernel, &entry).await?,
             };
             apply(kernel, homes, &project.local, &opened)?;
             if entry.n.is_multiple_of(SNAPSHOT_EVERY) {
@@ -209,6 +193,62 @@ pub async fn pull(
             }
         }
     }
+}
+
+/// An inert entry holding position `entry.n`: a `Clear` that changes
+/// nothing, under an id (`clear:<n>`) and actor (`server`) made here, never
+/// the home's, so it can neither settle a device's change nor name a member.
+fn inert(entry: &Entry, fact: Value) -> Entry {
+    Entry {
+        n: entry.n,
+        cid: format!("{}{}", outbox::CLEAR_CID, entry.n),
+        at_ms: entry.at_ms,
+        actor: "server".into(),
+        command: serde_json::to_value(Command::Clear { fact }).unwrap_or(Value::Null),
+    }
+}
+
+/// A fact the server wrote in the clear (`{"clear": …}`) rather than a
+/// sealed change: kept in its place as an inert entry, never opened.
+fn clear_fact(entry: &Entry) -> Option<Entry> {
+    let fact = entry.command.as_object()?.get("clear")?;
+    Some(inert(entry, fact.clone()))
+}
+
+/// Open one sealed entry into the change it carries.
+async fn open_entry(
+    pipe: &mut Pipe,
+    secrets: &Secrets,
+    me: &DeviceKeys,
+    list: &Roster,
+    project: &SealedProject,
+    kernel: &Kernel,
+    entry: &Entry,
+) -> Result<Entry, RpcError> {
+    let sealed: Sealed = serde_json::from_value(entry.command.clone())
+        .map_err(|e| RpcError::internal(format!("entry: {e}")))?;
+    let plain = open_sealed(pipe, secrets, me, list, project, &sealed, entry.at_ms).await?;
+    let payload: Payload =
+        serde_json::from_slice(&plain).map_err(|e| RpcError::internal(format!("payload: {e}")))?;
+    if payload.rules > HomeRules::VERSION {
+        mark_newer(kernel, &project.local, payload.rules)?;
+        return Err(RpcError::new(
+            ErrorKind::Incompatible,
+            "this project has changes from newer rules",
+        ));
+    }
+    // Only a server's clear entry is a `Clear`, under a `clear:` id; a
+    // sealed change claiming either is kept inert in its place.
+    if payload.cid.starts_with(outbox::CLEAR_CID) || payload.command["type"] == "clear" {
+        return Ok(inert(entry, Value::Null));
+    }
+    Ok(Entry {
+        n: entry.n,
+        cid: payload.cid,
+        at_ms: entry.at_ms,
+        actor: payload.actor,
+        command: payload.command,
+    })
 }
 
 fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(), RpcError> {
@@ -372,4 +412,59 @@ pub async fn sync(
         )
         .map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clear_entry_is_kept_unopened_under_an_id_and_actor_made_here() {
+        let entry = Entry {
+            n: 7,
+            cid: "fact-1".into(),
+            at_ms: 5,
+            actor: "server".into(),
+            command: json!({ "clear": { "kind": "device.silent", "devices": ["k1"] } }),
+        };
+        let kept = clear_fact(&entry).unwrap();
+        assert_eq!((kept.n, kept.cid.as_str()), (7, "clear:7"));
+        let command: Command = serde_json::from_value(kept.command).unwrap();
+        assert_eq!(
+            command,
+            Command::Clear {
+                fact: json!({ "kind": "device.silent", "devices": ["k1"] })
+            }
+        );
+        let sealed = Entry {
+            command: json!({ "header": {}, "nonce": "", "ct": "", "sig": "" }),
+            ..entry
+        };
+        assert!(clear_fact(&sealed).is_none());
+    }
+
+    #[test]
+    fn a_home_written_clear_entry_cannot_settle_a_change_or_touch_the_board() {
+        use sequence::Sequencer;
+        let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+        let create = Command::Create {
+            id: "t-1".into(),
+            fields: serde_json::from_value(json!({ "title": "A" })).unwrap(),
+        };
+        log.submit("c-1", "human:alice", 1, &create).unwrap();
+        let before = log.state().clone();
+        // The home reuses a pending change's id and names a member.
+        let forged = Entry {
+            n: 2,
+            cid: "c-pending".into(),
+            at_ms: 2,
+            actor: "human:alice".into(),
+            command: json!({ "clear": { "type": "remove", "id": "t-1" } }),
+        };
+        log.append(&clear_fact(&forged).unwrap()).unwrap();
+        assert_eq!(log.ack_of("c-pending").unwrap(), None, "nothing settled");
+        assert_eq!(log.state(), &before, "the board is untouched");
+        assert_eq!(log.last(), 2);
+        log.check_replay().unwrap();
+    }
 }

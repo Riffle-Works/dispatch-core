@@ -5,20 +5,20 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use home::{Ack, Command};
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
-use link::{Queued, backoff, refusal_note};
-use sequence::{Entry, Snapshot};
+use link::backoff;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use super::hold::hold;
 use super::pipe::Pipe;
-use super::{Links, Msg, Status, outbox};
+use super::plain;
+use super::server::Reach;
+use super::{Links, Msg, Status};
 use crate::homes::Homes;
-use crate::methods::task::board::emit;
 
 /// How often a quiet link checks its home for news.
 const POLL: Duration = Duration::from_secs(1);
@@ -40,9 +40,9 @@ pub struct LinkRefused {
     pub note: String,
 }
 
-/// A running worker: the command it was started with, its inbox, its task.
+/// A running worker: how it reaches its machine, its inbox, its task.
 struct Worker {
-    argv: Vec<String>,
+    reach: Reach,
     tx: mpsc::UnboundedSender<Msg>,
     handle: JoinHandle<()>,
 }
@@ -66,18 +66,27 @@ pub async fn supervise(
                     Ok(rows.collect::<Result<Vec<_>, _>>()?)
                 })
                 .unwrap_or_default();
-            let wanted: BTreeMap<String, Vec<String>> = machines
+            let wanted: BTreeMap<String, Reach> = machines
                 .into_iter()
-                .filter_map(|(name, cmd)| Some((name, serde_json::from_str(&cmd).ok()?)))
+                .filter_map(|(name, cmd)| Some((name, Reach::parse(&cmd)?)))
                 .collect();
+            links.set_servers(
+                wanted
+                    .iter()
+                    .filter_map(|(name, reach)| match reach {
+                        Reach::Server { server } => Some((name.clone(), server.clone())),
+                        Reach::Command(_) => None,
+                    })
+                    .collect(),
+            );
             workers.retain(|name, worker| {
-                let keep = wanted.get(name) == Some(&worker.argv);
+                let keep = wanted.get(name) == Some(&worker.reach);
                 if !keep {
                     worker.handle.abort();
                 }
                 keep
             });
-            for (name, argv) in wanted {
+            for (name, reach) in wanted {
                 if workers.contains_key(&name) {
                     continue;
                 }
@@ -87,10 +96,10 @@ pub async fn supervise(
                     kernel.clone(),
                     homes.clone(),
                     name.clone(),
-                    argv.clone(),
+                    reach.clone(),
                     wrx,
                 ));
-                workers.insert(name, Worker { argv, tx, handle });
+                workers.insert(name, Worker { reach, tx, handle });
             }
             refresh = false;
         }
@@ -122,44 +131,49 @@ fn unavailable(machine: &str, status: &Status) -> RpcError {
     .hint("Run `dispatch-core machine list`.")
 }
 
+/// Wait `wait`, answering calls with why the machine is unreachable.
+/// Returns false when the core is stopping.
+async fn wait_out(
+    rx: &mut mpsc::UnboundedReceiver<Msg>,
+    machine: &str,
+    status: &Status,
+    wait: Duration,
+) -> bool {
+    let sleep = tokio::time::sleep(wait);
+    tokio::pin!(sleep);
+    loop {
+        tokio::select! {
+            () = &mut sleep => return true,
+            msg = rx.recv() => match msg {
+                None => return false,
+                Some(Msg::Call { reply, .. }) => {
+                    let _ = reply.send(Err(unavailable(machine, status)));
+                }
+                Some(_) => {}
+            },
+        }
+    }
+}
+
 /// One machine's worker.
 async fn run(
     links: Arc<Links>,
     kernel: Arc<Kernel>,
     homes: Arc<Homes>,
     machine: String,
-    argv: Vec<String>,
+    reach: Reach,
     mut rx: mpsc::UnboundedReceiver<Msg>,
 ) {
     let mut attempt: u32 = 0;
     loop {
         links.set_status(&machine, Status::new("connecting", None, attempt));
-        let opened = async {
-            let mut pipe = Pipe::open(&argv)?;
-            pipe.call("core.status", json!({})).await?;
-            let id = pipe.call("machine.whoami", json!({})).await.ok();
-            let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
-            Ok::<(Pipe, Option<String>), RpcError>((pipe, id))
-        }
-        .await;
-        let (mut pipe, remote_id) = match opened {
+        let (mut pipe, remote_id) = match open(&links, &reach).await {
             Ok(opened) => opened,
             Err(err) => {
                 let status = Status::new("down", Some(err.message), attempt);
                 links.set_status(&machine, status.clone());
-                let wait = tokio::time::sleep(backoff(attempt));
-                tokio::pin!(wait);
-                loop {
-                    tokio::select! {
-                        () = &mut wait => break,
-                        msg = rx.recv() => match msg {
-                            None => return,
-                            Some(Msg::Call { reply, .. }) => {
-                                let _ = reply.send(Err(unavailable(&machine, &status)));
-                            }
-                            Some(_) => {}
-                        },
-                    }
+                if !wait_out(&mut rx, &machine, &status, backoff(attempt)).await {
+                    return;
                 }
                 attempt = attempt.saturating_add(1);
                 continue;
@@ -174,6 +188,37 @@ async fn run(
     }
 }
 
+/// Open a machine's pipe and ask a core who it is. A server's device token
+/// is read here, at each open, and never kept elsewhere. A server is never
+/// asked its machine id: it could claim another core's and be routed to.
+async fn open(links: &Links, reach: &Reach) -> Result<(Pipe, Option<String>), RpcError> {
+    let mut pipe = match reach {
+        Reach::Command(argv) => Pipe::open(argv)?,
+        Reach::Server { server } => {
+            let token = links.secrets().server_token(server)?.ok_or_else(|| {
+                RpcError::new(
+                    ErrorKind::Unavailable,
+                    format!(
+                        "this core is not signed in to {server}: run \
+                         `dispatch-core server login {server}`"
+                    ),
+                )
+            })?;
+            Pipe::open_ws(server, &token).await?
+        }
+    };
+    pipe.call("core.status", json!({})).await?;
+    if matches!(reach, Reach::Server { .. }) {
+        // Refused until this device is on the team's list; founding,
+        // joining and recovering prove again once it is.
+        let _ = super::server::prove(&mut pipe, &*links.secrets().device()?).await;
+        return Ok((pipe, None));
+    }
+    let id = pipe.call("machine.whoami", json!({})).await.ok();
+    let id = id.and_then(|v| v["id"].as_str().map(str::to_owned));
+    Ok((pipe, id))
+}
+
 /// Keep one open pipe in use until it fails; returns why.
 async fn serve(
     links: &Links,
@@ -183,8 +228,15 @@ async fn serve(
     pipe: &mut Pipe,
     rx: &mut mpsc::UnboundedReceiver<Msg>,
 ) -> RpcError {
+    let server = links.servers().contains_key(machine);
     loop {
         if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
+            && err.kind == ErrorKind::Unavailable
+        {
+            return err;
+        }
+        if server
+            && let Err(err) = super::line::read(kernel, &links.secrets(), machine, pipe).await
             && err.kind == ErrorKind::Unavailable
         {
             return err;
@@ -228,6 +280,7 @@ async fn sync_machine(
     machine: &str,
     pipe: &mut Pipe,
 ) -> Result<(), RpcError> {
+    let server = links.servers().contains_key(machine);
     for (local, remote, team) in linked(kernel, machine)? {
         if let Some(team) = team {
             let project = super::sealed::SealedProject {
@@ -235,191 +288,61 @@ async fn sync_machine(
                 remote,
                 team,
             };
-            super::sealed::sync(kernel, homes, &links.secrets(), pipe, &project).await?;
+            sync_sealed(links, kernel, homes, machine, pipe, &project).await?;
             continue;
         }
-        pull(kernel, homes, pipe, &local, &remote).await?;
-        if follow_home(links, kernel, homes, &local)? {
+        if server {
+            // A server homes only sealed projects; nothing it says about
+            // an unsealed one is followed.
             continue;
         }
-        if flush(kernel, pipe, &local, &remote).await? {
-            pull(kernel, homes, pipe, &local, &remote).await?;
-            reset(kernel, &local)?;
+        plain::pull(kernel, homes, pipe, &local, &remote).await?;
+        if plain::follow_home(links, kernel, homes, &local)? {
+            continue;
+        }
+        if plain::flush(kernel, pipe, &local, &remote).await? {
+            plain::pull(kernel, homes, pipe, &local, &remote).await?;
+            plain::reset(kernel, &local)?;
         }
     }
     Ok(())
 }
 
-/// After a pull: if the log says the project's home moved, follow it. To
-/// this core, it becomes home here; to another core this one can reach,
-/// the project links there. Returns whether the registration changed.
-fn follow_home(
+/// Sync one sealed project, unless a server is holding its team back. A
+/// server's `forbidden` holds back that team alone, by what the team's
+/// standing says; a sync that goes through lets it go on.
+async fn sync_sealed(
     links: &Links,
     kernel: &Kernel,
     homes: &Homes,
-    local: &str,
-) -> Result<bool, RpcError> {
-    let Some(moved) = homes.with(local, |log| Ok(log.state().home.clone()))? else {
-        return Ok(false);
-    };
-    kernel.write(|w| {
-        let me = crate::methods::machine::machine_id(w.conn())?;
-        let current: (Option<String>, Option<String>) = w.conn().query_row(
-            "SELECT home_machine, home_project FROM projects WHERE id = ?1",
-            [local],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        let next = if moved.machine == me {
-            (None, None)
-        } else {
-            match links.machine_with_id(&moved.machine) {
-                Some(name) => (Some(name), Some(moved.project.clone())),
-                None => return Ok(false),
-            }
-        };
-        if next == current {
-            return Ok(false);
-        }
-        w.conn().execute(
-            "UPDATE projects SET home_machine = ?1, home_project = ?2 WHERE id = ?3",
-            (&next.0, &next.1, local),
-        )?;
-        w.emit(
-            "board.reset",
-            &BoardReset {
-                project: local.to_owned(),
-            },
-        )?;
-        Ok(true)
-    })
-}
-
-fn reset(kernel: &Kernel, project: &str) -> Result<(), RpcError> {
-    kernel.write(|w| {
-        w.emit(
-            "board.reset",
-            &BoardReset {
-                project: project.to_owned(),
-            },
-        )?;
-        Ok(())
-    })
-}
-
-/// Bring a project's replica up to its home's log.
-async fn pull(
-    kernel: &Kernel,
-    homes: &Homes,
+    machine: &str,
     pipe: &mut Pipe,
-    local: &str,
-    remote: &str,
+    project: &super::sealed::SealedProject,
 ) -> Result<(), RpcError> {
-    loop {
-        let after = homes.with(local, |log| Ok(log.last()))?;
-        let answer = pipe
-            .call("link.hello", json!({ "project": remote, "after": after }))
-            .await?;
-        if let Some(snapshot) = answer.get("snapshot").filter(|s| !s.is_null()) {
-            let snapshot: Snapshot = serde_json::from_value(snapshot.clone())
-                .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
-            homes.with(local, |log| log.restore(&snapshot))?;
-            reset(kernel, local)?;
-            continue;
-        }
-        let entries: Vec<Entry> = serde_json::from_value(answer["entries"].clone())
-            .map_err(|e| RpcError::internal(format!("entries: {e}")))?;
-        if entries.is_empty() {
-            return Ok(());
-        }
-        kernel.write(|w| {
-            let quiet = outbox::pending(w.conn(), local)?.is_empty();
-            let events = homes.with(local, |log| {
-                let mut events = Vec::new();
-                for entry in &entries {
-                    events.extend(log.append(entry)?.events);
-                }
-                Ok(events)
-            })?;
-            // With nothing queued here, the replica is the view: its events
-            // describe exactly what changed. Otherwise the view moved in a
-            // way only a fresh snapshot shows.
-            if quiet {
-                homes.with(local, |log| emit(w, local, events, log.state()))
-            } else {
-                w.emit(
-                    "board.reset",
-                    &BoardReset {
-                        project: local.to_owned(),
-                    },
-                )?;
-                Ok(())
-            }
-        })?;
-        if answer["more"] != true {
-            return Ok(());
-        }
+    let before = links.holds(machine).remove(&project.team);
+    if before
+        .as_ref()
+        .is_some_and(|h| h.retry_at_ms > kernel::now_ms())
+    {
+        return Ok(());
     }
-}
-
-/// Send the outbox in order. Returns whether anything was sent.
-async fn flush(
-    kernel: &Kernel,
-    pipe: &mut Pipe,
-    local: &str,
-    remote: &str,
-) -> Result<bool, RpcError> {
-    let queued = kernel.read(|conn| outbox::pending(conn, local))?;
-    let sent = !queued.is_empty();
-    for (seq, q) in queued {
-        let command =
-            serde_json::to_value(&q.command).map_err(|e| RpcError::internal(e.to_string()))?;
-        let params =
-            json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command });
-        let answer = pipe.call("link.submit", params).await?;
-        let ack: Ack = serde_json::from_value(answer["ack"].clone())
-            .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
-        if let Ack::Refused(refusal) = &ack {
-            refused(kernel, pipe, local, remote, &q, refusal).await?;
+    match super::sealed::sync(kernel, homes, &links.secrets(), pipe, project).await {
+        Ok(()) => {
+            links.set_hold(machine, &project.team, None);
+            Ok(())
         }
-        kernel.write(|w| outbox::done(w.conn(), seq))?;
+        Err(err) if err.kind == ErrorKind::Forbidden && links.servers().contains_key(machine) => {
+            let standing = pipe.call("server.standing", json!({})).await?;
+            let held = hold(
+                &project.team,
+                &err,
+                &standing,
+                before.as_ref(),
+                kernel::now_ms(),
+            );
+            links.set_hold(machine, &project.team, Some(held));
+            Ok(())
+        }
+        Err(err) => Err(err),
     }
-    Ok(sent)
-}
-
-/// A queued change the home refused: tell the person, and leave a note on
-/// the task naming what won. Nothing else is undone.
-async fn refused(
-    kernel: &Kernel,
-    pipe: &mut Pipe,
-    local: &str,
-    remote: &str,
-    q: &Queued,
-    refusal: &home::Refusal,
-) -> Result<(), RpcError> {
-    let note = refusal_note(q, refusal);
-    let task = link::task_of(&q.command).to_owned();
-    kernel.write(|w| {
-        w.emit(
-            "link.refused",
-            &LinkRefused {
-                project: local.to_owned(),
-                task: task.clone(),
-                cid: q.cid.clone(),
-                note: note.clone(),
-            },
-        )?;
-        Ok(())
-    })?;
-    if !matches!(refusal, home::Refusal::UnknownTask { .. }) {
-        let comment = Command::Append {
-            id: task,
-            kind: "comment".into(),
-            entry: Value::from(note),
-        };
-        let command =
-            serde_json::to_value(&comment).map_err(|e| RpcError::internal(e.to_string()))?;
-        let params = json!({ "project": remote, "cid": format!("note:{}", q.cid), "actor": "system:link", "command": command });
-        pipe.call("link.submit", params).await?;
-    }
-    Ok(())
 }

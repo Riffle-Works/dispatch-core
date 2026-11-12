@@ -1,0 +1,251 @@
+//! A stand-in for a Dispatch server: a WebSocket at `/link` that checks the
+//! device token, answers the methods only a server has (`link.challenge`,
+//! `link.prove`, `server.standing`, `line.hello`) and relays every other
+//! message to a hosting core's `connect`, whose blind home does the rest.
+//! Tests set what it refuses and what its clear line holds.
+
+use std::collections::BTreeMap;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+
+use futures_util::{SinkExt, StreamExt};
+use keys::device::DevicePub;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::common::{BIN, Session};
+
+/// What the fake server does and what it saw.
+#[derive(Debug, Default)]
+pub struct State {
+    /// The one device token it accepts.
+    pub token: String,
+    /// Every `Authorization` header a connection opened with.
+    pub auth: Vec<String>,
+    /// Each `link.prove`: the key device and whether its signature held.
+    pub proofs: Vec<(String, bool)>,
+    /// `server.standing`'s answer.
+    pub standing: Value,
+    /// The clear line's entries, as `line.hello` returns them.
+    pub line: Vec<Value>,
+    /// Methods answered with this error instead of relayed.
+    pub refuse: BTreeMap<String, Value>,
+    /// Methods answered with this error once, then relayed again.
+    pub refuse_once: BTreeMap<String, Value>,
+    /// The same for one project: (method, project) to the error.
+    pub refuse_in: BTreeMap<(String, String), Value>,
+    /// A machine id to claim when asked `machine.whoami`.
+    pub whoami: Option<String>,
+    /// How many times each method was called.
+    pub calls: BTreeMap<String, u32>,
+}
+
+pub struct FakeServer {
+    pub url: String,
+    pub state: Arc<Mutex<State>>,
+    /// The hosting core; stopped when the server is dropped.
+    _host: Session,
+    _runtime: tokio::runtime::Runtime,
+}
+
+impl FakeServer {
+    pub fn start(token: &str) -> FakeServer {
+        let host = Session::new();
+        let state = Arc::new(Mutex::new(State {
+            token: token.to_owned(),
+            standing: json!({ "state": "selfHosted" }),
+            ..State::default()
+        }));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let host_env = (
+            host.home.path().to_str().unwrap().to_owned(),
+            host.name.clone(),
+        );
+        let s = state.clone();
+        runtime.spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(serve(stream, s.clone(), host_env.clone()));
+            }
+        });
+        FakeServer {
+            url,
+            state,
+            _host: host,
+            _runtime: runtime,
+        }
+    }
+
+    pub fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
+        f(&mut self.state.lock().unwrap())
+    }
+
+    pub fn calls(&self, method: &str) -> u32 {
+        self.with(|s| s.calls.get(method).copied().unwrap_or(0))
+    }
+}
+
+/// The error a refused method answers with.
+pub fn forbidden(message: &str) -> Value {
+    kernel::rpc::RpcError::new(kernel::rpc::ErrorKind::Forbidden, message).to_json()
+}
+
+/// Read the upgrade request's headers without taking them, and answer
+/// `401` unless it carries the token. The stream when it does.
+async fn signed_in(mut stream: TcpStream, state: &Mutex<State>) -> Option<TcpStream> {
+    let mut buf = [0u8; 4096];
+    let head = loop {
+        let n = stream.peek(&mut buf).await.ok()?;
+        let text = String::from_utf8_lossy(&buf[..n]).into_owned();
+        if text.contains("\r\n\r\n") || n == buf.len() {
+            break text;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    };
+    let auth = head
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.eq_ignore_ascii_case("authorization")
+                .then(|| v.trim().to_owned())
+        })
+        .unwrap_or_default();
+    let ok = {
+        let mut s = state.lock().unwrap();
+        let ok = auth == format!("Bearer {}", s.token);
+        s.auth.push(auth);
+        ok
+    };
+    if ok {
+        return Some(stream);
+    }
+    let body = "sign this core in again";
+    let _ = stream
+        .write_all(
+            format!(
+                "HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await;
+    None
+}
+
+async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, String)) {
+    let Some(stream) = signed_in(stream, &state).await else {
+        return;
+    };
+    let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
+        return;
+    };
+    let mut child = tokio::process::Command::new(BIN)
+        .arg("connect")
+        .env("DISPATCH_CORE_HOME", &host.0)
+        .env("DISPATCH_SESSION", &host.1)
+        .env("SHELL", "/bin/sh")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let (mut sink, mut source) = socket.split();
+    let mut nonce = String::new();
+    loop {
+        tokio::select! {
+            frame = source.next() => {
+                let Some(Ok(Message::Text(text))) = frame else { return };
+                let request: Value = serde_json::from_str(&text).unwrap_or_default();
+                match answer_here(&state, &request, &mut nonce) {
+                    Some(answer) => {
+                        if sink.send(Message::text(answer.to_string())).await.is_err() {
+                            return;
+                        }
+                    }
+                    None => {
+                        if stdin.write_all(format!("{text}\n").as_bytes()).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+            line = lines.next_line() => {
+                let Ok(Some(line)) = line else { return };
+                if sink.send(Message::text(line)).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// The answer to a method the server makes itself; `None` to relay it.
+fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Option<Value> {
+    let method = request["method"].as_str().unwrap_or_default().to_owned();
+    let id = request["id"].clone();
+    let params = &request["params"];
+    let mut s = state.lock().unwrap();
+    *s.calls.entry(method.clone()).or_default() += 1;
+    let ok = |result: Value| Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+    if let Some(error) = s.refuse_once.remove(&method) {
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+    }
+    let project = params["project"].as_str().unwrap_or_default().to_owned();
+    if let Some(error) = s
+        .refuse
+        .get(&method)
+        .or_else(|| s.refuse_in.get(&(method.clone(), project)))
+    {
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+    }
+    match method.as_str() {
+        "link.challenge" => {
+            *nonce = format!("nonce-{}", s.calls["link.challenge"]);
+            ok(
+                json!({ "nonce": nonce, "accountDevice": "acct-1", "team": "srv-team",
+                       "expiresMs": 0 }),
+            )
+        }
+        "link.prove" => {
+            let device = params["device"].as_str().unwrap_or_default().to_owned();
+            let message = keys::message(
+                "dispatch-server/prove-device/v1",
+                &[nonce.as_bytes(), b"acct-1", b"srv-team"],
+            );
+            let key = DevicePub {
+                id: device.clone(),
+                dh: String::new(),
+                name: String::new(),
+            };
+            let verified = key
+                .verify(&message, params["sig"].as_str().unwrap_or_default())
+                .is_ok();
+            nonce.clear();
+            s.proofs.push((device.clone(), verified));
+            ok(json!({ "bound": device }))
+        }
+        "server.standing" => ok(s.standing.clone()),
+        "machine.whoami" if s.whoami.is_some() => ok(json!({ "id": s.whoami })),
+        "line.hello" => {
+            let after = params["after"].as_u64().unwrap_or(0);
+            let entries: Vec<Value> = s
+                .line
+                .iter()
+                .filter(|e| e["n"].as_u64().unwrap_or(0) > after)
+                .cloned()
+                .collect();
+            ok(json!({ "entries": entries }))
+        }
+        _ => None,
+    }
+}

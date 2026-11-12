@@ -121,6 +121,26 @@ impl Secrets {
         platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
     }
 
+    /// The device token this core signed in to `server` with, if any.
+    pub fn server_token(&self, server: &str) -> Result<Option<Zeroizing<String>>, RpcError> {
+        let path = self.dir.join(crate::links::server::token_name(server)?);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                let token = Zeroizing::new(text.trim().to_owned());
+                Ok((!token.is_empty()).then_some(token))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(io(&path, &e)),
+        }
+    }
+
+    /// Keep the device token for `server`, replacing any before it.
+    pub fn put_server_token(&self, server: &str, token: &str) -> Result<(), RpcError> {
+        self.ensure_dir()?;
+        let path = self.dir.join(crate::links::server::token_name(server)?);
+        platform::write_private_file(&path, token.as_bytes()).map_err(|e| io(&path, &e))
+    }
+
     pub fn team_key(&self, team: &str, epoch: u32) -> Result<Option<TeamKey>, RpcError> {
         Ok(self
             .team_keys(team)?
@@ -159,6 +179,30 @@ mod tests {
             "a crafted id never reaches a path"
         );
         let mode = std::fs::metadata(dir.path().join("keys/team-tm-abc.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn a_server_token_is_kept_in_a_private_file_per_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Secrets::new(dir.path().join("keys"));
+        assert!(secrets.server_token("https://a.example").unwrap().is_none());
+        secrets
+            .put_server_token("https://a.example/", "tok-1")
+            .unwrap();
+        assert_eq!(
+            secrets
+                .server_token("https://a.example")
+                .unwrap()
+                .as_deref()
+                .map(String::as_str),
+            Some("tok-1")
+        );
+        assert!(secrets.server_token("https://b.example").unwrap().is_none());
+        let mode = std::fs::metadata(dir.path().join("keys/server-a.example.token"))
             .unwrap()
             .permissions()
             .mode();
