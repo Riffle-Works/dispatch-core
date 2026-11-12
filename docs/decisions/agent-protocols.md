@@ -11,7 +11,7 @@ called by any of these). Today's `packages/server/src/orchestrator/`
 (`codexAppServer.ts`, `executors/codex.ts`, `floorHook.ts`) for what Dispatch
 already relies on. **No prompt was sent to either CLI.** The throwaway driver
 the plan asked for became the adapters themselves plus the fake CLIs that test
-them (`crates/dispatch-core/src/bin/dispatch-fake-agent.rs`), since a driver that cannot be
+them (`crates/dispatch-core/src/bin/dispatch-fake-agent/`), since a driver that cannot be
 run against a real model proves nothing a fake does not.
 
 ## What each mode gives
@@ -48,8 +48,8 @@ run against a real model proves nothing a fake does not.
    `gate.get`. The waiting process (the MCP, the hook, or the run host for
    Codex) lives inside the held terminal, so it outlives a core restart and
    picks the gate's answer up from the next core.
-4. **The program in a run's terminal is the run host** (`dispatch-core run
-   host <run>`): it starts the agent CLI with pipes, speaks its protocol,
+4. **The program in a run's terminal is the run host** (`dispatch-core
+   run-host <run>`): it starts the agent CLI with pipes, speaks its protocol,
    prints a readable transcript and the status signal to the terminal, and
    reports entries, cost, turns and the agent's session id to the core as the
    run's session.
@@ -74,3 +74,7 @@ run against a real model proves nothing a fake does not.
   edits** under `approvalPolicy: untrusted` and `sandbox: workspace-write`.
 - **Codex cost.** The schema's token usage has no price; the runner records
   tokens and leaves dollars empty for Codex until a price table is chosen.
+- **Whether Claude Code passes its environment to MCP servers and hooks.**
+  The prompt tool and the hook find the run's session through
+  `DISPATCH_SESSION_TOKEN`, which they inherit from the agent; the fakes
+  inherit it, the real CLI is assumed to.

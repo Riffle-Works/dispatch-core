@@ -1,6 +1,7 @@
 # Dispatch core, phase 4: the runner — plan
 
-2026-11-12. Status: **draft for Wyat's review.** Phase 4 of
+2026-11-12. Status: **built on branch `phase-4`** (parts A, B and C),
+awaiting merge and a live check with real agents. Phase 4 of
 [the design](../spec.md). Needs phases 2 and 3.
 
 ## Goal
@@ -89,3 +90,105 @@ machines (5).
   already does, which is encouraging.
 - How much of the 36,705 lines is still live. Some of it will be dead paths that
   should not be carried over.
+
+## What was built, and where it differs
+
+Every step's test runs against `dispatch-fake-agent`, a fake `claude` /
+`codex` / one-shot CLI shipped as a second binary of `dispatch-core`. No test
+calls a model. The spike's findings, and what only a real run can confirm,
+are in [the decision](../decisions/agent-protocols.md).
+
+- **No SDK control protocol.** The Agent SDK talks to `claude` over a private
+  stdio control protocol (`--permission-prompt-tool stdio`) that is in
+  neither `--help` nor the docs. The runner uses the documented pieces
+  instead: `-p` with stream-json both ways, `--permission-prompt-tool
+  mcp__dispatch__approve` (a tool on `dispatch-core mcp`, which a run starts
+  with the run's session token), and a `PreToolUse` command hook
+  (`dispatch-core run-hook`) passed with `--settings`. Codex is driven over
+  `codex app-server` as today.
+- **The run host.** The program in a run's terminal is `dispatch-core
+  run-host <run>`: it asks the core what to run (`run.hello`), starts the
+  agent with pipes, prints a transcript and the status signal, and reports
+  (`run.report`, `run.finish`). Every tool-call question, from the hook, the
+  prompt tool or a Codex approval request, goes to one method,
+  `run.decide`, which allows, denies, passes, or asks a gate and answers
+  `wait`; the waiting process polls `gate.get` and reconnects for up to 30
+  minutes, so a parked call outlives a core restart (step 7's test stops the
+  core with the gate open and answers it from the next one).
+- **A run holds its task's claim under its own id** (`r-…`), not a session
+  id, because a run is several sessions over time: the work phase, each
+  review, each fix round is its own terminal, bound to the run. Task methods
+  are open to the `session` tier: a session reads the board and comments on
+  any task; it sets, appends to, claims and releases only what it holds, as
+  itself or as its run. A session's changes carry its address as the actor.
+- **Scope (step 8) is enforced only for a task that declares files.** A task
+  with no `writes` holds only itself (phase 2's rule), so nothing is held for
+  scope; review's undeclared-write check reports what it changed. Codex
+  applies in-worktree edits without asking under `workspace-write`, so its
+  scope holds only where it asks.
+- **The rungs** (`policy.rung`): rung 2 grants a scope request inside the
+  worktree by itself and widens the claim; rung 3 approves tool calls; rung
+  4 merges on green. The floor (force-push, publish, repo settings, remote
+  ref deletion) asks a person at every rung and mode. A grant the board
+  refuses (another claim holds those files) is a denial that says why.
+- **Caps (step 9)** are checked by the core against what the agent reports,
+  across all of a run's sessions; Claude also gets `--max-budget-usd` and
+  `--max-turns`. Reaching one stops the run, says why on the task and frees
+  the claim. Codex reports tokens, not dollars, so only its turn cap holds.
+  **Not built:** the spend gate (asking a person to raise a cap), account
+  failover and usage limits (`accountFailover.ts`, `usage.ts`).
+- **The run log (step 10)** is `run.log`: the entries so far in the answer,
+  then `run.entry` notifications, numbered by the core with no gaps; a host
+  re-sending an entry after a restart is stored once (entries carry the
+  host's key). Entries reach followers as they are written, before the
+  write commits.
+- **Review (step 11)** is a second agent of the same kind, read-only
+  (`dontAsk` for Claude, `read-only` and `never` for Codex), given a
+  shortened port of today's rubric with the diff in the prompt (there is no
+  diff-package file) and asked for findings in its final message. The
+  runner adds today's undeclared-write batch and destructive-write scan.
+  Findings are task records of kind `finding`; one blocks when it is
+  critical or says `blocks`. Not ported: risk-derived checks, dependency
+  scope, the evidence section, and "flag each undeclared file once ever".
+- **Verify (step 12)** runs `verifySteps` in the worktree, stopping at the
+  first failure, whose output is attached as evidence. It runs again after
+  the merge queue's rebase.
+- **The fix loop (step 13) always runs**, up to `fixLoop.cap` (default 5),
+  for blocking findings, a failed verify step, or a conflict at landing.
+  Today it starts on its own only at rung 3 or with `fixLoop.auto`. Every
+  round resumes the same agent session; the escalation ladder (a fresh
+  agent at a higher tier for late rounds) is not ported. At the cap the task
+  is assigned to the operator with a comment and its claim freed.
+- **The merge queue (step 14)** is the pipeline worker: one thread that
+  carries out every run's pending action in turn, so two landings never
+  overlap. Pending actions are stored on the run, so a restarted core picks
+  them up; one that fails marks the run failed rather than retrying. Runs are
+  taken oldest-dispatched first, not in the order they were merged.
+- **Landing (step 15)** rebases the run's branch onto the origin's base
+  (committer `Dispatch`), verifies again, and pushes it; a refused push is
+  retried from the rebase twice. Without an origin it fast-forwards the
+  project's checkout when that is on the base and clean. The task is set to
+  its landed status with `archivedAt`, the claim released, the worktree and
+  branch removed. No pull-request path (phase 10).
+- **The prompt (step 3)** matches today's snapshot exactly. Repo orientation
+  and A2A fencing are not ported; memory and docs sections stay empty until
+  phase 10. The MCP gained the tools the prompt names: `task_get`,
+  `task_list`, `task_comment`, `run_list`, `record_evidence`,
+  `record_mutation`, plus `approve`.
+- **One-shot agents (step 6)** default to `bypassPermissions` and refuse any
+  other mode at dispatch; a fix round starts them over with the task prompt
+  and the fix list.
+- **The planner (step 16) is `plan.apply` only**: a proposal, from any agent
+  or person, is checked as today's `validatePlanProposal` does and becomes a
+  milestone and ready tasks with their files and dependencies. The planning
+  conversation itself (an agent turning a goal into a proposal, with
+  questions and drafts) is not built.
+- **Milestones (step 17)** follow `milestone-branches.md`: the branch is cut
+  by the first child's dispatch and pushed, only moves forward, and lands on
+  the default branch through `milestone.land` as one `--no-ff` merge once
+  every child is done. Children land by rebase and fast-forward rather than
+  as squash commits. `milestone.progress` gives each child's wave and a
+  phase read from its status or latest run, not today's fourteen phases.
+  Not built: the milestone PR, `startDependents` and the fan-out.
+- **Worktrees** live under the core's state directory (`worktrees/<run>`),
+  with a 20 GiB budget across all of them (`runner.worktreeBudget`).
