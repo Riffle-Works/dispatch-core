@@ -42,6 +42,9 @@ pub struct Live {
     /// The folder the Overseer's agent works in: its own, inside the core's
     /// state, since it oversees every project rather than one.
     pub dir: PathBuf,
+    /// The projects' logs: who leads each, for a fresh session's
+    /// instructions.
+    pub homes: Arc<crate::homes::Homes>,
 }
 
 /// Save a conversation and say so.
@@ -126,7 +129,13 @@ pub fn warn_past_cap(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<()
 /// never holds it: past the cap it says so once and goes on. A turn whose
 /// lines include the person's own is asked (`consent`); one the Overseer
 /// was `woken` for, with no line of theirs, never is.
-fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>, woken: bool) -> Result<bool, RpcError> {
+fn prepare(
+    w: &mut Write<'_>,
+    live: &Live,
+    id: &str,
+    cap: Option<f64>,
+    woken: bool,
+) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if matches!(c.state, TalkState::Thinking | TalkState::Ended) {
         return Ok(false);
@@ -146,10 +155,15 @@ fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>, woken: bool) -> Result
         roll_over(w, &mut c)?;
     }
     let fresh = c.agent_session.is_none();
+    let projects = if fresh {
+        super::projects::brief(&super::projects::known(w.conn(), &live.homes)?)
+    } else {
+        String::new()
+    };
     let mut spec = store::spec(w.conn(), id)?;
     spec.asked = consent::asked_by(&pending);
     let woken = woken && spec.asked.is_none();
-    spec.prompt = talk::turn_prompt(fresh, recap.as_deref(), &pending, woken);
+    spec.prompt = talk::turn_prompt(fresh, &projects, recap.as_deref(), &pending, woken);
     store::save_spec(w.conn(), id, &spec)?;
     store::mark_delivered(w.conn(), id)?;
     wake::delivered(w.conn(), id)?;
@@ -174,7 +188,7 @@ impl Live {
 
     fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
-        if !kernel.write(|w| prepare(w, id, cap, woken))? {
+        if !kernel.write(|w| prepare(w, self, id, cap, woken))? {
             return kernel.read(|c| store::find(c, id));
         }
         std::fs::create_dir_all(&self.dir)

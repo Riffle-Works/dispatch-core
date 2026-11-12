@@ -87,6 +87,7 @@ Commands:
   dispatch-core overseer lead           Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer leads          Who leads each project, and whom a server last named for its team.
   dispatch-core overseer open           Open a conversation with this machine's Overseer.
+  dispatch-core overseer projects       This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
   dispatch-core overseer report         Report what the Overseer's agent said and spent.
   dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
   dispatch-core overseer revoke         Withdraw a grant: that action asks again.
@@ -1470,6 +1471,16 @@ Inputs:
   --env            optional. Extra environment for the agent.
 
 Calls `overseer.open`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer projects`
+
+```text
+Usage: dispatch-core overseer projects
+
+This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
+
+Calls `overseer.projects`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer report`

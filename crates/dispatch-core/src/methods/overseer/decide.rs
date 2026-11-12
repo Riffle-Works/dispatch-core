@@ -26,6 +26,7 @@ use super::store::{self, Conversation};
 /// The Dispatch tools the Overseer calls without asking, by the exact names
 /// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
 const ALLOWED: &[&str] = &[
+    "mcp__dispatch__overseer_projects",
     "mcp__dispatch__overseer_stuck",
     "mcp__dispatch__overseer_collisions",
     "mcp__dispatch__overseer_attention",
@@ -203,6 +204,7 @@ mod tests {
     #[test]
     fn only_the_exact_read_tools_are_allowed_outright() {
         assert!(allowed_outright("mcp__dispatch__overseer_stuck"));
+        assert!(allowed_outright("mcp__dispatch__overseer_projects"));
         assert!(allowed_outright("mcp__dispatch__task_get"));
         assert!(allowed_outright("mcp__dispatch__overseer_create_plan"));
         assert!(allowed_outright("mcp__dispatch__overseer_answer"));

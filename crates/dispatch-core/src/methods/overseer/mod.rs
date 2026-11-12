@@ -25,6 +25,7 @@ pub mod live;
 mod make;
 mod make_api;
 mod make_run;
+mod projects;
 mod reads;
 pub mod role;
 mod store;
@@ -328,6 +329,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
         "Show `item.todo` to the person; `overseer.answer` takes `item.item`.",
     ));
     leads::register(table, board);
+    projects::register(table, board);
     table.set_overseer_check(Box::new(role::check));
     live.terminals.observe(live.clone());
 }

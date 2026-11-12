@@ -7,6 +7,7 @@ mod first;
 mod quiet;
 mod reach;
 mod talk;
+mod tools;
 
 use crate::common::Session;
 

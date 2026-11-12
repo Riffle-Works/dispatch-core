@@ -13939,6 +13939,88 @@
       }
     },
     {
+      "name": "overseer.projects",
+      "summary": "This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.",
+      "description": "This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "One project on this core.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What every tool's `project` takes, as does `id`.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Its folder on this machine.",
+                    "type": "string"
+                  },
+                  "team": {
+                    "description": "The team it is shared with; none when it is this person's alone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lead": {
+                    "description": "The core whose Overseer acts for everyone on it, as its line says.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "core": {
+                        "type": "string"
+                      },
+                      "by": {
+                        "description": "Who named it (the server, or the project's home).",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "core",
+                      "by",
+                      "sinceMs"
+                    ]
+                  },
+                  "leadIsHere": {
+                    "description": "Whether that lead is this core.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "path",
+                  "leadIsHere"
+                ]
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "title": "KnownList"
+        }
+      }
+    },
+    {
       "name": "overseer.report",
       "summary": "Report what the Overseer's agent said and spent.",
       "description": "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own session. Never answers `stop` for spend: past the cap the Overseer says so once and goes on.",

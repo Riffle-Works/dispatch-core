@@ -62,10 +62,12 @@ impl Modules {
             paths.dir.join("worktrees"),
             exe.clone(),
         );
+        let homes = Arc::new(Homes::new(paths.dir.join("projects")));
         let overseer = Arc::new(overseer::live::Live {
             terminals: terminals.clone(),
             exe,
             dir: paths.dir.join("overseer"),
+            homes: homes.clone(),
         });
         Ok(Modules {
             overseer,
@@ -73,7 +75,7 @@ impl Modules {
             sessions,
             runner,
             operator: Arc::default(),
-            homes: Arc::new(Homes::new(paths.dir.join("projects"))),
+            homes,
             links: Links::new(&paths.dir),
             blind: BlindLogs::new(paths.dir.join("sealed")),
         })
@@ -91,10 +93,12 @@ impl Modules {
             scratch.join("worktrees"),
             PathBuf::from("dispatch-core"),
         );
+        let homes = Arc::new(Homes::new(scratch.join("projects")));
         let overseer = Arc::new(overseer::live::Live {
             terminals: terminals.clone(),
             exe: PathBuf::from("dispatch-core"),
             dir: scratch.join("overseer"),
+            homes: homes.clone(),
         });
         Modules {
             overseer,
@@ -102,7 +106,7 @@ impl Modules {
             sessions,
             runner,
             operator: Arc::default(),
-            homes: Arc::new(Homes::new(scratch.join("projects"))),
+            homes,
             links: Links::new(Path::new(&scratch)),
             blind: BlindLogs::new(scratch.join("sealed")),
         }
@@ -145,6 +149,12 @@ pub fn table() -> MethodTable {
 #[cfg(test)]
 pub fn table_with(homes: Arc<Homes>) -> MethodTable {
     let mut modules = Modules::idle();
+    modules.overseer = Arc::new(overseer::live::Live {
+        terminals: modules.overseer.terminals.clone(),
+        exe: modules.overseer.exe.clone(),
+        dir: modules.overseer.dir.clone(),
+        homes: homes.clone(),
+    });
     modules.homes = homes;
     table_for(&modules)
 }

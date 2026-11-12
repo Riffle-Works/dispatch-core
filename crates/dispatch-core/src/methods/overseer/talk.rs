@@ -53,6 +53,13 @@ pub fn instructions() -> String {
          tasks and dispatch agents on them, and you tell them when something needs them. \
          Dispatch runs coding agents on tasks; each run works in its own worktree and may \
          wait on a person.",
+        "Your projects are listed below; `overseer_projects` lists them as they are now. \
+         Every tool's `project` takes a project's name or id, never a folder you guess. When \
+         your person names no project and there is one, use it; when there are several, ask \
+         them which.",
+        "You work through your Dispatch tools. You cannot run commands or edit files: \
+         agents you dispatch do that. To plan, you may read code with Read, Glob and Grep, \
+         inside a project's folder only. If you need anything else, ask your person.",
         "Your `overseer_*` tools read every project this machine can see: who is stuck, \
          what collides, what needs your person, the grants in force, what you have spent. \
          Read them before you answer; the files on disk do not show Dispatch's state.",
@@ -93,13 +100,20 @@ pub const WOKEN: &str = "[Dispatch] Nobody has spoken since these came in. Call 
     ask: anything you start now asks them first.";
 
 /// What one turn says to the agent: on a fresh session the instructions
-/// (and, after a rollover, the recap) first, then every line it has not
+/// and this core's `projects` (and, after a rollover, the recap) first, then every line it has not
 /// been given yet. Dispatch's own notices are marked as such; care reports
 /// are framed as data.
-pub fn turn_prompt(fresh: bool, recap: Option<&str>, pending: &[Line], woken: bool) -> String {
+pub fn turn_prompt(
+    fresh: bool,
+    projects: &str,
+    recap: Option<&str>,
+    pending: &[Line],
+    woken: bool,
+) -> String {
     let mut parts = Vec::new();
     if fresh {
         parts.push(instructions());
+        parts.push(projects.to_owned());
     }
     if let Some(recap) = recap {
         parts.push(recap.to_owned());
@@ -169,14 +183,16 @@ mod tests {
     #[test]
     fn a_fresh_turn_starts_with_instructions_and_marks_dispatch_notices() {
         let pending = [line(1, "notice", "t-1 was requeued"), line(2, "user", "hi")];
-        let fresh = turn_prompt(true, None, &pending, false);
+        let fresh = turn_prompt(true, "PROJECTS", None, &pending, false);
         assert!(fresh.starts_with("You are this machine's Dispatch Overseer"));
+        assert!(fresh.contains("\n\nPROJECTS\n\n"), "{fresh}");
         assert!(
             fresh.ends_with("[Dispatch] t-1 was requeued\n\nhi"),
             "{fresh}"
         );
         let report = turn_prompt(
             false,
+            "PROJECTS",
             None,
             &[line(3, "report", "Session t3 ended.")],
             false,
@@ -185,9 +201,15 @@ mod tests {
             report.starts_with(REPORT) && !report.contains("[Dispatch]"),
             "{report}"
         );
-        let resumed = turn_prompt(false, None, &pending[1..], false);
+        let resumed = turn_prompt(false, "PROJECTS", None, &pending[1..], false);
         assert_eq!(resumed, "hi");
-        let woken = turn_prompt(false, None, &[line(4, "report", "Run r-1 failed.")], true);
+        let woken = turn_prompt(
+            false,
+            "",
+            None,
+            &[line(4, "report", "Run r-1 failed.")],
+            true,
+        );
         assert!(woken.starts_with(WOKEN), "{woken}");
         assert!(!instructions().contains("Nobody has spoken"));
         let job = instructions();
@@ -196,8 +218,16 @@ mod tests {
             "{job}"
         );
         assert!(job.contains("never rely on earlier lines"), "{job}");
+        assert!(
+            job.contains("`overseer_projects`") && job.contains("ask them which"),
+            "{job}"
+        );
+        assert!(
+            job.contains("You cannot run commands or edit files"),
+            "{job}"
+        );
         assert!(WOKEN.contains("overseer_attention") && WOKEN.contains("one brief line"));
-        let rolled = turn_prompt(true, Some("RECAP"), &pending[1..], false);
+        let rolled = turn_prompt(true, "PROJECTS", Some("RECAP"), &pending[1..], false);
         assert!(
             rolled.contains("RECAP\n\nYour person now says:\nhi"),
             "{rolled}"
