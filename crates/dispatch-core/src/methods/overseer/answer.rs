@@ -268,6 +268,7 @@ mod tests {
             todo: String::new(),
             choices: vec!["merge".into(), "approve".into()],
             method: String::new(),
+            asked: None,
             at_ms: 0,
             announce: true,
         }

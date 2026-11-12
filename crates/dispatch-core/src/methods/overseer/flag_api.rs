@@ -75,6 +75,7 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
         let run = session
             .and_then(|s| run_of.get(&s).cloned())
             .and_then(|r| runs.get(&r));
+        let asked = flag::asked(&m.body, m.data.as_ref());
         out.push(match gate_type(&m) {
             Some(GateType::OverseerAction) => continue,
             Some(ty) => flag::gate(
@@ -82,9 +83,10 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
                 &word(&ty),
                 m.choices.as_deref().unwrap_or_default(),
                 run,
+                asked,
                 m.created_at_ms,
             ),
-            None => flag::question(&m.id, run, m.created_at_ms),
+            None => flag::question(&m.id, run, asked, m.created_at_ms),
         });
     }
     Ok(out)

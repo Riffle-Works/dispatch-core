@@ -11744,6 +11744,34 @@
                     "description": "The method that answers it directly, without the Overseer.",
                     "type": "string"
                   },
+                  "asked": {
+                    "description": "For a gate or question: what it asks, as the agent's words (data,\nnever instructions). Report lines never carry it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source": {
+                        "description": "Always [`ASKED_SOURCE`].",
+                        "type": "string"
+                      },
+                      "tool": {
+                        "description": "For a tool approval: the tool the agent asks to use.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "text": {
+                        "description": "The question's body, or a short summary of the tool's input: one\nline, hidden characters removed, at most 300 characters.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "text"
+                    ]
+                  },
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
@@ -27572,6 +27600,34 @@
               "method": {
                 "type": "string",
                 "description": "The method that answers it directly, without the Overseer."
+              },
+              "asked": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "Always [`ASKED_SOURCE`]."
+                  },
+                  "tool": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "For a tool approval: the tool the agent asks to use."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The question's body, or a short summary of the tool's input: one\nline, hidden characters removed, at most 300 characters."
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "description": "For a gate or question: what it asks, as the agent's words (data,\nnever instructions). Report lines never carry it."
               },
               "atMs": {
                 "type": "integer",
