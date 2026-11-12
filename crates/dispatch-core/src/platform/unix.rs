@@ -27,21 +27,25 @@ pub fn make_private_dir(dir: &Path) -> io::Result<()> {
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
 }
 
-/// Write a file only this user can read (`0600` from its creation, so it is
-/// never readable by others even for a moment), replacing it whole.
+/// Write a file only this user can read, replacing it whole. The temporary
+/// file is made fresh (`create_new`, so neither a leftover file's mode nor a
+/// planted symlink is reused) at `0600`, then renamed over `path`.
 pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
+    match fs::remove_file(&tmp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let mut file = fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&tmp)?;
     file.write_all(contents)?;
     file.sync_all()?;
-    fs::rename(tmp, path)
+    fs::rename(&tmp, path)
 }
 
 fn check_socket_path(path: &Path) -> Result<(), RpcError> {
@@ -170,16 +174,5 @@ pub fn window_size() -> Option<(u16, u16)> {
 /// Write `contents` to `path` so only this user can read it, replacing the
 /// file in one step.
 pub fn write_private(path: &Path, contents: &str) -> io::Result<()> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt;
-    let tmp = path.with_extension("tmp");
-    let _ = fs::remove_file(&tmp);
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(contents.as_bytes())?;
-    file.sync_all()?;
-    fs::rename(&tmp, path)
+    write_private_file(path, contents.as_bytes())
 }

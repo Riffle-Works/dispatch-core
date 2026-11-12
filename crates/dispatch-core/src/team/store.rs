@@ -164,4 +164,35 @@ mod tests {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+
+    #[test]
+    fn a_leftover_or_planted_temp_file_is_never_reused() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let keys = dir.path().join("keys");
+        std::fs::create_dir(&keys).unwrap();
+        // A world-readable leftover, and a symlink planted where the next
+        // write's temporary file goes.
+        let leftover = keys.join("team-tm-a.tmp");
+        std::fs::write(&leftover, "old").unwrap();
+        std::fs::set_permissions(&leftover, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        symlink(&elsewhere, keys.join("team-tm-b.tmp")).unwrap();
+
+        let secrets = Secrets::new(keys.clone());
+        secrets
+            .put_team_key("tm-a", 0, &TeamKey::generate())
+            .unwrap();
+        secrets
+            .put_team_key("tm-b", 0, &TeamKey::generate())
+            .unwrap();
+        for team in ["tm-a", "tm-b"] {
+            let mode = std::fs::metadata(keys.join(format!("team-{team}.json")))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{team}");
+        }
+        assert!(!elsewhere.exists(), "a key never follows a planted link");
+    }
 }
