@@ -4,7 +4,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kernel::Kernel;
+use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::RpcError;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::api::{TerminalParams, render_one};
 
 use crate::frame::{Signal, Spec};
 use crate::observe::Change;
@@ -101,4 +106,61 @@ impl Terminals {
         }
         self.follow(&t.id, link, &opening, reader);
     }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct KeepParams {
+    /// The terminal's id or name.
+    terminal: String,
+    /// Turn recovery off instead of on.
+    #[serde(default)]
+    off: bool,
+}
+
+/// `terminal.kill`, `terminal.keep` and `terminal.remove`.
+pub(crate) fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
+    let kill = rt.clone();
+    table.add(
+        method(
+            "terminal.kill",
+            "End a terminal's program.\n\n\
+             Sends SIGTERM to its process group, then SIGKILL after three seconds. \
+             Answers once it ended (or after five seconds); the record stays until removed.",
+            move |ctx, p: TerminalParams| {
+                let t = kill.owned(ctx.kernel, ctx.caller, &p.terminal)?;
+                kill.kill(ctx.kernel, &t.id)
+            },
+        )
+        .positional(&["terminal"])
+        .access(Access::Session)
+        .render(render_one),
+    );
+    let keep = rt.clone();
+    table.add(
+        method(
+            "terminal.keep",
+            "Recover a terminal if its program is lost.\n\n\
+             A kept terminal whose holder vanishes (the machine restarted, or the holder \
+             was killed) gets a fresh shell in its folder, under the same id. The lost \
+             program is never run again. An exit or a kill is final either way.",
+            move |ctx, p: KeepParams| keep.keep(ctx.kernel, &p.terminal, !p.off),
+        )
+        .positional(&["terminal"])
+        .render(render_one),
+    );
+    let remove = rt.clone();
+    table.add(
+        method(
+            "terminal.remove",
+            "Forget a finished terminal and delete its saved output.",
+            move |ctx, p: TerminalParams| {
+                let t = remove.owned(ctx.kernel, ctx.caller, &p.terminal)?;
+                remove.remove(ctx.kernel, &t.id)
+            },
+        )
+        .positional(&["terminal"])
+        .access(Access::Session)
+        .render(render_one),
+    );
 }

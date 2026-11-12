@@ -323,3 +323,13 @@ impl Observer for Sessions {
         self.touch(terminal);
     }
 }
+
+impl terminals::family::Identify for Sessions {
+    fn session_of(
+        &self,
+        conn: &rusqlite::Connection,
+        caller: kernel::methods::Caller,
+    ) -> Result<Option<String>, RpcError> {
+        Ok(self.caller(conn, caller)?.map(|s| s.id))
+    }
+}

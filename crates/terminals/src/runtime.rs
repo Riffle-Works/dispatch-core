@@ -3,27 +3,24 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 
 use crate::attach::Viewer;
-use crate::frame::{Exit, Spec};
-use crate::link::{ConnectError, FromHolder, Link, Opening};
+use crate::family::Identify;
+use crate::frame::Exit;
+use crate::link::{FromHolder, Link, Opening};
 use crate::observe::{Change, Observer};
-use crate::platform::{self, Stream};
+use crate::platform::Stream;
 use crate::screen::Screen;
 use crate::status::Report;
-use crate::store::{self, New, Reason, State, Terminal};
+use crate::store::{self, Reason, State, Terminal};
 use crate::viewer::Close;
-use crate::{blocking, events, holder};
+use crate::{blocking, events};
 
-/// How long a new holder may take to answer.
-const START_WAIT: Duration = Duration::from_secs(10);
-const POLL: Duration = Duration::from_millis(10);
 pub const DEFAULT_COLS: u16 = 120;
 pub const DEFAULT_ROWS: u16 = 32;
 
@@ -73,13 +70,14 @@ impl Live {
 #[derive(Debug)]
 pub struct Terminals {
     /// `<state>/terminals`: one directory per terminal.
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
     /// This program, which runs holders as `<exe> holder <dir>`.
-    exe: PathBuf,
-    kernel: OnceLock<Weak<Kernel>>,
+    pub(crate) exe: PathBuf,
+    pub(crate) kernel: OnceLock<Weak<Kernel>>,
     live: Mutex<HashMap<String, Arc<Live>>>,
     attachments: Mutex<HashMap<String, Arc<Viewer>>>,
     observers: Mutex<Vec<Arc<dyn Observer>>>,
+    identify: OnceLock<Arc<dyn Identify>>,
 }
 
 fn unavailable() -> RpcError {
@@ -99,6 +97,7 @@ impl Terminals {
             live: Mutex::new(HashMap::new()),
             attachments: Mutex::new(HashMap::new()),
             observers: Mutex::new(Vec::new()),
+            identify: OnceLock::new(),
         })
     }
 
@@ -106,6 +105,15 @@ impl Terminals {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Tell terminals which session a caller is.
+    pub fn set_identify(&self, identify: Arc<dyn Identify>) {
+        let _ = self.identify.set(identify);
+    }
+
+    pub(crate) fn identify(&self) -> Option<&Arc<dyn Identify>> {
+        self.identify.get()
     }
 
     /// Follow every terminal change from now on.
@@ -170,132 +178,6 @@ impl Terminals {
 
     pub fn get_live(&self, id: &str) -> Option<Arc<Live>> {
         self.lock().get(id).cloned()
-    }
-
-    /// Start serving: reconnect to every holder a previous core left.
-    pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>) -> Result<(), RpcError> {
-        let _ = self.kernel.set(Arc::downgrade(kernel));
-        std::fs::create_dir_all(&self.dir)
-            .map_err(|err| RpcError::internal(format!("create {}: {err}", self.dir.display())))?;
-        for t in kernel.read(store::unfinished)? {
-            if let Ok((link, opening, reader)) = Link::connect(&self.terminal_dir(&t.id)) {
-                self.follow(&t.id, link, &opening, reader);
-            } else {
-                self.lost(kernel, &t)?;
-                if t.keep {
-                    self.recover(kernel, &t);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Start a program in a new terminal and wait until it runs.
-    pub fn run(
-        self: &Arc<Self>,
-        kernel: &Kernel,
-        new: &New,
-        mut env: Vec<(String, String)>,
-    ) -> Result<Terminal, RpcError> {
-        self.running()?;
-        let id = kernel.write(|w| store::insert(w.conn(), new, kernel::now_ms()))?;
-        env.push(("DISPATCH_TERMINAL".into(), id.clone()));
-        env.extend(self.prepare(&id));
-        let spec = Spec {
-            argv: new.argv.clone(),
-            cwd: new.cwd.clone(),
-            env,
-            cols: DEFAULT_COLS,
-            rows: DEFAULT_ROWS,
-        };
-        match blocking(|| self.spawn_holder(&id, &spec)) {
-            Ok((link, opening, reader)) => {
-                let pid = opening.hello.pid;
-                // Recorded before following, so an exit is always recorded after it.
-                let t = kernel.write(|w| {
-                    store::set_live(w.conn(), &id, pid)?;
-                    let t = store::get(w.conn(), &id)?.ok_or_else(|| RpcError::internal("lost"))?;
-                    self.emit(w, Change::Started, &t)?;
-                    Ok(t)
-                })?;
-                self.follow(&id, link, &opening, reader);
-                Ok(t)
-            }
-            Err(error) => {
-                kernel.write(|w| {
-                    store::set_ended(w.conn(), &id, Reason::Failed, None, kernel::now_ms())?;
-                    let t = store::get(w.conn(), &id)?.ok_or_else(|| RpcError::internal("lost"))?;
-                    self.emit(w, Change::Started, &t)?;
-                    self.emit(w, Change::Ended, &t)
-                })?;
-                Err(error)
-            }
-        }
-    }
-
-    /// Write the spec, start a holder for it, and connect.
-    pub(crate) fn spawn_holder(
-        &self,
-        id: &str,
-        spec: &Spec,
-    ) -> Result<(Link, Opening, Stream), RpcError> {
-        let dir = self.terminal_dir(id);
-        let io = |what: &str, err: std::io::Error| {
-            RpcError::internal(format!("{what} {}: {err}", dir.display()))
-        };
-        std::fs::create_dir_all(&dir).map_err(|e| io("create", e))?;
-        // The environment carries the session's token: it goes to the holder
-        // over its stdin and is never written to disk.
-        let on_disk = Spec {
-            env: Vec::new(),
-            ..spec.clone()
-        };
-        let spec_json =
-            serde_json::to_vec(&on_disk).map_err(|e| RpcError::internal(e.to_string()))?;
-        std::fs::write(holder::spec_path(&dir), spec_json).map_err(|e| io("write", e))?;
-        let log = std::fs::File::create(dir.join("holder.log")).map_err(|e| io("create", e))?;
-        let mut cmd = Command::new(&self.exe);
-        cmd.arg("holder")
-            .arg(&dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(log);
-        let mut child = platform::detach(&mut cmd)
-            .spawn()
-            .map_err(|err| RpcError::internal(format!("start a holder: {err}")))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            let env =
-                serde_json::to_vec(&spec.env).map_err(|e| RpcError::internal(e.to_string()))?;
-            std::io::Write::write_all(&mut stdin, &env)
-                .map_err(|e| io("hand the environment to", e))?;
-        }
-        // Reap the holder whenever it exits, so it never lingers as a zombie.
-        let deadline = Instant::now() + START_WAIT;
-        let connected = loop {
-            match Link::connect(&dir) {
-                Ok(connected) => break Ok(connected),
-                Err(ConnectError::Failed(error)) => {
-                    break Err(RpcError::invalid_params(format!(
-                        "cannot start {:?}: {error}",
-                        spec.argv
-                    )));
-                }
-                Err(ConnectError::Gone(_)) if Instant::now() < deadline => {
-                    if let Ok(Some(_)) = child.try_wait() {
-                        break Err(RpcError::internal(format!(
-                            "the holder exited at once: {}",
-                            read_log(&dir)
-                        )));
-                    }
-                    std::thread::sleep(POLL);
-                }
-                Err(ConnectError::Gone(err) | ConnectError::Protocol(err)) => {
-                    break Err(RpcError::internal(format!("reach the holder: {err}")));
-                }
-            }
-        };
-        std::thread::spawn(move || child.wait());
-        connected
     }
 
     /// Follow a connected holder on its own thread.
@@ -399,6 +281,8 @@ impl Terminals {
             if let Err(err) = result {
                 eprintln!("terminals: record the end of {}: {}", live.id, err.message);
             }
+            // A terminal's session is its id: its children end with it.
+            self.end_children(kernel, &live.id);
         }
         // Saved before the holder lets go of its own copy.
         let saved = live.screen().tail();
@@ -462,11 +346,4 @@ impl Terminals {
 /// A finished terminal's output, saved when its program ended.
 pub fn output_path(dir: &Path) -> PathBuf {
     dir.join("output")
-}
-
-fn read_log(dir: &Path) -> String {
-    std::fs::read_to_string(dir.join("holder.log"))
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
 }

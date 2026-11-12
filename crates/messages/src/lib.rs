@@ -7,6 +7,7 @@ mod api;
 mod channels;
 pub mod gates;
 mod mail;
+mod notes;
 pub mod store;
 mod unread;
 pub mod validate;
@@ -19,9 +20,14 @@ pub use mail::{Mail, Sender};
 
 /// Add the message methods, events and migrations; mail held for a session
 /// arrives when it returns.
-pub fn register(table: &mut MethodTable, sessions: &Arc<sessions::Sessions>) -> Arc<Mail> {
+pub fn register(
+    table: &mut MethodTable,
+    sessions: &Arc<sessions::Sessions>,
+    terminals: &Arc<terminals::Terminals>,
+) -> Arc<Mail> {
     let mail = Arc::new(Mail {
         sessions: sessions.clone(),
+        noted_blocked: std::sync::Mutex::default(),
     });
     table.add_migrations(store::MIGRATIONS);
     api::register_events(table);
@@ -30,5 +36,6 @@ pub fn register(table: &mut MethodTable, sessions: &Arc<sessions::Sessions>) -> 
     gates::register(table, &mail);
     unread::register(table, &mail);
     sessions.hook(mail.clone());
+    terminals.observe(mail.clone());
     mail
 }

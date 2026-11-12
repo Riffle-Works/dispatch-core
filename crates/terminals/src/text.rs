@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kernel::Kernel;
-use kernel::methods::{MethodTable, method};
+use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -152,9 +152,13 @@ pub(crate) fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
             "terminal.read",
             "Read a terminal's screen as text, without attaching.\n\n\
              Works on running terminals and on finished ones until they are removed.",
-            move |ctx, p: ReadParams| read.read(ctx.kernel, &p.terminal, p.history),
+            move |ctx, p: ReadParams| {
+                let t = read.owned(ctx.kernel, ctx.caller, &p.terminal)?;
+                read.read(ctx.kernel, &t.id, p.history)
+            },
         )
         .positional(&["terminal"])
+        .access(Access::Session)
         .render(render),
     );
     let send = rt.clone();
@@ -162,9 +166,13 @@ pub(crate) fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
         method(
             "terminal.send",
             "Type text into a running terminal.",
-            move |ctx, p: SendParams| send.send(ctx.kernel, &p.terminal, &p.text, p.enter),
+            move |ctx, p: SendParams| {
+                let t = send.owned(ctx.kernel, ctx.caller, &p.terminal)?;
+                send.send(ctx.kernel, &t.id, &p.text, p.enter)
+            },
         )
         .positional(&["terminal", "text"])
+        .access(Access::Session)
         .render(|v| format!("Sent {} bytes.", v["bytes"])),
     );
 }

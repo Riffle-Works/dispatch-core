@@ -7,6 +7,7 @@ mod gates;
 mod lifecycle;
 mod mail;
 mod mcp;
+mod parents;
 mod projects;
 mod sessions;
 mod socket_and_stdio;

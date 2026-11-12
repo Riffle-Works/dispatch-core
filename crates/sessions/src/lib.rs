@@ -29,6 +29,7 @@ pub fn register(
     api::register_methods(table, sessions);
     join::register(table, sessions);
     terminals.observe(sessions.clone());
+    terminals.set_identify(sessions.clone());
 }
 
 /// The operator's handle in addresses: the OS user name, lowercased, with

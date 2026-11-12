@@ -506,6 +506,17 @@
                     "required": [
                       "state"
                     ]
+                  },
+                  "parent": {
+                    "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outlive": {
+                    "description": "Keep running when its parent ends.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -514,7 +525,8 @@
                   "cwd",
                   "state",
                   "keep",
-                  "startedAtMs"
+                  "startedAtMs",
+                  "outlive"
                 ]
               },
               "title": "Array_of_Terminal"
@@ -4459,7 +4471,7 @@
       "summary": "Show one terminal.",
       "description": "Show one terminal.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "terminal",
@@ -4662,6 +4674,17 @@
                 "state"
               ],
               "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
             }
           },
           "required": [
@@ -4670,7 +4693,8 @@
             "cwd",
             "state",
             "keep",
-            "startedAtMs"
+            "startedAtMs",
+            "outlive"
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
@@ -4949,6 +4973,17 @@
                 "state"
               ],
               "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
             }
           },
           "required": [
@@ -4957,7 +4992,8 @@
             "cwd",
             "state",
             "keep",
-            "startedAtMs"
+            "startedAtMs",
+            "outlive"
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
@@ -4969,7 +5005,7 @@
       "summary": "End a terminal's program.",
       "description": "End a terminal's program.\n\nSends SIGTERM to its process group, then SIGKILL after three seconds. Answers once it ended (or after five seconds); the record stays until removed.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "terminal",
@@ -5172,6 +5208,17 @@
                 "state"
               ],
               "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
             }
           },
           "required": [
@@ -5180,7 +5227,8 @@
             "cwd",
             "state",
             "keep",
-            "startedAtMs"
+            "startedAtMs",
+            "outlive"
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
@@ -5190,9 +5238,9 @@
     {
       "name": "terminal.list",
       "summary": "List terminals: running ones and finished ones not yet removed.",
-      "description": "List terminals: running ones and finished ones not yet removed.",
+      "description": "List terminals: running ones and finished ones not yet removed.\n\nA session sees the terminals it started and its own.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [],
       "result": {
         "name": "result",
@@ -5392,6 +5440,17 @@
                     "required": [
                       "state"
                     ]
+                  },
+                  "parent": {
+                    "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outlive": {
+                    "description": "Keep running when its parent ends.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -5400,7 +5459,8 @@
                   "cwd",
                   "state",
                   "keep",
-                  "startedAtMs"
+                  "startedAtMs",
+                  "outlive"
                 ]
               }
             }
@@ -5417,7 +5477,7 @@
       "summary": "Read a terminal's screen as text, without attaching.",
       "description": "Read a terminal's screen as text, without attaching.\n\nWorks on running terminals and on finished ones until they are removed.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "terminal",
@@ -5531,7 +5591,7 @@
       "summary": "Forget a finished terminal and delete its saved output.",
       "description": "Forget a finished terminal and delete its saved output.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "terminal",
@@ -5734,6 +5794,17 @@
                 "state"
               ],
               "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
             }
           },
           "required": [
@@ -5742,7 +5813,8 @@
             "cwd",
             "state",
             "keep",
-            "startedAtMs"
+            "startedAtMs",
+            "outlive"
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
@@ -5805,9 +5877,9 @@
     {
       "name": "terminal.run",
       "summary": "Start a program in a new terminal that outlives the core.",
-      "description": "Start a program in a new terminal that outlives the core.\n\nRuns `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.",
+      "description": "Start a program in a new terminal that outlives the core.\n\nRuns `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.\n\nStarted by a session, it is that session's child: it ends when the session's terminal ends unless `outlive`, and the session hears when it is blocked or ends.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "command",
@@ -5871,6 +5943,15 @@
           "schema": {
             "type": "boolean",
             "description": "Answer when the program ends instead of once it runs.",
+            "default": false
+          }
+        },
+        {
+          "name": "outlive",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Keep running when the session that started it ends. Only meaningful\nwhen a session starts it.",
             "default": false
           }
         },
@@ -6080,6 +6161,17 @@
                 "state"
               ],
               "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+            },
+            "outlive": {
+              "type": "boolean",
+              "description": "Keep running when its parent ends."
             }
           },
           "required": [
@@ -6088,7 +6180,8 @@
             "cwd",
             "state",
             "keep",
-            "startedAtMs"
+            "startedAtMs",
+            "outlive"
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
@@ -6100,7 +6193,7 @@
       "summary": "Type text into a running terminal.",
       "description": "Type text into a running terminal.",
       "paramStructure": "by-name",
-      "x-access": "operator",
+      "x-access": "session",
       "params": [
         {
           "name": "terminal",
@@ -7157,6 +7250,17 @@
                   "state"
                 ],
                 "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+              },
+              "outlive": {
+                "type": "boolean",
+                "description": "Keep running when its parent ends."
               }
             },
             "required": [
@@ -7165,7 +7269,8 @@
               "cwd",
               "state",
               "keep",
-              "startedAtMs"
+              "startedAtMs",
+              "outlive"
             ],
             "description": "A terminal the core started."
           }
@@ -7374,6 +7479,17 @@
                   "state"
                 ],
                 "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+              },
+              "outlive": {
+                "type": "boolean",
+                "description": "Keep running when its parent ends."
               }
             },
             "required": [
@@ -7382,7 +7498,8 @@
               "cwd",
               "state",
               "keep",
-              "startedAtMs"
+              "startedAtMs",
+              "outlive"
             ],
             "description": "A terminal the core started."
           }
@@ -7610,6 +7727,17 @@
                   "state"
                 ],
                 "description": "What the program last reported through the status signal (OSC\n7501), while it runs. `null` when it reported nothing."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session that started it, when one did (not the operator). It is\nthat session's child: ended with it, and its parent hears when it\nneeds attention or ends."
+              },
+              "outlive": {
+                "type": "boolean",
+                "description": "Keep running when its parent ends."
               }
             },
             "required": [
@@ -7618,7 +7746,8 @@
               "cwd",
               "state",
               "keep",
-              "startedAtMs"
+              "startedAtMs",
+              "outlive"
             ],
             "description": "A terminal the core started."
           }

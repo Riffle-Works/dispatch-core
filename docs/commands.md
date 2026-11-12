@@ -629,6 +629,8 @@ Usage: dispatch-core terminal list
 
 List terminals: running ones and finished ones not yet removed.
 
+A session sees the terminals it started and its own.
+
 Calls `terminal.list`. Add --json for the raw result.
 ```
 
@@ -679,11 +681,13 @@ Calls `terminal.resize`. Add --json for the raw result.
 ## `dispatch-core terminal run`
 
 ```text
-Usage: dispatch-core terminal run [<command>] [--argv <array>] [--cwd <string>] [--name <string>] [--keep] [--wait] [--timeout-ms <integer>]
+Usage: dispatch-core terminal run [<command>] [--argv <array>] [--cwd <string>] [--name <string>] [--keep] [--wait] [--outlive] [--timeout-ms <integer>]
 
 Start a program in a new terminal that outlives the core.
 
 Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when neither is set. Answers once the program runs, or with `wait` once it ends.
+
+Started by a session, it is that session's child: it ends when the session's terminal ends unless `outlive`, and the session hears when it is blocked or ends.
 
 Inputs:
   <command>        optional. A shell command line, run with `/bin/sh -c`.
@@ -692,6 +696,7 @@ Inputs:
   --name           optional. A name to find it by, unique among running terminals.
   --keep           optional. If its program is lost (its holder vanished), start a shell in its folder in its place. See `terminal.keep`.
   --wait           optional. Answer when the program ends instead of once it runs.
+  --outlive        optional. Keep running when the session that started it ends. Only meaningful when a session starts it.
   --timeout-ms     optional. With `wait`, answer after this long even if it still runs (default 180000). Check `state` in the answer.
 
 Calls `terminal.run`. Add --json for the raw result.

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use kernel::methods::{MethodTable, method};
+use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,10 @@ struct RunParams {
     /// Answer when the program ends instead of once it runs.
     #[serde(default)]
     wait: bool,
+    /// Keep running when the session that started it ends. Only meaningful
+    /// when a session starts it.
+    #[serde(default)]
+    outlive: bool,
     /// With `wait`, answer after this long even if it still runs
     /// (default 180000). Check `state` in the answer.
     timeout_ms: Option<u64>,
@@ -38,19 +42,9 @@ struct RunParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct TerminalParams {
+pub(crate) struct TerminalParams {
     /// The terminal's id or name.
-    terminal: String,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct KeepParams {
-    /// The terminal's id or name.
-    terminal: String,
-    /// Turn recovery off instead of on.
-    #[serde(default)]
-    off: bool,
+    pub terminal: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -76,13 +70,19 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
             "terminal.run",
             "Start a program in a new terminal that outlives the core.\n\n\
              Runs `command` with `/bin/sh -c`, or `argv` as given, or your shell when \
-             neither is set. Answers once the program runs, or with `wait` once it ends.",
+             neither is set. Answers once the program runs, or with `wait` once it ends.\n\n\
+             Started by a session, it is that session's child: it ends when the \
+             session's terminal ends unless `outlive`, and the session hears when it \
+             is blocked or ends.",
             move |ctx, p: RunParams| {
+                let parent = ctx.kernel.read(|c| run.caller_session(c, ctx.caller))?;
                 let new = New {
                     argv: argv(p.command, p.argv)?,
                     cwd: cwd(p.cwd.as_deref())?,
                     name: p.name.map(|n| check_name(&n)).transpose()?,
                     keep: p.keep,
+                    parent,
+                    outlive: p.outlive,
                 };
                 let t = run.run(ctx.kernel, &new, Vec::new())?;
                 match run.get_live(&t.id) {
@@ -97,64 +97,36 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
         )
         .positional(&["command"])
         .paths(&["cwd"])
+        .access(Access::Session)
         .render(render_one),
     );
+    let list = rt.clone();
     table.add(
         method(
             "terminal.list",
-            "List terminals: running ones and finished ones not yet removed.",
-            |ctx, _: ListParams| {
+            "List terminals: running ones and finished ones not yet removed.\n\n\
+             A session sees the terminals it started and its own.",
+            move |ctx, _: ListParams| {
                 Ok(TerminalList {
-                    terminals: ctx.kernel.read(store::list)?,
+                    terminals: list.visible(ctx.kernel, ctx.caller)?,
                 })
             },
         )
+        .access(Access::Session)
         .render(render_list),
     );
+    let get = rt.clone();
     table.add(
         method(
             "terminal.get",
             "Show one terminal.",
-            |ctx, p: TerminalParams| ctx.kernel.read(|c| store::find(c, &p.terminal)),
+            move |ctx, p: TerminalParams| get.owned(ctx.kernel, ctx.caller, &p.terminal),
         )
         .positional(&["terminal"])
+        .access(Access::Session)
         .render(render_one),
     );
-    let kill = rt.clone();
-    table.add(
-        method(
-            "terminal.kill",
-            "End a terminal's program.\n\n\
-             Sends SIGTERM to its process group, then SIGKILL after three seconds. \
-             Answers once it ended (or after five seconds); the record stays until removed.",
-            move |ctx, p: TerminalParams| kill.kill(ctx.kernel, &p.terminal),
-        )
-        .positional(&["terminal"])
-        .render(render_one),
-    );
-    let keep = rt.clone();
-    table.add(
-        method(
-            "terminal.keep",
-            "Recover a terminal if its program is lost.\n\n\
-             A kept terminal whose holder vanishes (the machine restarted, or the holder \
-             was killed) gets a fresh shell in its folder, under the same id. The lost \
-             program is never run again. An exit or a kill is final either way.",
-            move |ctx, p: KeepParams| keep.keep(ctx.kernel, &p.terminal, !p.off),
-        )
-        .positional(&["terminal"])
-        .render(render_one),
-    );
-    let remove = rt.clone();
-    table.add(
-        method(
-            "terminal.remove",
-            "Forget a finished terminal and delete its saved output.",
-            move |ctx, p: TerminalParams| remove.remove(ctx.kernel, &p.terminal),
-        )
-        .positional(&["terminal"])
-        .render(render_one),
-    );
+    crate::control::register(table, rt);
 }
 
 fn argv(command: Option<String>, argv: Option<Vec<String>>) -> Result<Vec<String>, RpcError> {
@@ -245,7 +217,7 @@ pub(crate) fn line(t: &Value) -> String {
     )
 }
 
-fn render_one(v: &Value) -> String {
+pub(crate) fn render_one(v: &Value) -> String {
     line(v)
 }
 

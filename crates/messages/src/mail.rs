@@ -52,6 +52,9 @@ pub struct DeliveryChanged {
 #[derive(Debug)]
 pub struct Mail {
     pub sessions: Arc<Sessions>,
+    /// Child terminals whose parent was last told they are blocked, so a
+    /// repeated report is not a repeated note.
+    pub noted_blocked: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 fn new_id(prefix: &str) -> String {

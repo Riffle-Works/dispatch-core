@@ -32,6 +32,11 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "terminals/0002-status",
         sql: "ALTER TABLE terminals ADD COLUMN status TEXT;",
     },
+    Migration {
+        id: "terminals/0003-parents",
+        sql: "ALTER TABLE terminals ADD COLUMN parent TEXT;
+              ALTER TABLE terminals ADD COLUMN outlive INTEGER NOT NULL DEFAULT 0;",
+    },
 ];
 
 /// Where a terminal is in its life.
@@ -88,10 +93,16 @@ pub struct Terminal {
     /// What the program last reported through the status signal (OSC
     /// 7501), while it runs. `null` when it reported nothing.
     pub status: Option<Status>,
+    /// The session that started it, when one did (not the operator). It is
+    /// that session's child: ended with it, and its parent hears when it
+    /// needs attention or ends.
+    pub parent: Option<String>,
+    /// Keep running when its parent ends.
+    pub outlive: bool,
 }
 
 const COLUMNS: &str = "id, name, argv, cwd, pid, state, reason, exit_code, keep, started_at_ms, \
-                       ended_at_ms, status";
+                       ended_at_ms, status, parent, outlive";
 
 fn text<T: Serialize>(value: &T) -> String {
     serde_json::to_value(value)
@@ -124,6 +135,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Terminal> {
         status: row
             .get::<_, Option<String>>(11)?
             .and_then(|s| serde_json::from_str(&s).ok()),
+        parent: row.get(12)?,
+        outlive: row.get(13)?,
     })
 }
 
@@ -182,6 +195,8 @@ pub struct New {
     pub argv: Vec<String>,
     pub cwd: String,
     pub keep: bool,
+    pub parent: Option<String>,
+    pub outlive: bool,
 }
 
 /// Record a terminal as starting and return its id.
@@ -202,14 +217,16 @@ pub fn insert(conn: &Connection, new: &New, now_ms: i64) -> Result<String, RpcEr
         }
     }
     conn.execute(
-        "INSERT INTO terminals (id, name, argv, cwd, state, keep, started_at_ms)
-         VALUES ('', ?1, ?2, ?3, 'starting', ?4, ?5)",
+        "INSERT INTO terminals (id, name, argv, cwd, state, keep, started_at_ms, parent, outlive)
+         VALUES ('', ?1, ?2, ?3, 'starting', ?4, ?5, ?6, ?7)",
         (
             &new.name,
             serde_json::to_string(&new.argv).unwrap_or_default(),
             &new.cwd,
             new.keep,
             now_ms,
+            &new.parent,
+            new.outlive,
         ),
     )?;
     let n = conn.last_insert_rowid();
@@ -260,6 +277,17 @@ pub fn set_status(conn: &Connection, id: &str, status: Option<&Status>) -> Resul
 pub fn set_keep(conn: &Connection, id: &str, keep: bool) -> Result<(), RpcError> {
     conn.execute("UPDATE terminals SET keep = ?2 WHERE id = ?1", (id, keep))?;
     Ok(())
+}
+
+/// Running children of `parent` that end with it.
+pub fn dependents(conn: &Connection, parent: &str) -> Result<Vec<String>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM terminals WHERE parent = ?1 AND outlive = 0 AND state != 'ended' ORDER BY n",
+    )?;
+    let ids = stmt
+        .query_map([parent], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(ids)
 }
 
 pub fn remove(conn: &Connection, id: &str) -> Result<(), RpcError> {
