@@ -116,21 +116,7 @@ pub fn parse(line: &str) -> Vec<Out> {
             });
             out
         }
-        Some("assistant") => content(&msg, |block| match block["type"].as_str() {
-            Some("text") => block["text"].as_str().map(|t| Out::Entry {
-                kind: "assistant",
-                text: t.to_owned(),
-            }),
-            Some("tool_use") => Some(Out::Entry {
-                kind: "tool",
-                text: format!(
-                    "{} {}",
-                    block["name"].as_str().unwrap_or("?"),
-                    brief(&block["input"])
-                ),
-            }),
-            _ => None,
-        }),
+        Some("assistant") => assistant(&msg),
         Some("user") => content(&msg, |block| {
             (block["type"] == "tool_result" && block["is_error"] == true).then(|| Out::Entry {
                 kind: "error",
@@ -151,21 +137,52 @@ fn content(msg: &Value, each: impl Fn(&Value) -> Option<Out>) -> Vec<Out> {
         .collect()
 }
 
-/// How many tokens a `usage` object counts, input of every kind and output:
-/// how large the conversation's context has grown.
-fn usage_tokens(usage: &Value) -> Option<u64> {
+/// How large the context was at one model call, from that call's own
+/// `usage`: its input of every kind (fresh, written to the cache, read from
+/// it), not its output. A `result`'s usage is summed over every call in the
+/// turn, so it is never read for this.
+fn context_tokens(usage: &Value) -> Option<u64> {
     let usage = usage.as_object()?;
     Some(
         [
             "input_tokens",
             "cache_creation_input_tokens",
             "cache_read_input_tokens",
-            "output_tokens",
         ]
         .iter()
         .filter_map(|k| usage.get(*k).and_then(Value::as_u64))
         .sum(),
     )
+}
+
+/// An assistant message: its text and tool calls as entries, and, from the
+/// main conversation's own calls (not a subagent's), the context size.
+fn assistant(msg: &Value) -> Vec<Out> {
+    let mut out = content(msg, |block| match block["type"].as_str() {
+        Some("text") => block["text"].as_str().map(|t| Out::Entry {
+            kind: "assistant",
+            text: t.to_owned(),
+        }),
+        Some("tool_use") => Some(Out::Entry {
+            kind: "tool",
+            text: format!(
+                "{} {}",
+                block["name"].as_str().unwrap_or("?"),
+                brief(&block["input"])
+            ),
+        }),
+        _ => None,
+    });
+    if msg["parent_tool_use_id"].is_null()
+        && let Some(tokens) = context_tokens(&msg["message"]["usage"])
+    {
+        out.push(Out::Usage {
+            cost_usd: None,
+            turns: None,
+            tokens: Some(tokens),
+        });
+    }
+    out
 }
 
 fn result(msg: &Value) -> Vec<Out> {
@@ -188,7 +205,8 @@ fn result(msg: &Value) -> Vec<Out> {
         turns: msg["num_turns"]
             .as_u64()
             .and_then(|n| u32::try_from(n).ok()),
-        tokens: usage_tokens(&msg["usage"]),
+        // The context size came with each call's own message.
+        tokens: None,
     });
     out.push(Out::Done {
         ok,
@@ -233,14 +251,17 @@ mod tests {
             tokens: None
         }));
         assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
-        let used = parse(
-            r#"{"type":"result","subtype":"success","usage":{"input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}"#,
+        let summed = parse(
+            r#"{"type":"result","subtype":"success","usage":{"input_tokens":10,"cache_read_input_tokens":300000,"output_tokens":5}}"#,
         );
-        assert!(used.contains(&Out::Usage {
-            cost_usd: None,
-            turns: None,
-            tokens: Some(115)
-        }));
+        assert!(
+            summed.contains(&Out::Usage {
+                cost_usd: None,
+                turns: None,
+                tokens: None
+            }),
+            "a turn's summed usage is not its context: {summed:?}"
+        );
         let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
         assert!(
             matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))
@@ -263,6 +284,26 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn the_context_is_the_last_main_call_input_not_its_output_or_a_subagents() {
+        let call = |parent: &str, usage: &str| {
+            parse(&format!(
+                r#"{{"type":"assistant","parent_tool_use_id":{parent},"message":{{"content":[],"usage":{usage}}}}}"#
+            ))
+        };
+        let usage = r#"{"input_tokens":3,"cache_creation_input_tokens":20,"cache_read_input_tokens":100,"output_tokens":7}"#;
+        assert_eq!(
+            call("null", usage),
+            vec![Out::Usage {
+                cost_usd: None,
+                turns: None,
+                tokens: Some(123)
+            }]
+        );
+        assert_eq!(call(r#""toolu_1""#, usage), Vec::new(), "a subagent's own");
+        assert_eq!(call("null", "null"), Vec::new(), "no usage, no size");
     }
 
     #[test]

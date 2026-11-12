@@ -4927,6 +4927,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -4952,6 +4953,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -4977,6 +4979,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -14003,7 +14006,7 @@
             ],
             "format": "uint64",
             "minimum": 0,
-            "description": "How large the agent's context is."
+            "description": "How large the agent's context is: its latest model call's input."
           }
         }
       ],
@@ -16014,7 +16017,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16039,7 +16043,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16064,7 +16069,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16594,7 +16600,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16619,7 +16626,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -16644,7 +16652,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -17168,7 +17177,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17193,7 +17203,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17218,7 +17229,8 @@
                         "tokens": {
                           "type": "integer",
                           "format": "uint64",
-                          "minimum": 0
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
                         }
                       },
                       "required": [
@@ -17881,6 +17893,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -17906,6 +17919,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -17931,6 +17945,7 @@
                             "minimum": 0
                           },
                           "tokens": {
+                            "description": "The context's size at the session's latest model call.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
@@ -18574,7 +18589,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18599,7 +18615,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18624,7 +18641,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -18790,7 +18808,8 @@
               "null"
             ],
             "format": "uint64",
-            "minimum": 0
+            "minimum": 0,
+            "description": "How large the agent's context is: its latest model call's input."
           }
         }
       ],
@@ -19394,7 +19413,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19419,7 +19439,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19444,7 +19465,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19974,7 +19996,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -19999,7 +20022,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -20024,7 +20048,8 @@
                     "tokens": {
                       "type": "integer",
                       "format": "uint64",
-                      "minimum": 0
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
                     }
                   },
                   "required": [
@@ -28561,7 +28586,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28586,7 +28612,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -28611,7 +28638,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -29218,7 +29246,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -29243,7 +29272,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [
@@ -29268,7 +29298,8 @@
                       "tokens": {
                         "type": "integer",
                         "format": "uint64",
-                        "minimum": 0
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
                       }
                     },
                     "required": [

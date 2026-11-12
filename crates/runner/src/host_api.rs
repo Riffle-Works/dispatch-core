@@ -60,6 +60,7 @@ struct ReportParams {
     /// This phase's totals so far, as the agent reported them.
     cost_usd: Option<f64>,
     turns: Option<u32>,
+    /// How large the agent's context is: its latest model call's input.
     tokens: Option<u64>,
 }
 

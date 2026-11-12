@@ -88,11 +88,20 @@ pub fn run(script: &Value) {
                         commit(m);
                     }
                 }
-                let tokens = script["tokens"].as_u64().unwrap_or(1000);
-                emit(
-                    &json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": thread,
-                    "turnId": "turn-1", "tokenUsage": { "total": { "totalTokens": tokens } } } }),
-                );
+                let mut calls = super::calls(script);
+                if calls.is_empty() {
+                    calls.push(1000);
+                }
+                // `total` grows over the thread; `last` is each call alone.
+                let mut total = 0;
+                for tokens in calls {
+                    total += tokens + 50;
+                    let last = json!({ "inputTokens": tokens, "cachedInputTokens": tokens / 2,
+                        "outputTokens": 50, "reasoningOutputTokens": 0, "totalTokens": tokens + 50 });
+                    emit(&json!({ "method": "thread/tokenUsage/updated", "params": {
+                        "threadId": thread, "turnId": "turn-1", "tokenUsage": {
+                        "total": { "totalTokens": total }, "last": last } } }));
+                }
                 let failed = review.is_none() && script["fail"].is_string();
                 let turn = if failed {
                     json!({ "id": "turn-1", "status": "failed", "error": { "message": script["fail"] } })

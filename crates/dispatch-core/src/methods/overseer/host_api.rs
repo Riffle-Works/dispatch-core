@@ -65,7 +65,7 @@ struct ReportParams {
     agent_session: Option<String>,
     /// This turn's totals so far, as the agent reported them.
     cost_usd: Option<f64>,
-    /// How large the agent's context is.
+    /// How large the agent's context is: its latest model call's input.
     tokens: Option<u64>,
 }
 

@@ -170,6 +170,7 @@ pub struct Run {
 pub struct Usage {
     pub cost_usd: f64,
     pub turns: u32,
+    /// The context's size at the session's latest model call.
     pub tokens: u64,
 }
 

@@ -157,6 +157,17 @@ pub fn run(args: &[String], script: &Value) {
             commit(m);
         }
     }
+    // Each call reports its own usage, mostly cache; the result sums them.
+    let mut summed = 0;
+    for tokens in super::calls(script) {
+        let fresh = tokens / 10;
+        emit(
+            &json!({ "type": "assistant", "parent_tool_use_id": null, "message": {
+            "content": [], "usage": { "input_tokens": fresh, "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": tokens - fresh, "output_tokens": 50 } } }),
+        );
+        summed += tokens + 50;
+    }
     let cost = script["cost"].as_f64().unwrap_or(0.01);
     let budget = super::arg_after(args, "--max-budget-usd").and_then(|b| b.parse::<f64>().ok());
     let (subtype, error) = match (script["fail"].as_str(), budget) {
@@ -167,8 +178,8 @@ pub fn run(args: &[String], script: &Value) {
     let mut result = json!({ "type": "result", "subtype": subtype, "is_error": subtype != "success",
         "result": error.or(review).unwrap_or_else(|| "Done.".into()), "session_id": session,
         "total_cost_usd": cost, "num_turns": script["turns"].as_u64().unwrap_or(1) });
-    if let Some(tokens) = script["tokens"].as_u64() {
-        result["usage"] = json!({ "input_tokens": tokens });
+    if summed > 0 {
+        result["usage"] = json!({ "input_tokens": summed });
     }
     emit(&result);
 }

@@ -225,10 +225,13 @@ impl Codex {
                 Vec::new()
             }
             "item/completed" => self.completed(&params["item"]),
+            // `total` sums every call in the thread; `last` is the latest
+            // call alone, whose input (cached input included) is the
+            // context's size.
             "thread/tokenUsage/updated" => vec![Out::Usage {
                 cost_usd: None,
                 turns: None,
-                tokens: params["tokenUsage"]["total"]["totalTokens"].as_u64(),
+                tokens: params["tokenUsage"]["last"]["inputTokens"].as_u64(),
             }],
             "turn/completed" => {
                 self.turns += 1;
@@ -352,5 +355,21 @@ mod tests {
         let refused =
             sent(&c.on_line(r#"{"id":10,"method":"item/tool/requestUserInput","params":{}}"#));
         assert_eq!(refused[0]["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn the_context_is_the_last_calls_input_not_the_threads_total() {
+        let mut c = Codex::new(start());
+        let out = c.on_line(
+            r#"{"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{"total":{"totalTokens":400000,"inputTokens":390000,"cachedInputTokens":300000,"outputTokens":10000,"reasoningOutputTokens":0},"last":{"totalTokens":9100,"inputTokens":9000,"cachedInputTokens":8000,"outputTokens":100,"reasoningOutputTokens":0}}}}"#,
+        );
+        assert_eq!(
+            out,
+            vec![Out::Usage {
+                cost_usd: None,
+                turns: None,
+                tokens: Some(9000)
+            }]
+        );
     }
 }

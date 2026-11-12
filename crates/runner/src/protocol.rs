@@ -9,7 +9,8 @@ pub enum Out {
     Entry { kind: &'static str, text: String },
     /// The agent's own session or thread id, to resume it later.
     Session(String),
-    /// What the agent reports it has used, in total for this phase.
+    /// What the agent reports it has used: cost and turns in total for
+    /// this phase, tokens as the context's size at its latest model call.
     Usage {
         cost_usd: Option<f64>,
         turns: Option<u32>,

@@ -1485,7 +1485,7 @@ Inputs:
   --entries        optional. 
   --agent-session  optional. The agent's own session or thread id.
   --cost-usd       optional. This turn's totals so far, as the agent reported them.
-  --tokens         optional. How large the agent's context is.
+  --tokens         optional. How large the agent's context is: its latest model call's input.
 
 Calls `overseer.report`. Add --json for the raw result.
 ```
@@ -1874,7 +1874,7 @@ Inputs:
   --agent-session  optional. The agent's own session or thread id.
   --cost-usd       optional. This phase's totals so far, as the agent reported them.
   --turns          optional. 
-  --tokens         optional. 
+  --tokens         optional. How large the agent's context is: its latest model call's input.
 
 Calls `run.report`. Add --json for the raw result.
 ```

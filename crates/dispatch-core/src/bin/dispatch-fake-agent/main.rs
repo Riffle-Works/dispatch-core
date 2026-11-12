@@ -11,8 +11,10 @@
 //! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
 //! steps), `reviews` (the findings object per review round), `when` (a
 //! list of `{"contains", "steps"}`: the first whose text is in the prompt
-//! picks the steps), `cost`, `turns`, `tokens` (the context size Claude
-//! reports), `echoPrompt` (say the prompt first), `fail`. A step is
+//! picks the steps), `cost`, `turns`, `calls` (each model call's context
+//! size, in order: each is reported as that call's own usage, and a
+//! Claude `result` carries their sum, as the real CLIs do), `tokens` (one
+//! call of that size), `echoPrompt` (say the prompt first), `fail`. A step is
 //! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
 //! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
 //! and say what it answered), `{"core", "params"}` (call a core method
@@ -111,6 +113,14 @@ fn tool_of(step: &Value) -> (String, Value) {
         step["tool"].as_str().unwrap_or("Bash").to_owned(),
         step["input"].clone(),
     )
+}
+
+/// Each model call's context size, from `calls` or the one `tokens`.
+fn calls(script: &Value) -> Vec<u64> {
+    match script["calls"].as_array() {
+        Some(calls) => calls.iter().filter_map(Value::as_u64).collect(),
+        None => script["tokens"].as_u64().into_iter().collect(),
+    }
 }
 
 fn emit(line: &Value) {
