@@ -219,8 +219,10 @@ APP=$APP_REPO/target/debug/dispatch-app
 
 build_app() {
   if [ ! -d "$APP_REPO" ]; then return 1; fi
+  if [ -n "${APP_BUILT:-}" ]; then return 0; fi
   say "Building dispatch-app (first time takes several minutes)"
   (cd "$APP_REPO" && cargo build -q -p dispatch-app)
+  APP_BUILT=1
 }
 
 # Run the app, or one of its commands, as one person: `as_app <name> <args…>`.

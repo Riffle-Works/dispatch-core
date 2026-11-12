@@ -119,9 +119,9 @@ $(say "Team demo is running")
     3. Back in Ada's window, her agent asks to run the tests: approve it under
        Needs you. When it is ready, type   merge it   in her Overseer box.
 
-    Watch the lead hand over: stop Ada's core and wait ~20s; Bob's header
-    then says his core leads.
-      DISPATCH_CORE_HOME=$ADA DISPATCH_SESSION=demo $CORE core stop
+    Watch the lead hand over: Ada walks away (her window closes and her core
+    stops), and about 20 seconds later Bob's header says his core leads.
+      demo/leave.sh ada
 
     Under the hood, as Bob in another terminal:
       export DISPATCH_CORE_HOME=$BOB DISPATCH_SESSION=demo
