@@ -41,7 +41,7 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     let snapshot = read(&mut reader)["result"].clone();
     assert_eq!(
         snapshot,
-        json!({ "seq": 0, "projects": [], "tasks": [], "claims": [], "docs": [] })
+        json!({ "seq": 0, "projects": [], "tasks": [], "claims": [], "docs": [], "memory": [] })
     );
 
     let added = session.run_json(&["call", "project.add", &json!({ "path": path }).to_string()]);
@@ -74,7 +74,7 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     };
     assert_eq!(
         again,
-        json!({ "seq": 2, "projects": [], "tasks": [], "claims": [], "docs": [] })
+        json!({ "seq": 2, "projects": [], "tasks": [], "claims": [], "docs": [], "memory": [] })
     );
 }
 

@@ -60,7 +60,7 @@ fn plain_line_mode_takes_a_method_and_optional_params() {
     assert_eq!(results[0]["id"], 1);
     assert_eq!(
         results[0]["result"],
-        json!({ "seq": 0, "projects": [], "tasks": [], "claims": [], "docs": [] })
+        json!({ "seq": 0, "projects": [], "tasks": [], "claims": [], "docs": [], "memory": [] })
     );
 }
 

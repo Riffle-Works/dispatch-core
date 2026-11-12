@@ -73,6 +73,9 @@ pub struct Board {
     /// checkpoint reads as having none.
     #[serde(default)]
     pub docs: docs::Library,
+    /// Team memory, likewise added later.
+    #[serde(default)]
+    pub memory: memory::Shelf,
 }
 
 impl Board {
@@ -121,6 +124,10 @@ pub enum Command {
     Doc {
         op: docs::Op,
     },
+    /// A change to the project's team memory.
+    Memory {
+        op: memory::Op,
+    },
 }
 
 /// Why a command was refused.
@@ -168,6 +175,8 @@ pub enum Ack {
     Refused(Refusal),
     /// The answer to a `Doc` command.
     Doc(docs::Ack),
+    /// The answer to a `Memory` command.
+    Memory(memory::Ack),
 }
 
 /// Why a claim ended.
@@ -212,6 +221,9 @@ pub enum HomeEvent {
     /// A team doc changed; the event names it.
     #[serde(rename = "doc")]
     Doc { event: docs::Event },
+    /// Team memory changed; the event names the entry or proposal.
+    #[serde(rename = "memory")]
+    Memory { event: memory::Event },
 }
 
 /// `home`'s rules for the sequencer.
@@ -300,6 +312,9 @@ impl Step<'_> {
             } => self.claim(task, holder, writes),
             Command::Release { task, holder } => self.release(task, holder),
             Command::Doc { op } => crate::shared::doc(self.board, self.stamp, op, &mut self.events),
+            Command::Memory { op } => {
+                crate::shared::memory(self.board, self.stamp, op, &mut self.events)
+            }
         }
     }
 

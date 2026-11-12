@@ -12,6 +12,7 @@ rust-version.workspace = true
 kernel.workspace = true
 home = { workspace = true }
 docs = { workspace = true }
+memory = { workspace = true }
 sha2 = { workspace = true }
 sequence = { workspace = true }
 serde_norway = { workspace = true }

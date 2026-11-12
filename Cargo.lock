@@ -148,6 +148,7 @@ dependencies = [
  "docs",
  "home",
  "kernel",
+ "memory",
  "nix",
  "rusqlite",
  "schemars",
@@ -299,6 +300,7 @@ name = "home"
 version = "0.1.0"
 dependencies = [
  "docs",
+ "memory",
  "schemars",
  "sequence",
  "serde",

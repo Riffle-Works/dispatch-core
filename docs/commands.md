@@ -26,6 +26,16 @@ Commands:
   dispatch-core doc search        Search docs by words: titles count most, then headings, then text.
   dispatch-core doc status        Accept, reopen, archive or restore a doc. Only a person can.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
+  dispatch-core memory decide     Approve or reject a memory proposal. Only a person can.
+  dispatch-core memory export     Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
+  dispatch-core memory forget     Retire a memory entry. A run's or agent's request for a team entry is proposed.
+  dispatch-core memory get        Read one memory entry by `#handle` or id.
+  dispatch-core memory import     Read an agent's memory folder into personal memory. Importing again changes nothing.
+  dispatch-core memory list       List memory entries, active ones unless --all.
+  dispatch-core memory prompt     The `## Memory` section of a task's prompt.
+  dispatch-core memory proposals  List open memory proposals, which wait for a person.
+  dispatch-core memory save       Save a lesson.
+  dispatch-core memory search     Find memory by words; every word must appear.
   dispatch-core project add       Register a folder as a project.
   dispatch-core project import    Copy a project's board from today's Dispatch.
   dispatch-core project list      List registered projects.
@@ -402,6 +412,171 @@ Calls `events.subscribe`. Add --json for the raw result.
 Usage: dispatch-core help [<command>...]
 
 List every command, or show one command's help.
+```
+
+## `dispatch-core memory decide`
+
+```text
+Usage: dispatch-core memory decide <proposal> [--project <string>] --approve [--reason <string>] [--cid <string>]
+
+Approve or reject a memory proposal. Only a person can.
+
+Inputs:
+  --project        optional. 
+  <proposal>       required. 
+  --approve        required. 
+  --reason         optional. 
+  --cid            optional. 
+
+Calls `memory.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core memory export`
+
+```text
+Usage: dispatch-core memory export <dir> [--project <string>] [--author <string>]
+
+Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
+
+Inputs:
+  --project        optional. 
+  <dir>            required. The agent's memory folder, such as Claude Code's `~/.claude/projects/<project>/memory`.
+  --author         optional. When acting for an agent (`agent:<name>`), for an import.
+
+Calls `memory.export`. Add --json for the raw result.
+```
+
+## `dispatch-core memory forget`
+
+```text
+Usage: dispatch-core memory forget <entry> <reason> [--project <string>] [--author <string>] [--cid <string>]
+
+Retire a memory entry. A run's or agent's request for a team entry is proposed.
+
+Inputs:
+  --project        optional. 
+  <entry>          required. 
+  <reason>         required. 
+  --author         optional. 
+  --cid            optional. 
+
+Calls `memory.forget`. Add --json for the raw result.
+```
+
+## `dispatch-core memory get`
+
+```text
+Usage: dispatch-core memory get <entry> [--project <string>]
+
+Read one memory entry by `#handle` or id.
+
+Inputs:
+  --project        optional. 
+  <entry>          required. Its id or `#handle`.
+
+Calls `memory.get`. Add --json for the raw result.
+```
+
+## `dispatch-core memory import`
+
+```text
+Usage: dispatch-core memory import <dir> [--project <string>] [--author <string>]
+
+Read an agent's memory folder into personal memory. Importing again changes nothing.
+
+Inputs:
+  --project        optional. 
+  <dir>            required. The agent's memory folder, such as Claude Code's `~/.claude/projects/<project>/memory`.
+  --author         optional. When acting for an agent (`agent:<name>`), for an import.
+
+Calls `memory.import`. Add --json for the raw result.
+```
+
+## `dispatch-core memory list`
+
+```text
+Usage: dispatch-core memory list [--project <string>] [--scope <string>] [--all]
+
+List memory entries, active ones unless --all.
+
+Inputs:
+  --project        optional. 
+  --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
+  --all            optional. Include retired and expired entries.
+
+Calls `memory.list`. Add --json for the raw result.
+```
+
+## `dispatch-core memory prompt`
+
+```text
+Usage: dispatch-core memory prompt <task> [--project <string>] [--tools]
+
+The `## Memory` section of a task's prompt.
+
+Inputs:
+  --project        optional. 
+  <task>           required. 
+  --tools          optional. The agent has the memory tools (the default).
+
+Calls `memory.prompt`. Add --json for the raw result.
+```
+
+## `dispatch-core memory proposals`
+
+```text
+Usage: dispatch-core memory proposals [--project <string>]
+
+List open memory proposals, which wait for a person.
+
+Inputs:
+  --project        optional. 
+
+Calls `memory.proposals`. Add --json for the raw result.
+```
+
+## `dispatch-core memory save`
+
+```text
+Usage: dispatch-core memory save <title> [--project <string>] [--scope <string>] --kind <string> [--body <string>] [--milestone <string>] [--applies-to <array>] [--project-only] [--pinned] [--supersedes <string>] [--author <string>] [--cid <string>]
+
+Save a lesson.
+
+A person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.
+
+Inputs:
+  --project        optional. 
+  --scope          optional. `team` (the default) travels with the project; `personal` stays on this machine.
+  --kind           required. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.
+  <title>          required. 
+  --body           optional. 
+  --milestone      optional. Team entries: the milestone (or task) it applies under.
+  --applies-to     optional. Team entries: the tasks it applies to.
+  --project-only   optional. Personal entries: only for this project.
+  --pinned         optional. Keep it at the top of every prompt it reaches. A person's choice.
+  --supersedes     optional. The entry this one replaces: its id or `#handle`.
+  --author         optional. When acting for a run (`run:<id>`) or agent (`agent:<name>`).
+  --cid            optional. 
+
+Calls `memory.save`. Add --json for the raw result.
+```
+
+## `dispatch-core memory search`
+
+```text
+Usage: dispatch-core memory search <query> [--project <string>] [--scope <string>] [--kind <string>] [--include-stale] [--limit <integer>]
+
+Find memory by words; every word must appear.
+
+Inputs:
+  --project        optional. 
+  <query>          required. 
+  --scope          optional. Team entries travel in the project's line; personal ones stay on this machine.
+  --kind           optional. What kind of lesson an entry is. The kind decides how early a run sees it: constraints and hazards first.
+  --include-stale  optional. Include stale entries, left out of prompts.
+  --limit          optional. 
+
+Calls `memory.search`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project add`

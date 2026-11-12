@@ -83,3 +83,39 @@ fn team_docs_replay_to_the_same_state() {
     let log = Sequencer::<HomeRules>::open(&path).unwrap();
     assert_eq!(log.state(), &state);
 }
+
+#[test]
+fn team_memory_replays_to_the_same_state() {
+    let mut log = Sequencer::<HomeRules>::in_memory().unwrap();
+    let mut n = 0;
+    let save = Command::Memory {
+        op: memory::Op::Save(memory::NewEntry {
+            scope: memory::Scope::Team,
+            kind: memory::Kind::Hazard,
+            title: "pnpm ignores onlyBuilt".into(),
+            body: String::new(),
+            milestone: None,
+            applies_to: vec![],
+            project: None,
+            pinned: false,
+            supersedes: None,
+            origin: None,
+        }),
+    };
+    let Ack::Memory(memory::Ack::Done {
+        proposal: Some(p), ..
+    }) = send(&mut log, &mut n, "run:r-1", &save)
+    else {
+        panic!("not proposed")
+    };
+    let decide = Command::Memory {
+        op: memory::Op::Decide {
+            proposal: p,
+            approve: true,
+            reason: None,
+        },
+    };
+    send(&mut log, &mut n, ALICE, &decide);
+    assert_eq!(log.state().memory.entries.len(), 1);
+    log.check_replay().unwrap();
+}

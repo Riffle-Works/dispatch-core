@@ -3898,6 +3898,182 @@
                 ]
               },
               "title": "Array_of_DocSummary"
+            },
+            "memory": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "description": "None for a personal entry kept for every project.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "entry": {
+                    "description": "One lesson.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`mem-` and sixteen hex digits.",
+                        "type": "string"
+                      },
+                      "handle": {
+                        "description": "`#` and eight characters, what a person types.",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "description": "Team entries travel in the project's line; personal ones stay on this\nmachine.",
+                        "type": "string",
+                        "enum": [
+                          "team",
+                          "personal"
+                        ]
+                      },
+                      "kind": {
+                        "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first.",
+                        "type": "string",
+                        "enum": [
+                          "preference",
+                          "convention",
+                          "constraint",
+                          "hazard",
+                          "decision",
+                          "fact",
+                          "reference"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "milestone": {
+                        "description": "Team entries only: the milestone (or task) it applies under.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "appliesTo": {
+                        "description": "Team entries only: the tasks it applies to; empty for all.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "project": {
+                        "description": "Personal entries only: the project it is narrowed to; none for all.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own.",
+                        "type": "string",
+                        "enum": [
+                          "human",
+                          "confirmed",
+                          "agent"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "retired"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "forgotten",
+                          "superseded",
+                          null
+                        ]
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "supersedes": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "supersededBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin": {
+                        "description": "Where it came from, such as `claude:<path>` for an imported file.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "proposal": {
+                        "description": "The proposal it was approved from.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rev": {
+                        "description": "Bumped on every change.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "scope",
+                      "kind",
+                      "title",
+                      "body",
+                      "appliesTo",
+                      "author",
+                      "trust",
+                      "status",
+                      "pinned",
+                      "rev",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "entry"
+                ]
+              },
+              "title": "Array_of_MemoryChangedEvent"
             }
           },
           "required": [
@@ -3905,8 +4081,2034 @@
             "projects",
             "tasks",
             "claims",
-            "docs"
+            "docs",
+            "memory"
           ]
+        }
+      }
+    },
+    {
+      "name": "memory.decide",
+      "summary": "Approve or reject a memory proposal. Only a person can.",
+      "description": "Approve or reject a memory proposal. Only a person can.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "proposal",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "approve",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "retired",
+                    "approved",
+                    "rejected"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "active",
+                  "description": "Written straight to memory."
+                },
+                {
+                  "type": "string",
+                  "const": "proposed",
+                  "description": "Waiting for a person."
+                }
+              ]
+            },
+            "entry": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project whose line holds it; none for a personal entry kept for\nevery project."
+                },
+                "entry": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "`mem-` and sixteen hex digits."
+                    },
+                    "handle": {
+                      "type": "string",
+                      "description": "`#` and eight characters, what a person types."
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "team",
+                        "personal"
+                      ],
+                      "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "preference",
+                        "convention",
+                        "constraint",
+                        "hazard",
+                        "decision",
+                        "fact",
+                        "reference"
+                      ],
+                      "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "milestone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Team entries only: the milestone (or task) it applies under."
+                    },
+                    "appliesTo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Team entries only: the tasks it applies to; empty for all."
+                    },
+                    "project": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Personal entries only: the project it is narrowed to; none for all."
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "human",
+                        "confirmed",
+                        "agent"
+                      ],
+                      "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "retired"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "forgotten",
+                        "superseded",
+                        null
+                      ]
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "supersedes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "supersededBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "origin": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where it came from, such as `claude:<path>` for an imported file."
+                    },
+                    "proposal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The proposal it was approved from."
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rev": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Bumped on every change."
+                    },
+                    "createdMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "handle",
+                    "scope",
+                    "kind",
+                    "title",
+                    "body",
+                    "appliesTo",
+                    "author",
+                    "trust",
+                    "status",
+                    "pinned",
+                    "rev",
+                    "createdMs",
+                    "updatedMs"
+                  ],
+                  "description": "One lesson."
+                },
+                "decay": {
+                  "type": "string",
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "expired"
+                  ],
+                  "description": "Fresh, stale (left out of prompts) or expired, from its last use."
+                }
+              },
+              "required": [
+                "entry",
+                "decay"
+              ],
+              "description": "An entry as the API shows it."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal waiting for a person."
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "title": "Saved"
+        }
+      }
+    },
+    {
+      "name": "memory.export",
+      "summary": "Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.",
+      "description": "Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "dir",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The agent's memory folder, such as Claude Code's\n`~/.claude/projects/<project>/memory`."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When acting for an agent (`agent:<name>`), for an import."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Files written or entries made."
+            },
+            "unchanged": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Files left alone because nothing in them changed."
+            },
+            "dir": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count",
+            "unchanged",
+            "dir"
+          ],
+          "title": "Moved"
+        }
+      }
+    },
+    {
+      "name": "memory.forget",
+      "summary": "Retire a memory entry. A run's or agent's request for a team entry is proposed.",
+      "description": "Retire a memory entry. A run's or agent's request for a team entry is proposed.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entry",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "retired",
+                    "approved",
+                    "rejected"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "active",
+                  "description": "Written straight to memory."
+                },
+                {
+                  "type": "string",
+                  "const": "proposed",
+                  "description": "Waiting for a person."
+                }
+              ]
+            },
+            "entry": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project whose line holds it; none for a personal entry kept for\nevery project."
+                },
+                "entry": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "`mem-` and sixteen hex digits."
+                    },
+                    "handle": {
+                      "type": "string",
+                      "description": "`#` and eight characters, what a person types."
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "team",
+                        "personal"
+                      ],
+                      "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "preference",
+                        "convention",
+                        "constraint",
+                        "hazard",
+                        "decision",
+                        "fact",
+                        "reference"
+                      ],
+                      "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "milestone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Team entries only: the milestone (or task) it applies under."
+                    },
+                    "appliesTo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Team entries only: the tasks it applies to; empty for all."
+                    },
+                    "project": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Personal entries only: the project it is narrowed to; none for all."
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "human",
+                        "confirmed",
+                        "agent"
+                      ],
+                      "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "retired"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "forgotten",
+                        "superseded",
+                        null
+                      ]
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "supersedes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "supersededBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "origin": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where it came from, such as `claude:<path>` for an imported file."
+                    },
+                    "proposal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The proposal it was approved from."
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rev": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Bumped on every change."
+                    },
+                    "createdMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "handle",
+                    "scope",
+                    "kind",
+                    "title",
+                    "body",
+                    "appliesTo",
+                    "author",
+                    "trust",
+                    "status",
+                    "pinned",
+                    "rev",
+                    "createdMs",
+                    "updatedMs"
+                  ],
+                  "description": "One lesson."
+                },
+                "decay": {
+                  "type": "string",
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "expired"
+                  ],
+                  "description": "Fresh, stale (left out of prompts) or expired, from its last use."
+                }
+              },
+              "required": [
+                "entry",
+                "decay"
+              ],
+              "description": "An entry as the API shows it."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal waiting for a person."
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "title": "Saved"
+        }
+      }
+    },
+    {
+      "name": "memory.get",
+      "summary": "Read one memory entry by `#handle` or id.",
+      "description": "Read one memory entry by `#handle` or id.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entry",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Its id or `#handle`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project whose line holds it; none for a personal entry kept for\nevery project."
+            },
+            "entry": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "`mem-` and sixteen hex digits."
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "`#` and eight characters, what a person types."
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "preference",
+                    "convention",
+                    "constraint",
+                    "hazard",
+                    "decision",
+                    "fact",
+                    "reference"
+                  ],
+                  "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Team entries only: the milestone (or task) it applies under."
+                },
+                "appliesTo": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Team entries only: the tasks it applies to; empty for all."
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Personal entries only: the project it is narrowed to; none for all."
+                },
+                "author": {
+                  "type": "string"
+                },
+                "trust": {
+                  "type": "string",
+                  "enum": [
+                    "human",
+                    "confirmed",
+                    "agent"
+                  ],
+                  "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "retired"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "forgotten",
+                    "superseded",
+                    null
+                  ]
+                },
+                "pinned": {
+                  "type": "boolean"
+                },
+                "supersedes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "supersededBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it came from, such as `claude:<path>` for an imported file."
+                },
+                "proposal": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The proposal it was approved from."
+                },
+                "decidedBy": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Bumped on every change."
+                },
+                "createdMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "handle",
+                "scope",
+                "kind",
+                "title",
+                "body",
+                "appliesTo",
+                "author",
+                "trust",
+                "status",
+                "pinned",
+                "rev",
+                "createdMs",
+                "updatedMs"
+              ],
+              "description": "One lesson."
+            },
+            "decay": {
+              "type": "string",
+              "enum": [
+                "fresh",
+                "stale",
+                "expired"
+              ],
+              "description": "Fresh, stale (left out of prompts) or expired, from its last use."
+            }
+          },
+          "required": [
+            "entry",
+            "decay"
+          ],
+          "description": "An entry as the API shows it.",
+          "title": "EntryView"
+        }
+      }
+    },
+    {
+      "name": "memory.import",
+      "summary": "Read an agent's memory folder into personal memory. Importing again changes nothing.",
+      "description": "Read an agent's memory folder into personal memory. Importing again changes nothing.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "dir",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The agent's memory folder, such as Claude Code's\n`~/.claude/projects/<project>/memory`."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When acting for an agent (`agent:<name>`), for an import."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Files written or entries made."
+            },
+            "unchanged": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Files left alone because nothing in them changed."
+            },
+            "dir": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count",
+            "unchanged",
+            "dir"
+          ],
+          "title": "Moved"
+        }
+      }
+    },
+    {
+      "name": "memory.list",
+      "summary": "List memory entries, active ones unless --all.",
+      "description": "List memory entries, active ones unless --all.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+          }
+        },
+        {
+          "name": "all",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include retired and expired entries.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "description": "An entry as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "description": "The project whose line holds it; none for a personal entry kept for\nevery project.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "entry": {
+                    "description": "One lesson.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`mem-` and sixteen hex digits.",
+                        "type": "string"
+                      },
+                      "handle": {
+                        "description": "`#` and eight characters, what a person types.",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "description": "Team entries travel in the project's line; personal ones stay on this\nmachine.",
+                        "type": "string",
+                        "enum": [
+                          "team",
+                          "personal"
+                        ]
+                      },
+                      "kind": {
+                        "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first.",
+                        "type": "string",
+                        "enum": [
+                          "preference",
+                          "convention",
+                          "constraint",
+                          "hazard",
+                          "decision",
+                          "fact",
+                          "reference"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "milestone": {
+                        "description": "Team entries only: the milestone (or task) it applies under.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "appliesTo": {
+                        "description": "Team entries only: the tasks it applies to; empty for all.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "project": {
+                        "description": "Personal entries only: the project it is narrowed to; none for all.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own.",
+                        "type": "string",
+                        "enum": [
+                          "human",
+                          "confirmed",
+                          "agent"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "retired"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "forgotten",
+                          "superseded",
+                          null
+                        ]
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "supersedes": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "supersededBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin": {
+                        "description": "Where it came from, such as `claude:<path>` for an imported file.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "proposal": {
+                        "description": "The proposal it was approved from.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rev": {
+                        "description": "Bumped on every change.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "scope",
+                      "kind",
+                      "title",
+                      "body",
+                      "appliesTo",
+                      "author",
+                      "trust",
+                      "status",
+                      "pinned",
+                      "rev",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  },
+                  "decay": {
+                    "description": "Fresh, stale (left out of prompts) or expired, from its last use.",
+                    "type": "string",
+                    "enum": [
+                      "fresh",
+                      "stale",
+                      "expired"
+                    ]
+                  }
+                },
+                "required": [
+                  "entry",
+                  "decay"
+                ]
+              }
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "title": "EntryList"
+        }
+      }
+    },
+    {
+      "name": "memory.prompt",
+      "summary": "The `## Memory` section of a task's prompt.",
+      "description": "The `## Memory` section of a task's prompt.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tools",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The agent has the memory tools (the default)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The `## Memory` section, or null when nothing reaches the task."
+            }
+          },
+          "title": "Prompt"
+        }
+      }
+    },
+    {
+      "name": "memory.proposals",
+      "summary": "List open memory proposals, which wait for a person.",
+      "description": "List open memory proposals, which wait for a person.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "proposals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "proposal": {
+                    "description": "A change to team memory waiting for a person.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`mp-` and sixteen hex digits.",
+                        "type": "string"
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "add",
+                          "supersede",
+                          "retire"
+                        ]
+                      },
+                      "target": {
+                        "description": "The entry a supersede or retire is about.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "content": {
+                        "description": "None for a retire.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "scope": {
+                            "description": "Team entries travel in the project's line; personal ones stay on this\nmachine.",
+                            "type": "string",
+                            "enum": [
+                              "team",
+                              "personal"
+                            ]
+                          },
+                          "kind": {
+                            "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first.",
+                            "type": "string",
+                            "enum": [
+                              "preference",
+                              "convention",
+                              "constraint",
+                              "hazard",
+                              "decision",
+                              "fact",
+                              "reference"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "body": {
+                            "type": "string"
+                          },
+                          "milestone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "default": null
+                          },
+                          "appliesTo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          },
+                          "project": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "default": null
+                          },
+                          "pinned": {
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "supersedes": {
+                            "description": "An entry this one replaces.",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "default": null
+                          },
+                          "origin": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "default": null
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "kind",
+                          "title",
+                          "body"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "hash": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "approved",
+                          "rejected"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "decision": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "result": {
+                        "description": "The entry an approval made.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "decidedMs": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "action",
+                      "author",
+                      "state",
+                      "createdMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "proposal"
+                ]
+              }
+            }
+          },
+          "required": [
+            "proposals"
+          ],
+          "title": "ProposalList"
+        }
+      }
+    },
+    {
+      "name": "memory.save",
+      "summary": "Save a lesson.",
+      "description": "Save a lesson.\n\nA person's team lesson is memory at once; a run's or agent's is proposed and waits for a person. Personal memory stays on this machine.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "`team` (the default) travels with the project; `personal` stays on\nthis machine."
+          }
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "preference",
+              "convention",
+              "constraint",
+              "hazard",
+              "decision",
+              "fact",
+              "reference"
+            ],
+            "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Team entries: the milestone (or task) it applies under."
+          }
+        },
+        {
+          "name": "appliesTo",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Team entries: the tasks it applies to.",
+            "default": []
+          }
+        },
+        {
+          "name": "projectOnly",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Personal entries: only for this project.",
+            "default": false
+          }
+        },
+        {
+          "name": "pinned",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Keep it at the top of every prompt it reaches. A person's choice.",
+            "default": false
+          }
+        },
+        {
+          "name": "supersedes",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry this one replaces: its id or `#handle`."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When acting for a run (`run:<id>`) or agent (`agent:<name>`)."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "retired",
+                    "approved",
+                    "rejected"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "active",
+                  "description": "Written straight to memory."
+                },
+                {
+                  "type": "string",
+                  "const": "proposed",
+                  "description": "Waiting for a person."
+                }
+              ]
+            },
+            "entry": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project whose line holds it; none for a personal entry kept for\nevery project."
+                },
+                "entry": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "`mem-` and sixteen hex digits."
+                    },
+                    "handle": {
+                      "type": "string",
+                      "description": "`#` and eight characters, what a person types."
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "team",
+                        "personal"
+                      ],
+                      "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "preference",
+                        "convention",
+                        "constraint",
+                        "hazard",
+                        "decision",
+                        "fact",
+                        "reference"
+                      ],
+                      "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "milestone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Team entries only: the milestone (or task) it applies under."
+                    },
+                    "appliesTo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Team entries only: the tasks it applies to; empty for all."
+                    },
+                    "project": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Personal entries only: the project it is narrowed to; none for all."
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "trust": {
+                      "type": "string",
+                      "enum": [
+                        "human",
+                        "confirmed",
+                        "agent"
+                      ],
+                      "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "retired"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "forgotten",
+                        "superseded",
+                        null
+                      ]
+                    },
+                    "pinned": {
+                      "type": "boolean"
+                    },
+                    "supersedes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "supersededBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "origin": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where it came from, such as `claude:<path>` for an imported file."
+                    },
+                    "proposal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The proposal it was approved from."
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rev": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Bumped on every change."
+                    },
+                    "createdMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "handle",
+                    "scope",
+                    "kind",
+                    "title",
+                    "body",
+                    "appliesTo",
+                    "author",
+                    "trust",
+                    "status",
+                    "pinned",
+                    "rev",
+                    "createdMs",
+                    "updatedMs"
+                  ],
+                  "description": "One lesson."
+                },
+                "decay": {
+                  "type": "string",
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "expired"
+                  ],
+                  "description": "Fresh, stale (left out of prompts) or expired, from its last use."
+                }
+              },
+              "required": [
+                "entry",
+                "decay"
+              ],
+              "description": "An entry as the API shows it."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal waiting for a person."
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "title": "Saved"
+        }
+      }
+    },
+    {
+      "name": "memory.search",
+      "summary": "Find memory by words; every word must appear.",
+      "description": "Find memory by words; every word must appear.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "preference",
+              "convention",
+              "constraint",
+              "hazard",
+              "decision",
+              "fact",
+              "reference",
+              null
+            ],
+            "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+          }
+        },
+        {
+          "name": "includeStale",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include stale entries, left out of prompts.",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "description": "An entry as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "description": "The project whose line holds it; none for a personal entry kept for\nevery project.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "entry": {
+                    "description": "One lesson.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "`mem-` and sixteen hex digits.",
+                        "type": "string"
+                      },
+                      "handle": {
+                        "description": "`#` and eight characters, what a person types.",
+                        "type": "string"
+                      },
+                      "scope": {
+                        "description": "Team entries travel in the project's line; personal ones stay on this\nmachine.",
+                        "type": "string",
+                        "enum": [
+                          "team",
+                          "personal"
+                        ]
+                      },
+                      "kind": {
+                        "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first.",
+                        "type": "string",
+                        "enum": [
+                          "preference",
+                          "convention",
+                          "constraint",
+                          "hazard",
+                          "decision",
+                          "fact",
+                          "reference"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "type": "string"
+                      },
+                      "milestone": {
+                        "description": "Team entries only: the milestone (or task) it applies under.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "appliesTo": {
+                        "description": "Team entries only: the tasks it applies to; empty for all.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "project": {
+                        "description": "Personal entries only: the project it is narrowed to; none for all.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own.",
+                        "type": "string",
+                        "enum": [
+                          "human",
+                          "confirmed",
+                          "agent"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "retired"
+                        ]
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "forgotten",
+                          "superseded",
+                          null
+                        ]
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "supersedes": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "supersededBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "origin": {
+                        "description": "Where it came from, such as `claude:<path>` for an imported file.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "proposal": {
+                        "description": "The proposal it was approved from.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "decidedBy": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rev": {
+                        "description": "Bumped on every change.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "handle",
+                      "scope",
+                      "kind",
+                      "title",
+                      "body",
+                      "appliesTo",
+                      "author",
+                      "trust",
+                      "status",
+                      "pinned",
+                      "rev",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  },
+                  "decay": {
+                    "description": "Fresh, stale (left out of prompts) or expired, from its last use.",
+                    "type": "string",
+                    "enum": [
+                      "fresh",
+                      "stale",
+                      "expired"
+                    ]
+                  }
+                },
+                "required": [
+                  "entry",
+                  "decay"
+                ]
+              }
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "title": "EntryList"
         }
       }
     },
@@ -5568,6 +7770,371 @@
           "id"
         ],
         "title": "DocRemovedEvent"
+      }
+    },
+    {
+      "name": "memory.changed",
+      "summary": "A memory entry was saved, superseded or retired.",
+      "description": "A memory entry was saved, superseded or retired.",
+      "apply": "Replace the entry with `entry.id` in `memory`, or add it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for a personal entry kept for every project."
+          },
+          "entry": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`mem-` and sixteen hex digits."
+              },
+              "handle": {
+                "type": "string",
+                "description": "`#` and eight characters, what a person types."
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "team",
+                  "personal"
+                ],
+                "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "preference",
+                  "convention",
+                  "constraint",
+                  "hazard",
+                  "decision",
+                  "fact",
+                  "reference"
+                ],
+                "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "milestone": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Team entries only: the milestone (or task) it applies under."
+              },
+              "appliesTo": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Team entries only: the tasks it applies to; empty for all."
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Personal entries only: the project it is narrowed to; none for all."
+              },
+              "author": {
+                "type": "string"
+              },
+              "trust": {
+                "type": "string",
+                "enum": [
+                  "human",
+                  "confirmed",
+                  "agent"
+                ],
+                "description": "How far an entry is trusted: written by a person, an agent's lesson a\nperson confirmed, or an agent's own."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "retired"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "forgotten",
+                  "superseded",
+                  null
+                ]
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "supersedes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "supersededBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "origin": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Where it came from, such as `claude:<path>` for an imported file."
+              },
+              "proposal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The proposal it was approved from."
+              },
+              "decidedBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rev": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "Bumped on every change."
+              },
+              "createdMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "handle",
+              "scope",
+              "kind",
+              "title",
+              "body",
+              "appliesTo",
+              "author",
+              "trust",
+              "status",
+              "pinned",
+              "rev",
+              "createdMs",
+              "updatedMs"
+            ],
+            "description": "One lesson."
+          }
+        },
+        "required": [
+          "entry"
+        ],
+        "title": "MemoryChangedEvent"
+      }
+    },
+    {
+      "name": "memory.proposal",
+      "summary": "A memory proposal was opened or decided.",
+      "description": "A memory proposal was opened or decided.",
+      "apply": "Nothing in the snapshot; `memory.proposals` lists the open ones.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "proposal": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`mp-` and sixteen hex digits."
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "supersede",
+                  "retire"
+                ]
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The entry a supersede or retire is about."
+              },
+              "content": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "team",
+                      "personal"
+                    ],
+                    "description": "Team entries travel in the project's line; personal ones stay on this\nmachine."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "preference",
+                      "convention",
+                      "constraint",
+                      "hazard",
+                      "decision",
+                      "fact",
+                      "reference"
+                    ],
+                    "description": "What kind of lesson an entry is. The kind decides how early a run sees\nit: constraints and hazards first."
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "milestone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "appliesTo": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "pinned": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "supersedes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "An entry this one replaces.",
+                    "default": null
+                  },
+                  "origin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "scope",
+                  "kind",
+                  "title",
+                  "body"
+                ],
+                "description": "None for a retire."
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author": {
+                "type": "string"
+              },
+              "hash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "approved",
+                  "rejected"
+                ]
+              },
+              "decidedBy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decision": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "result": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The entry an approval made."
+              },
+              "createdMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "decidedMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "author",
+              "state",
+              "createdMs"
+            ],
+            "description": "A change to team memory waiting for a person."
+          }
+        },
+        "required": [
+          "project",
+          "proposal"
+        ],
+        "title": "ProposalEvent"
       }
     },
     {

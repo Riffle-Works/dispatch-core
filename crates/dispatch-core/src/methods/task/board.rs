@@ -154,6 +154,10 @@ pub fn emit(
                 crate::methods::doc::emit(w, project, vec![event], &state.docs)?;
                 0
             }
+            HomeEvent::Memory { event } => {
+                crate::methods::memory::emit(w, Some(project), vec![event], &state.memory)?;
+                0
+            }
         };
     }
     Ok(())
@@ -229,7 +233,9 @@ pub fn applied(ack: Ack) -> Result<(Option<String>, BTreeMap<String, FieldState>
     match ack {
         Ack::Applied { renamed, stale, .. } => Ok((renamed, stale)),
         Ack::Refused(refusal) => Err(refused(refusal)),
-        Ack::Doc(_) => Err(RpcError::internal("a task command was answered as a doc")),
+        Ack::Doc(_) | Ack::Memory(_) => Err(RpcError::internal(
+            "a task command was answered as a doc or memory command",
+        )),
     }
 }
 

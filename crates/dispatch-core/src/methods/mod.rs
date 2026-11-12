@@ -4,6 +4,7 @@
 mod caller;
 mod doc;
 mod import;
+mod memory;
 pub mod project;
 mod task;
 
@@ -23,7 +24,8 @@ pub fn table(projects_dir: PathBuf) -> MethodTable {
     let mut table = MethodTable::new();
     project::register(&mut table, homes.clone());
     task::register(&mut table, homes.clone());
-    doc::register(&mut table, homes);
+    doc::register(&mut table, homes.clone());
+    memory::register(&mut table, homes);
     table
 }
 

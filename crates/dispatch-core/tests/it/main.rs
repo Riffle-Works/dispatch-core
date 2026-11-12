@@ -4,6 +4,7 @@ mod cli;
 mod common;
 mod docs;
 mod lifecycle;
+mod memory;
 mod projects;
 mod socket_and_stdio;
 mod tasks;
