@@ -407,7 +407,21 @@ With one person and several machines, the project's home core does the naming.
 With one machine there is nothing to name.
 
 **What stays human.** Today's gates carry over: an Overseer action that today
-needs a person's approval still asks its own operator first.
+needs a person's approval still asks its own operator first. What the person
+asks for in their own words is their approval: an action the Overseer takes in
+a turn that answers the person's line goes ahead without a gate. The core, not
+the agent, decides that a turn answers the person (it hands the agent a line
+only the person can write), and one such turn covers a bounded number of
+actions. Anything the Overseer starts on its own initiative asks unless the
+person granted that kind, and it never answers a gate for the person unless
+they told it to in that turn.
+
+**Flagging the person down.** Whatever waits on a person (a gate or question
+blocking a run, a run ready to merge, a run that failed, a teammate's device
+to decide on) reaches their Overseer conversation once, in fixed words that
+name it by ids, and stays in `overseer.attention` until answered. When nobody
+is talking, the Overseer starts a short turn of its own to tell them; never
+while it is off.
 
 **Cost.** Team-wide thinking is spent on the lead's operator's tokens. A team
 that wants that shared runs an always-on core with a team key for the model and
