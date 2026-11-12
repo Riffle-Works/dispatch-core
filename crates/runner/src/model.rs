@@ -194,6 +194,22 @@ impl Usages {
     }
 }
 
+/// Dollars for a person: two decimals, or up to four below a dollar so a
+/// small spend never reads as a round cent ($0.0167, $0.005, $0.25, $1.00).
+pub fn usd(x: f64) -> String {
+    if x == 0.0 || x.abs() >= 1.0 {
+        return format!("${x:.2}");
+    }
+    let four = format!("{x:.4}");
+    let trimmed = four.trim_end_matches('0');
+    let decimals = trimmed.split('.').nth(1).map_or(0, str::len);
+    if decimals < 2 {
+        format!("${x:.2}")
+    } else {
+        format!("${trimmed}")
+    }
+}
+
 /// The caps a run's spend has reached, each with a stable key (so its
 /// notice is posted once) and what to tell a person. A cap only warns:
 /// nothing stops, pauses or fails when one is reached.
@@ -205,8 +221,9 @@ pub fn reached(total: Usage, caps: Caps) -> Vec<(&'static str, String)> {
         out.push((
             "cap-usd",
             format!(
-                "it has spent ${:.2}, past its ${max:.2} spend warning",
-                total.cost_usd
+                "has spent {}, past its {} spend warning",
+                usd(total.cost_usd),
+                usd(max)
             ),
         ));
     }
@@ -216,7 +233,7 @@ pub fn reached(total: Usage, caps: Caps) -> Vec<(&'static str, String)> {
         out.push((
             "cap-turns",
             format!(
-                "it has taken {} turns, past its {max}-turn warning",
+                "has taken {} turns, past its {max}-turn warning",
                 total.turns
             ),
         ));
@@ -329,5 +346,20 @@ pub fn advance(run: &Run, step: &Step, policy: Policy) -> (RunState, Action) {
             files.join(", ")
         )),
         (state, _) => (state, Action::Nothing),
+    }
+}
+
+#[cfg(test)]
+mod usd_tests {
+    use super::usd;
+
+    #[test]
+    fn small_spends_read_as_themselves() {
+        assert_eq!(usd(0.016_652), "$0.0167");
+        assert_eq!(usd(0.005), "$0.005");
+        assert_eq!(usd(0.25), "$0.25");
+        assert_eq!(usd(0.1), "$0.10");
+        assert_eq!(usd(1.0), "$1.00");
+        assert_eq!(usd(0.0), "$0.00");
     }
 }

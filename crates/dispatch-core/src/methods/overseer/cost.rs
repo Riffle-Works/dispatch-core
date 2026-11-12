@@ -74,8 +74,10 @@ pub fn past_cap(spent: f64, cap: Option<f64>) -> Option<(String, String)> {
         (
             format!("cap-{cap}"),
             format!(
-                "The Overseer has spent ${spent:.2}, past its ${cap:.2} spend warning. It \
-                 keeps going; `overseer.cap` sets another."
+                "The Overseer has spent {}, past its {} spend warning. It keeps going; \
+                 `overseer.cap` sets another.",
+                runner::model::usd(spent),
+                runner::model::usd(cap)
             ),
         )
     })
