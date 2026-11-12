@@ -1,0 +1,209 @@
+//! `dispatch-core mcp`: the MCP server an agent runs over stdio.
+//!
+//! It is a client of the core and keeps no state. On `initialize` it becomes
+//! a session: the one whose token it was started with (a program the core
+//! started), or a new one it joins as `<client>-<sid>`. Each tool is a core
+//! call made as that session. Written by hand: the stdio protocol is four
+//! methods, and a library would bring its own schema types beside ours.
+
+mod tools;
+
+use std::io::{BufRead, Write};
+use std::time::Duration;
+
+use kernel::rpc::RpcError;
+use serde_json::{Value, json};
+
+use crate::client::{self, Client};
+use crate::lifecycle;
+use crate::paths::Paths;
+
+/// The protocol version answered when the client asks for none.
+const PROTOCOL: &str = "2025-06-18";
+
+/// The agent's own session key, first non-blank wins.
+const KEY_VARS: &[&str] = &[
+    "DISPATCH_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_SESSION_ID",
+    "GEMINI_SESSION_ID",
+];
+
+fn session_key() -> Option<String> {
+    KEY_VARS
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .map(|k| k.trim().to_owned())
+        .find(|k| !k.is_empty())
+}
+
+/// How often the MCP tells the core it is still here. Its process being
+/// alive is how a hand-driven session shows it is present.
+fn heartbeat() -> Duration {
+    std::env::var("DISPATCH_STALL_AFTER_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .map_or(Duration::from_secs(30), |ms| Duration::from_millis(ms / 4))
+}
+
+struct Server {
+    paths: Paths,
+    client: Option<Client>,
+    /// The token of the session this MCP joined, if it joined one.
+    joined_token: Option<String>,
+    tools: Vec<tools::Tool>,
+}
+
+/// Serve MCP on stdin and stdout until stdin closes.
+pub fn run(paths: Paths) {
+    let mut server = Server {
+        paths,
+        client: None,
+        joined_token: None,
+        tools: tools::all(),
+    };
+    let stdin = std::io::stdin().lock();
+    let mut stdout = std::io::stdout();
+    for line in stdin.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            let error = json!({ "jsonrpc": "2.0", "id": null,
+                "error": { "code": -32700, "message": "not JSON" } });
+            let _ = writeln!(stdout, "{error}");
+            continue;
+        };
+        if let Some(answer) = server.handle(&message) {
+            let _ = writeln!(stdout, "{answer}");
+            let _ = stdout.flush();
+        }
+    }
+    if let Some(client) = &mut server.client
+        && client::session_token().is_none()
+    {
+        // An agent that joined leaves with its MCP; a terminal's session
+        // ends with its program instead.
+        let _ = client.call("session.leave", &json!({}));
+    }
+}
+
+impl Server {
+    fn handle(&mut self, message: &Value) -> Option<Value> {
+        let id = message.get("id")?.clone();
+        let method = message["method"].as_str().unwrap_or("");
+        let params = &message["params"];
+        let result = match method {
+            "initialize" => self.initialize(params),
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(self.list()),
+            "tools/call" => Ok(self.call(params)),
+            _ => Err((-32601, format!("no method `{method}`"))),
+        };
+        Some(match result {
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Err((code, text)) => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } })
+            }
+        })
+    }
+
+    fn initialize(&mut self, params: &Value) -> Result<Value, (i64, String)> {
+        let client_name = params["clientInfo"]["name"].as_str().unwrap_or("agent");
+        let (client, joined) = self
+            .connect(client_name)
+            .map_err(|err| (-32000, err.message))?;
+        self.client = Some(client);
+        self.joined_token = joined;
+        self.spawn_heartbeat();
+        let version = params["protocolVersion"].as_str().unwrap_or(PROTOCOL);
+        Ok(json!({
+            "protocolVersion": version,
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "dispatch-core", "version": kernel::VERSION },
+            "instructions": "Dispatch connects the agents on this machine. `whoami` says who you \
+                             are, `agent_list` who else is here.",
+        }))
+    }
+
+    /// Reach the core as a session: the one this process was started in,
+    /// or a newly joined one.
+    fn connect(&self, client_name: &str) -> Result<(Client, Option<String>), RpcError> {
+        let mut client = lifecycle::connect_or_start(&self.paths)?;
+        let mut token = None;
+        if client::session_token().is_none() {
+            let cwd = std::env::current_dir()
+                .ok()
+                .and_then(|d| d.to_str().map(str::to_owned));
+            let joined = client.call(
+                "session.join",
+                &json!({ "client": client_name, "key": session_key(), "cwd": cwd }),
+            )?;
+            client.call("session.auth", &json!({ "token": joined["token"] }))?;
+            token = joined["token"].as_str().map(str::to_owned);
+        }
+        Ok((client, token))
+    }
+
+    /// Renew the session's lease while this process lives, on a connection
+    /// of its own.
+    fn spawn_heartbeat(&self) {
+        let paths = self.paths.clone();
+        let Some(token) = self.token() else { return };
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(heartbeat());
+                let Ok(mut client) = Client::connect(&paths) else {
+                    continue;
+                };
+                if client
+                    .call("session.auth", &json!({ "token": token }))
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+    }
+
+    fn token(&self) -> Option<String> {
+        client::session_token().or_else(|| self.joined_token.clone())
+    }
+
+    fn list(&self) -> Value {
+        let tools: Vec<Value> = self
+            .tools
+            .iter()
+            .map(|t| {
+                json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema })
+            })
+            .collect();
+        json!({ "tools": tools })
+    }
+
+    fn call(&mut self, params: &Value) -> Value {
+        let name = params["name"].as_str().unwrap_or("");
+        let input = params
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let Some(tool) = self.tools.iter().find(|t| t.name == name) else {
+            return error_result(&format!("no tool `{name}`"));
+        };
+        let Some(client) = self.client.as_mut() else {
+            return error_result("call initialize first");
+        };
+        match (tool.call)(client, input) {
+            Ok(value) => json!({
+                "content": [{ "type": "text", "text": value.to_string() }],
+                "structuredContent": value,
+            }),
+            Err(err) => error_result(&format!("{} {}", err.message, err.hint)),
+        }
+    }
+}
+
+fn error_result(text: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+}

@@ -6,6 +6,7 @@
 //! herdr's. `stalled` and `ended` are observed by the core, never reported.
 
 mod api;
+pub mod join;
 mod registry;
 pub mod store;
 pub mod tokens;
@@ -26,6 +27,7 @@ pub fn register(
     table.add_migrations(store::MIGRATIONS);
     api::register_events(table, sessions);
     api::register_methods(table, sessions);
+    join::register(table, sessions);
     terminals.observe(sessions.clone());
 }
 

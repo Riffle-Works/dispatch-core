@@ -16,8 +16,11 @@ Commands:
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
   dispatch-core session auth      Act as a session from now on, on this connection.
   dispatch-core session get       Show one session.
+  dispatch-core session join      Join as an agent session; answers with its token.
   dispatch-core session label     Say what a session is working on.
+  dispatch-core session leave     End the calling session: the agent is done.
   dispatch-core session list      List the sessions on this machine and where each one is.
+  dispatch-core session whoami    Show the calling session.
   dispatch-core terminal attach   Attach to a running terminal: see its screen, then everything it prints.
   dispatch-core terminal credit   Give an attachment with a `window` more credit.
   dispatch-core terminal detach   Detach from a terminal. Its program keeps running.
@@ -39,6 +42,7 @@ Also:
   dispatch-core core logs [--lines <n>]        Show the end of the background core's log (default 50 lines).
   dispatch-core connect                        Carry the API over stdin and stdout, starting the core if needed.
   dispatch-core call <method> [<params-json>]  Call any method by name with JSON params, and print the raw result.
+  dispatch-core mcp                            Serve MCP over stdin and stdout, for an agent.
   dispatch-core schema                         Print the API as an OpenRPC document.
   dispatch-core help [<command>...]            List every command, or show one command's help.
 
@@ -138,6 +142,16 @@ Usage: dispatch-core help [<command>...]
 List every command, or show one command's help.
 ```
 
+## `dispatch-core mcp`
+
+```text
+Usage: dispatch-core mcp
+
+Serve MCP over stdin and stdout, for an agent.
+
+The agent becomes a session: the one its terminal's token names, or a new one named `<client>-<sid>` from its own session key (`DISPATCH_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `GEMINI_SESSION_ID`). Its tools are core calls made as that session. Configure it in an agent as `{"command": "dispatch-core", "args": ["mcp"]}`.
+```
+
 ## `dispatch-core project add`
 
 ```text
@@ -213,6 +227,23 @@ Inputs:
 Calls `session.get`. Add --json for the raw result.
 ```
 
+## `dispatch-core session join`
+
+```text
+Usage: dispatch-core session join --client <string> [--key <string>] [--cwd <string>]
+
+Join as an agent session; answers with its token.
+
+`dispatch-core mcp` calls this for a hand-driven agent. The same `client` and `key` give the same session back, ready again if it had ended.
+
+Inputs:
+  --client         required. The agent program, such as `claude-code` (from MCP `clientInfo`).
+  --key            optional. The agent's own session key. The same key gets the same session back. Without one, every join is a new session.
+  --cwd            optional. The agent's working folder.
+
+Calls `session.join`. Add --json for the raw result.
+```
+
 ## `dispatch-core session label`
 
 ```text
@@ -227,6 +258,16 @@ Inputs:
 Calls `session.label`. Add --json for the raw result.
 ```
 
+## `dispatch-core session leave`
+
+```text
+Usage: dispatch-core session leave
+
+End the calling session: the agent is done.
+
+Calls `session.leave`. Add --json for the raw result.
+```
+
 ## `dispatch-core session list`
 
 ```text
@@ -238,6 +279,16 @@ Inputs:
   --ended          optional. Include sessions that ended (they are kept for a day).
 
 Calls `session.list`. Add --json for the raw result.
+```
+
+## `dispatch-core session whoami`
+
+```text
+Usage: dispatch-core session whoami
+
+Show the calling session.
+
+Calls `session.whoami`. Add --json for the raw result.
 ```
 
 ## `dispatch-core terminal attach`

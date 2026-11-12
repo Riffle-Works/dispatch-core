@@ -10,6 +10,7 @@ mod connect;
 #[cfg(test)]
 mod generated;
 mod lifecycle;
+mod mcp;
 mod methods;
 mod output;
 mod paths;
@@ -218,6 +219,10 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             };
             let mut client = lifecycle::connect_or_start(&Paths::from_env()?)?;
             println!("{}", client.call(method, &params)?);
+            Ok(())
+        }
+        (["mcp"], []) => {
+            mcp::run(Paths::from_env()?);
             Ok(())
         }
         (["schema"], []) => {

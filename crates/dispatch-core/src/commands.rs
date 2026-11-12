@@ -47,6 +47,16 @@ pub const BUILTINS: &[Builtin] = &[
         doc: "Call any method by name with JSON params, and print the raw result.",
     },
     Builtin {
+        words: &["mcp"],
+        usage: "mcp",
+        doc: "Serve MCP over stdin and stdout, for an agent.\n\n\
+              The agent becomes a session: the one its terminal's token names, or a new \
+              one named `<client>-<sid>` from its own session key (`DISPATCH_SESSION_ID`, \
+              `CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`, `GEMINI_SESSION_ID`). Its tools \
+              are core calls made as that session. Configure it in an agent as \
+              `{\"command\": \"dispatch-core\", \"args\": [\"mcp\"]}`.",
+    },
+    Builtin {
         words: &["schema"],
         usage: "schema",
         doc: "Print the API as an OpenRPC document.",

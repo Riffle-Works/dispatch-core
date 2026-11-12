@@ -1138,6 +1138,256 @@
       }
     },
     {
+      "name": "session.join",
+      "summary": "Join as an agent session; answers with its token.",
+      "description": "Join as an agent session; answers with its token.\n\n`dispatch-core mcp` calls this for a hand-driven agent. The same `client` and `key` give the same session back, ready again if it had ended.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "client",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The agent program, such as `claude-code` (from MCP `clientInfo`)."
+          }
+        },
+        {
+          "name": "key",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's own session key. The same key gets the same session back.\nWithout one, every join is a new session."
+          }
+        },
+        {
+          "name": "cwd",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent's working folder."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Stable id: a terminal's id (`t3`), or `<client>-<sid>` for an agent\nthat joined through the MCP."
+                },
+                "address": {
+                  "type": "string",
+                  "description": "How others address it: `agent:<operator>/<id>`."
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "terminal",
+                      "description": "A program the core started in a held terminal."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "An agent that joined through the MCP (`dispatch-core mcp`)."
+                    }
+                  ],
+                  "description": "What kind of thing a session is."
+                },
+                "client": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The agent program, such as `claude-code`, when known."
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What it says it is working on."
+                },
+                "terminal": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The terminal it runs in, when the core holds one."
+                },
+                "cwd": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its working folder, when known."
+                },
+                "state": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "working",
+                    "blocked",
+                    "done",
+                    "idle",
+                    "error",
+                    "stalled",
+                    "ended",
+                    null
+                  ],
+                  "description": "`state` in one word; `null` when it reported nothing and the core saw\nnothing wrong."
+                },
+                "status": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "state": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "working",
+                          "description": "It is running."
+                        },
+                        {
+                          "type": "string",
+                          "const": "blocked",
+                          "description": "It needs a person."
+                        },
+                        {
+                          "type": "string",
+                          "const": "done",
+                          "description": "It finished and nobody has looked yet."
+                        },
+                        {
+                          "type": "string",
+                          "const": "idle",
+                          "description": "It is waiting for input."
+                        },
+                        {
+                          "type": "string",
+                          "const": "error",
+                          "description": "It stopped on a failure."
+                        }
+                      ],
+                      "description": "What a program says it is doing."
+                    },
+                    "kind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "permission",
+                        "question",
+                        "auth",
+                        null
+                      ],
+                      "description": "What it is blocked on, when blocked and it said."
+                    },
+                    "progress": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "uint8",
+                      "minimum": 0,
+                      "maximum": 255,
+                      "description": "0 to 100, when it said."
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "A short message, when it said."
+                    },
+                    "app": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The program's name for itself, such as `claude-code`."
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "description": "What it reported last (the status signal or the MCP)."
+                },
+                "observed": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "stalled",
+                          "description": "The core stopped hearing from it."
+                        },
+                        {
+                          "type": "string",
+                          "const": "ended",
+                          "description": "It is over: its program ended, or it left."
+                        }
+                      ],
+                      "description": "What the core saw itself, beside what the session reported."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What the core saw itself: `stalled` or `ended`."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "endedAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "id",
+                "address",
+                "kind",
+                "startedAtMs"
+              ],
+              "description": "Anything doing work on this machine."
+            },
+            "token": {
+              "type": "string",
+              "description": "Present with `session.auth` to act as this session. Shown once."
+            }
+          },
+          "required": [
+            "session",
+            "token"
+          ],
+          "description": "What `session.join` answers.",
+          "title": "Joined"
+        }
+      }
+    },
+    {
       "name": "session.label",
       "summary": "Say what a session is working on.",
       "description": "Say what a session is working on.",
@@ -1164,6 +1414,211 @@
           }
         }
       ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: a terminal's id (`t3`), or `<client>-<sid>` for an agent\nthat joined through the MCP."
+            },
+            "address": {
+              "type": "string",
+              "description": "How others address it: `agent:<operator>/<id>`."
+            },
+            "kind": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "terminal",
+                  "description": "A program the core started in a held terminal."
+                },
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent that joined through the MCP (`dispatch-core mcp`)."
+                }
+              ],
+              "description": "What kind of thing a session is."
+            },
+            "client": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent program, such as `claude-code`, when known."
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it says it is working on."
+            },
+            "terminal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The terminal it runs in, when the core holds one."
+            },
+            "cwd": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its working folder, when known."
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "`state` in one word; `null` when it reported nothing and the core saw\nnothing wrong."
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What it reported last (the status signal or the MCP)."
+            },
+            "observed": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "stalled",
+                      "description": "The core stopped hearing from it."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ended",
+                      "description": "It is over: its program ended, or it left."
+                    }
+                  ],
+                  "description": "What the core saw itself, beside what the session reported."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the core saw itself: `stalled` or `ended`."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "address",
+            "kind",
+            "startedAtMs"
+          ],
+          "description": "Anything doing work on this machine.",
+          "title": "Session"
+        }
+      }
+    },
+    {
+      "name": "session.leave",
+      "summary": "End the calling session: the agent is done.",
+      "description": "End the calling session: the agent is done.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
       "result": {
         "name": "result",
         "schema": {
@@ -1585,6 +2040,211 @@
             "sessions"
           ],
           "title": "SessionList"
+        }
+      }
+    },
+    {
+      "name": "session.whoami",
+      "summary": "Show the calling session.",
+      "description": "Show the calling session.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id: a terminal's id (`t3`), or `<client>-<sid>` for an agent\nthat joined through the MCP."
+            },
+            "address": {
+              "type": "string",
+              "description": "How others address it: `agent:<operator>/<id>`."
+            },
+            "kind": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "terminal",
+                  "description": "A program the core started in a held terminal."
+                },
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent that joined through the MCP (`dispatch-core mcp`)."
+                }
+              ],
+              "description": "What kind of thing a session is."
+            },
+            "client": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent program, such as `claude-code`, when known."
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it says it is working on."
+            },
+            "terminal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The terminal it runs in, when the core holds one."
+            },
+            "cwd": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its working folder, when known."
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "`state` in one word; `null` when it reported nothing and the core saw\nnothing wrong."
+            },
+            "status": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "working",
+                      "description": "It is running."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocked",
+                      "description": "It needs a person."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and nobody has looked yet."
+                    },
+                    {
+                      "type": "string",
+                      "const": "idle",
+                      "description": "It is waiting for input."
+                    },
+                    {
+                      "type": "string",
+                      "const": "error",
+                      "description": "It stopped on a failure."
+                    }
+                  ],
+                  "description": "What a program says it is doing."
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "permission",
+                    "question",
+                    "auth",
+                    null
+                  ],
+                  "description": "What it is blocked on, when blocked and it said."
+                },
+                "progress": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint8",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "0 to 100, when it said."
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A short message, when it said."
+                },
+                "app": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The program's name for itself, such as `claude-code`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "What it reported last (the status signal or the MCP)."
+            },
+            "observed": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "stalled",
+                      "description": "The core stopped hearing from it."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ended",
+                      "description": "It is over: its program ended, or it left."
+                    }
+                  ],
+                  "description": "What the core saw itself, beside what the session reported."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the core saw itself: `stalled` or `ended`."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "address",
+            "kind",
+            "startedAtMs"
+          ],
+          "description": "Anything doing work on this machine.",
+          "title": "Session"
         }
       }
     },
