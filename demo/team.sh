@@ -97,8 +97,8 @@ open_overseer "$ADA" >/dev/null
 open_overseer "$BOB" >/dev/null
 
 # The windows next, so Ada's agent is seen working from the start.
-open_app "$ADA" ada
-open_app "$BOB" bob
+open_app "$ADA" ada "Ada's Dispatch"
+open_app "$BOB" bob "Bob's Dispatch"
 
 say "Ada starts an agent on the flaky test; Bob will see it working"
 run=$(live_agent "$ADA")
