@@ -31,7 +31,10 @@ use crate::team::store::Secrets;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// `up`, `connecting` or `down`.
+    /// `up`, `connecting` or `down`; for a server also `paused` (the
+    /// team's hosted service is paused for payment, tried again slowly) or
+    /// `refused` (the server will not take this device's changes; not
+    /// tried again until the core restarts).
     pub state: String,
     /// Since when, in milliseconds since the Unix epoch.
     pub since_ms: i64,

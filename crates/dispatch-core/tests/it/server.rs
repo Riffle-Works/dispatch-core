@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::common::{BIN, Session};
-use crate::fake_server::FakeServer;
+use crate::fake_server::{FakeServer, forbidden};
 
 fn json_out(cmd: &mut Command) -> Value {
     let out = cmd.arg("--json").output().unwrap();
@@ -375,4 +375,76 @@ fn an_invite_for_a_server_never_goes_to_a_core_reporting_its_address() {
         f.team.as_str(),
         "the team is recorded on the server, which answers for it"
     );
+}
+
+/// Whether every task on the device's board has reached the server.
+fn all_sent(device: &Device) -> bool {
+    device.run(&["task", "list", "--all"])["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["pending"] != true)
+}
+
+#[test]
+fn a_device_the_server_refuses_stops_retrying_and_says_why() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    server.with(|s| {
+        s.refuse.insert(
+            "sealed.submit".into(),
+            forbidden("that device is not on the team's device list"),
+        );
+    });
+    f.alice.run(&["task", "create", "Written after removal"]);
+    wait_until("the refusal to show", || {
+        f.alice.status()["state"] == "refused"
+    });
+    let status = f.alice.status();
+    let why = status["error"].as_str().unwrap();
+    assert!(why.contains("not on the team's device list"), "{why}");
+    assert!(why.contains("no longer syncs"), "{why}");
+
+    // It does not try again every second.
+    let tries = server.calls("sealed.submit");
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(server.calls("sealed.submit"), tries);
+    assert_eq!(f.alice.status()["state"], "refused");
+}
+
+#[test]
+fn a_paused_team_shows_the_reason_and_syncs_once_paid() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    server.with(|s| {
+        s.standing = serde_json::json!({ "state": "paused", "members": 3, "seats": 2,
+                                         "why": "a payment failed" });
+        s.refuse.insert(
+            "sealed.submit".into(),
+            forbidden(
+                "this team's hosted service is paused (a payment failed); nothing was deleted",
+            ),
+        );
+    });
+    f.alice.run(&["task", "create", "Written while paused"]);
+    wait_until("the pause to show", || {
+        f.alice.status()["state"] == "paused"
+    });
+    let status = f.alice.status();
+    assert!(
+        status["error"]
+            .as_str()
+            .unwrap()
+            .contains("a payment failed"),
+        "{status}"
+    );
+    assert!(!all_sent(&f.alice), "the change waits, queued");
+
+    server.with(|s| {
+        s.standing = serde_json::json!({ "state": "ok", "members": 3, "seats": 3 });
+        s.refuse.clear();
+    });
+    wait_until("the change to reach the server once paid", || {
+        f.alice.status()["state"] == "up" && all_sent(&f.alice)
+    });
 }

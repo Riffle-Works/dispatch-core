@@ -15,7 +15,7 @@ use tokio::task::JoinHandle;
 
 use super::pipe::Pipe;
 use super::plain;
-use super::server::Reach;
+use super::server::{Reach, Refused};
 use super::{Links, Msg, Status};
 use crate::homes::Homes;
 
@@ -130,6 +130,30 @@ fn unavailable(machine: &str, status: &Status) -> RpcError {
     .hint("Run `dispatch-core machine list`.")
 }
 
+/// Wait `wait`, answering calls with why the machine is unreachable.
+/// Returns false when the core is stopping.
+async fn wait_out(
+    rx: &mut mpsc::UnboundedReceiver<Msg>,
+    machine: &str,
+    status: &Status,
+    wait: Option<Duration>,
+) -> bool {
+    let sleep = tokio::time::sleep(wait.unwrap_or(Duration::MAX));
+    tokio::pin!(sleep);
+    loop {
+        tokio::select! {
+            () = &mut sleep, if wait.is_some() => return true,
+            msg = rx.recv() => match msg {
+                None => return false,
+                Some(Msg::Call { reply, .. }) => {
+                    let _ = reply.send(Err(unavailable(machine, status)));
+                }
+                Some(_) => {}
+            },
+        }
+    }
+}
+
 /// One machine's worker.
 async fn run(
     links: Arc<Links>,
@@ -140,6 +164,8 @@ async fn run(
     mut rx: mpsc::UnboundedReceiver<Msg>,
 ) {
     let mut attempt: u32 = 0;
+    // Times in a row a server refused because the team is paused.
+    let mut paused: u32 = 0;
     loop {
         links.set_status(&machine, Status::new("connecting", None, attempt));
         let (mut pipe, remote_id) = match open(&links, &reach).await {
@@ -147,19 +173,8 @@ async fn run(
             Err(err) => {
                 let status = Status::new("down", Some(err.message), attempt);
                 links.set_status(&machine, status.clone());
-                let wait = tokio::time::sleep(backoff(attempt));
-                tokio::pin!(wait);
-                loop {
-                    tokio::select! {
-                        () = &mut wait => break,
-                        msg = rx.recv() => match msg {
-                            None => return,
-                            Some(Msg::Call { reply, .. }) => {
-                                let _ = reply.send(Err(unavailable(&machine, &status)));
-                            }
-                            Some(_) => {}
-                        },
-                    }
+                if !wait_out(&mut rx, &machine, &status, Some(backoff(attempt))).await {
+                    return;
                 }
                 attempt = attempt.saturating_add(1);
                 continue;
@@ -170,7 +185,36 @@ async fn run(
         up.machine_id = remote_id;
         links.set_status(&machine, up);
         let err = serve(&links, &kernel, &homes, &machine, &mut pipe, &mut rx).await;
-        links.set_status(&machine, Status::new("down", Some(err.message), 0));
+        let standing = if err.kind == ErrorKind::Forbidden {
+            pipe.call("server.standing", json!({})).await.ok()
+        } else {
+            None
+        };
+        let Some(standing) = standing else {
+            paused = 0;
+            links.set_status(&machine, Status::new("down", Some(err.message), 0));
+            continue;
+        };
+        drop(pipe);
+        match super::server::refused(&err, &standing) {
+            Refused::Paused(why) => {
+                let status = Status::new("paused", Some(why), paused);
+                links.set_status(&machine, status.clone());
+                // Slowly: a paused team stays paused until someone pays.
+                let wait = backoff(paused) * 6;
+                if !wait_out(&mut rx, &machine, &status, Some(wait)).await {
+                    return;
+                }
+                paused = paused.saturating_add(1);
+            }
+            Refused::Device(why) => {
+                let status = Status::new("refused", Some(why), 0);
+                links.set_status(&machine, status.clone());
+                // Never again until the core restarts or the machine changes.
+                wait_out(&mut rx, &machine, &status, None).await;
+                return;
+            }
+        }
     }
 }
 
@@ -215,10 +259,15 @@ async fn serve(
     rx: &mut mpsc::UnboundedReceiver<Msg>,
 ) -> RpcError {
     loop {
-        if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
-            && err.kind == ErrorKind::Unavailable
-        {
-            return err;
+        match sync_machine(links, kernel, homes, machine, pipe).await {
+            Err(err) if err.kind == ErrorKind::Unavailable => return err,
+            // A server refusing this device's writes: the worker decides.
+            Err(err)
+                if err.kind == ErrorKind::Forbidden && links.servers().contains_key(machine) =>
+            {
+                return err;
+            }
+            _ => {}
         }
         tokio::select! {
             () = tokio::time::sleep(POLL) => {}

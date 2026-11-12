@@ -88,6 +88,11 @@ impl FakeServer {
     }
 }
 
+/// The error a refused method answers with.
+pub fn forbidden(message: &str) -> Value {
+    kernel::rpc::RpcError::new(kernel::rpc::ErrorKind::Forbidden, message).to_json()
+}
+
 /// Read the upgrade request's headers without taking them, and answer
 /// `401` unless it carries the token. The stream when it does.
 async fn signed_in(mut stream: TcpStream, state: &Mutex<State>) -> Option<TcpStream> {

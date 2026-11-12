@@ -7025,7 +7025,7 @@
               "properties": {
                 "state": {
                   "type": "string",
-                  "description": "`up`, `connecting` or `down`."
+                  "description": "`up`, `connecting` or `down`; for a server also `paused` (the\nteam's hosted service is paused for payment, tried again slowly) or\n`refused` (the server will not take this device's changes; not\ntried again until the core restarts)."
                 },
                 "sinceMs": {
                   "type": "integer",
@@ -7152,7 +7152,7 @@
                     "type": "object",
                     "properties": {
                       "state": {
-                        "description": "`up`, `connecting` or `down`.",
+                        "description": "`up`, `connecting` or `down`; for a server also `paused` (the\nteam's hosted service is paused for payment, tried again slowly) or\n`refused` (the server will not take this device's changes; not\ntried again until the core restarts).",
                         "type": "string"
                       },
                       "sinceMs": {

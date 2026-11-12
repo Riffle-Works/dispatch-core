@@ -79,6 +79,33 @@ pub async fn prove(pipe: &mut Pipe, me: &DeviceKeys) -> Result<(), RpcError> {
     Ok(())
 }
 
+/// What a server's `forbidden` answer to a sync means.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The team's hosted service is paused for payment: nothing was
+    /// deleted, reads go on, and syncing is tried again slowly.
+    Paused(String),
+    /// The server will not take this device's changes (it was removed, or
+    /// its signature does not verify): retrying would not help.
+    Device(String),
+}
+
+/// Decide what a `forbidden` sync means from the team's `server.standing`.
+pub fn refused(error: &RpcError, standing: &Value) -> Refused {
+    if standing["state"] == "paused" {
+        let why = standing["why"].as_str().unwrap_or("unpaid");
+        return Refused::Paused(format!(
+            "the team's hosted service is paused ({why}); nothing was deleted. An admin \
+             can pay on the team's page"
+        ));
+    }
+    Refused::Device(format!(
+        "the server refused this device ({}); it no longer syncs. If it was removed from \
+         the team, ask a member to invite it again",
+        error.message
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +172,29 @@ mod tests {
                 .is_err()
         );
         assert!(super::proof(&json!({}), &me).is_err());
+    }
+
+    #[test]
+    fn a_paused_team_is_tried_again_and_a_refused_device_is_not() {
+        let err = RpcError::new(
+            kernel::rpc::ErrorKind::Forbidden,
+            "that device is not on the team's device list",
+        );
+        let paused = json!({ "state": "paused", "members": 3, "seats": 2,
+                             "why": "a payment failed" });
+        match refused(&err, &paused) {
+            Refused::Paused(why) => assert!(why.contains("a payment failed"), "{why}"),
+            other @ Refused::Device(_) => panic!("{other:?}"),
+        }
+        for standing in [
+            json!({ "state": "ok" }),
+            json!({ "state": "selfHosted" }),
+            json!(null),
+        ] {
+            match refused(&err, &standing) {
+                Refused::Device(why) => assert!(why.contains("not on the team's device list")),
+                other @ Refused::Paused(_) => panic!("{other:?}"),
+            }
+        }
     }
 }
