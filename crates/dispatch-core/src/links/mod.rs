@@ -6,6 +6,7 @@
 //! are synchronous, reach a worker through [`Links`].
 
 pub mod hold;
+mod line;
 pub mod outbox;
 mod pipe;
 mod plain;

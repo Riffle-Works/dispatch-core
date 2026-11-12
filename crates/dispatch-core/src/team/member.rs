@@ -2,6 +2,7 @@
 //! the device list, removing a device, recovering with the phrase, and
 //! sharing a project into the team.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use kernel::methods::{Ctx, MethodTable, method};
@@ -24,12 +25,25 @@ use crate::homes::Homes;
 use crate::links::Links;
 use crate::methods::project;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "team/0002-member",
-    sql: "CREATE TABLE teams (id TEXT PRIMARY KEY, machine TEXT NOT NULL, joined_ms INTEGER NOT NULL);
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "team/0002-member",
+        sql: "CREATE TABLE teams (id TEXT PRIMARY KEY, machine TEXT NOT NULL, joined_ms INTEGER NOT NULL);
           ALTER TABLE projects ADD COLUMN team TEXT;
           ALTER TABLE projects ADD COLUMN newer_rules INTEGER;",
-}];
+    },
+    // What a server's clear line last said of each key device.
+    Migration {
+        id: "team/0003-presence",
+        sql: "CREATE TABLE team_presence (
+                  team TEXT NOT NULL,
+                  device TEXT NOT NULL,
+                  state TEXT NOT NULL,
+                  since_ms INTEGER NOT NULL,
+                  PRIMARY KEY (team, device)
+              );",
+    },
+];
 
 /// What a member method needs.
 #[derive(Debug, Clone)]
@@ -202,6 +216,36 @@ struct Device {
     name: String,
     /// This device.
     me: bool,
+    /// What the hosting server last saw of it, when the team is on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presence: Option<Presence>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Presence {
+    /// `connected` or `silent`.
+    state: String,
+    /// Since when, in milliseconds since the Unix epoch.
+    since_ms: i64,
+}
+
+/// What a server's clear line last said of each of `team`'s devices.
+fn presence(ctx: &Ctx<'_>, team: &str) -> Result<BTreeMap<String, Presence>, RpcError> {
+    ctx.kernel.read(|conn| {
+        let mut stmt =
+            conn.prepare("SELECT device, state, since_ms FROM team_presence WHERE team = ?1")?;
+        let rows = stmt.query_map([team], |r| {
+            Ok((
+                r.get(0)?,
+                Presence {
+                    state: r.get(1)?,
+                    since_ms: r.get(2)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<Result<BTreeMap<String, Presence>, _>>()?)
+    })
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -242,6 +286,7 @@ fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, Rpc
     let machine = Member::machine_of(ctx, team)?;
     let list = member.roster(&machine, team)?;
     let me = member.secrets.device()?.id();
+    let mut seen = presence(ctx, team)?;
     let devices = list
         .devices
         .values()
@@ -250,6 +295,7 @@ fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, Rpc
             id: d.id.clone(),
             name: d.name.clone(),
             me: d.id == me,
+            presence: seen.remove(&d.id),
         })
         .collect();
     Ok(DeviceList {

@@ -486,3 +486,83 @@ fn a_paused_team_shows_the_reason_and_syncs_once_paid() {
         all_sent(&f.alice) && hold(&f.alice, &f.team).is_none()
     });
 }
+
+/// Add a fact to the fake server's clear line.
+fn line_fact(server: &FakeServer, at_ms: i64, fact: &Value) {
+    server.with(|s| {
+        let n = s.line.len() + 1;
+        s.line.push(
+            serde_json::json!({ "n": n, "cid": format!("fact-{n}"), "atMs": at_ms,
+                                        "actor": "server", "command": fact }),
+        );
+    });
+}
+
+/// What `team devices` on `device` says of key device `id`.
+fn listed(device: &Device, team: &str, id: &str) -> Option<Value> {
+    device.run(&["team", "devices", team])["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == id)
+        .cloned()
+}
+
+#[test]
+fn the_clear_line_marks_devices_silent_and_removes_a_removed_members_devices() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    let bob = join_bob(&server, &f.alice, &f.team, &f.sealed);
+    let bob_key = bob.me(&f.team);
+    let epoch = f.alice.run(&["team", "devices", &f.team])["epoch"]
+        .as_u64()
+        .unwrap();
+
+    line_fact(
+        &server,
+        1_000,
+        &serde_json::json!({ "kind": "device.silent", "accountDevice": "acct-2",
+                            "devices": [bob_key], "lastSeenMs": 900 }),
+    );
+    wait_until("alice to see bob silent", || {
+        listed(&f.alice, &f.team, &bob_key).is_some_and(|d| d["presence"]["state"] == "silent")
+    });
+    assert_eq!(
+        listed(&f.alice, &f.team, &bob_key).unwrap()["presence"]["sinceMs"],
+        1_000
+    );
+    line_fact(
+        &server,
+        2_000,
+        &serde_json::json!({ "kind": "device.connected", "accountDevice": "acct-2",
+                            "devices": [bob_key] }),
+    );
+    wait_until("alice to see bob back", || {
+        listed(&f.alice, &f.team, &bob_key).is_some_and(|d| d["presence"]["state"] == "connected")
+    });
+
+    line_fact(
+        &server,
+        3_000,
+        &serde_json::json!({ "kind": "member.removed", "user": "u-bob", "devices": [bob_key] }),
+    );
+    wait_until("bob to be off the list", || {
+        listed(&f.alice, &f.team, &bob_key).is_none()
+    });
+    let after = f.alice.run(&["team", "devices", &f.team]);
+    assert!(
+        after["epoch"].as_u64().unwrap() > epoch,
+        "a new epoch: {after}"
+    );
+    // Alice holds the new epoch's key: she can still invite.
+    wait_until("alice to hold every key", || {
+        f.alice
+            .session
+            .command()
+            .args(["team", "invite", &f.team, "--json"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    });
+}

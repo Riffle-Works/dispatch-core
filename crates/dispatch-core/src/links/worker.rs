@@ -165,6 +165,8 @@ async fn run(
     mut rx: mpsc::UnboundedReceiver<Msg>,
 ) {
     let mut attempt: u32 = 0;
+    // How far this worker has read a server's clear line.
+    let mut line_after: u64 = 0;
     loop {
         links.set_status(&machine, Status::new("connecting", None, attempt));
         let (mut pipe, remote_id) = match open(&links, &reach).await {
@@ -183,7 +185,15 @@ async fn run(
         let mut up = Status::new("up", None, 0);
         up.machine_id = remote_id;
         links.set_status(&machine, up);
-        let err = serve(&links, &kernel, &homes, &machine, &mut pipe, &mut rx).await;
+        let err = serve(
+            &links,
+            &kernel,
+            &homes,
+            (&machine, &mut pipe),
+            &mut rx,
+            &mut line_after,
+        )
+        .await;
         links.set_status(&machine, Status::new("down", Some(err.message), 0));
     }
 }
@@ -222,14 +232,22 @@ async fn open(links: &Links, reach: &Reach) -> Result<(Pipe, Option<String>), Rp
 /// Keep one open pipe in use until it fails; returns why.
 async fn serve(
     links: &Links,
-    kernel: &Kernel,
+    kernel: &Arc<Kernel>,
     homes: &Homes,
-    machine: &str,
-    pipe: &mut Pipe,
+    (machine, pipe): (&str, &mut Pipe),
     rx: &mut mpsc::UnboundedReceiver<Msg>,
+    line_after: &mut u64,
 ) -> RpcError {
+    let server = links.servers().contains_key(machine);
     loop {
         if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
+            && err.kind == ErrorKind::Unavailable
+        {
+            return err;
+        }
+        if server
+            && let Err(err) =
+                super::line::read(kernel, &links.secrets(), machine, pipe, line_after).await
             && err.kind == ErrorKind::Unavailable
         {
             return err;

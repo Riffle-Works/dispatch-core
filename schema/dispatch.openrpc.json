@@ -15110,6 +15110,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -15381,6 +15403,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -15580,6 +15624,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
@@ -15649,6 +15715,28 @@
                   "me": {
                     "description": "This device.",
                     "type": "boolean"
+                  },
+                  "presence": {
+                    "description": "What the hosting server last saw of it, when the team is on one.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "`connected` or `silent`.",
+                        "type": "string"
+                      },
+                      "sinceMs": {
+                        "description": "Since when, in milliseconds since the Unix epoch.",
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "sinceMs"
+                    ]
                   }
                 },
                 "required": [
