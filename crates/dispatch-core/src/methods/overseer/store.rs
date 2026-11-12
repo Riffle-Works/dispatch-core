@@ -98,6 +98,11 @@ pub struct Spec {
     /// Tools a person approved for the rest of this generation.
     #[serde(default)]
     pub approved: Vec<String>,
+    /// Set while the running turn answers the person's own words: what
+    /// they asked is consent (see `consent`). Never set on a turn the
+    /// Overseer started on its own.
+    #[serde(default)]
+    pub asked: Option<super::consent::Asked>,
 }
 
 /// One line of a conversation.

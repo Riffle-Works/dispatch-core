@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::store::{self, Conversation, Line, TalkState};
-use super::talk;
+use super::{consent, talk, wake};
 
 /// What `overseer.changed` carries.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -122,8 +122,10 @@ pub fn warn_past_cap(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<()
 
 /// Make the conversation ready for a turn, inside one write: `false` when
 /// there is nothing to say or a turn is already running. Its spend cap
-/// never holds it: past the cap it says so once and goes on.
-fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<bool, RpcError> {
+/// never holds it: past the cap it says so once and goes on. A turn whose
+/// lines include the person's own is asked (`consent`); one the Overseer
+/// was `woken` for, with no line of theirs, never is.
+fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>, woken: bool) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if matches!(c.state, TalkState::Thinking | TalkState::Ended) {
         return Ok(false);
@@ -143,9 +145,12 @@ fn prepare(w: &mut Write<'_>, id: &str, cap: Option<f64>) -> Result<bool, RpcErr
     }
     let fresh = c.agent_session.is_none();
     let mut spec = store::spec(w.conn(), id)?;
-    spec.prompt = talk::turn_prompt(fresh, recap.as_deref(), &pending);
+    spec.asked = consent::asked_by(&pending);
+    let woken = woken && spec.asked.is_none();
+    spec.prompt = talk::turn_prompt(fresh, recap.as_deref(), &pending, woken);
     store::save_spec(w.conn(), id, &spec)?;
     store::mark_delivered(w.conn(), id)?;
+    wake::delivered(w.conn(), id)?;
     c.state = TalkState::Thinking;
     c.turn_usd = 0.0;
     save(w, &mut c)?;
@@ -156,8 +161,18 @@ impl Live {
     /// Start a turn when the conversation has something new to say and no
     /// turn is running. Answers the conversation as it is after.
     pub fn start_turn(&self, kernel: &Kernel, id: &str) -> Result<Conversation, RpcError> {
+        self.turn(kernel, id, false)
+    }
+
+    /// Start a turn of the Overseer's own, to tell its person what is new:
+    /// the lines waiting are reports, and none is theirs.
+    pub fn wake(&self, kernel: &Kernel, id: &str) -> Result<Conversation, RpcError> {
+        self.turn(kernel, id, true)
+    }
+
+    fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
-        if !kernel.write(|w| prepare(w, id, cap))? {
+        if !kernel.write(|w| prepare(w, id, cap, woken))? {
             return kernel.read(|c| store::find(c, id));
         }
         std::fs::create_dir_all(&self.dir)

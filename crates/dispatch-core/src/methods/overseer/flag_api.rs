@@ -1,0 +1,192 @@
+//! Flagging the person down, done: gather what waits on this person from
+//! the gates, the runs and the team departures; report each new one once
+//! as a `report` line in the open conversation (and `overseer.flagged`);
+//! and let the Overseer wake to tell them (`wake`).
+//!
+//! The lines and the event cost nothing and are sent whatever the
+//! Overseer's state; only waking its agent spends, and that waits on
+//! `overseer.willing`.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use kernel::Kernel;
+use kernel::rpc::RpcError;
+use kernel::store::Migration;
+use messages::gates::{GateType, gate_type};
+use rusqlite::{Connection, OptionalExtension};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use super::flag::{self, RunRef, Waiting};
+use super::live::say;
+use super::{store, wake};
+
+pub const MIGRATIONS: &[Migration] = &[Migration {
+    id: "overseer/0009-flags",
+    sql: "CREATE TABLE overseer_flagged (key TEXT PRIMARY KEY);
+          CREATE TABLE overseer_flag (only INTEGER PRIMARY KEY CHECK (only = 1), since_ms INTEGER NOT NULL);
+          INSERT INTO overseer_flag (only, since_ms)
+              VALUES (1, CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+          CREATE TABLE overseer_dismissed (item TEXT PRIMARY KEY, at_ms INTEGER NOT NULL);
+          CREATE TABLE overseer_wake (conversation TEXT PRIMARY KEY, since_ms INTEGER NOT NULL);
+          CREATE TABLE overseer_wakes (at_ms INTEGER NOT NULL);",
+}];
+
+/// How long a failed run stays listed as waiting.
+const FAILED_FOR_MS: i64 = 7 * 24 * 3_600_000;
+
+/// What `overseer.flagged` carries.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlaggedEvent {
+    pub item: Waiting,
+}
+
+fn pairs(conn: &Connection, sql: &str) -> Result<BTreeMap<String, String>, RpcError> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn words(conn: &Connection, sql: &str) -> Result<BTreeSet<String>, RpcError> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn word<T: Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Gates and questions blocking someone, but never one the Overseer raised
+/// itself: it does not flag, or answer, its own.
+fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Waiting>, RpcError> {
+    let run_of = pairs(conn, "SELECT session, run FROM run_sessions")?;
+    let overseers = words(conn, "SELECT session FROM overseer_sessions")?;
+    let mut out = Vec::new();
+    for m in messages::store::open_questions(conn)? {
+        let session = m.from.rsplit_once('/').map(|(_, s)| s.to_owned());
+        if session.as_ref().is_some_and(|s| overseers.contains(s)) {
+            continue;
+        }
+        let run = session
+            .and_then(|s| run_of.get(&s).cloned())
+            .and_then(|r| runs.get(&r));
+        out.push(match gate_type(&m) {
+            Some(GateType::OverseerAction) => continue,
+            Some(ty) => flag::gate(
+                &m.id,
+                &word(&ty),
+                m.choices.as_deref().unwrap_or_default(),
+                run,
+                m.created_at_ms,
+            ),
+            None => flag::question(&m.id, run, m.created_at_ms),
+        });
+    }
+    Ok(out)
+}
+
+/// Everything waiting on this person now, oldest first within each kind.
+pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
+    let all = runner::store::list(conn)?;
+    let refs: BTreeMap<String, RunRef> = all
+        .iter()
+        .map(|r| {
+            let at = RunRef {
+                id: r.id.clone(),
+                project: r.project.clone(),
+                task: r.task.clone(),
+            };
+            (r.id.clone(), at)
+        })
+        .collect();
+    let mut out = blocking(conn, &refs)?;
+    let dismissed = words(conn, "SELECT item FROM overseer_dismissed")?;
+    let since = kernel::now_ms() - FAILED_FOR_MS;
+    for (i, r) in all.iter().enumerate() {
+        // A later run on the same task supersedes this one.
+        let superseded = all[i + 1..]
+            .iter()
+            .any(|later| later.project == r.project && later.task == r.task);
+        let state = word(&r.state);
+        let old = state != "ready" && r.updated_at_ms < since;
+        if superseded || old || dismissed.contains(&r.id) {
+            continue;
+        }
+        out.extend(flag::run(&refs[&r.id], &state, r.updated_at_ms));
+    }
+    let mut stmt = conn.prepare(
+        "SELECT team, device, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",
+    )?;
+    let departures = stmt.query_map([], |r| {
+        Ok(flag::departure(
+            &r.get::<_, String>(0)?,
+            &r.get::<_, String>(1)?,
+            &r.get::<_, String>(2)?,
+            r.get(3)?,
+        ))
+    })?;
+    for d in departures {
+        out.push(d?);
+    }
+    Ok(out)
+}
+
+/// Stop listing a run that waits on the person: they have seen it.
+pub fn dismiss(conn: &Connection, item: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "INSERT OR REPLACE INTO overseer_dismissed (item, at_ms) VALUES (?1, ?2)",
+        (item, kernel::now_ms()),
+    )?;
+    Ok(())
+}
+
+/// Look once: report what newly waits on the person, each once.
+pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
+    let now = kernel::now_ms();
+    kernel.write(|w| {
+        let items = waiting(w.conn())?;
+        let noticed = words(w.conn(), "SELECT key FROM overseer_flagged")?;
+        let since: Option<i64> = w
+            .conn()
+            .query_row(
+                "SELECT since_ms FROM overseer_flag WHERE only = 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let since = since.unwrap_or(now);
+        w.conn().execute(
+            "INSERT OR IGNORE INTO overseer_flag (only, since_ms) VALUES (1, ?1)",
+            [since],
+        )?;
+        let plan = flag::plan(&items, &noticed, since);
+        for key in &plan.forget {
+            w.conn()
+                .execute("DELETE FROM overseer_flagged WHERE key = ?1", [key])?;
+        }
+        for key in &plan.quiet {
+            w.conn().execute(
+                "INSERT OR IGNORE INTO overseer_flagged (key) VALUES (?1)",
+                [key],
+            )?;
+        }
+        let open = store::latest_open(w.conn())?;
+        for item in &plan.reports {
+            w.conn().execute(
+                "INSERT OR IGNORE INTO overseer_flagged (key) VALUES (?1)",
+                [flag::key(item)],
+            )?;
+            if let Some(c) = &open {
+                say(w, &c.id, None, "report", &item.todo, false)?;
+                wake::pending(w.conn(), &c.id, now)?;
+            }
+            w.emit("overseer.flagged", &FlaggedEvent { item: item.clone() })?;
+        }
+        Ok(plan.reports)
+    })
+}

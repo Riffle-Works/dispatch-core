@@ -11088,8 +11088,8 @@
     },
     {
       "name": "overseer.act",
-      "summary": "Ask to requeue, reassign or split a task, or start a run on it.",
-      "description": "Ask to requeue, reassign or split a task, or start a run on it.\n\nTaken at once when its person granted that kind (or is the one asking); otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
+      "summary": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.",
+      "description": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
@@ -11098,7 +11098,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split` or `start-run`."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task` or `create-plan`."
           }
         },
         {
@@ -11111,9 +11111,11 @@
         },
         {
           "name": "task",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "description": "The task it acts on; none for `create-task` and `create-plan`.",
+            "default": ""
           }
         },
         {
@@ -11175,7 +11177,216 @@
               "string",
               "null"
             ],
-            "description": "For `start-run`: the agent (`claude` by default)."
+            "description": "For `dispatch`: the agent (`claude` by default)."
+          }
+        },
+        {
+          "name": "model",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `dispatch`: the model, for agents that take one."
+          }
+        },
+        {
+          "name": "newTask",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The description, in Markdown."
+              },
+              "priority": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`urgent`, `high`, `medium`, `low` or `none`."
+              },
+              "labels": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The milestone or task it belongs under."
+              },
+              "writes": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "description": "For `create-task`: the task."
+          }
+        },
+        {
+          "name": "plan",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "milestone": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "description": "A plan's milestone."
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "description": "One task of a plan.",
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "acceptanceCriteria": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "blockedByIndices": {
+                      "description": "The tasks it waits on, by their place in `tasks`.",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "priority": {
+                      "description": "`medium` when left out.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "writes": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "title"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "tasks"
+            ],
+            "description": "For `create-plan`: the milestone and its tasks."
+          }
+        },
+        {
+          "name": "dispatch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`claude` (the default) or `codex`."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model, for agents that take one."
+              },
+              "tasks": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "description": "For a plan: which of its tasks, by their place in `tasks`. Left\nout, every task that waits on nothing."
+              }
+            },
+            "description": "For `create-task` and `create-plan`: start runs on what is made."
           }
         },
         {
@@ -11229,6 +11440,27 @@
             "queued": {
               "type": "boolean",
               "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
             }
           },
           "required": [
@@ -11237,7 +11469,9 @@
             "summary",
             "state",
             "done",
-            "queued"
+            "queued",
+            "tasks",
+            "runs"
           ],
           "description": "An action the Overseer asked for, and what came of it.",
           "title": "Action"
@@ -11296,6 +11530,27 @@
                   "queued": {
                     "description": "Whether it waits on a person: report it as asked, never as done.",
                     "type": "boolean"
+                  },
+                  "consent": {
+                    "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tasks": {
+                    "description": "The tasks it made, a plan's milestone first.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "runs": {
+                    "description": "The runs it started.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -11304,7 +11559,9 @@
                   "summary",
                   "state",
                   "done",
-                  "queued"
+                  "queued",
+                  "tasks",
+                  "runs"
                 ]
               }
             }
@@ -11317,9 +11574,81 @@
       }
     },
     {
+      "name": "overseer.answer",
+      "summary": "Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.",
+      "description": "Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.\n\nThe person's own answer: the operator calls it, or the Overseer passes on what they said in this turn. It never answers on the Overseer's own initiative, and never a gate the Overseer raised.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "item",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What waits, as `overseer.attention` names it in `item`: a gate's id,\na run's id, or `departure:<team>:<device>`. Left out, the one thing\nwaiting that takes `choice` (\"merge it\" with one run ready); refused\nwhen more than one does."
+          }
+        },
+        {
+          "name": "choice",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One of its `choices`: a gate's own (`approve`, `deny`, …), `merge`\nor `dismiss` for a run ready to merge, `retry` or `dismiss` for a\nfailed one, `reply` for a question, `approve` or `deny` for a\ndeparture."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A note with the answer; the reply itself for a question."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "choice": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string",
+              "description": "What came of it."
+            },
+            "consent": {
+              "type": "string",
+              "description": "`operator`, or `asked in line <n>` when the Overseer passed on its\nperson's words."
+            }
+          },
+          "required": [
+            "item",
+            "kind",
+            "choice",
+            "outcome",
+            "consent"
+          ],
+          "title": "Answered"
+        }
+      }
+    },
+    {
       "name": "overseer.attention",
-      "summary": "What needs a person: open gates and tasks in review.",
-      "description": "What needs a person: open gates and tasks in review.",
+      "summary": "What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.",
+      "description": "What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [],
@@ -11360,11 +11689,82 @@
                 ]
               },
               "description": "Tasks waiting in review."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "description": "One thing waiting on the person.",
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`gate`, `question`, `review` (a run ready to merge), `failed` (a run\nthat failed or gave up) or `departure`.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateType": {
+                    "description": "For a gate: its type, such as `tool-approval`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "todo": {
+                    "description": "What the person can do about it, in a line.",
+                    "type": "string"
+                  },
+                  "choices": {
+                    "description": "The choices `overseer.answer` takes for it.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "method": {
+                    "description": "The method that answers it directly, without the Overseer.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "item",
+                  "kind",
+                  "todo",
+                  "choices",
+                  "method",
+                  "atMs"
+                ]
+              },
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions (the Overseer's own left out), runs\nready to merge, runs that failed, teammates' departures.\n`overseer.answer` takes each `item`."
             }
           },
           "required": [
             "gates",
-            "reviews"
+            "reviews",
+            "items"
           ],
           "title": "Attention"
         }
@@ -11927,6 +12327,451 @@
       }
     },
     {
+      "name": "overseer.createPlan",
+      "summary": "Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.",
+      "description": "Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `create-plan` (and `dispatch`, to start runs); otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "description": "The milestone the tasks go under."
+          }
+        },
+        {
+          "name": "tasks",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One task of a plan.",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "acceptanceCriteria": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blockedByIndices": {
+                  "description": "The tasks it waits on, by their place in `tasks`.",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "priority": {
+                  "description": "`medium` when left out.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "writes": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "title"
+              ]
+            },
+            "description": "The tasks, in order; `blockedByIndices` names earlier or later ones\nby their place here."
+          }
+        },
+        {
+          "name": "dispatch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`claude` (the default) or `codex`."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model, for agents that take one."
+              },
+              "tasks": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "description": "For a plan: which of its tasks, by their place in `tasks`. Left\nout, every task that waits on nothing."
+              }
+            },
+            "description": "Start runs at once: `{agent, model, tasks}`, `tasks` by their place\nin `tasks` (every task that waits on nothing when left out)."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
+      "name": "overseer.createTask",
+      "summary": "Create a task, ready to work, and optionally dispatch a run on it.",
+      "description": "Create a task, ready to work, and optionally dispatch a run on it.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `create-task` (and `dispatch`, to start a run); otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description, in Markdown."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The milestone or task it belongs under."
+          }
+        },
+        {
+          "name": "writes",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+          }
+        },
+        {
+          "name": "dispatch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`claude` (the default) or `codex`."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model, for agents that take one."
+              },
+              "tasks": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "description": "For a plan: which of its tasks, by their place in `tasks`. Left\nout, every task that waits on nothing."
+              }
+            },
+            "description": "Start a run on it at once: `{agent, model}`."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
       "name": "overseer.decide",
       "summary": "Decide a tool call the Overseer's agent wants to make.",
       "description": "Decide a tool call the Overseer's agent wants to make.\n\nAllows, denies, has no opinion, or asks its person through a gate and answers `wait`; call again with the gate once it is answered.",
@@ -11995,6 +12840,139 @@
           ],
           "description": "A decision, in the shape `run.decide` answers.",
           "title": "Decided"
+        }
+      }
+    },
+    {
+      "name": "overseer.dispatch",
+      "summary": "Dispatch a run on a task that exists.",
+      "description": "Dispatch a run on a task that exists.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (the default) or `codex`."
+          }
+        },
+        {
+          "name": "model",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model, for agents that take one."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
         }
       }
     },
@@ -12278,7 +13256,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "One of: requeue, reassign, split, start-run."
+            "description": "One of: requeue, reassign, split, dispatch (or start-run),\ncreate-task, create-plan."
           }
         },
         {
@@ -26370,6 +27348,27 @@
               "queued": {
                 "type": "boolean",
                 "description": "Whether it waits on a person: report it as asked, never as done."
+              },
+              "consent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The tasks it made, a plan's milestone first."
+              },
+              "runs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The runs it started."
               }
             },
             "required": [
@@ -26378,7 +27377,9 @@
               "summary",
               "state",
               "done",
-              "queued"
+              "queued",
+              "tasks",
+              "runs"
             ],
             "description": "An action the Overseer asked for, and what came of it."
           }
@@ -26511,6 +27512,88 @@
         ],
         "description": "What `overseer.changed` carries.",
         "title": "ChangedEvent"
+      }
+    },
+    {
+      "name": "overseer.flagged",
+      "summary": "Something newly waits on this person: a gate or question, a run ready to merge or failed, a teammate's departure. Sent once per item.",
+      "description": "Something newly waits on this person: a gate or question, a run ready to merge or failed, a teammate's departure. Sent once per item.",
+      "apply": "Show `item.todo` to the person; `overseer.answer` takes `item.item`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`gate`, `question`, `review` (a run ready to merge), `failed` (a run\nthat failed or gave up) or `departure`."
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "gateType": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a gate: its type, such as `tool-approval`."
+              },
+              "todo": {
+                "type": "string",
+                "description": "What the person can do about it, in a line."
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The choices `overseer.answer` takes for it."
+              },
+              "method": {
+                "type": "string",
+                "description": "The method that answers it directly, without the Overseer."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "item",
+              "kind",
+              "todo",
+              "choices",
+              "method",
+              "atMs"
+            ],
+            "description": "One thing waiting on the person."
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "description": "What `overseer.flagged` carries.",
+        "title": "FlaggedEvent"
       }
     },
     {

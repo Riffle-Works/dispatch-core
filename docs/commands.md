@@ -65,16 +65,20 @@ Commands:
   dispatch-core message unread          Count unread mail, and say who it is from.
   dispatch-core milestone land          Land a finished milestone: merge its branch onto the default branch.
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
-  dispatch-core overseer act            Ask to requeue, reassign or split a task, or start a run on it.
+  dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
   dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
-  dispatch-core overseer attention      What needs a person: open gates and tasks in review.
+  dispatch-core overseer answer         Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.
+  dispatch-core overseer attention      What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer collisions     Open tasks that declare paths a claim already writes.
   dispatch-core overseer conversation   A conversation with the Overseer, line by line.
   dispatch-core overseer conversations  Every conversation with the Overseer, oldest first.
   dispatch-core overseer cost           What the Overseer has spent, per conversation and in all, and its cap.
+  dispatch-core overseer createPlan     Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.
+  dispatch-core overseer createTask     Create a task, ready to work, and optionally dispatch a run on it.
   dispatch-core overseer decide         Decide a tool call the Overseer's agent wants to make.
+  dispatch-core overseer dispatch       Dispatch a run on a task that exists.
   dispatch-core overseer end            End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
   dispatch-core overseer finish         Say the Overseer's turn is over.
   dispatch-core overseer grant          Let the Overseer take one kind of action without asking, for a while.
@@ -1151,19 +1155,23 @@ Calls `milestone.progress`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> --task <string> [--assignee <string>] [--parts <array>] [--agent <string>] [--why <string>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--why <string>]
 
-Ask to requeue, reassign or split a task, or start a run on it.
+Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
-Taken at once when its person granted that kind (or is the one asking); otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
+Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split` or `start-run`.
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task` or `create-plan`.
   --project        required. The project: its id or name.
-  --task           required. 
+  --task           optional. The task it acts on; none for `create-task` and `create-plan`.
   --assignee       optional. For `reassign`: who the task goes to.
   --parts          optional. For `split`: the tasks it becomes, two or more.
-  --agent          optional. For `start-run`: the agent (`claude` by default).
+  --agent          optional. For `dispatch`: the agent (`claude` by default).
+  --model          optional. For `dispatch`: the model, for agents that take one.
+  --new-task       optional. For `create-task`: the task.
+  --plan           optional. For `create-plan`: the milestone and its tasks.
+  --dispatch       optional. For `create-task` and `create-plan`: start runs on what is made.
   --why            optional. Why, for the person deciding.
 
 Calls `overseer.act`. Add --json for the raw result.
@@ -1179,12 +1187,29 @@ The actions the Overseer asked for, and what came of each.
 Calls `overseer.actions`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer answer`
+
+```text
+Usage: dispatch-core overseer answer [--item <string>] --choice <string> [--body <string>]
+
+Answer something waiting on the person: a gate, a question, a run ready to merge or that failed, a teammate's departure.
+
+The person's own answer: the operator calls it, or the Overseer passes on what they said in this turn. It never answers on the Overseer's own initiative, and never a gate the Overseer raised.
+
+Inputs:
+  --item           optional. What waits, as `overseer.attention` names it in `item`: a gate's id, a run's id, or `departure:<team>:<device>`. Left out, the one thing waiting that takes `choice` ("merge it" with one run ready); refused when more than one does.
+  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …), `merge` or `dismiss` for a run ready to merge, `retry` or `dismiss` for a failed one, `reply` for a question, `approve` or `deny` for a departure.
+  --body           optional. A note with the answer; the reply itself for a question.
+
+Calls `overseer.answer`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer attention`
 
 ```text
 Usage: dispatch-core overseer attention
 
-What needs a person: open gates and tasks in review.
+What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
 
 Calls `overseer.attention`. Add --json for the raw result.
 ```
@@ -1255,6 +1280,48 @@ What the Overseer has spent, per conversation and in all, and its cap.
 Calls `overseer.cost`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer createPlan`
+
+```text
+Usage: dispatch-core overseer createPlan --project <string> [--milestone <object>] --tasks <array> [--dispatch <object>] [--why <string>]
+
+Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.
+
+Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `create-plan` (and `dispatch`, to start runs); otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --milestone      optional. The milestone the tasks go under.
+  --tasks          required. The tasks, in order; `blockedByIndices` names earlier or later ones by their place here.
+  --dispatch       optional. Start runs at once: `{agent, model, tasks}`, `tasks` by their place in `tasks` (every task that waits on nothing when left out).
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.createPlan`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer createTask`
+
+```text
+Usage: dispatch-core overseer createTask --project <string> --title <string> [--body <string>] [--priority <string>] [--labels <array>] [--parent <string>] [--writes <array>] [--dispatch <object>] [--why <string>]
+
+Create a task, ready to work, and optionally dispatch a run on it.
+
+Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `create-task` (and `dispatch`, to start a run); otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --title          required. 
+  --body           optional. The description, in Markdown.
+  --priority       optional. `urgent`, `high`, `medium`, `low` or `none`.
+  --labels         optional. 
+  --parent         optional. The milestone or task it belongs under.
+  --writes         optional. Paths the work is expected to change; `dir/**` covers a folder. Advisory: they never stop or gate a run.
+  --dispatch       optional. Start a run on it at once: `{agent, model}`.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.createTask`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer decide`
 
 ```text
@@ -1271,6 +1338,25 @@ Inputs:
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
 
 Calls `overseer.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer dispatch`
+
+```text
+Usage: dispatch-core overseer dispatch --project <string> --task <string> [--agent <string>] [--model <string>] [--why <string>]
+
+Dispatch a run on a task that exists.
+
+Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --task           required. 
+  --agent          optional. `claude` (the default) or `codex`.
+  --model          optional. The model, for agents that take one.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.dispatch`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer end`
@@ -1310,7 +1396,7 @@ Usage: dispatch-core overseer grant --kind <string> --minutes <integer> [--conve
 Let the Overseer take one kind of action without asking, for a while.
 
 Inputs:
-  --kind           required. One of: requeue, reassign, split, start-run.
+  --kind           required. One of: requeue, reassign, split, dispatch (or start-run), create-task, create-plan.
   --minutes        required. For how long, in minutes.
   --conversation   optional. The Overseer conversation the grant belongs to: it ends when that conversation ends or rolls over to a fresh session. Left out, it lasts its minutes whatever the conversation.
 

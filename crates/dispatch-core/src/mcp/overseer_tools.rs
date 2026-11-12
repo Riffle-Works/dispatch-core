@@ -24,5 +24,9 @@ pub fn all() -> Vec<Tool> {
         method_tool("overseer_reports", "overseer.reports"),
         method_tool("overseer_act", "overseer.act"),
         method_tool("overseer_actions", "overseer.actions"),
+        method_tool("overseer_create_task", "overseer.createTask"),
+        method_tool("overseer_create_plan", "overseer.createPlan"),
+        method_tool("overseer_dispatch", "overseer.dispatch"),
+        method_tool("overseer_answer", "overseer.answer"),
     ]
 }

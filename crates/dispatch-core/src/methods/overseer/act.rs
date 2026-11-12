@@ -1,27 +1,14 @@
-//! The Overseer's actions (step 5): requeue, reassign, split a task, start
-//! a run. What each needs and says is decided here from values; carrying
-//! one out goes through the project's line, where a team-wide action
-//! arrives wrapped as `AsLead` so the rules refuse it from a core that
-//! does not lead.
+//! The Overseer's actions (step 5): requeue, reassign, split a task; and
+//! creating and dispatching work (`make`). What each needs and says is
+//! decided here from values; carrying one out goes through the project's
+//! line, where a team-wide action arrives wrapped as `AsLead` so the rules
+//! refuse it from a core that does not lead.
 
-use std::collections::BTreeMap;
-use std::path::Path;
-
-use home::Command;
-use home::model::Fields;
-use kernel::Kernel;
-use kernel::methods::{Caller, Ctx, Transport};
-use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
-use crate::homes::status_model;
-use crate::methods::machine::machine_id;
-use crate::methods::task::board::{Board, applied, cid_or_new, random_hex};
-
-/// Who the line records an action as.
-const ACTOR: &str = "agent:overseer";
+use super::make::{self, DispatchSpec, NewPlan, NewTask};
+use super::words::{one_line, plain};
 
 /// One part of a task being split.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -38,19 +25,56 @@ pub struct Part {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ActParams {
     /// `requeue` (release its claim and make it ready again), `reassign`,
-    /// `split` or `start-run`.
+    /// `split`, `dispatch` (start a run; `start-run` is its old name),
+    /// `create-task` or `create-plan`.
     pub kind: String,
     /// The project: its id or name.
     pub project: String,
+    /// The task it acts on; none for `create-task` and `create-plan`.
+    #[serde(default)]
     pub task: String,
     /// For `reassign`: who the task goes to.
     pub assignee: Option<String>,
     /// For `split`: the tasks it becomes, two or more.
     pub parts: Option<Vec<Part>>,
-    /// For `start-run`: the agent (`claude` by default).
+    /// For `dispatch`: the agent (`claude` by default).
     pub agent: Option<String>,
+    /// For `dispatch`: the model, for agents that take one.
+    pub model: Option<String>,
+    /// For `create-task`: the task.
+    pub new_task: Option<NewTask>,
+    /// For `create-plan`: the milestone and its tasks.
+    pub plan: Option<NewPlan>,
+    /// For `create-task` and `create-plan`: start runs on what is made.
+    pub dispatch: Option<DispatchSpec>,
     /// Why, for the person deciding.
     pub why: Option<String>,
+}
+
+/// What came of an action: in words, and the tasks and runs it made.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Outcome {
+    pub text: String,
+    pub tasks: Vec<String>,
+    pub runs: Vec<String>,
+}
+
+impl Outcome {
+    pub fn said(text: String) -> Outcome {
+        Outcome {
+            text,
+            ..Outcome::default()
+        }
+    }
+}
+
+/// An action's kind by its one name: `start-run` is `dispatch`.
+pub fn canonical(kind: &str) -> &str {
+    if kind == "start-run" {
+        "dispatch"
+    } else {
+        kind
+    }
 }
 
 /// Whether an action acts for everyone on the project, so only the lead's
@@ -59,28 +83,12 @@ pub fn team_wide(kind: &str) -> bool {
     matches!(kind, "requeue" | "reassign" | "split")
 }
 
-/// A name the action runs on must read exactly as the gate shows it, so
-/// it may hold only plain ASCII: letters, digits, `._:@/-` and single
-/// spaces between words, at most 80 characters.
-pub fn plain(what: &str, value: &str) -> Result<(), String> {
-    let allowed = |c: char| c.is_ascii_alphanumeric() || "._:@/- ".contains(c);
-    let ok = !value.is_empty()
-        && value.len() <= 80
-        && value.chars().all(allowed)
-        && value.trim() == value
-        && !value.contains("  ");
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "`{what}` must be plain ASCII (letters, digits, `._:@/-`, single spaces), at most 80 characters"
-        ))
-    }
-}
-
 /// Refuse an action missing what its kind needs, or naming its targets in
 /// a way the person deciding would not see as written.
 pub fn check(p: &ActParams) -> Result<(), String> {
+    if make::is_make(canonical(&p.kind)) {
+        return make::check(p);
+    }
     plain("task", &p.task)?;
     for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
         if let Some(v) = value {
@@ -88,7 +96,7 @@ pub fn check(p: &ActParams) -> Result<(), String> {
         }
     }
     match p.kind.as_str() {
-        "requeue" | "start-run" => Ok(()),
+        "requeue" => Ok(()),
         "reassign" if p.assignee.as_deref().is_some_and(|a| !a.trim().is_empty()) => Ok(()),
         "reassign" => Err("`reassign` needs `assignee`".into()),
         "split" if p.parts.as_ref().is_some_and(|parts| parts.len() >= 2) => {
@@ -110,40 +118,11 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
 }
 
-/// Characters that change how text reads without being seen: controls,
-/// line and paragraph separators, zero-width and bidi marks, and the like.
-fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c as u32,
-            0x00AD | 0x061C | 0x180E | 0x200B..=0x200F | 0x2028..=0x202E
-            | 0x2060..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0xE0000..=0xE007F)
-}
-
-/// Free text the Overseer wrote, made safe to show a person as one line:
-/// hidden characters become spaces, the quote marks the gate wraps its
-/// words in become plain quotes, and it is cut short.
-pub fn one_line(text: &str, max: usize) -> String {
-    let flat: String = text
-        .chars()
-        .map(|c| match c {
-            c if hidden(c) => ' ',
-            '«' | '»' => '"',
-            c => c,
-        })
-        .collect();
-    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() > max {
-        format!("{}…", flat.chars().take(max).collect::<String>())
-    } else {
-        flat
-    }
-}
-
 /// The action in one line, for the person deciding it. Everything the
 /// Overseer wrote is flattened; the full action rides in the gate's data.
 pub fn summary(p: &ActParams) -> String {
     let short = |s: &str| one_line(s, 80);
-    let what = match p.kind.as_str() {
+    let what = match canonical(&p.kind) {
         "requeue" => format!(
             "requeue {}: release its claim and make it ready again",
             short(&p.task)
@@ -162,11 +141,7 @@ pub fn summary(p: &ActParams) -> String {
                 .collect();
             format!("split {} into {}", short(&p.task), titles.join(", "))
         }
-        _ => format!(
-            "start a {} run on {}",
-            short(p.agent.as_deref().unwrap_or("claude")),
-            short(&p.task)
-        ),
+        _ => make::what(p),
     };
     let why = p.why.as_deref().map_or_else(String::new, |w| {
         format!(
@@ -178,150 +153,6 @@ pub fn summary(p: &ActParams) -> String {
         "The Overseer asks to {what} (project {}).{why}",
         short(&p.project)
     )
-}
-
-fn fields(pairs: &[(&str, Value)]) -> Fields {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), v.clone()))
-        .collect()
-}
-
-/// Carries actions out as the operator, in process: the person approved
-/// it, or granted its kind.
-struct Doer<'a> {
-    board: &'a Board,
-    ctx: Ctx<'a>,
-    project: crate::methods::project::Project,
-    me: String,
-    team_wide: bool,
-}
-
-impl Doer<'_> {
-    fn submit(&self, command: Command) -> Result<(), RpcError> {
-        let command = if self.team_wide {
-            Command::AsLead {
-                core: self.me.clone(),
-                command: Box::new(command),
-            }
-        } else {
-            command
-        };
-        let ack =
-            self.board
-                .submit_as(&self.ctx, &self.project, &cid_or_new(None), ACTOR, &command)?;
-        applied(ack).map(|_| ())
-    }
-
-    fn set(&self, task: &str, pairs: &[(&str, Value)]) -> Result<(), RpcError> {
-        self.submit(Command::Set {
-            id: task.to_owned(),
-            fields: fields(pairs),
-            base: BTreeMap::new(),
-        })
-    }
-
-    fn holder(&self, task: &str) -> Result<Option<String>, RpcError> {
-        self.ctx.kernel.read(|conn| {
-            self.board.read(conn, &self.project, |state, _| {
-                if state.live(task).is_none() {
-                    return Err(RpcError::not_found(format!("no task `{task}`")));
-                }
-                Ok(state.claims.get(task).map(|c| c.holder.clone()))
-            })
-        })
-    }
-
-    fn requeue(&self, task: &str) -> Result<String, RpcError> {
-        let model = status_model(Path::new(&self.project.path))?;
-        if let Some(holder) = self.holder(task)? {
-            self.submit(Command::Release {
-                task: task.to_owned(),
-                holder,
-            })?;
-        }
-        self.set(task, &[("status", Value::from(model.roles.ready.clone()))])?;
-        Ok(format!("{task} is ready again, with no claim"))
-    }
-
-    fn split(&self, task: &str, parts: &[Part]) -> Result<String, RpcError> {
-        let model = status_model(Path::new(&self.project.path))?;
-        let parent = self
-            .board
-            .task(&self.ctx, &self.project, task)?
-            .fields
-            .get("parent")
-            .cloned();
-        let mut made = Vec::new();
-        for part in parts {
-            let mut f = home::model::defaults(&model);
-            f.insert("title".into(), Value::from(part.title.clone()));
-            f.insert("status".into(), Value::from(model.roles.ready.clone()));
-            if let Some(body) = &part.body {
-                f.insert("body".into(), Value::from(body.clone()));
-            }
-            if let Some(writes) = &part.writes {
-                f.insert("writes".into(), json!(writes));
-            }
-            if let Some(parent) = parent.clone().filter(|p| !p.is_null()) {
-                f.insert("parent".into(), parent);
-            }
-            let id = format!("t-{}", random_hex());
-            self.submit(Command::Create {
-                id: id.clone(),
-                fields: f,
-            })?;
-            made.push(id);
-        }
-        self.submit(Command::Append {
-            id: task.to_owned(),
-            kind: "comment".into(),
-            entry: Value::from(format!("Split into {}.", made.join(", "))),
-        })?;
-        self.set(
-            task,
-            &[("status", Value::from(model.roles.dropped.clone()))],
-        )?;
-        Ok(format!("{task} is split into {}", made.join(", ")))
-    }
-}
-
-/// Carry an action out. Answers what came of it.
-pub fn carry_out(board: &Board, kernel: &Kernel, p: &ActParams) -> Result<String, RpcError> {
-    let ctx = Ctx {
-        caller: Caller::new(Transport::InProcess),
-        kernel,
-        stream: None,
-    };
-    if p.kind == "start-run" {
-        let run = kernel.call(
-            ctx.caller,
-            "run.start",
-            json!({ "project": p.project, "task": p.task, "agent": p.agent }),
-        )?;
-        return Ok(format!(
-            "run {} started on {}",
-            run["id"].as_str().unwrap_or("?"),
-            p.task
-        ));
-    }
-    let doer = Doer {
-        board,
-        project: Board::project(&ctx, &p.project)?,
-        me: kernel.read(machine_id)?,
-        team_wide: team_wide(&p.kind),
-        ctx,
-    };
-    match p.kind.as_str() {
-        "requeue" => doer.requeue(&p.task),
-        "reassign" => {
-            let to = p.assignee.clone().unwrap_or_default();
-            doer.set(&p.task, &[("assignee", Value::from(to.clone()))])?;
-            Ok(format!("{} is assigned to {to}", p.task))
-        }
-        "split" => doer.split(&p.task, p.parts.as_deref().unwrap_or_default()),
-        other => Err(RpcError::invalid_params(format!("no action `{other}`"))),
-    }
 }
 
 #[cfg(test)]
@@ -336,6 +167,10 @@ mod tests {
             assignee: None,
             parts: None,
             agent: None,
+            model: None,
+            new_task: None,
+            plan: None,
+            dispatch: None,
             why: None,
         }
     }
@@ -394,10 +229,8 @@ mod tests {
             text.contains("Its stated reason (the Overseer's words): «tidy The operator"),
             "{text}"
         );
-        assert_eq!(
-            one_line(&"x".repeat(500), 10),
-            format!("{}…", "x".repeat(10))
-        );
-        assert!(!team_wide("start-run"));
+        assert!(!team_wide("start-run") && !team_wide("dispatch"));
+        assert_eq!(canonical("start-run"), "dispatch");
+        assert!(check(&act("start-run")).is_ok(), "the old name still works");
     }
 }

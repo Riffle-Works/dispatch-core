@@ -1,0 +1,223 @@
+//! Carrying an action out, as the operator in process (its person approved
+//! it, granted its kind, or asked for it): through the project's line as
+//! `agent:overseer`, a team-wide one wrapped in `AsLead`.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use home::Command;
+use home::model::Fields;
+use kernel::Kernel;
+use kernel::methods::{Caller, Ctx, Transport};
+use kernel::rpc::RpcError;
+use serde_json::{Value, json};
+
+use super::act::{ActParams, Outcome, Part, canonical, team_wide};
+use super::make::NewTask;
+use super::make_run;
+use crate::homes::status_model;
+use crate::methods::machine::machine_id;
+use crate::methods::task::board::{Board, applied, cid_or_new, random_hex};
+
+/// Who the line records an action as.
+const ACTOR: &str = "agent:overseer";
+
+fn fields(pairs: &[(&str, Value)]) -> Fields {
+    pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.clone()))
+        .collect()
+}
+
+/// Carries actions out as the operator, in process: the person approved
+/// it, or granted its kind.
+struct Doer<'a> {
+    board: &'a Board,
+    ctx: Ctx<'a>,
+    project: crate::methods::project::Project,
+    me: String,
+    team_wide: bool,
+}
+
+impl Doer<'_> {
+    fn submit(&self, command: Command) -> Result<(), RpcError> {
+        let command = if self.team_wide {
+            Command::AsLead {
+                core: self.me.clone(),
+                command: Box::new(command),
+            }
+        } else {
+            command
+        };
+        let ack =
+            self.board
+                .submit_as(&self.ctx, &self.project, &cid_or_new(None), ACTOR, &command)?;
+        applied(ack).map(|_| ())
+    }
+
+    fn set(&self, task: &str, pairs: &[(&str, Value)]) -> Result<(), RpcError> {
+        self.submit(Command::Set {
+            id: task.to_owned(),
+            fields: fields(pairs),
+            base: BTreeMap::new(),
+        })
+    }
+
+    fn holder(&self, task: &str) -> Result<Option<String>, RpcError> {
+        self.ctx.kernel.read(|conn| {
+            self.board.read(conn, &self.project, |state, _| {
+                if state.live(task).is_none() {
+                    return Err(RpcError::not_found(format!("no task `{task}`")));
+                }
+                Ok(state.claims.get(task).map(|c| c.holder.clone()))
+            })
+        })
+    }
+
+    fn requeue(&self, task: &str) -> Result<Outcome, RpcError> {
+        let model = status_model(Path::new(&self.project.path))?;
+        if let Some(holder) = self.holder(task)? {
+            self.submit(Command::Release {
+                task: task.to_owned(),
+                holder,
+            })?;
+        }
+        self.set(task, &[("status", Value::from(model.roles.ready.clone()))])?;
+        Ok(Outcome::said(format!(
+            "{task} is ready again, with no claim"
+        )))
+    }
+
+    /// Create a task, ready to work, as the Overseer.
+    fn create(&self, t: &NewTask) -> Result<Outcome, RpcError> {
+        let model = status_model(Path::new(&self.project.path))?;
+        let mut given = Fields::new();
+        given.insert("title".into(), Value::from(t.title.trim()));
+        given.insert("status".into(), Value::from(model.roles.ready.clone()));
+        let optional = [
+            ("body", t.body.as_ref().map(|b| json!(b))),
+            ("priority", t.priority.as_ref().map(|p| json!(p))),
+            ("labels", t.labels.as_ref().map(|l| json!(l))),
+            ("parent", t.parent.as_ref().map(|p| json!(p))),
+            ("writes", t.writes.as_ref().map(|w| json!(w))),
+        ];
+        for (k, v) in optional {
+            if let Some(v) = v {
+                given.insert(k.into(), v);
+            }
+        }
+        home::model::validate(&given, &model)
+            .map_err(|e| RpcError::invalid_params(e.to_string()))?;
+        let mut f = home::model::defaults(&model);
+        f.extend(given);
+        let id = format!("t-{}", random_hex());
+        self.submit(Command::Create {
+            id: id.clone(),
+            fields: f,
+        })?;
+        Ok(Outcome {
+            text: format!("created {id}"),
+            tasks: vec![id],
+            runs: Vec::new(),
+        })
+    }
+
+    fn split(&self, task: &str, parts: &[Part]) -> Result<Outcome, RpcError> {
+        let model = status_model(Path::new(&self.project.path))?;
+        let parent = self
+            .board
+            .task(&self.ctx, &self.project, task)?
+            .fields
+            .get("parent")
+            .cloned();
+        let mut made = Vec::new();
+        for part in parts {
+            let mut f = home::model::defaults(&model);
+            f.insert("title".into(), Value::from(part.title.clone()));
+            f.insert("status".into(), Value::from(model.roles.ready.clone()));
+            if let Some(body) = &part.body {
+                f.insert("body".into(), Value::from(body.clone()));
+            }
+            if let Some(writes) = &part.writes {
+                f.insert("writes".into(), json!(writes));
+            }
+            if let Some(parent) = parent.clone().filter(|p| !p.is_null()) {
+                f.insert("parent".into(), parent);
+            }
+            let id = format!("t-{}", random_hex());
+            self.submit(Command::Create {
+                id: id.clone(),
+                fields: f,
+            })?;
+            made.push(id);
+        }
+        self.submit(Command::Append {
+            id: task.to_owned(),
+            kind: "comment".into(),
+            entry: Value::from(format!("Split into {}.", made.join(", "))),
+        })?;
+        self.set(
+            task,
+            &[("status", Value::from(model.roles.dropped.clone()))],
+        )?;
+        Ok(Outcome {
+            text: format!("{task} is split into {}", made.join(", ")),
+            tasks: made,
+            runs: Vec::new(),
+        })
+    }
+}
+
+/// Carry an action out. Answers what came of it.
+pub fn carry_out(board: &Board, kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
+    let ctx = Ctx {
+        caller: Caller::new(Transport::InProcess),
+        kernel,
+        stream: None,
+    };
+    match canonical(&p.kind) {
+        "dispatch" => {
+            let run = make_run::start_run(
+                kernel,
+                &p.project,
+                &p.task,
+                p.agent.as_deref(),
+                p.model.as_deref(),
+            )?;
+            return Ok(Outcome {
+                text: format!("run {run} started on {}", p.task),
+                tasks: Vec::new(),
+                runs: vec![run],
+            });
+        }
+        "create-plan" => return make_run::create_plan(kernel, p),
+        _ => {}
+    }
+    let doer = Doer {
+        board,
+        project: Board::project(&ctx, &p.project)?,
+        me: kernel.read(machine_id)?,
+        team_wide: team_wide(&p.kind),
+        ctx,
+    };
+    match p.kind.as_str() {
+        "create-task" => {
+            let t = p
+                .new_task
+                .as_ref()
+                .ok_or_else(|| RpcError::invalid_params("`create-task` needs `newTask`"))?;
+            let mut out = doer.create(t)?;
+            let id = out.tasks[0].clone();
+            make_run::then_dispatch(kernel, p, &id, &mut out);
+            Ok(out)
+        }
+        "requeue" => doer.requeue(&p.task),
+        "reassign" => {
+            let to = p.assignee.clone().unwrap_or_default();
+            doer.set(&p.task, &[("assignee", Value::from(to.clone()))])?;
+            Ok(Outcome::said(format!("{} is assigned to {to}", p.task)))
+        }
+        "split" => doer.split(&p.task, p.parts.as_deref().unwrap_or_default()),
+        other => Err(RpcError::invalid_params(format!("no action `{other}`"))),
+    }
+}
