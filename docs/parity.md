@@ -1,6 +1,6 @@
 # Parity list: what the new Dispatch keeps from the old
 
-2026-11-12. Status: **draft for Wyat's sign-off.** Phase 11 step 1
+2026-11-12. Status: **decided** (Wyat, 2026-11-12; see "Decided" at the end). Phase 11 step 1
 ([the plan](plans/2026-11-12-phase-11-teardown-and-release.md)). This is the
 written meaning of "the new one replaces the old": once agreed, a feature not
 marked **kept** or **changed** here is not owed.
@@ -417,3 +417,35 @@ Each is owed before parity holds.
 11. **Review rubric**: risk-derived checks, dependency scope and the evidence
     section were not ported; the fix loop lost its escalation ladder. Port, or
     accept the shorter review?
+
+## Decided
+
+Wyat answered the list above on 2026-11-12. Where he left it to judgment
+("whatever you think"), the choice and its reason are given.
+
+1. **Overseer actions:** all of them. It also edits tasks, messages runs and
+   sends as its person, under the same consent rule: the person's own words
+   in a turn, a grant, or a gate.
+2. **Receipt log:** the ordered log, and the server's sealed copy for a team,
+   is the history. No git export.
+3. **Better Tracker planning** comes back as the app's planning view, built as
+   mods: My week, Allocation, Projects, Timeline and the dependency Graph,
+   with the planning core they need (allocation, the daily digest, the rubric
+   and the planning audit).
+4. **TypeSafe judgments** are dropped as a dependency. Readiness and
+   difficulty return later as the Overseer's own judgments, with no paid
+   outside SDK.
+5. **Live run previews, sharing a run as HTML, the driven browser and Design
+   mode, multi-agent fan-out:** wanted, later.
+6. **Linear:** all of it returns: personal sign-in, push and export,
+   coverage, capacity, import, label and container sync, the Linear tools.
+7. **Hosted demo:** rebuilt on the core.
+8. **Team-local mode:** dropped; named in the release notes.
+9. **Phone:** a new phone app, planned on its own.
+10. **Smaller items** (judgment): the label registry with colours and saved
+    views come back (the app's board uses both); sharing a doc to Linear comes
+    back with item 6. Amendments, notes and `dispatch_note`, queue weights,
+    decision reminders, `remote forward`, the `worktree` commands, the Draft
+    view and the Impact panel (Carto) are dropped. Windows comes later.
+11. **Review, verify and landing** are redesigned, not ported: Wyat did not
+    like the old version. A proposal comes first.
