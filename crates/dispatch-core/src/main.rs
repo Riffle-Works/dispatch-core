@@ -1,46 +1,122 @@
 //! `dispatch-core`: the Dispatch core and the commands that talk to it.
+//!
+//! Every command but a few builtins is generated from the method table and
+//! is exactly one call. Any command that needs the core starts it.
 
 mod client;
+mod commands;
 mod connect;
 #[cfg(test)]
 mod generated;
 mod lifecycle;
 mod methods;
+mod output;
 mod paths;
 mod platform;
 mod server;
 
 use std::process::ExitCode;
 
+use kernel::methods::MethodDef;
 use kernel::rpc::{ErrorKind, RpcError};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
+use crate::commands::BIN;
+use crate::output::Output;
 use crate::paths::Paths;
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let out = Output {
+        json: take_flag(&mut args, "--json"),
+    };
+    match run(&args, out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("error: {}\nhint: {}", err.message, err.hint);
+            out.error(&err);
             ExitCode::from(u8::try_from(err.kind.exit_code()).unwrap_or(1))
         }
     }
 }
 
-fn run(args: &[String]) -> Result<(), RpcError> {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+/// Remove every `flag` from `args`; whether there was one.
+fn take_flag(args: &mut Vec<String>, flag: &str) -> bool {
+    let before = args.len();
+    args.retain(|a| a != flag);
+    args.len() != before
+}
+
+fn run(args: &[String], out: Output) -> Result<(), RpcError> {
+    let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let wants_help = words.iter().any(|w| matches!(*w, "--help" | "-h"));
+    words.retain(|w| !matches!(*w, "--help" | "-h"));
+    let api = methods::api();
+
     match words.as_slice() {
-        ["--version"] => {
-            println!("dispatch-core {}", kernel::VERSION);
+        [] if !wants_help => {
+            print!("{}", commands::overview(api.table()));
             Ok(())
         }
-        ["core", "run"] => {
-            platform::close_inherited_fds();
-            server::run(&Paths::from_env()?)
+        ["--version"] => {
+            out.text(
+                &format!("{BIN} {}", kernel::VERSION),
+                &json!({ "version": kernel::VERSION }),
+            );
+            Ok(())
         }
-        ["core", "status"] => {
-            let paths = Paths::from_env()?;
+        // `help --help` is help about `help`; `help x --help` is help about `x`.
+        ["help"] if wants_help => help(&api, &["help"]),
+        ["help", rest @ ..] => help(&api, rest),
+        rest if wants_help => help(&api, rest),
+        _ => {
+            if let Some(builtin) = commands::builtin(&words) {
+                let rest = &words[builtin.words.len()..];
+                return run_builtin(builtin.words, rest, out);
+            }
+            let Some((def, used)) = kernel::cli::find(api.table(), &words) else {
+                return Err(RpcError::new(
+                    ErrorKind::MethodNotFound,
+                    format!("unknown command `{}`", words.join(" ")),
+                )
+                .hint(format!("Run `{BIN} help` to list commands.")));
+            };
+            run_method(def, &words[used..], out)
+        }
+    }
+}
+
+/// `help` alone, or `help <command>`.
+fn help(api: &kernel::Kernel, words: &[&str]) -> Result<(), RpcError> {
+    if words.is_empty() {
+        print!("{}", commands::overview(api.table()));
+        return Ok(());
+    }
+    if let Some(builtin) = commands::builtin(words).filter(|b| b.words.len() == words.len()) {
+        print!("{}", commands::builtin_help(builtin));
+        return Ok(());
+    }
+    match kernel::cli::find(api.table(), words) {
+        Some((def, used)) if used == words.len() => {
+            print!("{}", kernel::cli::help(def, BIN));
+            Ok(())
+        }
+        _ => Err(RpcError::new(
+            ErrorKind::MethodNotFound,
+            format!("no command `{}`", words.join(" ")),
+        )
+        .hint(format!("Run `{BIN} help` to list commands."))),
+    }
+}
+
+/// A command generated from the method table: one call.
+fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcError> {
+    let mut params = kernel::cli::parse_args(def, args)?;
+    resolve_paths(def, &mut params)?;
+    let paths = Paths::from_env()?;
+
+    match def.name {
+        // Asking about the core must not start one.
+        "core.status" => {
             let mut client = client::Client::connect(&paths).map_err(|err| {
                 RpcError::new(
                     ErrorKind::Unavailable,
@@ -48,61 +124,106 @@ fn run(args: &[String]) -> Result<(), RpcError> {
                 )
                 .hint(format!("Any command starts it. ({})", err.message))
             })?;
-            println!("{}", client.call("core.status", &json!({}))?);
-            Ok(())
+            out.result(&client.call(def.name, &params)?, def.render);
         }
-        ["core", "stop"] => {
-            let stopped = lifecycle::stop(&Paths::from_env()?)?;
-            println!("{}", json!({ "stopped": stopped }));
-            Ok(())
+        "core.stop" => {
+            let stopped = lifecycle::stop(&paths)?;
+            let text = if stopped {
+                "Stopped."
+            } else {
+                "No core was running."
+            };
+            out.text(text, &json!({ "stopped": stopped }));
         }
-        ["core", "restart"] => {
+        "events.subscribe" => {
+            let mut client = lifecycle::connect_or_start(&paths)?;
+            println!("{}", client.call(def.name, &params)?);
+            loop {
+                println!("{}", client.next_message()?);
+            }
+        }
+        _ => {
+            let mut client = lifecycle::connect_or_start(&paths)?;
+            out.result(&client.call(def.name, &params)?, def.render);
+        }
+    }
+    Ok(())
+}
+
+/// Make relative file-path params absolute against this process's working
+/// directory: the core runs elsewhere and only takes absolute paths.
+fn resolve_paths(def: &MethodDef, params: &mut Value) -> Result<(), RpcError> {
+    let cwd = std::env::current_dir()
+        .map_err(|err| RpcError::internal(format!("read the working directory: {err}")))?;
+    for name in def.paths {
+        if let Some(Value::String(raw)) = params.get_mut(*name)
+            && !std::path::Path::new(raw.as_str()).is_absolute()
+        {
+            *raw = cwd.join(raw.as_str()).to_string_lossy().into_owned();
+        }
+    }
+    Ok(())
+}
+
+/// The commands the binary implements itself.
+fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcError> {
+    match (words, args) {
+        (["core", "run"], []) => {
+            platform::close_inherited_fds();
+            server::run(&Paths::from_env()?)
+        }
+        (["core", "restart"], []) => {
             let paths = Paths::from_env()?;
             lifecycle::stop(&paths)?;
             let mut client = lifecycle::connect_or_start(&paths)?;
-            println!("{}", client.call("core.status", &json!({}))?);
+            let status = client.call("core.status", &json!({}))?;
+            let render = methods::api()
+                .table()
+                .get("core.status")
+                .and_then(|d| d.render);
+            out.result(&status, render);
             Ok(())
         }
-        ["core", "logs", rest @ ..] => {
+        (["core", "logs"], rest) => {
             let lines = match rest {
                 [] => 50,
                 ["--lines", n] => n
                     .parse()
                     .map_err(|_| RpcError::invalid_params("--lines expects a whole number"))?,
-                _ => return Err(RpcError::invalid_params("usage: core logs [--lines <n>]")),
+                _ => return Err(usage(words)),
             };
             println!("{}", lifecycle::log_tail(&Paths::from_env()?, lines)?);
             Ok(())
         }
-        ["schema"] => {
-            let doc = methods::openrpc();
-            println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
-            Ok(())
-        }
-        ["connect"] => {
+        (["connect"], []) => {
             let paths = Paths::from_env()?;
             drop(lifecycle::connect_or_start(&paths)?);
             connect::run(&paths)
         }
-        ["call", method, rest @ ..] => {
+        (["call"], [method, rest @ ..]) => {
             let params: Value = match rest {
-                [] => Value::Object(serde_json::Map::new()),
-                [json] => serde_json::from_str(json).map_err(|err| {
+                [] => Value::Object(Map::new()),
+                [raw] => serde_json::from_str(raw).map_err(|err| {
                     RpcError::invalid_params(format!("params are not JSON: {err}"))
                 })?,
-                _ => {
-                    return Err(RpcError::invalid_params(
-                        "call takes a method and one JSON object",
-                    ));
-                }
+                _ => return Err(usage(words)),
             };
             let mut client = lifecycle::connect_or_start(&Paths::from_env()?)?;
             println!("{}", client.call(method, &params)?);
             Ok(())
         }
-        _ => Err(RpcError::invalid_params(format!(
-            "unknown command `{}`",
-            words.join(" ")
-        ))),
+        (["schema"], []) => {
+            let doc = methods::openrpc();
+            println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
+            Ok(())
+        }
+        _ => Err(usage(words)),
     }
+}
+
+fn usage(words: &[&str]) -> RpcError {
+    let builtin = commands::builtin(words);
+    let shown = builtin.map_or_else(|| words.join(" "), |b| b.usage.to_owned());
+    RpcError::invalid_params(format!("usage: {BIN} {shown}"))
+        .hint(format!("Run `{BIN} help {}`.", words.join(" ")))
 }

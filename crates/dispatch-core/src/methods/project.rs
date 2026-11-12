@@ -107,6 +107,7 @@ pub fn register(table: &mut MethodTable) {
             },
         )
         .positional(&["path"])
+        .paths(&["path"])
         .render(render_one),
     );
     table.add(

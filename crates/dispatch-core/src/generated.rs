@@ -7,7 +7,10 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use kernel::methods::MethodTable;
 use serde_json::Value;
+
+use crate::commands;
 
 fn repo_file(path: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -127,4 +130,53 @@ fn generated_events_table_is_current() {
         events_table(&crate::methods::openrpc())
     );
     check_generated("schema/README.md", &expected);
+}
+
+/// Every command's help, in the order the reference lists them.
+fn all_help(table: &MethodTable) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = table
+        .methods()
+        .map(|def| {
+            (
+                def.command_words().join(" "),
+                kernel::cli::help(def, commands::BIN),
+            )
+        })
+        .collect();
+    out.extend(
+        commands::BUILTINS
+            .iter()
+            .map(|b| (b.words.join(" "), commands::builtin_help(b))),
+    );
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// `docs/commands.md`: the overview and every command's help, exactly as the
+/// binary prints them.
+fn reference(table: &MethodTable) -> String {
+    let mut out = String::from(
+        "# Commands\n\n\
+         Generated from the method table by `just generate`; do not edit. \
+         Each section is exactly what `dispatch-core help <command>` prints.\n\n\
+         ```text\n",
+    );
+    out.push_str(&commands::overview(table));
+    out.push_str("```\n");
+    for (words, help) in all_help(table) {
+        let _ = write!(
+            out,
+            "\n## `{} {words}`\n\n```text\n{help}```\n",
+            commands::BIN
+        );
+    }
+    out
+}
+
+#[test]
+fn generated_command_reference_is_current() {
+    check_generated(
+        "docs/commands.md",
+        &reference(crate::methods::api().table()),
+    );
 }

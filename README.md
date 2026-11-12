@@ -16,11 +16,14 @@ cargo build --release
 ./target/release/dispatch-core project add .
 ./target/release/dispatch-core project list
 ./target/release/dispatch-core core status
+./target/release/dispatch-core events subscribe   # follow every change as JSON lines
 ```
 
 Any command starts the core in the background when none is running. Every
 command is one API call; `dispatch-core help` lists them and
-[`docs/commands.md`](docs/commands.md) is the generated reference.
+[`docs/commands.md`](docs/commands.md) is the generated reference. Add `--json`
+for raw results. Errors are JSON whenever stderr is not a terminal, and the
+exit code says which kind of error it was.
 
 ## Talk to it directly
 

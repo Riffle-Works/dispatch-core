@@ -1,5 +1,6 @@
 //! Tests that run the real binary, each in an isolated session.
 
+mod cli;
 mod common;
 mod lifecycle;
 mod projects;

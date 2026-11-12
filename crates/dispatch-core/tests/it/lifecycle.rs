@@ -96,7 +96,7 @@ fn sessions_in_one_home_are_separate_cores() {
     assert_eq!(status_test["session"], "test");
     assert_eq!(status_other["session"], "other");
     assert_ne!(status_test["pid"], status_other["pid"]);
-    assert_eq!(other(&["core", "stop"])["stopped"], true);
+    assert_eq!(other(&["core", "stop", "--json"])["stopped"], true);
 }
 
 #[test]

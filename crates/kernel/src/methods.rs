@@ -72,6 +72,9 @@ pub struct MethodDef {
     /// Params the CLI takes as positional words, in order.
     pub positional: &'static [&'static str],
     pub render: Option<Render>,
+    /// Params that are file paths. The CLI makes a relative one absolute
+    /// against its own working directory before calling.
+    pub paths: &'static [&'static str],
     handler: Handler,
 }
 
@@ -90,6 +93,13 @@ impl MethodDef {
     #[must_use]
     pub fn positional(mut self, names: &'static [&'static str]) -> Self {
         self.positional = names;
+        self
+    }
+
+    /// Mark params the CLI resolves as file paths.
+    #[must_use]
+    pub fn paths(mut self, names: &'static [&'static str]) -> Self {
+        self.paths = names;
         self
     }
 
@@ -142,6 +152,7 @@ where
         result: schema_of::<R>(),
         positional: &[],
         render: None,
+        paths: &[],
         handler,
     }
 }

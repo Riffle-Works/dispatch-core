@@ -1,9 +1,7 @@
 # Dispatch core, phase 1: the kernel — plan
 
-2026-11-11. Status: **draft for Wyat's review.** Phase 1 of
-`docs/specs/2026-11-11-core-and-server-design.md`. It is written here because
-the `dispatch-core` repository does not exist yet; it moves there with the first
-commit.
+2026-11-11. Status: **built**, all eleven steps, one commit each. Phase 1 of
+[the design](../spec.md).
 
 ## Goal
 

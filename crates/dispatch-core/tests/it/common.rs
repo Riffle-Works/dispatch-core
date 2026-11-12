@@ -59,6 +59,9 @@ impl Session {
 
     /// Run a command and parse its stdout as one JSON value.
     pub fn run_json(&self, args: &[&str]) -> Value {
+        let mut args = args.to_vec();
+        args.push("--json");
+        let args = args.as_slice();
         let out = self.run(args);
         assert!(
             out.status.success(),
