@@ -10,6 +10,21 @@ Any command starts the core when none runs. Each command below is one API call.
 Commands:
   dispatch-core core status       Show what is running and since when.
   dispatch-core core stop         Stop the core.
+  dispatch-core doc attach        Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
+  dispatch-core doc create        Create a doc. Team docs travel with the project; personal ones stay here.
+  dispatch-core doc decide        Approve or reject a proposed edit. Approving merges it over the current head.
+  dispatch-core doc delete        Delete a doc. Only a person can; its id and slugs are never reused.
+  dispatch-core doc edit          Edit a doc's sections: replace, insert or append, all or none.
+  dispatch-core doc get           Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
+  dispatch-core doc link          Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
+  dispatch-core doc list          List docs, team and personal. Archived ones only with --include-archived.
+  dispatch-core doc prompt        The `## Docs` section of a task's prompt: the docs it and its parents link.
+  dispatch-core doc publish       Make a task that writes an accepted doc into the repository at a path.
+  dispatch-core doc rename        Give a doc a new slug. The old one keeps resolving and is never reused.
+  dispatch-core doc review        Mark a doc's head reviewed: its agent text has been read by a person.
+  dispatch-core doc save          Save a doc's whole body against the revision you read.
+  dispatch-core doc search        Search docs by words: titles count most, then headings, then text.
+  dispatch-core doc status        Accept, reopen, archive or restore a doc. Only a person can.
   dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
   dispatch-core project add       Register a folder as a project.
   dispatch-core project import    Copy a project's board from today's Dispatch.
@@ -109,6 +124,264 @@ Stop the core.
 It answers first, then closes every connection and exits. The next command starts it again.
 
 Calls `core.stop`. Add --json for the raw result.
+```
+
+## `dispatch-core doc attach`
+
+```text
+Usage: dispatch-core doc attach <doc> <file> [--project <string>] [--author <string>] [--cid <string>]
+
+Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <file>           required. A PNG, JPEG, GIF or WebP file. Refer to it in the body as `![alt](asset:<name>)`.
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.attach`. Add --json for the raw result.
+```
+
+## `dispatch-core doc create`
+
+```text
+Usage: dispatch-core doc create <title> [--project <string>] --body <string> [--slug <string>] [--scope <string>] [--links <array>] [--author <string>] [--cid <string>]
+
+Create a doc. Team docs travel with the project; personal ones stay here.
+
+Inputs:
+  --project        optional. 
+  <title>          required. 
+  --body           required. Markdown.
+  --slug           optional. Derived from the title when left out.
+  --scope          optional. `team` (the default) travels with the project; `personal` stays on this machine.
+  --links          optional. 
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.create`. Add --json for the raw result.
+```
+
+## `dispatch-core doc decide`
+
+```text
+Usage: dispatch-core doc decide <doc> <proposal> [--project <string>] --approve [--reason <string>] [--cid <string>]
+
+Approve or reject a proposed edit. Approving merges it over the current head.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <proposal>       required. 
+  --approve        required. Approve (merge it in) or reject it.
+  --reason         optional. 
+  --cid            optional. 
+
+Calls `doc.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core doc delete`
+
+```text
+Usage: dispatch-core doc delete <doc> [--project <string>] [--cid <string>]
+
+Delete a doc. Only a person can; its id and slugs are never reused.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  --cid            optional. 
+
+Calls `doc.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core doc edit`
+
+```text
+Usage: dispatch-core doc edit <doc> [--project <string>] --ops <array> [--base <integer>] [--author <string>] [--cid <string>]
+
+Edit a doc's sections: replace, insert or append, all or none.
+
+An edit to an accepted team doc by anyone but a person is proposed for review.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  --ops            required. Section edits, applied in order, all or none.
+  --base           optional. The revision you read; changes since come back in `since`.
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.edit`. Add --json for the raw result.
+```
+
+## `dispatch-core doc get`
+
+```text
+Usage: dispatch-core doc get <doc> [--project <string>] [--section <string>] [--rev <string>]
+
+Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. The doc's id, slug or `~slug`; `slug#anchor` reads one section.
+  --section        optional. A section: its heading, `## Heading` or `#anchor`.
+  --rev            optional. A revision number or id, or a proposal's id. The head by default.
+
+Calls `doc.get`. Add --json for the raw result.
+```
+
+## `dispatch-core doc link`
+
+```text
+Usage: dispatch-core doc link <doc> <target> [--project <string>] [--rel <json>] [--remove] [--replace] [--author <string>] [--cid <string>]
+
+Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <target>         required. `task:<id>`, `doc:<slug>` or `memory:<id>`.
+  --rel            optional. `context` by default.
+  --remove         optional. 
+  --replace        optional. Move a task's spec from the doc that holds it.
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.link`. Add --json for the raw result.
+```
+
+## `dispatch-core doc list`
+
+```text
+Usage: dispatch-core doc list [--project <string>] [--task <string>] [--scope <string>] [--status <string>] [--include-archived]
+
+List docs, team and personal. Archived ones only with --include-archived.
+
+Inputs:
+  --project        optional. 
+  --task           optional. Only docs linked to this task.
+  --scope          optional. Who a doc belongs to. Team docs travel in the project's line; personal docs stay in this machine's database.
+  --status         optional. 
+  --include-archived optional. 
+
+Calls `doc.list`. Add --json for the raw result.
+```
+
+## `dispatch-core doc prompt`
+
+```text
+Usage: dispatch-core doc prompt <task> [--project <string>] [--tools]
+
+The `## Docs` section of a task's prompt: the docs it and its parents link.
+
+Inputs:
+  --project        optional. 
+  <task>           required. 
+  --tools          optional. The agent has the doc tools (the default); otherwise the spec is inlined.
+
+Calls `doc.prompt`. Add --json for the raw result.
+```
+
+## `dispatch-core doc publish`
+
+```text
+Usage: dispatch-core doc publish <doc> <path> [--project <string>] [--cid <string>]
+
+Make a task that writes an accepted doc into the repository at a path.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <path>           required. Where in the repository, such as `docs/auth.md`.
+  --cid            optional. 
+
+Calls `doc.publish`. Add --json for the raw result.
+```
+
+## `dispatch-core doc rename`
+
+```text
+Usage: dispatch-core doc rename <doc> <slug> [--project <string>] [--cid <string>]
+
+Give a doc a new slug. The old one keeps resolving and is never reused.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <slug>           required. 
+  --cid            optional. 
+
+Calls `doc.rename`. Add --json for the raw result.
+```
+
+## `dispatch-core doc review`
+
+```text
+Usage: dispatch-core doc review <doc> [--project <string>] [--cid <string>]
+
+Mark a doc's head reviewed: its agent text has been read by a person.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  --cid            optional. 
+
+Calls `doc.review`. Add --json for the raw result.
+```
+
+## `dispatch-core doc save`
+
+```text
+Usage: dispatch-core doc save <doc> [--project <string>] --body <string> --base <integer> [--title <string>] [--author <string>] [--cid <string>]
+
+Save a doc's whole body against the revision you read.
+
+If the head moved, your text is merged with it; overlapping changes are refused and shown.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  --body           required. 
+  --base           required. The revision you read. If the head moved since, your text is merged with it, or refused with the conflicting lines.
+  --title          optional. 
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.save`. Add --json for the raw result.
+```
+
+## `dispatch-core doc search`
+
+```text
+Usage: dispatch-core doc search <query> [--project <string>] [--include-archived] [--limit <integer>]
+
+Search docs by words: titles count most, then headings, then text.
+
+Inputs:
+  --project        optional. 
+  <query>          required. 
+  --include-archived optional. 
+  --limit          optional. 
+
+Calls `doc.search`. Add --json for the raw result.
+```
+
+## `dispatch-core doc status`
+
+```text
+Usage: dispatch-core doc status <doc> <status> [--project <string>] [--cid <string>]
+
+Accept, reopen, archive or restore a doc. Only a person can.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <status>         required. `accepted`, `draft` (reopen, or restore) or `archived`.
+  --cid            optional. 
+
+Calls `doc.status`. Add --json for the raw result.
 ```
 
 ## `dispatch-core events subscribe`

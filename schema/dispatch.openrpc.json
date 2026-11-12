@@ -82,6 +82,3527 @@
       }
     },
     {
+      "name": "doc.attach",
+      "summary": "Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.",
+      "description": "Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A PNG, JPEG, GIF or WebP file. Refer to it in the body as\n`![alt](asset:<name>)`."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.create",
+      "summary": "Create a doc. Team docs travel with the project; personal ones stay here.",
+      "description": "Create a doc. Team docs travel with the project; personal ones stay here.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        },
+        {
+          "name": "slug",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Derived from the title when left out."
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "`team` (the default) travels with the project; `personal` stays on\nthis machine."
+          }
+        },
+        {
+          "name": "links",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "A link asked for when a doc is created.",
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "rel": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "plan",
+                        "context"
+                      ]
+                    },
+                    {
+                      "description": "The document a task implements. At most one per task.",
+                      "type": "string",
+                      "const": "spec"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "target",
+                "rel"
+              ]
+            },
+            "default": []
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.decide",
+      "summary": "Approve or reject a proposed edit. Approving merges it over the current head.",
+      "description": "Approve or reject a proposed edit. Approving merges it over the current head.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "proposal",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "approve",
+          "required": true,
+          "schema": {
+            "type": "boolean",
+            "description": "Approve (merge it in) or reject it."
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.delete",
+      "summary": "Delete a doc. Only a person can; its id and slugs are never reused.",
+      "description": "Delete a doc. Only a person can; its id and slugs are never reused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "DocRemoved"
+        }
+      }
+    },
+    {
+      "name": "doc.edit",
+      "summary": "Edit a doc's sections: replace, insert or append, all or none.",
+      "description": "Edit a doc's sections: replace, insert or append, all or none.\n\nAn edit to an accepted team doc by anyone but a person is proposed for review.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ops",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One edit.",
+              "oneOf": [
+                {
+                  "description": "Replace everything after a section's heading line, subsections too.",
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "replace_section"
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "section",
+                    "text"
+                  ]
+                },
+                {
+                  "description": "Replace text that occurs exactly once.",
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "replace"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "find",
+                    "text"
+                  ]
+                },
+                {
+                  "description": "Insert lines above a section's heading.",
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "insert"
+                    },
+                    "before": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "before",
+                    "text"
+                  ]
+                },
+                {
+                  "description": "Append lines to the end of a section, or of the doc.",
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "append"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "section": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "text"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "set_title"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "op",
+                    "title"
+                  ]
+                }
+              ]
+            },
+            "description": "Section edits, applied in order, all or none."
+          }
+        },
+        {
+          "name": "base",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The revision you read; changes since come back in `since`."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.get",
+      "summary": "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
+      "description": "Read a doc, one section of it (`slug#anchor` or --section), or an older revision.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The doc's id, slug or `~slug`; `slug#anchor` reads one section."
+          }
+        },
+        {
+          "name": "section",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A section: its heading, `## Heading` or `#anchor`."
+          }
+        },
+        {
+          "name": "rev",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A revision number or id, or a proposal's id. The head by default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "rev": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The revision read: its number, or null for a proposal."
+            },
+            "title": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string",
+              "description": "The body, or the section asked for."
+            },
+            "section": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "outline": {
+              "type": "array",
+              "items": {
+                "description": "One entry of the outline.",
+                "type": "object",
+                "properties": {
+                  "ord": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "level": {
+                    "description": "0 for the preamble.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "heading": {
+                    "type": "string"
+                  },
+                  "anchor": {
+                    "description": "GitHub's anchor for the heading; duplicates get `-1`, `-2`.",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "1-based line of the heading.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "ord",
+                  "level",
+                  "heading",
+                  "anchor",
+                  "line",
+                  "bytes"
+                ]
+              }
+            },
+            "revisions": {
+              "type": "array",
+              "items": {
+                "description": "One revision in a doc's history.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "cause": {
+                    "description": "Why a revision was made.",
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "save",
+                      "edit",
+                      "merge",
+                      "revert",
+                      "import",
+                      "restore",
+                      "proposal",
+                      "approve",
+                      "sync"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "hash": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "unreviewed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "n",
+                  "id",
+                  "author",
+                  "cause",
+                  "summary",
+                  "hash",
+                  "atMs",
+                  "unreviewed"
+                ]
+              }
+            },
+            "proposals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "approved",
+                      "rejected",
+                      "withdrawn",
+                      "failed"
+                    ]
+                  },
+                  "base": {
+                    "description": "The head it was made against.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "decidedBy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "result": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint32",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "author",
+                  "state",
+                  "base"
+                ]
+              }
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "description": "An image a doc's body refers to as `asset:<name>`. The bytes live beside\nthe line, named by their hash; the line records only this.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "`<sha256 hex>.<png|jpg|gif|webp>`.",
+                    "type": "string"
+                  },
+                  "mime": {
+                    "type": "string"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "name",
+                  "mime",
+                  "bytes",
+                  "by",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "doc",
+            "title",
+            "text",
+            "outline",
+            "revisions",
+            "proposals",
+            "attachments"
+          ],
+          "description": "A doc read whole, or one section of it.",
+          "title": "DocView"
+        }
+      }
+    },
+    {
+      "name": "doc.link",
+      "summary": "Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.",
+      "description": "Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`task:<id>`, `doc:<slug>` or `memory:<id>`."
+          }
+        },
+        {
+          "name": "rel",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "plan",
+                      "context"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "spec",
+                    "description": "The document a task implements. At most one per task."
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`context` by default."
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "replace",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Move a task's spec from the doc that holds it.",
+            "default": false
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.list",
+      "summary": "List docs, team and personal. Archived ones only with --include-archived.",
+      "description": "List docs, team and personal. Archived ones only with --include-archived.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only docs linked to this task."
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "accepted",
+              "archived",
+              null
+            ]
+          }
+        },
+        {
+          "name": "includeArchived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "docs": {
+              "type": "array",
+              "items": {
+                "description": "A doc as lists and events show it: no bodies.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "description": "What a person writes: the slug, or `~slug` for a personal doc.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database.",
+                    "type": "string",
+                    "enum": [
+                      "team",
+                      "personal"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "accepted",
+                      "archived"
+                    ]
+                  },
+                  "rev": {
+                    "description": "The head revision's number.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "unreviewed": {
+                    "description": "It holds agent text no person has reviewed.",
+                    "type": "boolean"
+                  },
+                  "conflicted": {
+                    "description": "Its head holds unresolved merge markers.",
+                    "type": "boolean"
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string"
+                        },
+                        "rel": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "plan",
+                                "context"
+                              ]
+                            },
+                            {
+                              "description": "The document a task implements. At most one per task.",
+                              "type": "string",
+                              "const": "spec"
+                            }
+                          ]
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "rel",
+                        "by",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "openProposals": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "updatedBy": {
+                    "type": "string"
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "slug",
+                  "handle",
+                  "title",
+                  "scope",
+                  "status",
+                  "rev",
+                  "bytes",
+                  "unreviewed",
+                  "conflicted",
+                  "links",
+                  "openProposals",
+                  "updatedBy",
+                  "updatedMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "docs"
+          ],
+          "title": "DocList"
+        }
+      }
+    },
+    {
+      "name": "doc.prompt",
+      "summary": "The `## Docs` section of a task's prompt: the docs it and its parents link.",
+      "description": "The `## Docs` section of a task's prompt: the docs it and its parents link.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tools",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The agent has the doc tools (the default); otherwise the spec is\ninlined."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The `## Docs` section, or null when the task links no docs."
+            }
+          },
+          "title": "Prompt"
+        }
+      }
+    },
+    {
+      "name": "doc.publish",
+      "summary": "Make a task that writes an accepted doc into the repository at a path.",
+      "description": "Make a task that writes an accepted doc into the repository at a path.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Where in the repository, such as `docs/auth.md`."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
+      "name": "doc.rename",
+      "summary": "Give a doc a new slug. The old one keeps resolving and is never reused.",
+      "description": "Give a doc a new slug. The old one keeps resolving and is never reused.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "slug",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.review",
+      "summary": "Mark a doc's head reviewed: its agent text has been read by a person.",
+      "description": "Mark a doc's head reviewed: its agent text has been read by a person.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.save",
+      "summary": "Save a doc's whole body against the revision you read.",
+      "description": "Save a doc's whole body against the revision you read.\n\nIf the head moved, your text is merged with it; overlapping changes are refused and shown.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "base",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The revision you read. If the head moved since, your text is merged\nwith it, or refused with the conflicting lines."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.search",
+      "summary": "Search docs by words: titles count most, then headings, then text.",
+      "description": "Search docs by words: titles count most, then headings, then text.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "includeArchived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hits": {
+              "type": "array",
+              "items": {
+                "description": "One matching section.",
+                "type": "object",
+                "properties": {
+                  "doc": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "anchor": {
+                    "type": "string"
+                  },
+                  "heading": {
+                    "type": "string"
+                  },
+                  "snippet": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "doc",
+                  "handle",
+                  "title",
+                  "anchor",
+                  "heading",
+                  "snippet",
+                  "score"
+                ]
+              }
+            }
+          },
+          "required": [
+            "hits"
+          ],
+          "title": "HitList"
+        }
+      }
+    },
+    {
+      "name": "doc.status",
+      "summary": "Accept, reopen, archive or restore a doc. Only a person can.",
+      "description": "Accept, reopen, archive or restore a doc. Only a person can.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "status",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "accepted",
+              "archived"
+            ],
+            "description": "`accepted`, `draft` (reopen, or restore) or `archived`."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
       "name": "events.subscribe",
       "summary": "Follow every change: a snapshot now, then each event in order.",
       "description": "Follow every change: a snapshot now, then each event in order.\n\nAnswers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.",
@@ -246,13 +3767,145 @@
                 ]
               },
               "title": "Array_of_ProjectClaim"
+            },
+            "docs": {
+              "type": "array",
+              "items": {
+                "description": "A doc as lists and events show it: no bodies.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "description": "What a person writes: the slug, or `~slug` for a personal doc.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database.",
+                    "type": "string",
+                    "enum": [
+                      "team",
+                      "personal"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "accepted",
+                      "archived"
+                    ]
+                  },
+                  "rev": {
+                    "description": "The head revision's number.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "unreviewed": {
+                    "description": "It holds agent text no person has reviewed.",
+                    "type": "boolean"
+                  },
+                  "conflicted": {
+                    "description": "Its head holds unresolved merge markers.",
+                    "type": "boolean"
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "type": "string"
+                        },
+                        "rel": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "plan",
+                                "context"
+                              ]
+                            },
+                            {
+                              "description": "The document a task implements. At most one per task.",
+                              "type": "string",
+                              "const": "spec"
+                            }
+                          ]
+                        },
+                        "by": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "target",
+                        "rel",
+                        "by",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "openProposals": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "updatedBy": {
+                    "type": "string"
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "slug",
+                  "handle",
+                  "title",
+                  "scope",
+                  "status",
+                  "rev",
+                  "bytes",
+                  "unreviewed",
+                  "conflicted",
+                  "links",
+                  "openProposals",
+                  "updatedBy",
+                  "updatedMs"
+                ]
+              },
+              "title": "Array_of_DocSummary"
             }
           },
           "required": [
             "seq",
             "projects",
             "tasks",
-            "claims"
+            "claims",
+            "docs"
           ]
         }
       }
@@ -1751,6 +5404,170 @@
           "rev"
         ],
         "title": "ClaimReleasedEvent"
+      }
+    },
+    {
+      "name": "doc.changed",
+      "summary": "A doc was created or changed.",
+      "description": "A doc was created or changed.",
+      "apply": "Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "doc": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "handle": {
+                "type": "string",
+                "description": "What a person writes: the slug, or `~slug` for a personal doc."
+              },
+              "title": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "team",
+                  "personal"
+                ],
+                "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "accepted",
+                  "archived"
+                ]
+              },
+              "rev": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "The head revision's number."
+              },
+              "bytes": {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              },
+              "unreviewed": {
+                "type": "boolean",
+                "description": "It holds agent text no person has reviewed."
+              },
+              "conflicted": {
+                "type": "boolean",
+                "description": "Its head holds unresolved merge markers."
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "type": "string"
+                    },
+                    "rel": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "plan",
+                            "context"
+                          ]
+                        },
+                        {
+                          "description": "The document a task implements. At most one per task.",
+                          "type": "string",
+                          "const": "spec"
+                        }
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "atMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "target",
+                    "rel",
+                    "by",
+                    "atMs"
+                  ]
+                }
+              },
+              "openProposals": {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              },
+              "updatedBy": {
+                "type": "string"
+              },
+              "updatedMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "project",
+              "id",
+              "slug",
+              "handle",
+              "title",
+              "scope",
+              "status",
+              "rev",
+              "bytes",
+              "unreviewed",
+              "conflicted",
+              "links",
+              "openProposals",
+              "updatedBy",
+              "updatedMs"
+            ],
+            "description": "A doc as lists and events show it: no bodies."
+          }
+        },
+        "required": [
+          "doc"
+        ],
+        "title": "DocChangedEvent"
+      }
+    },
+    {
+      "name": "doc.removed",
+      "summary": "A doc was deleted.",
+      "description": "A doc was deleted.",
+      "apply": "Remove the doc {project, id} from `docs`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "id"
+        ],
+        "title": "DocRemovedEvent"
       }
     },
     {

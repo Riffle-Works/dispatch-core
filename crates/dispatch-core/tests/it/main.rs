@@ -2,6 +2,7 @@
 
 mod cli;
 mod common;
+mod docs;
 mod lifecycle;
 mod projects;
 mod socket_and_stdio;

@@ -8,6 +8,7 @@ pub mod model;
 pub mod next;
 pub mod paths;
 pub mod rules;
+mod shared;
 
 pub use rules::{
     Ack, Board, Claim, Command, FieldState, HomeEvent, HomeRules, Record, Refusal, Task,

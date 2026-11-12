@@ -1,6 +1,7 @@
 //! The core's own methods. Each module adds its methods, events, snapshot
 //! parts and migrations to the one table.
 
+mod doc;
 mod import;
 pub mod project;
 mod task;
@@ -20,7 +21,8 @@ pub fn table(projects_dir: PathBuf) -> MethodTable {
     let homes = Arc::new(Homes::new(projects_dir));
     let mut table = MethodTable::new();
     project::register(&mut table, homes.clone());
-    task::register(&mut table, homes);
+    task::register(&mut table, homes.clone());
+    doc::register(&mut table, homes);
     table
 }
 

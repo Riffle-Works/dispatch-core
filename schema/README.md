@@ -78,6 +78,8 @@ phases add rows, never a second mechanism.
 | --- | --- | --- |
 | `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
+| `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |
+| `doc.removed` | `project`, `id` | Remove the doc {project, id} from `docs`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |

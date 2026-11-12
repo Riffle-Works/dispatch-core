@@ -9,6 +9,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+docs = { workspace = true }
 schemars = { workspace = true }
 sequence = { workspace = true }
 serde = { workspace = true }

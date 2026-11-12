@@ -69,6 +69,10 @@ pub struct Claim {
 pub struct Board {
     pub tasks: BTreeMap<String, Task>,
     pub claims: BTreeMap<String, Claim>,
+    /// Team docs. Added after the first release of these rules; an old
+    /// checkpoint reads as having none.
+    #[serde(default)]
+    pub docs: docs::Library,
 }
 
 impl Board {
@@ -112,6 +116,10 @@ pub enum Command {
     Release {
         task: String,
         holder: String,
+    },
+    /// A change to the project's team docs.
+    Doc {
+        op: docs::Op,
     },
 }
 
@@ -158,6 +166,8 @@ pub enum Ack {
         stale: BTreeMap<String, FieldState>,
     },
     Refused(Refusal),
+    /// The answer to a `Doc` command.
+    Doc(docs::Ack),
 }
 
 /// Why a claim ended.
@@ -199,6 +209,9 @@ pub enum HomeEvent {
         reason: ReleaseReason,
         rev: u64,
     },
+    /// A team doc changed; the event names it.
+    #[serde(rename = "doc")]
+    Doc { event: docs::Event },
 }
 
 /// `home`'s rules for the sequencer.
@@ -286,6 +299,7 @@ impl Step<'_> {
                 writes,
             } => self.claim(task, holder, writes),
             Command::Release { task, holder } => self.release(task, holder),
+            Command::Doc { op } => crate::shared::doc(self.board, self.stamp, op, &mut self.events),
         }
     }
 

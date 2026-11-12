@@ -79,7 +79,12 @@ pub fn refused(refusal: Refusal) -> RpcError {
 }
 
 /// Re-emit a project's events into the kernel's log.
-pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<(), RpcError> {
+pub fn emit(
+    w: &mut Write<'_>,
+    project: &str,
+    events: Vec<HomeEvent>,
+    state: &home::Board,
+) -> Result<(), RpcError> {
     let p = project.to_owned();
     for event in events {
         match event {
@@ -151,6 +156,10 @@ pub fn emit(w: &mut Write<'_>, project: &str, events: Vec<HomeEvent>) -> Result<
                     rev,
                 },
             )?,
+            HomeEvent::Doc { event } => {
+                crate::methods::doc::emit(w, project, vec![event], &state.docs)?;
+                0
+            }
         };
     }
     Ok(())
@@ -189,11 +198,11 @@ impl Board {
         command: &Command,
     ) -> Result<Ack, RpcError> {
         ctx.kernel.write(|w| {
-            let out = self.homes.with(&project.id, |log| {
-                log.submit(cid, actor, kernel::now_ms(), command)
-            })?;
-            emit(w, &project.id, out.events)?;
-            Ok(out.ack)
+            self.homes.with(&project.id, |log| {
+                let out = log.submit(cid, actor, kernel::now_ms(), command)?;
+                emit(w, &project.id, out.events, log.state())?;
+                Ok(out.ack)
+            })
         })
     }
 
@@ -220,6 +229,7 @@ pub fn applied(ack: Ack) -> Result<(Option<String>, BTreeMap<String, FieldState>
     match ack {
         Ack::Applied { renamed, stale, .. } => Ok((renamed, stale)),
         Ack::Refused(refusal) => Err(refused(refusal)),
+        Ack::Doc(_) => Err(RpcError::internal("a task command was answered as a doc")),
     }
 }
 

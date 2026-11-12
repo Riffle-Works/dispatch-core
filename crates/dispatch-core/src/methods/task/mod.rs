@@ -6,10 +6,10 @@
 //! re-emitted into the kernel's log, with the project they belong to, so
 //! `events.subscribe` carries the board.
 
-mod board;
+pub(crate) mod board;
 mod handlers;
 mod render;
-mod types;
+pub(crate) mod types;
 
 use std::sync::Arc;
 

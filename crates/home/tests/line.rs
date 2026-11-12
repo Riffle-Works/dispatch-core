@@ -1,0 +1,85 @@
+//! What the line carries besides tasks: team docs (and, later, team memory
+//! and the sync role) are decided by the same log, so replaying it gives
+//! the same state.
+
+use docs::ops::DocOp;
+use docs::{NewDoc, NewLink, Op, Rel, Scope};
+use home::{Ack, Command, HomeRules};
+use sequence::Sequencer;
+use serde_json::json;
+
+const ALICE: &str = "human:alice";
+
+fn send(log: &mut Sequencer<HomeRules>, n: &mut i64, actor: &str, command: &Command) -> Ack {
+    *n += 1;
+    log.submit(&format!("c{n}"), actor, 1_000 * *n, command)
+        .unwrap()
+        .ack
+}
+
+#[test]
+fn team_docs_replay_to_the_same_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.db");
+    let mut log = Sequencer::<HomeRules>::open(&path).unwrap();
+    let mut n = 0;
+    let fields = serde_json::from_value(json!({ "title": "T", "status": "ready" })).unwrap();
+    send(
+        &mut log,
+        &mut n,
+        ALICE,
+        &Command::Create {
+            id: "t-1".into(),
+            fields,
+        },
+    );
+    let create = Command::Doc {
+        op: Op::Create(NewDoc {
+            slug: None,
+            title: "Plan".into(),
+            body: "# Plan\n## Steps\none\n".into(),
+            scope: Scope::Team,
+            links: vec![NewLink {
+                target: "task:t-1".into(),
+                rel: Rel::Plan,
+            }],
+            origin: None,
+        }),
+    };
+    let Ack::Doc(docs::Ack::Done { doc, .. }) = send(&mut log, &mut n, "run:r-1", &create) else {
+        panic!("not created")
+    };
+    let edit = Command::Doc {
+        op: Op::Edit {
+            doc: doc.clone(),
+            ops: vec![DocOp::Append {
+                text: "two".into(),
+                section: Some("Steps".into()),
+            }],
+            base: Some(1),
+        },
+    };
+    send(&mut log, &mut n, ALICE, &edit);
+    let unknown = Command::Doc {
+        op: Op::Link {
+            doc: doc.clone(),
+            target: "task:t-404".into(),
+            rel: Rel::Context,
+            remove: false,
+            replace: false,
+        },
+    };
+    assert!(matches!(
+        send(&mut log, &mut n, ALICE, &unknown),
+        Ack::Doc(docs::Ack::Refused(docs::Refusal::NotFound { .. }))
+    ));
+    assert_eq!(
+        log.state().docs.docs[&doc].head().body,
+        "# Plan\n## Steps\none\ntwo\n"
+    );
+    log.check_replay().unwrap();
+    let state = log.state().clone();
+    drop(log);
+    let log = Sequencer::<HomeRules>::open(&path).unwrap();
+    assert_eq!(log.state(), &state);
+}
