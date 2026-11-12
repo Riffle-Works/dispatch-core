@@ -43,9 +43,10 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     };
     std::fs::write(&paths.pid, format!("{}\n", std::process::id()))
         .map_err(|err| RpcError::internal(format!("write {}: {err}", paths.pid.display())))?;
+    let homes = Arc::new(crate::homes::Homes::new(paths.dir.join("projects")));
     let kernel = Arc::new(Kernel::open(
         info(paths),
-        methods::table(paths.dir.join("projects")),
+        methods::table_with(homes.clone()),
         &paths.db,
         EventConfig::default(),
     )?);
@@ -56,6 +57,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         std::process::id()
     ));
 
+    let syncing = tokio::spawn(sync_timer(kernel.clone(), homes));
     let stop = platform::stop_requested();
     tokio::pin!(stop);
     loop {
@@ -75,10 +77,26 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
             }
         }
     }
+    syncing.abort();
     let _ = std::fs::remove_file(&paths.socket);
     let _ = std::fs::remove_file(&paths.pid);
     log("core stopped");
     Ok(())
+}
+
+/// How often the core looks for sync passes that are due.
+const SYNC_TICK: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Run due sync passes on a timer, off the async threads (they block on
+/// HTTP). Each connection keeps its own interval; only projects whose line
+/// names this core as syncer are synced.
+async fn sync_timer(kernel: Arc<Kernel>, homes: Arc<crate::homes::Homes>) {
+    let mut tick = tokio::time::interval(SYNC_TICK);
+    loop {
+        tick.tick().await;
+        let (k, h) = (kernel.clone(), homes.clone());
+        let _ = tokio::task::spawn_blocking(move || methods::sync::run_due(&k, h)).await;
+    }
 }
 
 /// One line in the core's log (its stderr, which the starter points at

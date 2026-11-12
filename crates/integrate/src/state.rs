@@ -34,8 +34,9 @@ pub struct Conflict {
     pub at_ms: i64,
 }
 
+/// Missing fields read as empty, so state written by an older build loads.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct SyncState {
     /// When the link was made: tasks older than this are not created on
     /// the service unless asked.

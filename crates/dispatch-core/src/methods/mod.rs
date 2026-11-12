@@ -6,7 +6,7 @@ mod doc;
 mod import;
 mod memory;
 pub mod project;
-mod sync;
+pub mod sync;
 mod task;
 
 use std::path::PathBuf;
@@ -21,7 +21,12 @@ use crate::homes::Homes;
 /// The core's whole method table (the kernel adds its own methods to it).
 /// Projects' boards live under `projects_dir`.
 pub fn table(projects_dir: PathBuf) -> MethodTable {
-    let homes = Arc::new(Homes::new(projects_dir));
+    table_with(Arc::new(Homes::new(projects_dir)))
+}
+
+/// The method table over projects already open in `homes`, which the
+/// server shares with the sync timer.
+pub fn table_with(homes: Arc<Homes>) -> MethodTable {
     let mut table = MethodTable::new();
     project::register(&mut table, homes.clone());
     task::register(&mut table, homes.clone());

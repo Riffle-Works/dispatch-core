@@ -8,51 +8,59 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
-  dispatch-core core status       Show what is running and since when.
-  dispatch-core core stop         Stop the core.
-  dispatch-core doc attach        Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
-  dispatch-core doc create        Create a doc. Team docs travel with the project; personal ones stay here.
-  dispatch-core doc decide        Approve or reject a proposed edit. Approving merges it over the current head.
-  dispatch-core doc delete        Delete a doc. Only a person can; its id and slugs are never reused.
-  dispatch-core doc edit          Edit a doc's sections: replace, insert or append, all or none.
-  dispatch-core doc get           Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
-  dispatch-core doc link          Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
-  dispatch-core doc list          List docs, team and personal. Archived ones only with --include-archived.
-  dispatch-core doc prompt        The `## Docs` section of a task's prompt: the docs it and its parents link.
-  dispatch-core doc publish       Make a task that writes an accepted doc into the repository at a path.
-  dispatch-core doc rename        Give a doc a new slug. The old one keeps resolving and is never reused.
-  dispatch-core doc review        Mark a doc's head reviewed: its agent text has been read by a person.
-  dispatch-core doc save          Save a doc's whole body against the revision you read.
-  dispatch-core doc search        Search docs by words: titles count most, then headings, then text.
-  dispatch-core doc status        Accept, reopen, archive or restore a doc. Only a person can.
-  dispatch-core events subscribe  Follow every change: a snapshot now, then each event in order.
-  dispatch-core memory decide     Approve or reject a memory proposal. Only a person can.
-  dispatch-core memory export     Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
-  dispatch-core memory forget     Retire a memory entry. A run's or agent's request for a team entry is proposed.
-  dispatch-core memory get        Read one memory entry by `#handle` or id.
-  dispatch-core memory import     Read an agent's memory folder into personal memory. Importing again changes nothing.
-  dispatch-core memory list       List memory entries, active ones unless --all.
-  dispatch-core memory prompt     The `## Memory` section of a task's prompt.
-  dispatch-core memory proposals  List open memory proposals, which wait for a person.
-  dispatch-core memory save       Save a lesson.
-  dispatch-core memory search     Find memory by words; every word must appear.
-  dispatch-core project add       Register a folder as a project.
-  dispatch-core project import    Copy a project's board from today's Dispatch.
-  dispatch-core project list      List registered projects.
-  dispatch-core project remove    Unregister a project. Its folder is left untouched.
-  dispatch-core sync release      Stop this core syncing the project.
-  dispatch-core sync role         Which core syncs this project with Linear or GitHub.
-  dispatch-core sync take         Make this core the one that syncs the project.
-  dispatch-core task append       Append a record to a task: a comment, finding, ledger entry or evidence.
-  dispatch-core task claim        Claim a task for a holder, declaring the paths it will change.
-  dispatch-core task comment      Comment on a task.
-  dispatch-core task create       Create a task.
-  dispatch-core task get          Show a task, with its records.
-  dispatch-core task list         List tasks, open ones unless --all.
-  dispatch-core task next         What to work on next: ready, unblocked, unclaimed work, best first.
-  dispatch-core task release      Release a claim. Only its holder can.
-  dispatch-core task remove       Remove a task. Its id is never reused.
-  dispatch-core task set          Change a task's fields.
+  dispatch-core core status           Show what is running and since when.
+  dispatch-core core stop             Stop the core.
+  dispatch-core doc attach            Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
+  dispatch-core doc create            Create a doc. Team docs travel with the project; personal ones stay here.
+  dispatch-core doc decide            Approve or reject a proposed edit. Approving merges it over the current head.
+  dispatch-core doc delete            Delete a doc. Only a person can; its id and slugs are never reused.
+  dispatch-core doc edit              Edit a doc's sections: replace, insert or append, all or none.
+  dispatch-core doc get               Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
+  dispatch-core doc link              Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
+  dispatch-core doc list              List docs, team and personal. Archived ones only with --include-archived.
+  dispatch-core doc prompt            The `## Docs` section of a task's prompt: the docs it and its parents link.
+  dispatch-core doc publish           Make a task that writes an accepted doc into the repository at a path.
+  dispatch-core doc rename            Give a doc a new slug. The old one keeps resolving and is never reused.
+  dispatch-core doc review            Mark a doc's head reviewed: its agent text has been read by a person.
+  dispatch-core doc save              Save a doc's whole body against the revision you read.
+  dispatch-core doc search            Search docs by words: titles count most, then headings, then text.
+  dispatch-core doc status            Accept, reopen, archive or restore a doc. Only a person can.
+  dispatch-core events subscribe      Follow every change: a snapshot now, then each event in order.
+  dispatch-core integrate connect     Connect a project to Linear or GitHub Issues.
+  dispatch-core integrate disconnect  Forget a project's connection, its token included.
+  dispatch-core integrate status      How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.
+  dispatch-core integrate sync        Run a sync pass now. Only the core the project names as its syncer may.
+  dispatch-core memory decide         Approve or reject a memory proposal. Only a person can.
+  dispatch-core memory export         Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
+  dispatch-core memory forget         Retire a memory entry. A run's or agent's request for a team entry is proposed.
+  dispatch-core memory get            Read one memory entry by `#handle` or id.
+  dispatch-core memory import         Read an agent's memory folder into personal memory. Importing again changes nothing.
+  dispatch-core memory list           List memory entries, active ones unless --all.
+  dispatch-core memory prompt         The `## Memory` section of a task's prompt.
+  dispatch-core memory proposals      List open memory proposals, which wait for a person.
+  dispatch-core memory save           Save a lesson.
+  dispatch-core memory search         Find memory by words; every word must appear.
+  dispatch-core pr comment            Comment on a pull request.
+  dispatch-core pr diff               Read a pull request's diff.
+  dispatch-core pr list               List the repository's open pull requests.
+  dispatch-core pr review             Review a pull request: approve, request changes, or comment.
+  dispatch-core project add           Register a folder as a project.
+  dispatch-core project import        Copy a project's board from today's Dispatch.
+  dispatch-core project list          List registered projects.
+  dispatch-core project remove        Unregister a project. Its folder is left untouched.
+  dispatch-core sync release          Stop this core syncing the project.
+  dispatch-core sync role             Which core syncs this project with Linear or GitHub.
+  dispatch-core sync take             Make this core the one that syncs the project.
+  dispatch-core task append           Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task claim            Claim a task for a holder, declaring the paths it will change.
+  dispatch-core task comment          Comment on a task.
+  dispatch-core task create           Create a task.
+  dispatch-core task get              Show a task, with its records.
+  dispatch-core task list             List tasks, open ones unless --all.
+  dispatch-core task next             What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task release          Release a claim. Only its holder can.
+  dispatch-core task remove           Remove a task. Its id is never reused.
+  dispatch-core task set              Change a task's fields.
 
 Also:
   dispatch-core core run                       Run the core in this terminal instead of the background.
@@ -417,6 +425,74 @@ Usage: dispatch-core help [<command>...]
 List every command, or show one command's help.
 ```
 
+## `dispatch-core integrate connect`
+
+```text
+Usage: dispatch-core integrate connect [--project <string>] --provider <string> --token <string> [--team <string>] [--repo <string>] [--statuses <object>] [--states <array>] [--people <object>] [--push-comments] [--interval-sec <integer>] [--review-pulls]
+
+Connect a project to Linear or GitHub Issues.
+
+Nothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.
+
+Inputs:
+  --project        optional. 
+  --provider       required. Which service.
+  --token          required. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate.
+  --team           optional. Linear: the team's id.
+  --repo           optional. GitHub: `owner/name`.
+  --statuses       optional. Dispatch status → Linear state name. A status sharing a state's name needs no entry; one with neither is reported, never guessed.
+  --states         optional. The team's state names, when known.
+  --people         optional. Dispatch assignee (`human:<name>`) → Linear user id or GitHub login.
+  --push-comments  optional. Post the board's new comments to the service (off by default).
+  --interval-sec   optional. Seconds between passes; 30 at least, 30 by default.
+  --review-pulls   optional. GitHub: make a review task for each open pull request.
+
+Calls `integrate.connect`. Add --json for the raw result.
+```
+
+## `dispatch-core integrate disconnect`
+
+```text
+Usage: dispatch-core integrate disconnect [--project <string>] --provider <string> [--import]
+
+Forget a project's connection, its token included.
+
+Inputs:
+  --project        optional. 
+  --provider       required. Which service.
+  --import         optional. Copy every issue on the first pass, instead of only linking.
+
+Calls `integrate.disconnect`. Add --json for the raw result.
+```
+
+## `dispatch-core integrate status`
+
+```text
+Usage: dispatch-core integrate status [--project <string>]
+
+How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.
+
+Inputs:
+  --project        optional. 
+
+Calls `integrate.status`. Add --json for the raw result.
+```
+
+## `dispatch-core integrate sync`
+
+```text
+Usage: dispatch-core integrate sync [--project <string>] --provider <string> [--import]
+
+Run a sync pass now. Only the core the project names as its syncer may.
+
+Inputs:
+  --project        optional. 
+  --provider       required. Which service.
+  --import         optional. Copy every issue on the first pass, instead of only linking.
+
+Calls `integrate.sync`. Add --json for the raw result.
+```
+
 ## `dispatch-core memory decide`
 
 ```text
@@ -580,6 +656,70 @@ Inputs:
   --limit          optional. 
 
 Calls `memory.search`. Add --json for the raw result.
+```
+
+## `dispatch-core pr comment`
+
+```text
+Usage: dispatch-core pr comment [--project <string>] [--number <integer>] [--body <string>] [--review <string>]
+
+Comment on a pull request.
+
+Inputs:
+  --project        optional. 
+  --number         optional. The pull request's number. Left out, `pr.list` lists open ones.
+  --body           optional. A comment, or a review's text.
+  --review         optional. For a review: `approve`, `request-changes` or `comment`.
+
+Calls `pr.comment`. Add --json for the raw result.
+```
+
+## `dispatch-core pr diff`
+
+```text
+Usage: dispatch-core pr diff [--project <string>] [--number <integer>] [--body <string>] [--review <string>]
+
+Read a pull request's diff.
+
+Inputs:
+  --project        optional. 
+  --number         optional. The pull request's number. Left out, `pr.list` lists open ones.
+  --body           optional. A comment, or a review's text.
+  --review         optional. For a review: `approve`, `request-changes` or `comment`.
+
+Calls `pr.diff`. Add --json for the raw result.
+```
+
+## `dispatch-core pr list`
+
+```text
+Usage: dispatch-core pr list [--project <string>] [--number <integer>] [--body <string>] [--review <string>]
+
+List the repository's open pull requests.
+
+Inputs:
+  --project        optional. 
+  --number         optional. The pull request's number. Left out, `pr.list` lists open ones.
+  --body           optional. A comment, or a review's text.
+  --review         optional. For a review: `approve`, `request-changes` or `comment`.
+
+Calls `pr.list`. Add --json for the raw result.
+```
+
+## `dispatch-core pr review`
+
+```text
+Usage: dispatch-core pr review [--project <string>] [--number <integer>] [--body <string>] [--review <string>]
+
+Review a pull request: approve, request changes, or comment.
+
+Inputs:
+  --project        optional. 
+  --number         optional. The pull request's number. Left out, `pr.list` lists open ones.
+  --body           optional. A comment, or a review's text.
+  --review         optional. For a review: `approve`, `request-changes` or `comment`.
+
+Calls `pr.review`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project add`

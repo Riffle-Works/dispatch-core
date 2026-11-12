@@ -45,3 +45,65 @@ fn a_core_takes_the_sync_role_and_another_must_name_it_to_take_over() {
     assert_eq!(released["syncer"], Value::Null);
     assert_eq!(released["thisCore"], me.as_str());
 }
+
+#[test]
+fn a_connection_keeps_its_token_and_only_the_syncer_may_sync() {
+    let session = Session::new();
+    let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+    let f = folder.path();
+    session.run_json(&["project", "add", f.to_str().unwrap()]);
+    let (ok, made) = run(
+        &session,
+        f,
+        &[
+            "integrate",
+            "connect",
+            "--provider",
+            "github",
+            "--token",
+            "ghp_secret",
+            "--repo",
+            "acme/app",
+        ],
+    );
+    assert!(ok, "{made}");
+    assert!(
+        made["notice"]
+            .as_str()
+            .unwrap()
+            .contains("readable by GitHub")
+    );
+    let (_, status) = run(&session, f, &["integrate", "status"]);
+    assert_eq!(status["connections"][0]["settings"]["repo"], "acme/app");
+    assert!(
+        !status.to_string().contains("ghp_secret"),
+        "the token is never shown"
+    );
+    let (ok, refused) = run(&session, f, &["integrate", "sync", "--provider", "github"]);
+    assert!(!ok, "a core that does not hold the sync role may not sync");
+    assert!(
+        refused.to_string().contains("no core syncs this project"),
+        "{refused}"
+    );
+    let (ok, _) = run(
+        &session,
+        f,
+        &[
+            "integrate",
+            "connect",
+            "--provider",
+            "github",
+            "--token",
+            "t",
+            "--repo",
+            "nope",
+        ],
+    );
+    assert!(!ok);
+    let (ok, _) = run(
+        &session,
+        f,
+        &["integrate", "disconnect", "--provider", "github"],
+    );
+    assert!(ok);
+}

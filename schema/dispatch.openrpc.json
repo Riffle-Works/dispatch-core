@@ -4088,6 +4088,1226 @@
       }
     },
     {
+      "name": "integrate.connect",
+      "summary": "Connect a project to Linear or GitHub Issues.",
+      "description": "Connect a project to Linear or GitHub Issues.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "provider",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "github"
+            ],
+            "description": "Which service."
+          }
+        },
+        {
+          "name": "token",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A Linear personal API key, or a GitHub token. Kept in this\nmachine's database; never shown again and never sent to a teammate."
+          }
+        },
+        {
+          "name": "team",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Linear: the team's id."
+          }
+        },
+        {
+          "name": "repo",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub: `owner/name`."
+          }
+        },
+        {
+          "name": "statuses",
+          "required": false,
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Dispatch status → Linear state name. A status sharing a state's name\nneeds no entry; one with neither is reported, never guessed.",
+            "default": {}
+          }
+        },
+        {
+          "name": "states",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The team's state names, when known.",
+            "default": []
+          }
+        },
+        {
+          "name": "people",
+          "required": false,
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Dispatch assignee (`human:<name>`) → Linear user id or GitHub login.",
+            "default": {}
+          }
+        },
+        {
+          "name": "pushComments",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Post the board's new comments to the service (off by default).",
+            "default": false
+          }
+        },
+        {
+          "name": "intervalSec",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "Seconds between passes; 30 at least, 30 by default."
+          }
+        },
+        {
+          "name": "reviewPulls",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "GitHub: make a review task for each open pull request.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string",
+              "enum": [
+                "linear",
+                "github"
+              ],
+              "description": "Which service."
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "team": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Linear: the team's id."
+                },
+                "repo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "GitHub: `owner/name`."
+                },
+                "mapping": {
+                  "type": "object",
+                  "properties": {
+                    "statuses": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Dispatch status → Linear workflow state name. A status a Linear\nstate shares its name with (any case) maps without an entry.",
+                      "default": {}
+                    },
+                    "states": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The service's state names, as last read.",
+                      "default": []
+                    },
+                    "people": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Dispatch assignee (`human:wyat`) → the service's user id or login.",
+                      "default": {}
+                    },
+                    "pushComments": {
+                      "type": "boolean",
+                      "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
+                      "default": false
+                    }
+                  },
+                  "description": "How a project's words map to the service's."
+                },
+                "intervalSec": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "Seconds between passes (30 at least)."
+                },
+                "reviewPulls": {
+                  "type": "boolean",
+                  "description": "GitHub: make a review task for each open pull request.",
+                  "default": false
+                }
+              },
+              "required": [
+                "mapping",
+                "intervalSec"
+              ],
+              "description": "What a connection syncs with, without its token."
+            },
+            "last": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "baseline": {
+                  "type": "boolean",
+                  "description": "The first pass: the link is made and nothing is copied."
+                },
+                "pulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdLocal": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdRemote": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "commentsPulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "commentsPushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "conflicts": {
+                  "type": "array",
+                  "items": {
+                    "description": "A field both sides changed, and which edit was kept.",
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "type": "string"
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "kept": {
+                        "description": "`local` or `remote`.",
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "field",
+                      "kept",
+                      "atMs"
+                    ]
+                  }
+                },
+                "unmapped": {
+                  "type": "array",
+                  "items": {
+                    "description": "A value that could not be mapped.",
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "type": "string"
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "field",
+                      "value",
+                      "direction"
+                    ]
+                  }
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "rateLimited": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "baseline",
+                "pulled",
+                "pushed",
+                "createdLocal",
+                "createdRemote",
+                "commentsPulled",
+                "commentsPushed",
+                "conflicts",
+                "unmapped",
+                "errors",
+                "rateLimited"
+              ],
+              "description": "What a pass did."
+            },
+            "lastMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "unmapped": {
+              "type": "array",
+              "items": {
+                "description": "A value that could not be mapped.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task",
+                  "field",
+                  "value",
+                  "direction"
+                ]
+              },
+              "description": "What could not be mapped, until someone maps it."
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "description": "A field both sides changed, and which edit was kept.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "kept": {
+                    "description": "`local` or `remote`.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "field",
+                  "kept",
+                  "atMs"
+                ]
+              }
+            },
+            "notice": {
+              "type": "string",
+              "description": "Who can read what is synced."
+            }
+          },
+          "required": [
+            "project",
+            "provider",
+            "settings",
+            "lastMs",
+            "unmapped",
+            "conflicts",
+            "notice"
+          ],
+          "description": "A connection as the API shows it: never its token.",
+          "title": "ConnectionView"
+        }
+      }
+    },
+    {
+      "name": "integrate.disconnect",
+      "summary": "Forget a project's connection, its token included.",
+      "description": "Forget a project's connection, its token included.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "provider",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "github"
+            ],
+            "description": "Which service."
+          }
+        },
+        {
+          "name": "import",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Copy every issue on the first pass, instead of only linking.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connections": {
+              "type": "array",
+              "items": {
+                "description": "A connection as the API shows it: never its token.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "description": "Which service.",
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "github"
+                    ]
+                  },
+                  "settings": {
+                    "description": "What a connection syncs with, without its token.",
+                    "type": "object",
+                    "properties": {
+                      "team": {
+                        "description": "Linear: the team's id.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "repo": {
+                        "description": "GitHub: `owner/name`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mapping": {
+                        "description": "How a project's words map to the service's.",
+                        "type": "object",
+                        "properties": {
+                          "statuses": {
+                            "description": "Dispatch status → Linear workflow state name. A status a Linear\nstate shares its name with (any case) maps without an entry.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "states": {
+                            "description": "The service's state names, as last read.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          },
+                          "people": {
+                            "description": "Dispatch assignee (`human:wyat`) → the service's user id or login.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "pushComments": {
+                            "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
+                      },
+                      "intervalSec": {
+                        "description": "Seconds between passes (30 at least).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "reviewPulls": {
+                        "description": "GitHub: make a review task for each open pull request.",
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "mapping",
+                      "intervalSec"
+                    ]
+                  },
+                  "last": {
+                    "description": "What a pass did.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "baseline": {
+                        "description": "The first pass: the link is made and nothing is copied.",
+                        "type": "boolean"
+                      },
+                      "pulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "pushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdLocal": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdRemote": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "conflicts": {
+                        "type": "array",
+                        "items": {
+                          "description": "A field both sides changed, and which edit was kept.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "kept": {
+                              "description": "`local` or `remote`.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "kept",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "unmapped": {
+                        "type": "array",
+                        "items": {
+                          "description": "A value that could not be mapped.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "string"
+                            },
+                            "direction": {
+                              "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "value",
+                            "direction"
+                          ]
+                        }
+                      },
+                      "errors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "rateLimited": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "baseline",
+                      "pulled",
+                      "pushed",
+                      "createdLocal",
+                      "createdRemote",
+                      "commentsPulled",
+                      "commentsPushed",
+                      "conflicts",
+                      "unmapped",
+                      "errors",
+                      "rateLimited"
+                    ]
+                  },
+                  "lastMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "unmapped": {
+                    "description": "What could not be mapped, until someone maps it.",
+                    "type": "array",
+                    "items": {
+                      "description": "A value that could not be mapped.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "value",
+                        "direction"
+                      ]
+                    }
+                  },
+                  "conflicts": {
+                    "type": "array",
+                    "items": {
+                      "description": "A field both sides changed, and which edit was kept.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "kept": {
+                          "description": "`local` or `remote`.",
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "kept",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "notice": {
+                    "description": "Who can read what is synced.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "provider",
+                  "settings",
+                  "lastMs",
+                  "unmapped",
+                  "conflicts",
+                  "notice"
+                ]
+              }
+            }
+          },
+          "required": [
+            "connections"
+          ],
+          "title": "ConnectionList"
+        }
+      }
+    },
+    {
+      "name": "integrate.status",
+      "summary": "How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.",
+      "description": "How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connections": {
+              "type": "array",
+              "items": {
+                "description": "A connection as the API shows it: never its token.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "description": "Which service.",
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "github"
+                    ]
+                  },
+                  "settings": {
+                    "description": "What a connection syncs with, without its token.",
+                    "type": "object",
+                    "properties": {
+                      "team": {
+                        "description": "Linear: the team's id.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "repo": {
+                        "description": "GitHub: `owner/name`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mapping": {
+                        "description": "How a project's words map to the service's.",
+                        "type": "object",
+                        "properties": {
+                          "statuses": {
+                            "description": "Dispatch status → Linear workflow state name. A status a Linear\nstate shares its name with (any case) maps without an entry.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "states": {
+                            "description": "The service's state names, as last read.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          },
+                          "people": {
+                            "description": "Dispatch assignee (`human:wyat`) → the service's user id or login.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "pushComments": {
+                            "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
+                      },
+                      "intervalSec": {
+                        "description": "Seconds between passes (30 at least).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "reviewPulls": {
+                        "description": "GitHub: make a review task for each open pull request.",
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "mapping",
+                      "intervalSec"
+                    ]
+                  },
+                  "last": {
+                    "description": "What a pass did.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "baseline": {
+                        "description": "The first pass: the link is made and nothing is copied.",
+                        "type": "boolean"
+                      },
+                      "pulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "pushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdLocal": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdRemote": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "conflicts": {
+                        "type": "array",
+                        "items": {
+                          "description": "A field both sides changed, and which edit was kept.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "kept": {
+                              "description": "`local` or `remote`.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "kept",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "unmapped": {
+                        "type": "array",
+                        "items": {
+                          "description": "A value that could not be mapped.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "string"
+                            },
+                            "direction": {
+                              "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "value",
+                            "direction"
+                          ]
+                        }
+                      },
+                      "errors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "rateLimited": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "baseline",
+                      "pulled",
+                      "pushed",
+                      "createdLocal",
+                      "createdRemote",
+                      "commentsPulled",
+                      "commentsPushed",
+                      "conflicts",
+                      "unmapped",
+                      "errors",
+                      "rateLimited"
+                    ]
+                  },
+                  "lastMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "unmapped": {
+                    "description": "What could not be mapped, until someone maps it.",
+                    "type": "array",
+                    "items": {
+                      "description": "A value that could not be mapped.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "value",
+                        "direction"
+                      ]
+                    }
+                  },
+                  "conflicts": {
+                    "type": "array",
+                    "items": {
+                      "description": "A field both sides changed, and which edit was kept.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "kept": {
+                          "description": "`local` or `remote`.",
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "kept",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "notice": {
+                    "description": "Who can read what is synced.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "provider",
+                  "settings",
+                  "lastMs",
+                  "unmapped",
+                  "conflicts",
+                  "notice"
+                ]
+              }
+            }
+          },
+          "required": [
+            "connections"
+          ],
+          "title": "ConnectionList"
+        }
+      }
+    },
+    {
+      "name": "integrate.sync",
+      "summary": "Run a sync pass now. Only the core the project names as its syncer may.",
+      "description": "Run a sync pass now. Only the core the project names as its syncer may.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "provider",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "github"
+            ],
+            "description": "Which service."
+          }
+        },
+        {
+          "name": "import",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Copy every issue on the first pass, instead of only linking.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "baseline": {
+              "type": "boolean",
+              "description": "The first pass: the link is made and nothing is copied."
+            },
+            "pulled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "pushed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "createdLocal": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "createdRemote": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "commentsPulled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "commentsPushed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "description": "A field both sides changed, and which edit was kept.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "kept": {
+                    "description": "`local` or `remote`.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "field",
+                  "kept",
+                  "atMs"
+                ]
+              }
+            },
+            "unmapped": {
+              "type": "array",
+              "items": {
+                "description": "A value that could not be mapped.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "field": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task",
+                  "field",
+                  "value",
+                  "direction"
+                ]
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rateLimited": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "baseline",
+            "pulled",
+            "pushed",
+            "createdLocal",
+            "createdRemote",
+            "commentsPulled",
+            "commentsPushed",
+            "conflicts",
+            "unmapped",
+            "errors",
+            "rateLimited"
+          ],
+          "description": "What a pass did.",
+          "title": "Summary"
+        }
+      }
+    },
+    {
       "name": "memory.decide",
       "summary": "Approve or reject a memory proposal. Only a person can.",
       "description": "Approve or reject a memory proposal. Only a person can.",
@@ -6109,6 +7329,506 @@
             "entries"
           ],
           "title": "EntryList"
+        }
+      }
+    },
+    {
+      "name": "pr.comment",
+      "summary": "Comment on a pull request.",
+      "description": "Comment on a pull request.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The pull request's number. Left out, `pr.list` lists open ones."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A comment, or a review's text."
+          }
+        },
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approve",
+              "request-changes",
+              "comment",
+              null
+            ],
+            "description": "For a review: `approve`, `request-changes` or `comment`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "pulls": {
+              "type": "array",
+              "items": {
+                "description": "A pull request, as the sync reads it.",
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`open` or `closed`.",
+                    "type": "string"
+                  },
+                  "merged": {
+                    "type": "boolean"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "description": "The branch it merges from.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "number",
+                  "title",
+                  "body",
+                  "url",
+                  "state",
+                  "merged",
+                  "author",
+                  "head"
+                ]
+              }
+            },
+            "diff": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pulls",
+            "done"
+          ],
+          "title": "PullAnswer"
+        }
+      }
+    },
+    {
+      "name": "pr.diff",
+      "summary": "Read a pull request's diff.",
+      "description": "Read a pull request's diff.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The pull request's number. Left out, `pr.list` lists open ones."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A comment, or a review's text."
+          }
+        },
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approve",
+              "request-changes",
+              "comment",
+              null
+            ],
+            "description": "For a review: `approve`, `request-changes` or `comment`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "pulls": {
+              "type": "array",
+              "items": {
+                "description": "A pull request, as the sync reads it.",
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`open` or `closed`.",
+                    "type": "string"
+                  },
+                  "merged": {
+                    "type": "boolean"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "description": "The branch it merges from.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "number",
+                  "title",
+                  "body",
+                  "url",
+                  "state",
+                  "merged",
+                  "author",
+                  "head"
+                ]
+              }
+            },
+            "diff": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pulls",
+            "done"
+          ],
+          "title": "PullAnswer"
+        }
+      }
+    },
+    {
+      "name": "pr.list",
+      "summary": "List the repository's open pull requests.",
+      "description": "List the repository's open pull requests.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The pull request's number. Left out, `pr.list` lists open ones."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A comment, or a review's text."
+          }
+        },
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approve",
+              "request-changes",
+              "comment",
+              null
+            ],
+            "description": "For a review: `approve`, `request-changes` or `comment`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "pulls": {
+              "type": "array",
+              "items": {
+                "description": "A pull request, as the sync reads it.",
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`open` or `closed`.",
+                    "type": "string"
+                  },
+                  "merged": {
+                    "type": "boolean"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "description": "The branch it merges from.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "number",
+                  "title",
+                  "body",
+                  "url",
+                  "state",
+                  "merged",
+                  "author",
+                  "head"
+                ]
+              }
+            },
+            "diff": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pulls",
+            "done"
+          ],
+          "title": "PullAnswer"
+        }
+      }
+    },
+    {
+      "name": "pr.review",
+      "summary": "Review a pull request: approve, request changes, or comment.",
+      "description": "Review a pull request: approve, request changes, or comment.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The pull request's number. Left out, `pr.list` lists open ones."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A comment, or a review's text."
+          }
+        },
+        {
+          "name": "review",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approve",
+              "request-changes",
+              "comment",
+              null
+            ],
+            "description": "For a review: `approve`, `request-changes` or `comment`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "pulls": {
+              "type": "array",
+              "items": {
+                "description": "A pull request, as the sync reads it.",
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`open` or `closed`.",
+                    "type": "string"
+                  },
+                  "merged": {
+                    "type": "boolean"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "description": "The branch it merges from.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "number",
+                  "title",
+                  "body",
+                  "url",
+                  "state",
+                  "merged",
+                  "author",
+                  "head"
+                ]
+              }
+            },
+            "diff": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pulls",
+            "done"
+          ],
+          "title": "PullAnswer"
         }
       }
     },
