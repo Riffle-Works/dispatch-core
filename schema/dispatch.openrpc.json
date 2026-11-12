@@ -17170,6 +17170,3200 @@
       }
     },
     {
+      "name": "planning.allocate",
+      "summary": "Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.",
+      "description": "Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.\n\nA task someone changed since it was planned is not overwritten and is reported failed. The run is logged (`planning.runs`). With `allocation: daily` in the config the core does this once a day on its own.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "project": {
+              "type": "string"
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "day": {
+              "type": "string"
+            },
+            "trigger": {
+              "type": "string",
+              "description": "`manual` or `daily`."
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "description": "One task the run gave someone, or failed to.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "milestone": {
+                    "type": "string"
+                  },
+                  "assignee": {
+                    "type": "string"
+                  },
+                  "fromStatus": {
+                    "type": "string"
+                  },
+                  "toStatus": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "`assigned` or `failed`.",
+                    "type": "string"
+                  },
+                  "note": {
+                    "description": "Why it failed.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "task",
+                  "title",
+                  "project",
+                  "milestone",
+                  "assignee",
+                  "fromStatus",
+                  "outcome"
+                ]
+              }
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "One project's verdict in the run.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "description": "The allocation's outcome (`allocate`, `blocked`, …).",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "Why it is blocked, in words.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "skipped": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "project",
+                  "title",
+                  "outcome",
+                  "skipped"
+                ]
+              }
+            },
+            "assigned": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "atMs",
+            "day",
+            "trigger",
+            "items",
+            "projects",
+            "assigned",
+            "failed"
+          ],
+          "description": "An applied allocation, as logged.",
+          "title": "Run"
+        }
+      }
+    },
+    {
+      "name": "planning.allocation",
+      "summary": "Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.",
+      "description": "Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.\n\nChanges nothing; `planning.allocate` applies it. Capacity never stops an action: one that goes past it says so.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "One project's verdict.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "blocked",
+                          "no_open_milestone",
+                          "allocate",
+                          "nothing_to_do"
+                        ]
+                      },
+                      {
+                        "description": "The project is not in an active status; left alone quietly.",
+                        "type": "string",
+                        "const": "inactive"
+                      }
+                    ]
+                  },
+                  "nextMilestone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "blockReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_lead",
+                      "next_milestone_invalid",
+                      null
+                    ]
+                  },
+                  "gaps": {
+                    "description": "The next milestone's rubric gaps, when they block it.",
+                    "type": "array",
+                    "items": {
+                      "description": "One rubric item a milestone misses.",
+                      "type": "string",
+                      "enum": [
+                        "no_target_date",
+                        "no_done_means",
+                        "no_project_lead",
+                        "no_tasks"
+                      ]
+                    }
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "description": "A task given to a lead.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "project": {
+                          "type": "string"
+                        },
+                        "milestone": {
+                          "type": "string"
+                        },
+                        "assignee": {
+                          "type": "string"
+                        },
+                        "fromStatus": {
+                          "type": "string"
+                        },
+                        "toStatus": {
+                          "description": "The ready status a backlog task moves to; `None` keeps its status.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "estimate": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "format": "double"
+                        },
+                        "overCapacity": {
+                          "description": "This task takes the assignee past their capacity.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "title",
+                        "project",
+                        "milestone",
+                        "assignee",
+                        "fromStatus",
+                        "overCapacity"
+                      ]
+                    }
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "already_assigned",
+                            "triage"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "reason"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "project",
+                  "title",
+                  "outcome",
+                  "gaps",
+                  "actions",
+                  "skipped"
+                ]
+              },
+              "description": "Projects in timeline order."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "One person's week: what they hold against what they can take on.",
+                "type": "object",
+                "properties": {
+                  "person": {
+                    "type": "string"
+                  },
+                  "capacity": {
+                    "description": "Points per week; `None` when nobody set one.",
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "format": "double"
+                  },
+                  "points": {
+                    "description": "Estimated points of the committed (unstarted or started) tasks they\nhold now.",
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "planned": {
+                    "description": "`points` plus what this allocation would give them.",
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "tasks": {
+                    "description": "Their committed tasks, in task order.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unestimated": {
+                    "description": "Committed tasks with no estimate.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "over": {
+                    "description": "`planned` is past `capacity`.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "person",
+                  "points",
+                  "planned",
+                  "tasks",
+                  "unestimated",
+                  "over"
+                ]
+              },
+              "description": "Everyone holding committed work or with a capacity, by name."
+            },
+            "totals": {
+              "type": "object",
+              "properties": {
+                "actions": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "blockedProjects": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "actions",
+                "blockedProjects",
+                "skipped"
+              ]
+            }
+          },
+          "required": [
+            "today",
+            "projects",
+            "people",
+            "totals"
+          ],
+          "title": "Allocation"
+        }
+      }
+    },
+    {
+      "name": "planning.audit",
+      "summary": "The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.",
+      "description": "The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only warnings of this kind (`missing_estimate`, `over_allocated`, …)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "oneOf": [
+                      {
+                        "description": "A milestone or project past its due date, or at risk.",
+                        "type": "string",
+                        "const": "slipping"
+                      },
+                      {
+                        "description": "Open work that blocks itself, round a loop.",
+                        "type": "string",
+                        "const": "cycle"
+                      },
+                      {
+                        "description": "Someone holds more committed points than their capacity.",
+                        "type": "string",
+                        "const": "over_allocated"
+                      },
+                      {
+                        "description": "Open work held up by a chain of two or more open blockers.",
+                        "type": "string",
+                        "const": "blocked_chain"
+                      },
+                      {
+                        "description": "A task or milestone due after the container it is in.",
+                        "type": "string",
+                        "const": "due_after_container"
+                      },
+                      {
+                        "description": "An active project with no lead: nothing is allocated in it.",
+                        "type": "string",
+                        "const": "no_lead"
+                      },
+                      {
+                        "description": "An active project whose next milestone fails the rubric.",
+                        "type": "string",
+                        "const": "invalid_milestone"
+                      },
+                      {
+                        "description": "Open tasks with no estimate, per container.",
+                        "type": "string",
+                        "const": "missing_estimate"
+                      },
+                      {
+                        "description": "Open tasks in an active project that sit in no milestone.",
+                        "type": "string",
+                        "const": "unplanned"
+                      },
+                      {
+                        "description": "Someone holds committed work and no capacity is set for them.",
+                        "type": "string",
+                        "const": "no_capacity"
+                      }
+                    ]
+                  },
+                  "severity": {
+                    "oneOf": [
+                      {
+                        "description": "A date or a person is at risk now.",
+                        "type": "string",
+                        "const": "risk"
+                      },
+                      {
+                        "description": "Missing input that makes the plan less trustworthy.",
+                        "type": "string",
+                        "const": "gap"
+                      }
+                    ]
+                  },
+                  "subject": {
+                    "description": "What it is about: a task, container or person (`none` for work in no\nproject).",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "detail": {
+                    "description": "One plain line saying what is wrong.",
+                    "type": "string"
+                  },
+                  "tasks": {
+                    "description": "The tasks it concerns, in task order.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "severity",
+                  "subject",
+                  "title",
+                  "detail",
+                  "tasks"
+                ]
+              },
+              "description": "Risks first, then gaps; by kind within each."
+            },
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              },
+              "description": "How many warnings of each kind."
+            }
+          },
+          "required": [
+            "today",
+            "warnings",
+            "counts"
+          ],
+          "title": "Audit"
+        }
+      }
+    },
+    {
+      "name": "planning.digest",
+      "summary": "The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.",
+      "description": "The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "sinceMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Count changes from this moment, in milliseconds since the epoch; a\nday ago by default."
+          }
+        },
+        {
+          "name": "person",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only the notices told to this person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "sinceMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "The moment \"changed\" counts from, in milliseconds since the epoch."
+            },
+            "changed": {
+              "type": "object",
+              "properties": {
+                "created": {
+                  "type": "array",
+                  "items": {
+                    "description": "A task as the digest names it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "assignee": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "milestone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "status"
+                    ]
+                  }
+                },
+                "completed": {
+                  "type": "array",
+                  "items": {
+                    "description": "A task as the digest names it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "assignee": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "milestone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "status"
+                    ]
+                  }
+                },
+                "canceled": {
+                  "type": "array",
+                  "items": {
+                    "description": "A task as the digest names it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "assignee": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "milestone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "status"
+                    ]
+                  }
+                },
+                "started": {
+                  "type": "array",
+                  "items": {
+                    "description": "A task as the digest names it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "assignee": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "milestone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "status"
+                    ]
+                  },
+                  "description": "Touched and now in a started status."
+                },
+                "updated": {
+                  "type": "array",
+                  "items": {
+                    "description": "A task as the digest names it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "assignee": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "milestone": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "status"
+                    ]
+                  },
+                  "description": "Touched, and in none of the lists above."
+                }
+              },
+              "required": [
+                "created",
+                "completed",
+                "canceled",
+                "started",
+                "updated"
+              ],
+              "description": "What moved since `since`, each list in task order."
+            },
+            "notices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "overdue",
+                          "at_risk",
+                          "allocation_blocked"
+                        ]
+                      },
+                      {
+                        "description": "Due within the warning window and failing the rubric.",
+                        "type": "string",
+                        "const": "invalid_due_soon"
+                      }
+                    ]
+                  },
+                  "subject": {
+                    "description": "The milestone, or for `allocation_blocked` the project.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "milestone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "daysLeft": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "description": "Open tasks with nobody on them.",
+                          "type": "string",
+                          "const": "unassigned_open"
+                        },
+                        {
+                          "description": "No task touched for `stallDays`.",
+                          "type": "string",
+                          "const": "stalled"
+                        },
+                        {
+                          "description": "More work left than time left in the pace window.",
+                          "type": "string",
+                          "const": "behind_pace"
+                        }
+                      ]
+                    }
+                  },
+                  "gaps": {
+                    "type": "array",
+                    "items": {
+                      "description": "One rubric item a milestone misses.",
+                      "type": "string",
+                      "enum": [
+                        "no_target_date",
+                        "no_done_means",
+                        "no_project_lead",
+                        "no_tasks"
+                      ]
+                    }
+                  },
+                  "blockReason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_lead",
+                      "next_milestone_invalid",
+                      null
+                    ]
+                  },
+                  "open": {
+                    "description": "Its open tasks in task order, and the unassigned ones among them.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unassigned": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "recipients": {
+                    "description": "The project's lead, then the watchers, without repeats.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lines": {
+                    "description": "Plain lines saying why: \"3/7 done with 2 days left\".",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "subject",
+                  "title",
+                  "reasons",
+                  "gaps",
+                  "open",
+                  "unassigned",
+                  "recipients",
+                  "lines"
+                ]
+              },
+              "description": "What is at risk now, most urgent first."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "The notices one person is told about, by subject.",
+                "type": "object",
+                "properties": {
+                  "person": {
+                    "type": "string"
+                  },
+                  "notices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "person",
+                  "notices"
+                ]
+              },
+              "description": "Each recipient's notices, by name."
+            }
+          },
+          "required": [
+            "today",
+            "sinceMs",
+            "changed",
+            "notices",
+            "people"
+          ],
+          "title": "Digest"
+        }
+      }
+    },
+    {
+      "name": "planning.graph",
+      "summary": "The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.",
+      "description": "The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "root",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only what is under this task or container, with the blockers outside\nit; the whole board when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "The status's workflow type.",
+                    "type": "string"
+                  },
+                  "assignee": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "estimate": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "format": "double"
+                  },
+                  "milestone": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "standing": {
+                    "description": "Whether a node's work can go.",
+                    "oneOf": [
+                      {
+                        "description": "Completed or canceled.",
+                        "type": "string",
+                        "const": "closed"
+                      },
+                      {
+                        "description": "Open, and every blocker it names is closed or unknown.",
+                        "type": "string",
+                        "const": "ready"
+                      },
+                      {
+                        "description": "Open and held up by an open blocker.",
+                        "type": "string",
+                        "const": "waiting"
+                      }
+                    ]
+                  },
+                  "onCycle": {
+                    "type": "boolean"
+                  },
+                  "layer": {
+                    "description": "Its step in `layers`; `None` when closed, or on or behind a cycle.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "external": {
+                    "description": "Outside the asked-for scope, drawn because an edge reaches it.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "kind",
+                  "status",
+                  "state",
+                  "standing",
+                  "onCycle",
+                  "external"
+                ]
+              },
+              "description": "Nodes in task order within each kind: containers first."
+            },
+            "edges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "oneOf": [
+                      {
+                        "description": "`from` is the parent of `to`.",
+                        "type": "string",
+                        "const": "parent"
+                      },
+                      {
+                        "description": "`from` blocks `to` (`to` names `from` in `blockedBy`).",
+                        "type": "string",
+                        "const": "blocks"
+                      }
+                    ]
+                  },
+                  "resolved": {
+                    "description": "A `blocks` edge whose blocker is closed holds nothing up.",
+                    "type": "boolean"
+                  },
+                  "onCycle": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "kind",
+                  "resolved",
+                  "onCycle"
+                ]
+              }
+            },
+            "cycles": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Each cycle among open blockers, in walk order."
+            },
+            "layers": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Open tasks in the order they can go: each layer waits only on earlier\nones. Work on a cycle, or waiting on one, is in none."
+            }
+          },
+          "required": [
+            "nodes",
+            "edges",
+            "cycles",
+            "layers"
+          ],
+          "title": "Graph"
+        }
+      }
+    },
+    {
+      "name": "planning.progress",
+      "summary": "Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.",
+      "description": "Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One container (initiative, project or milestone); all of them when\nleft out."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "containers": {
+              "type": "array",
+              "items": {
+                "description": "A container with its dates, lead and standing.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "The status's workflow type.",
+                    "type": "string"
+                  },
+                  "lead": {
+                    "description": "A project's lead; any container's assignee.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "initiative": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "start": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "assessment": {
+                    "description": "A container's standing.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "on_track"
+                            ]
+                          },
+                          {
+                            "description": "No tasks yet.",
+                            "type": "string",
+                            "const": "empty"
+                          },
+                          {
+                            "description": "Nothing left open.",
+                            "type": "string",
+                            "const": "complete"
+                          },
+                          {
+                            "description": "Open work and no target date.",
+                            "type": "string",
+                            "const": "unscheduled"
+                          },
+                          {
+                            "description": "Due within the warning window with a risk reason.",
+                            "type": "string",
+                            "const": "at_risk"
+                          }
+                        ]
+                      },
+                      "daysLeft": {
+                        "description": "Days until its due date; negative once past; `None` without one.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      },
+                      "reasons": {
+                        "description": "Why it is at risk or overdue; empty otherwise.",
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "description": "Open tasks with nobody on them.",
+                              "type": "string",
+                              "const": "unassigned_open"
+                            },
+                            {
+                              "description": "No task touched for `stallDays`.",
+                              "type": "string",
+                              "const": "stalled"
+                            },
+                            {
+                              "description": "More work left than time left in the pace window.",
+                              "type": "string",
+                              "const": "behind_pace"
+                            }
+                          ]
+                        }
+                      },
+                      "progress": {
+                        "description": "Counts over a set of tasks. Canceled tasks leave the scope; triage tasks\nare open, and an open one with nobody on it is also unassigned.",
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "completed": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "canceled": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "scope": {
+                            "description": "`total - canceled`.",
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "open": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "openUnassigned": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "openTriage": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "points": {
+                            "description": "Estimates summed over the same tasks.",
+                            "type": "object",
+                            "properties": {
+                              "scope": {
+                                "description": "Estimated points of every task not canceled.",
+                                "type": "number",
+                                "format": "double"
+                              },
+                              "done": {
+                                "type": "number",
+                                "format": "double"
+                              },
+                              "open": {
+                                "type": "number",
+                                "format": "double"
+                              },
+                              "unestimated": {
+                                "description": "Open tasks with no estimate.",
+                                "type": "integer",
+                                "format": "uint",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "scope",
+                              "done",
+                              "open",
+                              "unestimated"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "completed",
+                          "canceled",
+                          "scope",
+                          "open",
+                          "openUnassigned",
+                          "openTriage",
+                          "points"
+                        ]
+                      },
+                      "rubric": {
+                        "description": "A milestone's rubric; `None` for other containers.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "valid": {
+                            "type": "boolean"
+                          },
+                          "score": {
+                            "description": "The share of items met, 0 to 1.",
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "gaps": {
+                            "description": "What is missing, in display order (date, done means, lead, tasks).",
+                            "type": "array",
+                            "items": {
+                              "description": "One rubric item a milestone misses.",
+                              "type": "string",
+                              "enum": [
+                                "no_target_date",
+                                "no_done_means",
+                                "no_project_lead",
+                                "no_tasks"
+                              ]
+                            }
+                          },
+                          "doneMeans": {
+                            "description": "The milestone's \"done means…\" outcome, when its body states one.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "valid",
+                          "score",
+                          "gaps"
+                        ]
+                      },
+                      "isNext": {
+                        "description": "Whether it is its project's next milestone.",
+                        "type": "boolean"
+                      },
+                      "lastChange": {
+                        "description": "The latest `updated` among its tasks.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status",
+                      "reasons",
+                      "progress",
+                      "isNext"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "status",
+                  "state",
+                  "assessment"
+                ]
+              },
+              "description": "Initiatives, then projects in timeline order, then milestones in\ndisplay order."
+            }
+          },
+          "required": [
+            "today",
+            "containers"
+          ],
+          "title": "Containers"
+        }
+      }
+    },
+    {
+      "name": "planning.rubric",
+      "summary": "Each milestone against the rubric: a target date, a \"Done means\" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.",
+      "description": "Each milestone against the rubric: a target date, a \"Done means\" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One container (initiative, project or milestone); all of them when\nleft out."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "milestones": {
+              "type": "array",
+              "items": {
+                "description": "A milestone's rubric.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "overdue",
+                          "on_track"
+                        ]
+                      },
+                      {
+                        "description": "No tasks yet.",
+                        "type": "string",
+                        "const": "empty"
+                      },
+                      {
+                        "description": "Nothing left open.",
+                        "type": "string",
+                        "const": "complete"
+                      },
+                      {
+                        "description": "Open work and no target date.",
+                        "type": "string",
+                        "const": "unscheduled"
+                      },
+                      {
+                        "description": "Due within the warning window with a risk reason.",
+                        "type": "string",
+                        "const": "at_risk"
+                      }
+                    ]
+                  },
+                  "rubric": {
+                    "description": "A milestone's verdict.",
+                    "type": "object",
+                    "properties": {
+                      "valid": {
+                        "type": "boolean"
+                      },
+                      "score": {
+                        "description": "The share of items met, 0 to 1.",
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "gaps": {
+                        "description": "What is missing, in display order (date, done means, lead, tasks).",
+                        "type": "array",
+                        "items": {
+                          "description": "One rubric item a milestone misses.",
+                          "type": "string",
+                          "enum": [
+                            "no_target_date",
+                            "no_done_means",
+                            "no_project_lead",
+                            "no_tasks"
+                          ]
+                        }
+                      },
+                      "doneMeans": {
+                        "description": "The milestone's \"done means…\" outcome, when its body states one.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "valid",
+                      "score",
+                      "gaps"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "status",
+                  "rubric"
+                ]
+              },
+              "description": "Milestones in display order."
+            }
+          },
+          "required": [
+            "today",
+            "milestones"
+          ],
+          "title": "Rubrics"
+        }
+      }
+    },
+    {
+      "name": "planning.runs",
+      "summary": "The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.",
+      "description": "The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many, newest first (default 20)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "runs": {
+              "type": "array",
+              "items": {
+                "description": "An applied allocation, as logged.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "day": {
+                    "type": "string"
+                  },
+                  "trigger": {
+                    "description": "`manual` or `daily`.",
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "description": "One task the run gave someone, or failed to.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "project": {
+                          "type": "string"
+                        },
+                        "milestone": {
+                          "type": "string"
+                        },
+                        "assignee": {
+                          "type": "string"
+                        },
+                        "fromStatus": {
+                          "type": "string"
+                        },
+                        "toStatus": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "outcome": {
+                          "description": "`assigned` or `failed`.",
+                          "type": "string"
+                        },
+                        "note": {
+                          "description": "Why it failed.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "title",
+                        "project",
+                        "milestone",
+                        "assignee",
+                        "fromStatus",
+                        "outcome"
+                      ]
+                    }
+                  },
+                  "projects": {
+                    "type": "array",
+                    "items": {
+                      "description": "One project's verdict in the run.",
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "description": "The allocation's outcome (`allocate`, `blocked`, …).",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "description": "Why it is blocked, in words.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "skipped": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "title",
+                        "outcome",
+                        "skipped"
+                      ]
+                    }
+                  },
+                  "assigned": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "atMs",
+                  "day",
+                  "trigger",
+                  "items",
+                  "projects",
+                  "assigned",
+                  "failed"
+                ]
+              }
+            }
+          },
+          "required": [
+            "runs"
+          ],
+          "title": "Runs"
+        }
+      }
+    },
+    {
+      "name": "planning.settings",
+      "summary": "The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.",
+      "description": "The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.\n\nRead from `planning:` in `.dispatch/config.yml`; every key is optional.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "settings": {
+              "type": "object",
+              "properties": {
+                "capacity": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "description": "Points a person can take on in a week, by assignee (`human:wyat`).",
+                  "default": {}
+                },
+                "defaultCapacity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "description": "Capacity of anyone `capacity` does not name; none when left out.",
+                  "default": null
+                },
+                "watchers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "People told about every notice, besides each project's lead.",
+                  "default": []
+                },
+                "estimates": {
+                  "type": "string",
+                  "enum": [
+                    "notUsed",
+                    "exponential",
+                    "fibonacci",
+                    "linear",
+                    "tShirt"
+                  ],
+                  "description": "Linear's estimate scales. T-shirt sizes are stored as the numbers they\nstand for (XS 1 … XL 8).",
+                  "default": "fibonacci"
+                },
+                "estimatesAllowZero": {
+                  "type": "boolean",
+                  "description": "Allow an estimate of 0.",
+                  "default": false
+                },
+                "estimatesExtended": {
+                  "type": "boolean",
+                  "description": "Offer the scale's extended values (13 and 21 on Fibonacci).",
+                  "default": false
+                },
+                "allocation": {
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "daily"
+                  ],
+                  "description": "Whether the core applies the allocation once a day on its own.",
+                  "default": "manual"
+                },
+                "weights": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "description": "Milestone order overrides by milestone id: higher comes first.",
+                  "default": {}
+                },
+                "warnLeadDays": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Warn this many days before a milestone is due.",
+                  "default": 7
+                },
+                "stallDays": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "No change among a milestone's tasks for this long reads as stalled.",
+                  "default": 7
+                },
+                "paceWindowDays": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "The time-left denominator of the behind-pace check; 0 turns it off.",
+                  "default": 7
+                },
+                "newBadgeDays": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "How long a task the allocation gave someone reads as new to them.",
+                  "default": 7
+                },
+                "timelineDaysBack": {
+                  "type": "integer",
+                  "format": "int64",
+                  "default": 14
+                },
+                "timelineDaysAhead": {
+                  "type": "integer",
+                  "format": "int64",
+                  "default": 70
+                },
+                "activeProjectStatuses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Status types (`unstarted`, `started`, …) of an active project. Only\nactive projects are allocated and warned about.",
+                  "default": [
+                    "unstarted",
+                    "started"
+                  ]
+                }
+              },
+              "description": "Thresholds, in days, and which project statuses count as active."
+            },
+            "estimateOptions": {
+              "type": "array",
+              "items": {
+                "description": "One estimate a task may take on the project's scale.",
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "number",
+                    "format": "double"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value",
+                  "label"
+                ]
+              },
+              "description": "The estimates a task may take on the project's scale."
+            }
+          },
+          "required": [
+            "settings",
+            "estimateOptions"
+          ],
+          "description": "The project's planning settings, as its config resolves them.",
+          "title": "SettingsView"
+        }
+      }
+    },
+    {
+      "name": "planning.timeline",
+      "summary": "The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.",
+      "description": "The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "today": {
+              "type": "string"
+            },
+            "windowStart": {
+              "type": "string"
+            },
+            "windowEnd": {
+              "type": "string"
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "initiative": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "lanes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "description": "`None` for milestones in no project.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "lead": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "priority": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "start": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "end": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bars": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "milestone": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "type": "string"
+                              },
+                              "end": {
+                                "description": "Its due date; `None` for an undated milestone.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "status": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "overdue",
+                                      "on_track"
+                                    ]
+                                  },
+                                  {
+                                    "description": "No tasks yet.",
+                                    "type": "string",
+                                    "const": "empty"
+                                  },
+                                  {
+                                    "description": "Nothing left open.",
+                                    "type": "string",
+                                    "const": "complete"
+                                  },
+                                  {
+                                    "description": "Open work and no target date.",
+                                    "type": "string",
+                                    "const": "unscheduled"
+                                  },
+                                  {
+                                    "description": "Due within the warning window with a risk reason.",
+                                    "type": "string",
+                                    "const": "at_risk"
+                                  }
+                                ]
+                              },
+                              "reasons": {
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "description": "Open tasks with nobody on them.",
+                                      "type": "string",
+                                      "const": "unassigned_open"
+                                    },
+                                    {
+                                      "description": "No task touched for `stallDays`.",
+                                      "type": "string",
+                                      "const": "stalled"
+                                    },
+                                    {
+                                      "description": "More work left than time left in the pace window.",
+                                      "type": "string",
+                                      "const": "behind_pace"
+                                    }
+                                  ]
+                                }
+                              },
+                              "daysLeft": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "progress": {
+                                "description": "Counts over a set of tasks. Canceled tasks leave the scope; triage tasks\nare open, and an open one with nobody on it is also unassigned.",
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "completed": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "canceled": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "scope": {
+                                    "description": "`total - canceled`.",
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "open": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "openUnassigned": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "openTriage": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "points": {
+                                    "description": "Estimates summed over the same tasks.",
+                                    "type": "object",
+                                    "properties": {
+                                      "scope": {
+                                        "description": "Estimated points of every task not canceled.",
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "done": {
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "open": {
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "unestimated": {
+                                        "description": "Open tasks with no estimate.",
+                                        "type": "integer",
+                                        "format": "uint",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "scope",
+                                      "done",
+                                      "open",
+                                      "unestimated"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "completed",
+                                  "canceled",
+                                  "scope",
+                                  "open",
+                                  "openUnassigned",
+                                  "openTriage",
+                                  "points"
+                                ]
+                              },
+                              "rubric": {
+                                "description": "A milestone's verdict.",
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "valid": {
+                                    "type": "boolean"
+                                  },
+                                  "score": {
+                                    "description": "The share of items met, 0 to 1.",
+                                    "type": "number",
+                                    "format": "double"
+                                  },
+                                  "gaps": {
+                                    "description": "What is missing, in display order (date, done means, lead, tasks).",
+                                    "type": "array",
+                                    "items": {
+                                      "description": "One rubric item a milestone misses.",
+                                      "type": "string",
+                                      "enum": [
+                                        "no_target_date",
+                                        "no_done_means",
+                                        "no_project_lead",
+                                        "no_tasks"
+                                      ]
+                                    }
+                                  },
+                                  "doneMeans": {
+                                    "description": "The milestone's \"done means…\" outcome, when its body states one.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "valid",
+                                  "score",
+                                  "gaps"
+                                ]
+                              },
+                              "isNext": {
+                                "type": "boolean"
+                              },
+                              "weight": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "format": "double"
+                              },
+                              "tasks": {
+                                "description": "Its tasks, in task order.",
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "assignee": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "start": {
+                                      "description": "Its own `startDate` and `dueDate`.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "end": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "status",
+                                    "state"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "milestone",
+                              "title",
+                              "start",
+                              "status",
+                              "reasons",
+                              "progress",
+                              "isNext",
+                              "tasks"
+                            ]
+                          }
+                        },
+                        "undated": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "milestone": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "type": "string"
+                              },
+                              "end": {
+                                "description": "Its due date; `None` for an undated milestone.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "status": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "overdue",
+                                      "on_track"
+                                    ]
+                                  },
+                                  {
+                                    "description": "No tasks yet.",
+                                    "type": "string",
+                                    "const": "empty"
+                                  },
+                                  {
+                                    "description": "Nothing left open.",
+                                    "type": "string",
+                                    "const": "complete"
+                                  },
+                                  {
+                                    "description": "Open work and no target date.",
+                                    "type": "string",
+                                    "const": "unscheduled"
+                                  },
+                                  {
+                                    "description": "Due within the warning window with a risk reason.",
+                                    "type": "string",
+                                    "const": "at_risk"
+                                  }
+                                ]
+                              },
+                              "reasons": {
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "description": "Open tasks with nobody on them.",
+                                      "type": "string",
+                                      "const": "unassigned_open"
+                                    },
+                                    {
+                                      "description": "No task touched for `stallDays`.",
+                                      "type": "string",
+                                      "const": "stalled"
+                                    },
+                                    {
+                                      "description": "More work left than time left in the pace window.",
+                                      "type": "string",
+                                      "const": "behind_pace"
+                                    }
+                                  ]
+                                }
+                              },
+                              "daysLeft": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "progress": {
+                                "description": "Counts over a set of tasks. Canceled tasks leave the scope; triage tasks\nare open, and an open one with nobody on it is also unassigned.",
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "completed": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "canceled": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "scope": {
+                                    "description": "`total - canceled`.",
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "open": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "openUnassigned": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "openTriage": {
+                                    "type": "integer",
+                                    "format": "uint",
+                                    "minimum": 0
+                                  },
+                                  "points": {
+                                    "description": "Estimates summed over the same tasks.",
+                                    "type": "object",
+                                    "properties": {
+                                      "scope": {
+                                        "description": "Estimated points of every task not canceled.",
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "done": {
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "open": {
+                                        "type": "number",
+                                        "format": "double"
+                                      },
+                                      "unestimated": {
+                                        "description": "Open tasks with no estimate.",
+                                        "type": "integer",
+                                        "format": "uint",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "scope",
+                                      "done",
+                                      "open",
+                                      "unestimated"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "completed",
+                                  "canceled",
+                                  "scope",
+                                  "open",
+                                  "openUnassigned",
+                                  "openTriage",
+                                  "points"
+                                ]
+                              },
+                              "rubric": {
+                                "description": "A milestone's verdict.",
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "valid": {
+                                    "type": "boolean"
+                                  },
+                                  "score": {
+                                    "description": "The share of items met, 0 to 1.",
+                                    "type": "number",
+                                    "format": "double"
+                                  },
+                                  "gaps": {
+                                    "description": "What is missing, in display order (date, done means, lead, tasks).",
+                                    "type": "array",
+                                    "items": {
+                                      "description": "One rubric item a milestone misses.",
+                                      "type": "string",
+                                      "enum": [
+                                        "no_target_date",
+                                        "no_done_means",
+                                        "no_project_lead",
+                                        "no_tasks"
+                                      ]
+                                    }
+                                  },
+                                  "doneMeans": {
+                                    "description": "The milestone's \"done means…\" outcome, when its body states one.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "valid",
+                                  "score",
+                                  "gaps"
+                                ]
+                              },
+                              "isNext": {
+                                "type": "boolean"
+                              },
+                              "weight": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "format": "double"
+                              },
+                              "tasks": {
+                                "description": "Its tasks, in task order.",
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "assignee": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "start": {
+                                      "description": "Its own `startDate` and `dueDate`.",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "end": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "status",
+                                    "state"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "milestone",
+                              "title",
+                              "start",
+                              "status",
+                              "reasons",
+                              "progress",
+                              "isNext",
+                              "tasks"
+                            ]
+                          }
+                        },
+                        "unplanned": {
+                          "description": "Open tasks in the project that sit in no milestone.",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "priority",
+                        "active",
+                        "bars",
+                        "undated",
+                        "unplanned"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "title",
+                  "lanes"
+                ]
+              }
+            },
+            "banners": {
+              "type": "object",
+              "properties": {
+                "projectsWithoutLead": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "milestonesWithoutDate": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "unplanned": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Open tasks in no milestone, across projects."
+                },
+                "blockedProjects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "no_lead",
+                          "next_milestone_invalid"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "reason"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "projectsWithoutLead",
+                "milestonesWithoutDate",
+                "unplanned",
+                "blockedProjects"
+              ],
+              "description": "Missing inputs, for active projects only."
+            }
+          },
+          "required": [
+            "today",
+            "windowStart",
+            "windowEnd",
+            "groups",
+            "banners"
+          ],
+          "title": "Timeline"
+        }
+      }
+    },
+    {
+      "name": "planning.week",
+      "summary": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
+      "description": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "person",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose week, as tasks name them (`human:wyat`); yours by default."
+          }
+        },
+        {
+          "name": "today",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "string"
+            },
+            "today": {
+              "type": "string"
+            },
+            "capacity": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "milestone": {
+                    "description": "`None` for the tasks in no milestone.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "daysLeft": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "on_track"
+                            ]
+                          },
+                          {
+                            "description": "No tasks yet.",
+                            "type": "string",
+                            "const": "empty"
+                          },
+                          {
+                            "description": "Nothing left open.",
+                            "type": "string",
+                            "const": "complete"
+                          },
+                          {
+                            "description": "Open work and no target date.",
+                            "type": "string",
+                            "const": "unscheduled"
+                          },
+                          {
+                            "description": "Due within the warning window with a risk reason.",
+                            "type": "string",
+                            "const": "at_risk"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "progress": {
+                    "description": "Counts over a set of tasks. Canceled tasks leave the scope; triage tasks\nare open, and an open one with nobody on it is also unassigned.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "completed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "canceled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "scope": {
+                        "description": "`total - canceled`.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "open": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openUnassigned": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openTriage": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "points": {
+                        "description": "Estimates summed over the same tasks.",
+                        "type": "object",
+                        "properties": {
+                          "scope": {
+                            "description": "Estimated points of every task not canceled.",
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "done": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "open": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "unestimated": {
+                            "description": "Open tasks with no estimate.",
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "done",
+                          "open",
+                          "unestimated"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "completed",
+                      "canceled",
+                      "scope",
+                      "open",
+                      "openUnassigned",
+                      "openTriage",
+                      "points"
+                    ]
+                  },
+                  "thisWeek": {
+                    "type": "boolean"
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "priority": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "estimate": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "format": "double"
+                        },
+                        "due": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "new": {
+                          "description": "The allocation gave it to this person within `newBadgeDays`.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "priority",
+                        "status",
+                        "state",
+                        "new"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "thisWeek",
+                  "rows"
+                ]
+              }
+            },
+            "totals": {
+              "type": "object",
+              "properties": {
+                "open": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "thisWeek": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "overdue": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Overdue milestones (in active projects) they hold open tasks in."
+                },
+                "new": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pointsThisWeek": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Estimated points of their open tasks this week."
+                }
+              },
+              "required": [
+                "open",
+                "thisWeek",
+                "overdue",
+                "new",
+                "pointsThisWeek"
+              ]
+            }
+          },
+          "required": [
+            "person",
+            "today",
+            "sections",
+            "totals"
+          ],
+          "title": "Week"
+        }
+      }
+    },
+    {
       "name": "pr.comment",
       "summary": "Comment on a pull request.",
       "description": "Comment on a pull request.",

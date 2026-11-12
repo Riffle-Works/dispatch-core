@@ -15,6 +15,7 @@ mod mcp;
 mod memory;
 mod overseer;
 mod parents;
+mod planning;
 mod projects;
 mod runs;
 mod server;

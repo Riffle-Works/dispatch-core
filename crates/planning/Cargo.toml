@@ -1,0 +1,20 @@
+[package]
+name = "planning"
+description = "Planning over a project's board: progress, allocation, the digest, the audit, the graph and the timeline."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+home = { workspace = true }
+regex = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+
+[lints]
+workspace = true

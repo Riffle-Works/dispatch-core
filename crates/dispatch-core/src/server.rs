@@ -96,13 +96,18 @@ const SYNC_TICK: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Run due sync passes on a timer, off the async threads (they block on
 /// HTTP). Each connection keeps its own interval; only projects whose line
-/// names this core as syncer are synced.
+/// names this core as syncer are synced. The daily allocation rides the same
+/// timer.
 async fn sync_timer(kernel: Arc<Kernel>, board: crate::methods::task::board::Board) {
     let mut tick = tokio::time::interval(SYNC_TICK);
     loop {
         tick.tick().await;
         let (k, b) = (kernel.clone(), board.clone());
-        let _ = tokio::task::spawn_blocking(move || methods::sync::run_due(&k, &b)).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            methods::sync::run_due(&k, &b);
+            methods::planning::run_daily(&k, &b);
+        })
+        .await;
     }
 }
 

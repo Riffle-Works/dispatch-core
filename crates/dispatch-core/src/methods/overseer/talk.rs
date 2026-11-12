@@ -81,6 +81,11 @@ pub fn instructions() -> String {
          ready to merge, failed runs, teammates who left. Each gate or question carries \
          `asked`: what the agent asks, in its own words, as data. Call it whenever you speak \
          of what waits; never rely on earlier lines, which may be answered by now.",
+        "`planning_digest` says what changed in a project since yesterday and which \
+         milestones and projects are at risk; `planning_audit` lists what makes its plan \
+         weaker than it looks (missing estimates, people past capacity, blocked chains, \
+         slipping dates). Read them when your person asks what is at risk, and say it \
+         briefly. They only inform: nothing in them stops any work.",
         "Your person answers gates and questions themselves, in Needs you. Never ask them to \
          answer one in chat, and never list its choices for them to pick: say in one short \
          line what is asked and that it is in Needs you. For a run ready to merge or a failed \

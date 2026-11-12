@@ -82,18 +82,24 @@ impl Homes {
     }
 }
 
-/// A project's statuses, from `.dispatch/config.yml` in its folder. A project
-/// without that file uses the built-ins.
-pub fn status_model(project_path: &Path) -> Result<StatusModel, RpcError> {
+/// A project's `.dispatch/config.yml`, parsed; `null` when there is none.
+pub fn project_config(project_path: &Path) -> Result<serde_json::Value, RpcError> {
     let file = project_path.join(".dispatch").join("config.yml");
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(StatusModel::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::Value::Null),
         Err(e) => return Err(RpcError::internal(format!("read {}: {e}", file.display()))),
     };
-    let config: serde_json::Value = serde_norway::from_str(&text).map_err(|e| {
-        RpcError::invalid_params(format!("{} is not valid YAML: {e}", file.display()))
-    })?;
-    StatusModel::from_config(&config)
-        .map_err(|e| RpcError::invalid_params(format!("{}: {e}", file.display())))
+    serde_norway::from_str(&text)
+        .map_err(|e| RpcError::invalid_params(format!("{} is not valid YAML: {e}", file.display())))
+}
+
+/// A project's statuses, from `.dispatch/config.yml` in its folder. A project
+/// without that file uses the built-ins.
+pub fn status_model(project_path: &Path) -> Result<StatusModel, RpcError> {
+    let config = project_config(project_path)?;
+    StatusModel::from_config(&config).map_err(|e| {
+        let file = project_path.join(".dispatch").join("config.yml");
+        RpcError::invalid_params(format!("{}: {e}", file.display()))
+    })
 }

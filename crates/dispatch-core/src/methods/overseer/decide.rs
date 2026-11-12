@@ -59,6 +59,8 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__doc_search",
     "mcp__dispatch__memory_search",
     "mcp__dispatch__memory_read",
+    "mcp__dispatch__planning_digest",
+    "mcp__dispatch__planning_audit",
 ];
 
 /// Whether the Overseer may call `tool` without anyone deciding.
@@ -230,7 +232,10 @@ mod tests {
         assert!(allowed_outright("mcp__dispatch__overseer_message_run"));
         assert!(allowed_outright("mcp__dispatch__overseer_send_as_person"));
         assert!(allowed_outright("mcp__dispatch__run_diff"));
+        assert!(allowed_outright("mcp__dispatch__planning_digest"));
+        assert!(allowed_outright("mcp__dispatch__planning_audit"));
         for tool in [
+            "mcp__dispatch__planning_allocate",
             "mcp__dispatch__evil",
             "mcp__dispatch__x__y",
             "mcp__dispatch__overseer_stuck__x",

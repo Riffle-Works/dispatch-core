@@ -114,6 +114,17 @@ Commands:
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
   dispatch-core plan apply              Create a plan's milestone and tasks.
+  dispatch-core planning allocate       Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.
+  dispatch-core planning allocation     Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.
+  dispatch-core planning audit          The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.
+  dispatch-core planning digest         The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.
+  dispatch-core planning graph          The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.
+  dispatch-core planning progress       Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.
+  dispatch-core planning rubric         Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.
+  dispatch-core planning runs           The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.
+  dispatch-core planning settings       The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.
+  dispatch-core planning timeline       The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.
+  dispatch-core planning week           One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
   dispatch-core pr comment              Comment on a pull request.
   dispatch-core pr diff                 Read a pull request's diff.
   dispatch-core pr list                 List the repository's open pull requests.
@@ -1876,6 +1887,171 @@ Inputs:
   --proposal       required. The plan: `{milestone?: {title, description}, tasks: [{title, description, acceptanceCriteria, blockedByIndices, priority, writes?, risk?}]}`, as a planner proposes it.
 
 Calls `plan.apply`. Add --json for the raw result.
+```
+
+## `dispatch-core planning allocate`
+
+```text
+Usage: dispatch-core planning allocate [--project <string>] [--today <string>]
+
+Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.
+
+A task someone changed since it was planned is not overwritten and is reported failed. The run is logged (`planning.runs`). With `allocation: daily` in the config the core does this once a day on its own.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+  --today          optional. The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default.
+
+Calls `planning.allocate`. Add --json for the raw result.
+```
+
+## `dispatch-core planning allocation`
+
+```text
+Usage: dispatch-core planning allocation [--project <string>] [--today <string>]
+
+Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.
+
+Changes nothing; `planning.allocate` applies it. Capacity never stops an action: one that goes past it says so.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+  --today          optional. The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default.
+
+Calls `planning.allocation`. Add --json for the raw result.
+```
+
+## `dispatch-core planning audit`
+
+```text
+Usage: dispatch-core planning audit [--project <string>] [--today <string>] [--kind <string>]
+
+The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.
+
+Inputs:
+  --project        optional. 
+  --today          optional. 
+  --kind           optional. Only warnings of this kind (`missing_estimate`, `over_allocated`, …).
+
+Calls `planning.audit`. Add --json for the raw result.
+```
+
+## `dispatch-core planning digest`
+
+```text
+Usage: dispatch-core planning digest [--project <string>] [--today <string>] [--since-ms <integer>] [--person <string>]
+
+The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.
+
+Inputs:
+  --project        optional. 
+  --today          optional. 
+  --since-ms       optional. Count changes from this moment, in milliseconds since the epoch; a day ago by default.
+  --person         optional. Only the notices told to this person.
+
+Calls `planning.digest`. Add --json for the raw result.
+```
+
+## `dispatch-core planning graph`
+
+```text
+Usage: dispatch-core planning graph [<root>] [--project <string>]
+
+The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.
+
+Inputs:
+  --project        optional. 
+  <root>           optional. Only what is under this task or container, with the blockers outside it; the whole board when left out.
+
+Calls `planning.graph`. Add --json for the raw result.
+```
+
+## `dispatch-core planning progress`
+
+```text
+Usage: dispatch-core planning progress [<id>] [--project <string>] [--today <string>]
+
+Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. One container (initiative, project or milestone); all of them when left out.
+  --today          optional. 
+
+Calls `planning.progress`. Add --json for the raw result.
+```
+
+## `dispatch-core planning rubric`
+
+```text
+Usage: dispatch-core planning rubric [<id>] [--project <string>] [--today <string>]
+
+Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. One container (initiative, project or milestone); all of them when left out.
+  --today          optional. 
+
+Calls `planning.rubric`. Add --json for the raw result.
+```
+
+## `dispatch-core planning runs`
+
+```text
+Usage: dispatch-core planning runs [--project <string>] [--limit <integer>]
+
+The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.
+
+Inputs:
+  --project        optional. 
+  --limit          optional. At most this many, newest first (default 20).
+
+Calls `planning.runs`. Add --json for the raw result.
+```
+
+## `dispatch-core planning settings`
+
+```text
+Usage: dispatch-core planning settings [--project <string>]
+
+The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.
+
+Read from `planning:` in `.dispatch/config.yml`; every key is optional.
+
+Inputs:
+  --project        optional. 
+
+Calls `planning.settings`. Add --json for the raw result.
+```
+
+## `dispatch-core planning timeline`
+
+```text
+Usage: dispatch-core planning timeline [--project <string>] [--today <string>]
+
+The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+  --today          optional. The calendar day to plan for, `YYYY-MM-DD`; today in UTC by default.
+
+Calls `planning.timeline`. Add --json for the raw result.
+```
+
+## `dispatch-core planning week`
+
+```text
+Usage: dispatch-core planning week [<person>] [--project <string>] [--today <string>]
+
+One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
+
+Inputs:
+  --project        optional. 
+  <person>         optional. Whose week, as tasks name them (`human:wyat`); yours by default.
+  --today          optional. 
+
+Calls `planning.week`. Add --json for the raw result.
 ```
 
 ## `dispatch-core pr comment`
