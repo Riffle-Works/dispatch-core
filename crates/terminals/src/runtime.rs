@@ -10,11 +10,13 @@ use std::time::{Duration, Instant};
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 
+use crate::attach::Viewer;
 use crate::frame::{Exit, Spec};
 use crate::link::{ConnectError, FromHolder, Link, Opening};
 use crate::platform::{self, Stream};
 use crate::screen::Screen;
 use crate::store::{self, New, Reason, Terminal};
+use crate::viewer::Close;
 use crate::{blocking, events, holder};
 
 /// How long a new holder may take to answer.
@@ -29,6 +31,7 @@ pub struct Live {
     pub id: String,
     link: Link,
     pub screen: Mutex<Screen>,
+    viewers: Mutex<Vec<Arc<Viewer>>>,
     ended: Mutex<Option<Exit>>,
     ended_cond: Condvar,
     /// Set by `terminal.kill`, so the exit that follows reads `killed`.
@@ -38,6 +41,22 @@ pub struct Live {
 impl Live {
     pub fn link(&self) -> &Link {
         &self.link
+    }
+
+    pub fn viewers(&self) -> MutexGuard<'_, Vec<Arc<Viewer>>> {
+        self.viewers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Program output: into the screen, then to every viewer, under the
+    /// screen's lock so a repaint never misses or repeats bytes.
+    fn output(&self, bytes: &[u8]) {
+        let mut screen = self.screen();
+        screen.feed(bytes);
+        for viewer in self.viewers().iter() {
+            viewer.push(bytes);
+        }
     }
 
     pub fn screen(&self) -> MutexGuard<'_, Screen> {
@@ -56,6 +75,7 @@ pub struct Terminals {
     exe: PathBuf,
     kernel: OnceLock<Weak<Kernel>>,
     live: Mutex<HashMap<String, Arc<Live>>>,
+    attachments: Mutex<HashMap<String, Arc<Viewer>>>,
 }
 
 fn unavailable() -> RpcError {
@@ -73,11 +93,18 @@ impl Terminals {
             exe,
             kernel: OnceLock::new(),
             live: Mutex::new(HashMap::new()),
+            attachments: Mutex::new(HashMap::new()),
         })
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<Live>>> {
         self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn attachments(&self) -> MutexGuard<'_, HashMap<String, Arc<Viewer>>> {
+        self.attachments
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -225,6 +252,7 @@ impl Terminals {
             id: id.to_owned(),
             link,
             screen: Mutex::new(screen),
+            viewers: Mutex::new(Vec::new()),
             ended: Mutex::new(None),
             ended_cond: Condvar::new(),
             killing: std::sync::atomic::AtomicBool::new(false),
@@ -239,7 +267,7 @@ impl Terminals {
             }
             let mut end = None;
             Link::read_from(reader, |msg| match msg {
-                FromHolder::Output(bytes) => live.screen().feed(&bytes),
+                FromHolder::Output(bytes) => live.output(&bytes),
                 FromHolder::Exited(exit) => end = Some(Some(exit)),
                 FromHolder::Closed => {
                     if end.is_none() {
@@ -288,6 +316,9 @@ impl Terminals {
             signaled: false,
         }));
         live.ended_cond.notify_all();
+        for viewer in live.viewers().iter() {
+            viewer.close(Close::Ended(exit.map(|e| e.code)));
+        }
         if exit.is_none()
             && let Some(kernel) = &kernel
             && let Ok(Some(t)) = kernel.read(|c| store::get(c, &live.id))

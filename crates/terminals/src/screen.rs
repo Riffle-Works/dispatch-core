@@ -14,11 +14,31 @@ const TAIL_BYTES: usize = 1 << 20;
 #[derive(Debug, Default)]
 pub struct Hooks {
     pub title: String,
+    /// The program asked for focus reports (`CSI ? 1004 h`), which `vt100`
+    /// does not track itself.
+    pub focus_reports: bool,
 }
 
 impl vt100::Callbacks for Hooks {
     fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
         self.title = String::from_utf8_lossy(title).into_owned();
+    }
+
+    fn unhandled_csi(
+        &mut self,
+        _: &mut vt100::Screen,
+        i1: Option<u8>,
+        _i2: Option<u8>,
+        params: &[&[u16]],
+        c: char,
+    ) {
+        if i1 == Some(b'?') && params.iter().any(|p| *p == [1004]) {
+            match c {
+                'h' => self.focus_reports = true,
+                'l' => self.focus_reports = false,
+                _ => {}
+            }
+        }
     }
 }
 
@@ -80,6 +100,10 @@ impl Screen {
 
     pub fn title(&self) -> &str {
         &self.parser.callbacks().title
+    }
+
+    pub fn focus_reports(&self) -> bool {
+        self.parser.callbacks().focus_reports
     }
 
     pub fn tail(&self) -> Vec<u8> {

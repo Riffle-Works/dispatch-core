@@ -84,6 +84,24 @@ phases add rows, never a second mechanism.
 | `terminal.started` | `terminal` | Append `terminal` to `terminals`. |
 <!-- events:end -->
 
+## Attached terminals
+
+`terminal.attach` answers with an `attach` id, then sends notifications on
+the same connection, beside any event subscription:
+
+```text
+← {"jsonrpc":"2.0","method":"terminal.output","params":{"attach":"a-…","data":"<base64>","repaint":false}}
+← {"jsonrpc":"2.0","method":"terminal.closed","params":{"attach":"a-…","reason":"ended","exitCode":0}}
+```
+
+The first `terminal.output` is the current screen. After it comes the
+program's raw output. A viewer more than `backlog` bytes behind (default
+4 MiB) has the held output dropped and gets one `repaint: true` output that
+redraws the screen; with a `window`, output also waits for
+`terminal.credit`. Keys go up with `terminal.input`, sizes with
+`terminal.resize`, focus with `terminal.focus`. `terminal.detach` ends the
+stream with `reason: "detached"`; the program's end sends `reason: "ended"`.
+
 ## Only grows
 
 A client written against a release keeps working against every later build.

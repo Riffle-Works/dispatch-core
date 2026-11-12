@@ -23,3 +23,16 @@ pub fn now_ms() -> i64 {
         .unwrap_or_default();
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
 }
+
+/// `bytes` random bytes from the OS, as lowercase hex: for ids that must not
+/// be guessed, and for tokens.
+pub fn random_hex(bytes: usize) -> String {
+    use std::fmt::Write as _;
+    let mut raw = vec![0u8; bytes];
+    getrandom::fill(&mut raw).expect("the OS has randomness");
+    raw.iter()
+        .fold(String::with_capacity(bytes * 2), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
+}

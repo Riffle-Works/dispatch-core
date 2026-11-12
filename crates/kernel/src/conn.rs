@@ -28,6 +28,8 @@ pub struct Connection {
     out: mpsc::Sender<String>,
     slot: StreamSlot,
     forwarder: Option<JoinHandle<()>>,
+    /// Streams methods started, such as attached terminals.
+    streams: Vec<JoinHandle<()>>,
     plain_ids: i64,
 }
 
@@ -40,6 +42,7 @@ impl Connection {
             out,
             slot: StreamSlot::default(),
             forwarder: None,
+            streams: Vec::new(),
             plain_ids: 0,
         }
     }
@@ -71,6 +74,13 @@ impl Connection {
             let heartbeat = self.kernel.config().heartbeat;
             self.forwarder = Some(tokio::spawn(forward(sub, self.out.clone(), heartbeat)));
         }
+        let tasks = self.slot.take_tasks();
+        if !tasks.is_empty() {
+            self.streams.retain(|s| !s.is_finished());
+            for task in tasks {
+                self.streams.push(tokio::spawn(task(self.out.clone())));
+            }
+        }
         true
     }
 }
@@ -79,6 +89,9 @@ impl Drop for Connection {
     fn drop(&mut self) {
         if let Some(forwarder) = self.forwarder.take() {
             forwarder.abort();
+        }
+        for stream in self.streams.drain(..) {
+            stream.abort();
         }
     }
 }

@@ -427,6 +427,236 @@
       }
     },
     {
+      "name": "terminal.attach",
+      "summary": "Attach to a running terminal: see its screen, then everything it prints.",
+      "description": "Attach to a running terminal: see its screen, then everything it prints.\n\nAnswers with an `attach` id, then sends notifications on this connection:\n\n- `terminal.output` `{attach, data, repaint}`: `data` is base64 bytes for your terminal. The first one is the current screen. `repaint: true` means you fell more than `backlog` bytes behind: the held output was dropped and this redraws the screen from scratch.\n- `terminal.closed` `{attach, reason, exitCode}`: `reason` is `detached` or `ended`. Nothing follows it.\n\nType with `terminal.input`, and send `terminal.resize` and `terminal.focus` as they change; the last viewer to act sets the terminal's size. With `window`, send `terminal.credit` for the bytes you have written out; output waits for credit. A stalled viewer never holds up the program or other viewers.\n\nNeeds a connection that can stream (the socket, `connect`, a WebSocket).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "terminal",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The terminal's id or name."
+          }
+        },
+        {
+          "name": "cols",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "Your terminal's width, applied unless `observe`."
+          }
+        },
+        {
+          "name": "rows",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535,
+            "description": "Your terminal's height, applied unless `observe`."
+          }
+        },
+        {
+          "name": "observe",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Watch only: never type, resize or report focus.",
+            "default": false
+          }
+        },
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Turn on flow control with this many bytes of credit."
+          }
+        },
+        {
+          "name": "backlog",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Output held for you before a repaint replaces it (default 4 MiB)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "attach": {
+              "type": "string",
+              "description": "This attachment's id, for `terminal.input`, `resize`, `focus`,\n`credit` and `detach`. Notifications carry it as `attach`."
+            },
+            "terminal": {
+              "type": "string",
+              "description": "The terminal's id."
+            },
+            "cols": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "The terminal's size now."
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "attach",
+            "terminal",
+            "cols",
+            "rows"
+          ],
+          "description": "What `terminal.attach` answers.",
+          "title": "Attached"
+        }
+      }
+    },
+    {
+      "name": "terminal.credit",
+      "summary": "Give an attachment with a `window` more credit.",
+      "description": "Give an attachment with a `window` more credit.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The attachment's id."
+          }
+        },
+        {
+          "name": "bytes",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Bytes you have written out since your last credit."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "description": "Always true."
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "terminal.detach",
+      "summary": "Detach from a terminal. Its program keeps running.",
+      "description": "Detach from a terminal. Its program keeps running.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The attachment's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "description": "Always true."
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "terminal.focus",
+      "summary": "Tell a terminal you attached to that your window gained or lost focus.",
+      "description": "Tell a terminal you attached to that your window gained or lost focus.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The attachment's id."
+          }
+        },
+        {
+          "name": "focused",
+          "required": true,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether your window has focus now."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "description": "Always true."
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
       "name": "terminal.get",
       "summary": "Show one terminal.",
       "description": "Show one terminal.",
@@ -566,6 +796,60 @@
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
+        }
+      }
+    },
+    {
+      "name": "terminal.input",
+      "summary": "Type into a terminal you attached to.",
+      "description": "Type into a terminal you attached to.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The attachment's id."
+          }
+        },
+        {
+          "name": "text",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to type, as text."
+          }
+        },
+        {
+          "name": "data",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to type, as base64 bytes (for input that is not UTF-8)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "description": "Always true."
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "title": "Done"
         }
       }
     },
@@ -1262,6 +1546,58 @@
           ],
           "description": "A terminal the core started.",
           "title": "Terminal"
+        }
+      }
+    },
+    {
+      "name": "terminal.resize",
+      "summary": "Tell a terminal you attached to your new size.",
+      "description": "Tell a terminal you attached to your new size.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attach",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The attachment's id."
+          }
+        },
+        {
+          "name": "cols",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        {
+          "name": "rows",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "description": "Always true."
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "title": "Done"
         }
       }
     },

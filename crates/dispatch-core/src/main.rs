@@ -3,6 +3,7 @@
 //! Every command but a few builtins is generated from the method table and
 //! is exactly one call. Any command that needs the core starts it.
 
+mod attach;
 mod client;
 mod commands;
 mod connect;
@@ -141,6 +142,7 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
             };
             out.text(text, &json!({ "stopped": stopped }));
         }
+        "terminal.attach" => attach::run(&paths, params)?,
         "events.subscribe" => {
             let mut client = lifecycle::connect_or_start(&paths)?;
             println!("{}", client.call(def.name, &params)?);

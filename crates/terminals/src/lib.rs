@@ -6,6 +6,8 @@
 //! and serves the `terminal.*` methods (`api`).
 
 mod api;
+mod attach;
+mod attach_api;
 mod control;
 mod events;
 pub mod frame;
@@ -16,6 +18,7 @@ mod runtime;
 mod screen;
 pub mod store;
 mod text;
+mod viewer;
 
 pub use api::register;
 pub use runtime::Terminals;

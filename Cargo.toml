@@ -25,6 +25,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 vt100 = "0.18"
 portable-pty = "0.9"
 base64 = "0.22"
+getrandom = "0.3"
+rustix = { version = "1", features = ["termios"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

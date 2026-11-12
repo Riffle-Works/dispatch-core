@@ -6,6 +6,8 @@
 //! when quiet, and `missed` when they fell too far behind to be caught up;
 //! after `missed` they subscribe again for a fresh snapshot.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -75,24 +77,58 @@ pub struct Subscription {
     pub rx: broadcast::Receiver<Arc<Event>>,
 }
 
-/// Where `events.subscribe` leaves its subscription for the connection to
-/// pick up and forward once the answer has been sent.
-#[derive(Debug, Default)]
-pub struct StreamSlot(Mutex<Option<Subscription>>);
+/// A stream a method starts on its connection, such as an attached
+/// terminal: given the connection's outgoing queue once the method's answer
+/// is sent, it sends notifications until it ends. A connection runs any
+/// number of these side by side and stops them when the client leaves.
+pub type StreamTask =
+    Box<dyn FnOnce(mpsc::Sender<String>) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+
+/// Where a method leaves what its connection should start once the answer
+/// has been sent: the subscription of `events.subscribe` (one per
+/// connection; a new one replaces the old) and other streams.
+#[derive(Default)]
+pub struct StreamSlot {
+    sub: Mutex<Option<Subscription>>,
+    tasks: Mutex<Vec<StreamTask>>,
+}
+
+impl std::fmt::Debug for StreamSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StreamSlot").finish_non_exhaustive()
+    }
+}
 
 impl StreamSlot {
     pub fn put(&self, sub: Subscription) {
         *self
-            .0
+            .sub
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sub);
     }
 
     pub fn take(&self) -> Option<Subscription> {
-        self.0
+        self.sub
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
+    }
+
+    /// Start `task` on this connection after the answer.
+    pub fn spawn(&self, task: StreamTask) {
+        self.tasks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(task);
+    }
+
+    pub fn take_tasks(&self) -> Vec<StreamTask> {
+        std::mem::take(
+            &mut *self
+                .tasks
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 }
 

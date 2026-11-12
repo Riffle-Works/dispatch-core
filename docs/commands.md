@@ -14,12 +14,18 @@ Commands:
   dispatch-core project add       Register a folder as a project.
   dispatch-core project list      List registered projects.
   dispatch-core project remove    Unregister a project. Its folder is left untouched.
+  dispatch-core terminal attach   Attach to a running terminal: see its screen, then everything it prints.
+  dispatch-core terminal credit   Give an attachment with a `window` more credit.
+  dispatch-core terminal detach   Detach from a terminal. Its program keeps running.
+  dispatch-core terminal focus    Tell a terminal you attached to that your window gained or lost focus.
   dispatch-core terminal get      Show one terminal.
+  dispatch-core terminal input    Type into a terminal you attached to.
   dispatch-core terminal keep     Recover a terminal if its program is lost.
   dispatch-core terminal kill     End a terminal's program.
   dispatch-core terminal list     List terminals: running ones and finished ones not yet removed.
   dispatch-core terminal read     Read a terminal's screen as text, without attaching.
   dispatch-core terminal remove   Forget a finished terminal and delete its saved output.
+  dispatch-core terminal resize   Tell a terminal you attached to your new size.
   dispatch-core terminal run      Start a program in a new terminal that outlives the core.
   dispatch-core terminal send     Type text into a running terminal.
 
@@ -175,6 +181,74 @@ Usage: dispatch-core schema
 Print the API as an OpenRPC document.
 ```
 
+## `dispatch-core terminal attach`
+
+```text
+Usage: dispatch-core terminal attach --terminal <string> [--cols <integer>] [--rows <integer>] [--observe] [--window <integer>] [--backlog <integer>]
+
+Attach to a running terminal: see its screen, then everything it prints.
+
+Answers with an `attach` id, then sends notifications on this connection:
+
+- `terminal.output` `{attach, data, repaint}`: `data` is base64 bytes for your terminal. The first one is the current screen. `repaint: true` means you fell more than `backlog` bytes behind: the held output was dropped and this redraws the screen from scratch.
+- `terminal.closed` `{attach, reason, exitCode}`: `reason` is `detached` or `ended`. Nothing follows it.
+
+Type with `terminal.input`, and send `terminal.resize` and `terminal.focus` as they change; the last viewer to act sets the terminal's size. With `window`, send `terminal.credit` for the bytes you have written out; output waits for credit. A stalled viewer never holds up the program or other viewers.
+
+Needs a connection that can stream (the socket, `connect`, a WebSocket).
+
+Inputs:
+  --terminal       required. The terminal's id or name.
+  --cols           optional. Your terminal's width, applied unless `observe`.
+  --rows           optional. Your terminal's height, applied unless `observe`.
+  --observe        optional. Watch only: never type, resize or report focus.
+  --window         optional. Turn on flow control with this many bytes of credit.
+  --backlog        optional. Output held for you before a repaint replaces it (default 4 MiB).
+
+Calls `terminal.attach`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal credit`
+
+```text
+Usage: dispatch-core terminal credit --attach <string> --bytes <integer>
+
+Give an attachment with a `window` more credit.
+
+Inputs:
+  --attach         required. The attachment's id.
+  --bytes          required. Bytes you have written out since your last credit.
+
+Calls `terminal.credit`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal detach`
+
+```text
+Usage: dispatch-core terminal detach --attach <string>
+
+Detach from a terminal. Its program keeps running.
+
+Inputs:
+  --attach         required. The attachment's id.
+
+Calls `terminal.detach`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal focus`
+
+```text
+Usage: dispatch-core terminal focus --attach <string> --focused
+
+Tell a terminal you attached to that your window gained or lost focus.
+
+Inputs:
+  --attach         required. The attachment's id.
+  --focused        required. Whether your window has focus now.
+
+Calls `terminal.focus`. Add --json for the raw result.
+```
+
 ## `dispatch-core terminal get`
 
 ```text
@@ -186,6 +260,21 @@ Inputs:
   <terminal>       required. The terminal's id or name.
 
 Calls `terminal.get`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal input`
+
+```text
+Usage: dispatch-core terminal input --attach <string> [--text <string>] [--data <string>]
+
+Type into a terminal you attached to.
+
+Inputs:
+  --attach         required. The attachment's id.
+  --text           optional. What to type, as text.
+  --data           optional. What to type, as base64 bytes (for input that is not UTF-8).
+
+Calls `terminal.input`. Add --json for the raw result.
 ```
 
 ## `dispatch-core terminal keep`
@@ -256,6 +345,21 @@ Inputs:
   <terminal>       required. The terminal's id or name.
 
 Calls `terminal.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core terminal resize`
+
+```text
+Usage: dispatch-core terminal resize --attach <string> --cols <integer> --rows <integer>
+
+Tell a terminal you attached to your new size.
+
+Inputs:
+  --attach         required. The attachment's id.
+  --cols           required. 
+  --rows           required. 
+
+Calls `terminal.resize`. Add --json for the raw result.
 ```
 
 ## `dispatch-core terminal run`
