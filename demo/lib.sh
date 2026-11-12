@@ -214,7 +214,9 @@ PY
 }
 
 # The app for one person: its own app folder under $DEMO, on that person's
-# core. Never ~/.config/dispatch-app. `open_app <core home> <name>`.
+# core, its window titled with whose it is ("Ada's Dispatch"), or just
+# "Dispatch" for one person alone. Never ~/.config/dispatch-app.
+# `open_app <core home> <name> [title]`.
 APP=$APP_REPO/target/debug/dispatch-app
 
 build_app() {
@@ -236,7 +238,7 @@ as_app() {
 }
 
 open_app() {
-  local home=$1 name=$2
+  local home=$1 name=$2 title=${3:-Dispatch}
   if ! build_app; then
     note "(dispatch-app is not next to this repository; the core runs without it)"
     return 0
@@ -245,7 +247,7 @@ open_app() {
   echo "$home" >"$DEMO/app-$name.core"
   say "Opening the app for $name"
   DISPATCH_APP_HOME=$DEMO/app-$name DISPATCH_CORE_HOME=$home DISPATCH_SESSION=demo \
-    DISPATCH_CORE_BIN=$CORE nohup "$APP" >"$DEMO/app-$name.log" 2>&1 &
+    DISPATCH_CORE_BIN=$CORE DISPATCH_APP_TITLE=$title nohup "$APP" >"$DEMO/app-$name.log" 2>&1 &
   echo $! >"$DEMO/app-$name.pid"
   wait_for "the $name window" as_app "$name" status
 }
