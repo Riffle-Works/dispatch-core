@@ -324,21 +324,42 @@ fn invite(member: &Member, ctx: &Ctx<'_>, p: &InviteParams) -> Result<Invited, R
     })
 }
 
+/// Where an invite link says the team is hosted. The two kinds are told
+/// apart by form and resolved separately, so a core reporting a server's
+/// address as its id is never taken for that server, nor a server for a core.
+#[derive(Debug, PartialEq)]
+enum Home<'a> {
+    /// A Dispatch server, by its `http(s)://` address.
+    Server(&'a str),
+    /// A core, by the machine id it reported.
+    Core(&'a str),
+}
+
+impl Home<'_> {
+    fn of(home: &str) -> Home<'_> {
+        if home.starts_with("https://") || home.starts_with("http://") {
+            Home::Server(home)
+        } else {
+            Home::Core(home)
+        }
+    }
+}
+
 fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, RpcError> {
     let (team, home, secret) =
         InviteSecret::parse(&p.link).map_err(|e| RpcError::invalid_params(e.0))?;
     let machine = match &p.machine {
         Some(machine) => machine.clone(),
-        None => member
-            .links
-            .machine_with_id(&home)
-            .or_else(|| member.links.machine_for_server(&home))
-            .ok_or_else(|| {
-                RpcError::not_found(format!(
-                    "this core cannot reach the machine hosting the team ({home})"
-                ))
-                .hint("`machine add` it first, or pass --machine.")
-            })?,
+        None => match Home::of(&home) {
+            Home::Server(address) => member.links.machine_for_server(address),
+            Home::Core(id) => member.links.machine_with_id(id),
+        }
+        .ok_or_else(|| {
+            RpcError::not_found(format!(
+                "this core cannot reach the machine hosting the team ({home})"
+            ))
+            .hint("`machine add` it first, or pass --machine.")
+        })?,
     };
     let answer = member
         .links
@@ -539,4 +560,22 @@ pub fn register(table: &mut MethodTable, member: &Member) {
         .positional(&["project"])
         .cli_fills(&["project"]),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Home;
+
+    #[test]
+    fn an_invites_home_is_a_server_address_or_a_core_id_never_both() {
+        assert_eq!(
+            Home::of("https://app.dispatch.foo"),
+            Home::Server("https://app.dispatch.foo")
+        );
+        assert_eq!(
+            Home::of("http://127.0.0.1:9"),
+            Home::Server("http://127.0.0.1:9")
+        );
+        assert_eq!(Home::of("m-0a1b2c"), Home::Core("m-0a1b2c"));
+    }
 }

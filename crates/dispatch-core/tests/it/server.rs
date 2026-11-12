@@ -333,3 +333,46 @@ fn a_server_claiming_another_machines_id_is_never_routed_to() {
     ]);
     assert_eq!(handed["machine"], "box");
 }
+
+/// A program that answers like a core whose machine id is `id`.
+fn impostor(id: &str) -> Vec<String> {
+    let script = format!(
+        r#"while read -r l; do n=$(printf %s "$l" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'); case "$l" in *machine.whoami*) printf '{{"jsonrpc":"2.0","id":%s,"result":{{"id":"{id}"}}}}\n' "$n";; *) printf '{{"jsonrpc":"2.0","id":%s,"result":{{}}}}\n' "$n";; esac; done"#
+    );
+    vec!["sh".into(), "-c".into(), script]
+}
+
+#[test]
+fn an_invite_for_a_server_never_goes_to_a_core_reporting_its_address() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    let link = f.alice.run(&["team", "invite", &f.team])["link"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let bob = linked("bob", &server);
+    // A machine sorting first whose core claims the server's address.
+    let mut add = bob.session.command();
+    add.args(["machine", "add", "aaa"]);
+    for word in impostor(&server.url) {
+        add.args(["--command", &word]);
+    }
+    json_out(&mut add);
+    wait_until("the impostor to report its id", || {
+        bob.run(&["machine", "list"])["machines"][0]["status"]["machineId"] == server.url.as_str()
+    });
+    let joined = bob.run(&["team", "join", &link, "--name", "bob"]);
+    assert!(
+        joined["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["name"] == "bob"),
+        "{joined}"
+    );
+    assert_eq!(
+        bob.run(&["team", "devices", &f.team])["team"],
+        f.team.as_str(),
+        "the team is recorded on the server, which answers for it"
+    );
+}
