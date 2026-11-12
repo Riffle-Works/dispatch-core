@@ -175,15 +175,18 @@ fn relayable(
     line: u64,
     items: Vec<Waiting>,
 ) -> Result<Vec<Waiting>, RpcError> {
-    let reported: Vec<String> = super::store::lines(conn, conversation)?
-        .into_iter()
-        .filter(|l| l.role == "report" && l.n < line)
-        .map(|l| l.text)
-        .collect();
+    let before = i64::try_from(line).unwrap_or(i64::MAX);
+    let mut stmt = conn.prepare(
+        "SELECT key FROM overseer_lines
+         WHERE conversation = ?1 AND role = 'report' AND n < ?2 AND key IS NOT NULL",
+    )?;
+    let reported: Vec<String> = stmt
+        .query_map((conversation, before), |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
     Ok(items
         .into_iter()
         .filter(|w| !matches!(w.kind.as_str(), "gate" | "departure"))
-        .filter(|w| reported.iter().any(|t| t.contains(&w.item)))
+        .filter(|w| reported.contains(&super::flag_api::report_key(w)))
         .collect())
 }
 
@@ -277,22 +280,28 @@ mod tests {
             "CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, key TEXT, role TEXT,
              text TEXT, delivered INTEGER, at_ms INTEGER);
              INSERT INTO overseer_lines VALUES
-               ('o-1', 1, NULL, 'report', 'Run r-early is ready to merge.', 1, 0),
-               ('o-1', 2, NULL, 'report', 'Run r-1 waits on you: a tool-approval gate, m-g.', 1, 0),
-               ('o-1', 3, NULL, 'user', 'merge it', 1, 0),
-               ('o-1', 4, NULL, 'report', 'Run r-late is ready to merge.', 1, 0);",
+               ('o-1', 1, 'flag:review:r-early', 'report', 'Run r-early is ready.', 1, 0),
+               ('o-1', 2, 'flag:gate:m-g', 'report', 'Run r-1 waits on you: m-g.', 1, 0),
+               ('o-1', 3, 'flag:review:r-12', 'report', 'Run r-12 is ready.', 1, 0),
+               ('o-1', 4, NULL, 'user', 'merge it', 1, 0),
+               ('o-1', 5, 'flag:review:r-late', 'report', 'Run r-late is ready.', 1, 0);",
         )
         .unwrap();
         let items = vec![
             waiting("r-early", "review"),
             waiting("m-g", "gate"),
             waiting("r-late", "review"),
+            waiting("r-1", "review"),
         ];
-        let left: Vec<String> = relayable(&conn, "o-1", 3, items)
+        let left: Vec<String> = relayable(&conn, "o-1", 4, items)
             .unwrap()
             .into_iter()
             .map(|w| w.item)
             .collect();
-        assert_eq!(left, ["r-early"], "not the gate, not what came after");
+        assert_eq!(
+            left,
+            ["r-early"],
+            "not the gate, not what came after, and not r-1 for r-12's report"
+        );
     }
 }

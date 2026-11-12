@@ -182,11 +182,18 @@ pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
                 [flag::key(item)],
             )?;
             if let Some(c) = &open {
-                say(w, &c.id, None, "report", &item.todo, false)?;
+                let key = report_key(item);
+                say(w, &c.id, Some(&key), "report", &item.todo, false)?;
                 wake::pending(w.conn(), &c.id, now)?;
             }
             w.emit("overseer.flagged", &FlaggedEvent { item: item.clone() })?;
         }
         Ok(plan.reports)
     })
+}
+
+/// The key a flag's report line carries in the conversation, so an answer
+/// can be matched to exactly what was reported, never by reading its words.
+pub fn report_key(item: &super::flag::Waiting) -> String {
+    format!("flag:{}", super::flag::key(item))
 }
