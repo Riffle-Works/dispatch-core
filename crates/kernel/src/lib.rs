@@ -8,6 +8,7 @@ pub mod methods;
 pub mod rpc;
 pub mod schema;
 pub mod store;
+pub mod ws;
 
 pub use kernel::{CoreInfo, Kernel, Write};
 

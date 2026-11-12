@@ -83,6 +83,17 @@ impl Drop for Connection {
     }
 }
 
+impl Connection {
+    /// Answer a message that is not even text with a parse error.
+    pub async fn refuse_unreadable(&mut self) -> bool {
+        let error = crate::rpc::RpcError::new(crate::rpc::ErrorKind::Parse, "not UTF-8 text");
+        self.out
+            .send(crate::rpc::response_err(None, &error).to_string())
+            .await
+            .is_ok()
+    }
+}
+
 /// Plain line mode: `project.list` or `project.add {"path":"."}` typed by
 /// hand becomes a full request numbered `n`.
 pub fn expand_plain(line: &str, n: i64) -> String {

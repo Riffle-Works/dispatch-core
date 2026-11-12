@@ -16,6 +16,8 @@ serde = { version = "1", features = ["derive"] }
 schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
 tempfile = "3"
+tokio-tungstenite = "0.30"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "signal"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
