@@ -28,6 +28,7 @@ pub mod prompt;
 pub mod protocol;
 pub mod review;
 mod runtime;
+pub mod scope;
 pub mod start;
 pub mod store;
 pub mod text;

@@ -43,8 +43,6 @@ pub struct PromptInput {
     pub dispatch_tools: bool,
     /// The address the agent asks; a placeholder when unknown.
     pub human: Option<String>,
-    /// Who decides scope, when not `human`.
-    pub scope_decider: Option<String>,
 }
 
 /// The task's comment thread, newest that fit, oldest first.
@@ -78,18 +76,6 @@ pub fn comments_section(comments: &[PromptComment]) -> Option<String> {
     }
     parts.extend(kept);
     Some(parts.join("\n\n"))
-}
-
-fn scope_ask(human: &str, decider: Option<&str>) -> String {
-    let scope = "kind: \"question\", blocking: true, choices: [\"grant\", \"deny\"], \
-                 data: { type: \"scope\", paths: [...], reason: \"...\" }) ";
-    match decider {
-        Some(d) if d != human => format!(
-            "To edit outside your declared writes, ask {d} first ({human} cannot grant it) \
-             with msg_send(to: [\"{d}\"], {scope}"
-        ),
-        _ => format!("To edit outside your declared writes, ask first with msg_send({scope}"),
-    }
 }
 
 /// The prompt a run opens with.
@@ -144,11 +130,12 @@ pub fn task_prompt(input: &PromptInput) -> String {
              — ask with `msg_send` (to: [\"{ask}\"], kind: \"question\", blocking: true, plus \
              choices when the answer is one of a few options); it blocks until the human \
              answers and returns their reply. Bundle everything you are unsure about into one \
-             question, and never ask what you can settle by reading the repo. {}and edit only \
-             on \"grant\". Messages for you arrive in this session; answer a question with \
-             `msg_reply`, and `inbox_read` lists anything you missed. A message to another \
-             task reaches its live run, or waits for its next one.",
-            scope_ask(ask, input.scope_decider.as_deref())
+             question, and never ask what you can settle by reading the repo. Your declared \
+             writes only tell other tasks where you may conflict when you merge: edit whatever \
+             the task needs, and the files you change are added to them. Messages for you \
+             arrive in this session; answer a question with `msg_reply`, and `inbox_read` \
+             lists anything you missed. A message to another task reaches its live run, or \
+             waits for its next one."
         ));
         sections.push(
             "Record verification evidence with the `record_evidence` MCP tool instead of \

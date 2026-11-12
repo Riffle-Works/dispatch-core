@@ -172,7 +172,8 @@ fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             "committed what the agent left uncommitted",
         )?;
     }
-    if changed_files(&run.worktree)?.is_empty() {
+    let changed = changed_files(&run.worktree)?;
+    if changed.is_empty() {
         let why = "the agent finished without changing anything".to_owned();
         cx.runner.update(cx.kernel, &run.id, |r| {
             r.state = RunState::NeedsPerson;
@@ -183,6 +184,8 @@ fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         cx.runner.poke();
         return Ok(());
     }
+    // The diff is known: what the run changed is what its task declares now.
+    let run = &crate::scope::record(cx.runner, cx.kernel, run, &changed);
     let t = task(cx.runner, cx.kernel, &run.project, &run.task)?;
     let head = crate::worktree::head(&run.worktree)?;
     let diff = merge::diff_text(&run.worktree, DIFF_CHARS)?;
@@ -193,7 +196,6 @@ fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         round: run.round,
         base: &run.worktree.base_sha,
         head: &head,
-        writes: &run.writes,
         diff: &diff,
     });
     set_prompt(cx, &run.id, prompt)?;
@@ -229,7 +231,6 @@ fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         }
     };
     let changed = changed_files(&run.worktree)?;
-    findings.extend(review::undeclared_finding(&run.writes, &changed));
     findings.extend(review::scan_destructive(
         Path::new(&run.worktree.path),
         &changed,

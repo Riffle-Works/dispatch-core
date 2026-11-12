@@ -44,15 +44,15 @@ machines (5).
 | 5   | Codex adapter   | The same for `codex app-server`                                                                                  | A fake `codex` completes a run end to end                                    |
 | 6   | One-shot agents | Presets for other agents; honest limits (no approval gate, no cost, no resume)                                   | A mode that needs a human gate is refused at dispatch for a one-shot agent   |
 | 7   | Approvals       | A tool call that needs a person parks as a gate; the answer resumes or denies it                                 | A parked call survives a core restart and is still answerable                |
-| 8   | Scope           | Declared files are enforced before a write; asking for more is a gate                                            | A write outside the task's declared files is held, not made                  |
-| 9   | Caps            | Spend and turn caps per run; the spend gate                                                                      | A run that reaches its cap stops and says why                                |
+| 8   | Scope           | Declared files are advisory: a write outside them is recorded onto the task                                      | A write outside the task's declared files proceeds, and `writes` grows       |
+| 9   | Caps            | Spend and turn caps per run, as warnings                                                                         | A run past its cap keeps going, and its task is told once                    |
 | 10  | Run log         | The run's entries as an ordered stream others can follow                                                         | A late subscriber gets the log from the start, then live                     |
 
 ### B. Judge and land the diff
 
 | #   | Step        | What it adds                                                                                         | Test that proves it                                                 |
 | --- | ----------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 11  | Review      | A separate review of the diff; findings with verdicts; undeclared-write and destructive-write checks | Today's review fixtures give the same findings                      |
+| 11  | Review      | A separate review of the diff; findings with verdicts; destructive-write checks                     | Today's review fixtures give the same findings                      |
 | 12  | Verify      | The project's verify steps run against the worktree                                                  | A failing step blocks the merge and is attached as evidence         |
 | 13  | Fix loop    | Findings go back to the agent, a bounded number of times                                             | The loop stops at its limit and hands the task to a person          |
 | 14  | Merge queue | Runs land one at a time; a conflict sends the run back                                               | Two finished runs touching one file land in order, not both at once |
@@ -121,22 +121,30 @@ are in [the decision](../decisions/agent-protocols.md).
   are open to the `session` tier: a session reads the board and comments on
   any task; it sets, appends to, claims and releases only what it holds, as
   itself or as its run. A session's changes carry its address as the actor.
-- **Scope (step 8) is enforced only for a task that declares files.** A task
-  with no `writes` holds only itself (phase 2's rule), so nothing is held for
-  scope; review's undeclared-write check reports what it changed. Codex
-  applies in-worktree edits without asking under `workspace-write`, so its
-  scope holds only where it asks.
-- **The rungs** (`policy.rung`): rung 2 grants a scope request inside the
-  worktree by itself and widens the claim; rung 3 approves tool calls; rung
-  4 merges on green. The floor (force-push, publish, repo settings, remote
-  ref deletion) asks a person at every rung and mode. A grant the board
-  refuses (another claim holds those files) is a denial that says why.
-- **Caps (step 9)** are checked by the core against what the agent reports,
-  across all of a run's sessions; Claude also gets `--max-budget-usd` and
-  `--max-turns`. Reaching one stops the run, says why on the task and frees
-  the claim. Codex reports tokens, not dollars, so only its turn cap holds.
-  **Not built:** the spend gate (asking a person to raise a cap), account
-  failover and usage limits (`accountFailover.ts`, `usage.ts`).
+- **Scope (step 8) is advisory, not enforced (changed 2026-11-12).** A
+  task's declared files never gate, deny or stop a write. A write anywhere
+  in the worktree is decided like any other call; only a write outside the
+  worktree is a `scope` gate. Each file a run writes that its declared files
+  miss is added to its claim and its task's `writes` (`runner::scope`): at
+  the hook once the call may go ahead, and from the diff before each review,
+  which catches Codex's unasked edits. Other Overseers' collision reports
+  stay true that way. The prompt no longer tells agents to ask before
+  editing outside their writes.
+- **The rungs** (`policy.rung`): rung 3 approves tool calls; rung 4 merges
+  on green. The floor (force-push, publish, repo settings, remote ref
+  deletion) asks a person at every rung and mode. Tool-call approvals in
+  `manual` mode stay: they are about the permission mode, not declared
+  files.
+- **Caps (step 9) warn; they never stop (changed 2026-11-12).** The core
+  checks `maxUsd` and `maxTurns` against what the agent reports, across all
+  of a run's sessions. Reaching one logs a keyed notice and comments on the
+  task once; the run keeps going. No agent is started with
+  `--max-budget-usd` or `--max-turns`. **Not built:** account failover and
+  usage limits (`accountFailover.ts`, `usage.ts`).
+- **A signed-out agent says so.** A run that fails because the agent CLI's
+  own sign-in expired (Codex's 401, a token it could not refresh, Claude's
+  `/login` prompt) gives a reason naming the fix: `codex logout && codex
+  login`, or `claude` then `/login`.
 - **The run log (step 10)** is `run.log`: the entries so far in the answer,
   then `run.entry` notifications, numbered by the core with no gaps; a host
   re-sending an entry after a restart is stored once (entries carry the
@@ -146,10 +154,11 @@ are in [the decision](../decisions/agent-protocols.md).
   (`dontAsk` for Claude, `read-only` and `never` for Codex), given a
   shortened port of today's rubric with the diff in the prompt (there is no
   diff-package file) and asked for findings in its final message. The
-  runner adds today's undeclared-write batch and destructive-write scan.
-  Findings are task records of kind `finding`; one blocks when it is
-  critical or says `blocks`. Not ported: risk-derived checks, dependency
-  scope, the evidence section, and "flag each undeclared file once ever".
+  runner adds today's destructive-write scan. Writing outside the declared
+  files is not a finding (it was until 2026-11-12): it never blocks ready,
+  starts a fix round or fails a run. Findings are task records of kind
+  `finding`; one blocks when it is critical or says `blocks`. Not ported:
+  risk-derived checks, dependency scope and the evidence section.
 - **Verify (step 12)** runs `verifySteps` in the worktree, stopping at the
   first failure, whose output is attached as evidence. It runs again after
   the merge queue's rebase.

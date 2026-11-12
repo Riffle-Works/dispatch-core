@@ -42,8 +42,8 @@ pub enum TalkState {
     Idle,
     /// A turn is running: the agent is answering.
     Thinking,
-    /// The Overseer reached its spend cap and thinks no more until it is
-    /// raised.
+    /// Retired: an older build held a conversation here at its spend cap.
+    /// The cap only warns now; a conversation found here thinks as `idle`.
     Capped,
     /// Over: no more turns.
     Ended,

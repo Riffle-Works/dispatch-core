@@ -4520,7 +4520,7 @@
                         "const": "manual"
                       },
                       {
-                        "description": "Edits inside the declared files are allowed; other asks go to a person.",
+                        "description": "Edits in the worktree are allowed; other asks go to a person.",
                         "type": "string",
                         "const": "acceptEdits"
                       },
@@ -4685,7 +4685,7 @@
                     "minimum": 0
                   },
                   "caps": {
-                    "description": "Spend and turn caps for one run, across all its rounds.",
+                    "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going.",
                     "type": "object",
                     "properties": {
                       "maxUsd": {
@@ -4706,7 +4706,7 @@
                     }
                   },
                   "writes": {
-                    "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none.",
+                    "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -5644,7 +5644,7 @@
               {
                 "type": "string",
                 "const": "scope",
-                "description": "Writing outside the declared files: `paths` and `reason`."
+                "description": "Writing outside the run's worktree: `paths` and `reason`. A task's\ndeclared files never raise one; they are advisory."
               },
               {
                 "type": "string",
@@ -11372,8 +11372,8 @@
     },
     {
       "name": "overseer.cap",
-      "summary": "Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.",
-      "description": "Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.",
+      "summary": "Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.",
+      "description": "Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -11386,7 +11386,7 @@
               "null"
             ],
             "format": "double",
-            "description": "The most the Overseer may spend, in dollars, over every conversation;\nleft out, no cap."
+            "description": "Warn once the Overseer has spent this many dollars, over every\nconversation; left out, no warning. It never stops the Overseer."
           }
         }
       ],
@@ -11406,7 +11406,7 @@
                 "null"
               ],
               "format": "double",
-              "description": "Its cap, when its person set one."
+              "description": "Its cap, when its person set one: a warning, never a stop."
             },
             "conversations": {
               "type": "array",
@@ -11604,7 +11604,7 @@
                     {
                       "type": "string",
                       "const": "capped",
-                      "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                      "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                     },
                     {
                       "type": "string",
@@ -11771,7 +11771,7 @@
                         "const": "thinking"
                       },
                       {
-                        "description": "The Overseer reached its spend cap and thinks no more until it is\nraised.",
+                        "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`.",
                         "type": "string",
                         "const": "capped"
                       },
@@ -11884,7 +11884,7 @@
                 "null"
               ],
               "format": "double",
-              "description": "Its cap, when its person set one."
+              "description": "Its cap, when its person set one: a warning, never a stop."
             },
             "conversations": {
               "type": "array",
@@ -12045,7 +12045,7 @@
                 {
                   "type": "string",
                   "const": "capped",
-                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
                 {
                   "type": "string",
@@ -12182,7 +12182,7 @@
                 {
                   "type": "string",
                   "const": "capped",
-                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
                 {
                   "type": "string",
@@ -12390,7 +12390,7 @@
                     {
                       "type": "string",
                       "const": "capped",
-                      "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                      "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                     },
                     {
                       "type": "string",
@@ -12505,7 +12505,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -12559,7 +12559,7 @@
                   "minimum": 0
                 }
               },
-              "description": "What is left of the Overseer's spend cap."
+              "description": "What is left of the Overseer's spend cap. Information only: the\nagent is never started with a limit from it."
             },
             "model": {
               "type": [
@@ -12814,7 +12814,7 @@
                 {
                   "type": "string",
                   "const": "capped",
-                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
                 {
                   "type": "string",
@@ -12901,7 +12901,7 @@
     {
       "name": "overseer.report",
       "summary": "Report what the Overseer's agent said and spent.",
-      "description": "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own session. Answers `stop` at the spend cap.",
+      "description": "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own session. Never answers `stop` for spend: past the cap the Overseer says so once and goes on.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
@@ -12980,7 +12980,7 @@
                 "string",
                 "null"
               ],
-              "description": "Set when the turn must stop now, saying why."
+              "description": "Set when the turn must stop now, saying why. The spend cap never\nsets it: past the cap the Overseer says so once and goes on."
             }
           },
           "title": "ReportResult"
@@ -13137,7 +13137,7 @@
                 {
                   "type": "string",
                   "const": "capped",
-                  "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
                 {
                   "type": "string",
@@ -14440,7 +14440,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`hook` (before every call: only the floor and declared files) or\n`approval` (the agent asked)."
+            "description": "`hook` (before every call: only the floor and the worktree) or\n`approval` (the agent asked)."
           }
         },
         {
@@ -14571,7 +14571,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -14753,14 +14753,14 @@
                   "minimum": 0
                 }
               },
-              "description": "Spend and turn caps for one run, across all its rounds."
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
             },
             "writes": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -15120,7 +15120,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -15302,14 +15302,14 @@
                   "minimum": 0
                 }
               },
-              "description": "Spend and turn caps for one run, across all its rounds."
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
             },
             "writes": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -15663,7 +15663,7 @@
                     {
                       "type": "string",
                       "const": "acceptEdits",
-                      "description": "Edits inside the declared files are allowed; other asks go to a person."
+                      "description": "Edits in the worktree are allowed; other asks go to a person."
                     },
                     {
                       "type": "string",
@@ -15845,14 +15845,14 @@
                       "minimum": 0
                     }
                   },
-                  "description": "Spend and turn caps for one run, across all its rounds."
+                  "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
                 },
                 "writes": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
-                  "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                  "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
                 },
                 "reason": {
                   "type": [
@@ -16194,7 +16194,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -16249,7 +16249,7 @@
                   "minimum": 0
                 }
               },
-              "description": "What is left of the run's caps for this phase."
+              "description": "What is left of the run's caps for this phase. Information only:\nno agent is started with a limit from it."
             }
           },
           "required": [
@@ -16339,7 +16339,7 @@
                         "const": "manual"
                       },
                       {
-                        "description": "Edits inside the declared files are allowed; other asks go to a person.",
+                        "description": "Edits in the worktree are allowed; other asks go to a person.",
                         "type": "string",
                         "const": "acceptEdits"
                       },
@@ -16504,7 +16504,7 @@
                     "minimum": 0
                   },
                   "caps": {
-                    "description": "Spend and turn caps for one run, across all its rounds.",
+                    "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going.",
                     "type": "object",
                     "properties": {
                       "maxUsd": {
@@ -16525,7 +16525,7 @@
                     }
                   },
                   "writes": {
-                    "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none.",
+                    "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict.",
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -16997,7 +16997,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -17179,14 +17179,14 @@
                   "minimum": 0
                 }
               },
-              "description": "Spend and turn caps for one run, across all its rounds."
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
             },
             "writes": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -17602,7 +17602,7 @@
                 "string",
                 "null"
               ],
-              "description": "Set when the run must stop now, saying why."
+              "description": "Set when the run must stop now, saying why. A cap never sets it:\nreaching one posts a notice and the run keeps going."
             }
           },
           "title": "ReportResult"
@@ -17669,7 +17669,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -17695,7 +17695,7 @@
               "null"
             ],
             "format": "double",
-            "description": "Stop the run once it has spent this many dollars."
+            "description": "Warn once the run has spent this many dollars: a notice on the task,\nonce. The run keeps going."
           }
         },
         {
@@ -17708,7 +17708,7 @@
             ],
             "format": "uint32",
             "minimum": 0,
-            "description": "Stop the run after this many agent turns."
+            "description": "Warn once the run has taken this many agent turns: a notice on the\ntask, once. The run keeps going."
           }
         },
         {
@@ -17786,7 +17786,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -17968,14 +17968,14 @@
                   "minimum": 0
                 }
               },
-              "description": "Spend and turn caps for one run, across all its rounds."
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
             },
             "writes": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -18335,7 +18335,7 @@
                 {
                   "type": "string",
                   "const": "acceptEdits",
-                  "description": "Edits inside the declared files are allowed; other asks go to a person."
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
                 },
                 {
                   "type": "string",
@@ -18517,14 +18517,14 @@
                   "minimum": 0
                 }
               },
-              "description": "Spend and turn caps for one run, across all its rounds."
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
             },
             "writes": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
             },
             "reason": {
               "type": [
@@ -21122,8 +21122,8 @@
     },
     {
       "name": "task.claim",
-      "summary": "Claim a task for a holder, declaring the paths it will change.",
-      "description": "Claim a task for a holder, declaring the paths it will change.\n\nRefused when someone else holds the task or another claim declares an overlapping path.",
+      "summary": "Claim a task for a holder, declaring the paths it expects to change.",
+      "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -21160,7 +21160,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Paths the holder will change. Refused if another claim declares an\noverlapping path. None: the claim holds only its task."
+            "description": "Paths the holder expects to change. Advisory: another claim declaring\nan overlapping path is reported in `overlaps`, never refused. None: the\nclaim holds only its task."
           }
         },
         {
@@ -21203,6 +21203,34 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
+            },
+            "overlaps": {
+              "type": "array",
+              "items": {
+                "description": "Another claim whose declared paths overlap a claim's: the two tasks may\nconflict when they merge. Information only; it never refuses a claim.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "holder": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "description": "This claim's paths that can touch a path the other declares.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "task",
+                  "holder",
+                  "paths"
+                ]
+              },
+              "description": "Other claims whose declared paths overlap this one's: those tasks may\nconflict when they merge. Information only."
             }
           },
           "required": [
@@ -21211,10 +21239,11 @@
             "actor",
             "writes",
             "sinceMs",
-            "seq"
+            "seq",
+            "overlaps"
           ],
-          "description": "Who holds a task, and which paths they declared they will write.",
-          "title": "Claim"
+          "description": "A granted claim, with the other claims its declared paths overlap.",
+          "title": "Claimed"
         }
       }
     },
@@ -25305,11 +25334,40 @@
               "seq"
             ],
             "description": "Who holds a task, and which paths they declared they will write."
+          },
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "description": "Another claim whose declared paths overlap a claim's: the two tasks may\nconflict when they merge. Information only; it never refuses a claim.",
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "holder": {
+                  "type": "string"
+                },
+                "paths": {
+                  "description": "This claim's paths that can touch a path the other declares.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "task",
+                "holder",
+                "paths"
+              ]
+            },
+            "description": "Other claims whose declared paths overlap this one's: those tasks may\nconflict when they merge. Information only."
           }
         },
         "required": [
           "project",
-          "claim"
+          "claim",
+          "overlaps"
         ],
         "title": "ClaimGrantedEvent"
       }
@@ -26366,7 +26424,7 @@
                   {
                     "type": "string",
                     "const": "capped",
-                    "description": "The Overseer reached its spend cap and thinks no more until it is\nraised."
+                    "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                   },
                   {
                     "type": "string",
@@ -26700,7 +26758,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -26882,14 +26940,14 @@
                     "minimum": 0
                   }
                 },
-                "description": "Spend and turn caps for one run, across all its rounds."
+                "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
               },
               "writes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
               },
               "reason": {
                 "type": [
@@ -27321,7 +27379,7 @@
                   {
                     "type": "string",
                     "const": "acceptEdits",
-                    "description": "Edits inside the declared files are allowed; other asks go to a person."
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
                   },
                   {
                     "type": "string",
@@ -27503,14 +27561,14 @@
                     "minimum": 0
                   }
                 },
-                "description": "Spend and turn caps for one run, across all its rounds."
+                "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
               },
               "writes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "The files the run may write: the task's declared files, plus any a\nperson granted since. Empty: the task declared none."
+                "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
               },
               "reason": {
                 "type": [

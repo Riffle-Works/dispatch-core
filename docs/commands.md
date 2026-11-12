@@ -68,7 +68,7 @@ Commands:
   dispatch-core overseer act            Ask to requeue, reassign or split a task, or start a run on it.
   dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
   dispatch-core overseer attention      What needs a person: open gates and tasks in review.
-  dispatch-core overseer cap            Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
+  dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer collisions     Open tasks that declare paths a claim already writes.
   dispatch-core overseer conversation   A conversation with the Overseer, line by line.
@@ -128,7 +128,7 @@ Commands:
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
   dispatch-core sync take               Make this core the one that syncs the project.
   dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
-  dispatch-core task claim              Claim a task for a holder, declaring the paths it will change.
+  dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
   dispatch-core task get                Show a task, with its records.
@@ -1194,10 +1194,10 @@ Calls `overseer.attention`. Add --json for the raw result.
 ```text
 Usage: dispatch-core overseer cap [--usd <number>]
 
-Cap what the Overseer may spend. At its cap it stops thinking and says so; raising the cap lets it go on.
+Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
 
 Inputs:
-  --usd            optional. The most the Overseer may spend, in dollars, over every conversation; left out, no cap.
+  --usd            optional. Warn once the Overseer has spent this many dollars, over every conversation; left out, no warning. It never stops the Overseer.
 
 Calls `overseer.cap`. Add --json for the raw result.
 ```
@@ -1393,7 +1393,7 @@ Usage: dispatch-core overseer report [--entries <array>] [--agent-session <strin
 
 Report what the Overseer's agent said and spent.
 
-Called by the Overseer's own session. Answers `stop` at the spend cap.
+Called by the Overseer's own session. Never answers `stop` for spend: past the cap the Overseer says so once and goes on.
 
 Inputs:
   --entries        optional. 
@@ -1670,7 +1670,7 @@ Allows, denies, has no opinion, or asks a person through a gate and answers `wai
 Inputs:
   --tool           required. The tool, as the agent names it (`Bash`, `Write`, `codex.fileChange`).
   --input          optional. Its input, as the agent sent it.
-  --stage          required. `hook` (before every call: only the floor and declared files) or `approval` (the agent asked).
+  --stage          required. `hook` (before every call: only the floor and the worktree) or `approval` (the agent asked).
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
 
 Calls `run.decide`. Add --json for the raw result.
@@ -1808,8 +1808,8 @@ Inputs:
   --agent          optional. `claude` (the default), `codex`, or a one-shot preset such as `gemini`.
   --program        optional. The agent's program, instead of the one on `PATH` or in the project's config.
   --mode           optional. Who answers tool calls: `manual` (the default for agents that can ask), `acceptEdits` or `bypassPermissions`.
-  --max-usd        optional. Stop the run once it has spent this many dollars.
-  --max-turns      optional. Stop the run after this many agent turns.
+  --max-usd        optional. Warn once the run has spent this many dollars: a notice on the task, once. The run keeps going.
+  --max-turns      optional. Warn once the run has taken this many agent turns: a notice on the task, once. The run keeps going.
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
 
@@ -2062,15 +2062,15 @@ Calls `task.append`. Add --json for the raw result.
 ```text
 Usage: dispatch-core task claim <id> [--project <string>] --holder <string> [--writes <array>] [--cid <string>]
 
-Claim a task for a holder, declaring the paths it will change.
+Claim a task for a holder, declaring the paths it expects to change.
 
-Refused when someone else holds the task or another claim declares an overlapping path.
+Refused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.
 
 Inputs:
   --project        optional. 
   <id>             required. 
   --holder         required. Who holds it: a session id, or a name.
-  --writes         optional. Paths the holder will change. Refused if another claim declares an overlapping path. None: the claim holds only its task.
+  --writes         optional. Paths the holder expects to change. Advisory: another claim declaring an overlapping path is reported in `overlaps`, never refused. None: the claim holds only its task.
   --cid            optional. 
 
 Calls `task.claim`. Add --json for the raw result.

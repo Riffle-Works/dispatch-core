@@ -1,10 +1,8 @@
 //! Step 11: today's review fixtures (`review.test.ts`,
 //! `destructive-markers.test.ts`) give the same findings.
 
-use runner::review::{
-    destructive_marker, parse_output, scan_destructive, undeclared_detail, undeclared_title,
-    undeclared_writes,
-};
+use runner::review::{destructive_marker, parse_output, scan_destructive};
+use runner::scope::uncovered;
 
 fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
@@ -61,47 +59,26 @@ fn destructive_scan_reads_only_the_files_it_is_given() {
 }
 
 #[test]
-fn undeclared_writes_match_todays_cases() {
+fn uncovered_writes_match_todays_cases() {
     assert_eq!(
-        undeclared_writes(
+        uncovered(
             &strings(&["packages/core/**"]),
             &strings(&["packages/core/src/a.ts", "packages/cli/src/b.ts"])
         ),
         strings(&["packages/cli/src/b.ts"])
     );
     assert_eq!(
-        undeclared_writes(&[], &strings(&["a.ts", "b.ts"])),
+        uncovered(&[], &strings(&["a.ts", "b.ts"])),
         strings(&["a.ts", "b.ts"])
     );
     assert_eq!(
-        undeclared_writes(&strings(&["src/**"]), &strings(&["src/a.ts"])),
+        uncovered(&strings(&["src/**"]), &strings(&["src/a.ts"])),
         Vec::<String>::new()
     );
     assert_eq!(
-        undeclared_writes(&[], &strings(&[".dispatch/tasks/t-1.md"])),
+        uncovered(&[], &strings(&[".dispatch/tasks/t-1.md"])),
         Vec::<String>::new(),
         "Dispatch's own bookkeeping never counts"
-    );
-}
-
-#[test]
-fn undeclared_titles_and_details_match_todays_text() {
-    assert_eq!(
-        undeclared_title(139),
-        "139 files changed outside declared writes"
-    );
-    assert_eq!(
-        undeclared_title(1),
-        "1 file changed outside declared writes"
-    );
-    assert!(!undeclared_title(3).contains(": "));
-    assert_eq!(
-        undeclared_detail(&strings(&["src/**"]), &strings(&["a.ts", "b.ts"])),
-        "Declared writes: src/**. None of them cover these 2 changed files."
-    );
-    assert_eq!(
-        undeclared_detail(&[], &strings(&["a.ts"])),
-        "Declared writes: none. None of them cover this 1 changed file."
     );
 }
 

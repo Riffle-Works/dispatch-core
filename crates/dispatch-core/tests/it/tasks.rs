@@ -371,3 +371,88 @@ fn import_reads_task_files_too() {
     assert_eq!(task["fields"]["external"], "linear:28de");
     assert_eq!(task["fields"]["body"], "## Description\n\nHi.\n");
 }
+
+#[test]
+fn overlapping_claims_are_both_granted_and_the_overlap_stays_visible() {
+    let session = Session::new();
+    let folder = project(&session, "overlap");
+    let f = folder.path();
+    let mut ids = Vec::new();
+    for title in ["a", "b"] {
+        let task = in_folder(
+            &session,
+            f,
+            &["task", "create", title, "--writes", "src/team/**"],
+        );
+        ids.push(task["task"]["id"].as_str().unwrap().to_owned());
+    }
+    let first = in_folder(
+        &session,
+        f,
+        &[
+            "task",
+            "claim",
+            &ids[0],
+            "--holder",
+            "s1",
+            "--writes",
+            "src/team/**",
+        ],
+    );
+    assert_eq!(first["overlaps"], json!([]));
+    let second = in_folder(
+        &session,
+        f,
+        &[
+            "task",
+            "claim",
+            &ids[1],
+            "--holder",
+            "s2",
+            "--writes",
+            "src/team/routes.ts",
+        ],
+    );
+    assert_eq!(second["holder"], "s2", "the overlapping claim is granted");
+    assert_eq!(
+        second["overlaps"],
+        json!([{ "task": ids[0], "holder": "s1", "paths": ["src/team/routes.ts"] }])
+    );
+    let items = session.run_json(&["call", "overseer.collisions"])["items"].clone();
+    let named: Vec<&str> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["task"].as_str())
+        .collect();
+    assert!(
+        named.contains(&ids[0].as_str()) && named.contains(&ids[1].as_str()),
+        "each Overseer sees the other task may conflict: {items}"
+    );
+}
+
+#[test]
+fn an_array_flag_takes_a_json_array_or_one_value_per_flag() {
+    let session = Session::new();
+    let folder = project(&session, "flags");
+    let f = folder.path();
+    let writes = |args: &[&str]| {
+        let mut all = vec!["task", "create", "t"];
+        all.extend_from_slice(args);
+        in_folder(&session, f, &all)["task"]["fields"]["writes"].clone()
+    };
+    assert_eq!(
+        writes(&["--writes", r#"["NOTES.md","src/**"]"#]),
+        json!(["NOTES.md", "src/**"])
+    );
+    assert_eq!(writes(&[r#"--writes=["NOTES.md"]"#]), json!(["NOTES.md"]));
+    assert_eq!(
+        writes(&["--writes", "a.md", "--writes", "b.md"]),
+        json!(["a.md", "b.md"])
+    );
+    assert_eq!(
+        writes(&["--writes", "[id].md"]),
+        json!(["[id].md"]),
+        "a word that is not a JSON array is one path"
+    );
+}

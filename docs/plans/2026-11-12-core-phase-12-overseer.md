@@ -47,7 +47,7 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 | 8   | Naming the lead  | The server picks one connected, willing core by the team's order of preference                     | With the preferred core connected, it is the lead                         |
 | 9   | Handover         | A silent lead is replaced within two minutes                                                       | The spec's example: the lead drops and the next core takes over           |
 | 10  | Refusing others  | The rules refuse a team-wide action from a core that was not the lead at that point                | A core that acts after losing the lead is refused, and it is told why     |
-| 11  | Cost             | What the Overseer spent, per person; a cap                                                         | An Overseer at its cap stops thinking and says so                         |
+| 11  | Cost             | What the Overseer spent, per person; a cap that warns                                              | An Overseer past its cap says so once and keeps thinking                  |
 
 ## What was built
 
@@ -85,7 +85,7 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   last 12 lines, and the grants made in that conversation end (a grant takes
   an optional `conversation`; ending a conversation ends them too). Its own
   tool calls go to `overseer.decide`: the runner's policy as a manual-mode
-  run with no declared files, except an exact list of read tools and
+  run, except an exact list of read tools and
   `overseer_act`, allowed outright. Tests: `tests/it/overseer/talk.rs`,
   `reach.rs`.
 - **The Overseer's role.** The kernel gained `Access::Overseer`: the operator
@@ -118,10 +118,16 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   no lead, or another lead, refuses them and the Overseer is told why.
   Test: `tests/it/overseer/actions.rs`.
 - **Step 11, cost** (`cost.rs`): `overseer.cost` (per conversation and in
-  all; the core has one person) and `overseer.cap`. At the cap a turn is
-  stopped, the conversation is `capped` and says so, and nothing is said to
-  the agent until the cap is raised. The agent is also started with what is
-  left as `--max-budget-usd`. Test: `tests/it/overseer/talk.rs`.
+  all; the core has one person) and `overseer.cap`. The cap warns; it never
+  stops (changed 2026-11-12). Past it, the conversation gets one notice
+  (once per cap value) and the Overseer keeps thinking; no turn is stopped
+  and the agent is started with no `--max-budget-usd`. The `capped` state is
+  retired: a conversation an older build left in it thinks as `idle`.
+  Test: `tests/it/overseer/talk.rs`.
+- **Open gates** (`overseer.attention`) are blocking questions with no
+  `answer` message replying to them, as `gate.get` reads it
+  (`messages::store::open_questions`). It used to test the question's own
+  `choice`, which an answer never sets, so answered gates stayed listed.
 - **Steps 8 and 9, the server names the lead; handover**
   (`links/lead.rs`, `links/line.rs`, `methods/overseer/leads.rs`; the
   server's `lead.rs`). The server only advises: each core tells it, per key

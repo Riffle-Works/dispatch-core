@@ -1,7 +1,9 @@
 //! Review: a separate agent reads the diff and reports findings, and the
 //! runner adds its own checks. Ported from today's `orchestrator/review.ts`:
-//! the output format and its parser, the undeclared-write batch and the
-//! destructive-write markers, with today's fixtures as the tests.
+//! the output format and its parser and the destructive-write markers, with
+//! today's fixtures as the tests. Writing outside the task's declared files
+//! is never a finding: declared files are advisory, and what a run wrote is
+//! recorded onto its task instead (`scope`).
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -112,55 +114,6 @@ pub fn scan_destructive(root: &Path, files: &[String]) -> Vec<Finding> {
         .collect()
 }
 
-/// Changed files no declared write covers. `.dispatch/` is Dispatch's own
-/// bookkeeping and never counts.
-pub fn undeclared_writes(writes: &[String], changed: &[String]) -> Vec<String> {
-    changed
-        .iter()
-        .filter(|f| !f.starts_with(".dispatch/") && !crate::policy::covered(writes, f))
-        .cloned()
-        .collect()
-}
-
-pub fn undeclared_title(count: usize) -> String {
-    format!(
-        "{count} file{} changed outside declared writes",
-        if count == 1 { "" } else { "s" }
-    )
-}
-
-pub fn undeclared_detail(writes: &[String], files: &[String]) -> String {
-    let declared = if writes.is_empty() {
-        "none".to_owned()
-    } else {
-        writes.join(", ")
-    };
-    let noun = if files.len() == 1 {
-        "this 1 changed file".to_owned()
-    } else {
-        format!("these {} changed files", files.len())
-    };
-    format!("Declared writes: {declared}. None of them cover {noun}.")
-}
-
-/// The batched undeclared-write finding, when any file is undeclared.
-pub fn undeclared_finding(writes: &[String], changed: &[String]) -> Option<Finding> {
-    let files = undeclared_writes(writes, changed);
-    if files.is_empty() {
-        return None;
-    }
-    Some(Finding {
-        severity: "minor".into(),
-        title: undeclared_title(files.len()),
-        detail: undeclared_detail(writes, &files),
-        file: None,
-        line: None,
-        recommendation: None,
-        files,
-        raised_by: "none".into(),
-    })
-}
-
 static FENCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"```(?:json)?\s*\n([\s\S]*?)```").expect("compiles"));
 
@@ -245,7 +198,6 @@ pub struct ReviewInput<'a> {
     pub round: u32,
     pub base: &'a str,
     pub head: &'a str,
-    pub writes: &'a [String],
     /// `git log`, `--stat` and the diff, cut to a size a prompt can carry.
     pub diff: &'a str,
 }
@@ -254,11 +206,6 @@ pub struct ReviewInput<'a> {
 /// diff is in the prompt (there is no diff-package file yet), and the
 /// findings come back in the final message.
 pub fn prompt(r: &ReviewInput<'_>) -> String {
-    let writes = if r.writes.is_empty() {
-        "none declared".to_owned()
-    } else {
-        r.writes.join(", ")
-    };
     [
         format!("# Adversarial review — {}: {}", r.task_id, inline(r.title)),
         format!(
@@ -280,11 +227,8 @@ pub fn prompt(r: &ReviewInput<'_>) -> String {
              requirement and acceptance criterion, decide whether the diff actually satisfies it.",
             fenced("task body", r.body.trim())
         ),
-        format!(
-            "## Quality\n- Error handling, edge cases, and tests that verify real behaviour.\n- \
-             Declared writes for this task: {writes}. Treat any changed file no declared path \
-             covers as unreviewed surface."
-        ),
+        "## Quality\n- Error handling, edge cases, and tests that verify real behaviour."
+            .to_owned(),
         format!("## The diff\n\n{}", fenced("diff", r.diff)),
         "## Output\nEnd your final message with one fenced ```json block holding \
          {\"findings\": [{\"severity\": \"critical\" | \"important\" | \"minor\", \"title\": \

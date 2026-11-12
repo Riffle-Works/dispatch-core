@@ -25,7 +25,8 @@ use crate::validate::Draft;
 pub enum GateType {
     /// A tool call that needs approval: `tool` and `input`.
     ToolApproval,
-    /// Writing outside the declared files: `paths` and `reason`.
+    /// Writing outside the run's worktree: `paths` and `reason`. A task's
+    /// declared files never raise one; they are advisory.
     Scope,
     /// Waking a session: `target` and `message`.
     Wake,

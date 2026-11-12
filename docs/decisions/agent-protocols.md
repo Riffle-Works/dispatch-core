@@ -23,8 +23,8 @@ run against a real model proves nothing a fake does not.
 | Approval at a tool call | **`--permission-prompt-tool mcp__<server>__<tool>`**: an MCP tool answers `{"behavior":"allow"}` or `{"behavior":"deny","message":…}` as one text block | Server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`; answer `{decision: accept \| acceptForSession \| decline \| cancel}` |
 | Hooks                   | `--settings` JSON with `hooks.PreToolUse` command hooks; the hook prints `hookSpecificOutput.permissionDecision` (`allow`/`deny`/`ask`)         | None the runner uses. The approval requests are the only place it can intervene.                                     |
 | Cost                    | `result.total_cost_usd` (a client-side estimate)                                                                                               | None in dollars. `thread/tokenUsage/updated` gives tokens; dollars need a price table.                               |
-| Turns                   | `result.num_turns`; `--max-turns` caps it                                                                                                      | None; the runner counts `turn/completed`.                                                                             |
-| Spend cap               | `--max-budget-usd`                                                                                                                             | None; the runner enforces it from tokens.                                                                             |
+| Turns                   | `result.num_turns`; `--max-turns` caps it (unused: caps only warn)                                                                             | None; the runner counts `turn/completed`.                                                                             |
+| Spend cap               | `--max-budget-usd` (unused: caps only warn)                                                                                                    | None; the runner warns from what is reported.                                                                         |
 | Resume                  | `--resume <session_id>` (from `system/init` or `result`)                                                                                       | `thread/resume {threadId}`                                                                                            |
 | Stop                    | close stdin, or SIGINT to end the turn (SIGTERM leaves it unfinished)                                                                          | `turn/interrupt {threadId, turnId}`                                                                                   |
 
@@ -38,10 +38,12 @@ run against a real model proves nothing a fake does not.
    (`dispatch-core mcp`, which the run starts with `--mcp-config` and the
    run's session token). Since 2.1.302 a `-p` run starts in Manual mode, so
    every call that needs approval reaches that tool.
-2. **Declared files and the floor are enforced in a `PreToolUse` command
+2. **The floor and the worktree are enforced in a `PreToolUse` command
    hook** (`dispatch-core run hook`), passed with `--settings`, because a
    hook sees every tool call, including ones an allow rule or a permission
    mode would never send to the prompt tool (what `floorHook.ts` found).
+   Declared files are advisory (since 2026-11-12): the hook records a write
+   they miss onto the task, and never holds it.
 3. **One decision method in the core, `run.decide`**, answers the prompt
    tool, the hook and Codex's approval requests alike: allow, deny, or a gate
    it has asked on the run's behalf, which the caller then waits on with
@@ -53,11 +55,11 @@ run against a real model proves nothing a fake does not.
    prints a readable transcript and the status signal to the terminal, and
    reports entries, cost, turns and the agent's session id to the core as the
    run's session.
-5. **Codex scope is enforced only where Codex asks.** Under `workspace-write`
+5. **Codex's writes are recorded from the diff.** Under `workspace-write`
    Codex applies edits inside the worktree without asking, so a write outside
-   the declared files is caught by review's undeclared-write check, not held
-   before it is made. The fake asks for every file change, so the code path is
-   tested; whether real Codex asks is a live check.
+   the declared files is added to the task's `writes` when the run's diff is
+   known, before review. Declared files are advisory: nothing is held for
+   them.
 
 ## What needs a live check by Wyat (costs money)
 

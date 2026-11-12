@@ -94,7 +94,7 @@ fn a_one_shot_agent_runs_but_refuses_a_mode_that_needs_a_person() {
 }
 
 #[test]
-fn a_run_that_reaches_its_spend_cap_stops_and_says_why() {
+fn a_run_past_its_spend_cap_keeps_going_and_the_task_is_told_once() {
     let repo = Repo::new("");
     let task = repo.task("Add a file", &["src/**"]);
     let id = repo.start(
@@ -103,15 +103,38 @@ fn a_run_that_reaches_its_spend_cap_stops_and_says_why() {
         &work(),
         &json!({ "mode": "bypassPermissions", "maxUsd": 0.1 }),
     );
-    let run = repo.wait_state(&id, "stopped");
+    // Its work and its review both report spend past the cap.
+    let run = repo.wait_state(&id, "ready");
+    check_worked(&repo, &run);
+    assert!(run["reason"].is_null(), "{run}");
+    let said: Vec<String> = repo.task_view(&task)["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["entry"].to_string())
+        .filter(|e| e.contains("spend warning"))
+        .collect();
+    assert_eq!(said.len(), 1, "one notice: {said:?}");
+    assert!(said[0].contains("$0.25, past its $0.10"), "{}", said[0]);
+}
+
+#[test]
+fn a_run_whose_agent_is_signed_out_says_to_sign_it_in_again() {
+    let repo = Repo::new("");
+    let task = repo.task("Add a file", &["src/**"]);
+    let script = json!({ "fail": "workspace routing discovery unauthorized (401)", "work": [] });
+    let id = repo.start(
+        &task,
+        "codex",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let run = repo.wait_state(&id, "failed");
     let why = run["reason"].as_str().unwrap();
     assert!(
-        why.contains("spend cap") && why.contains("$0.25 of $0.10"),
+        why.contains("needs signing in again") && why.contains("codex logout && codex login"),
         "{why}"
     );
-    let task = repo.task_view(&task);
-    let said = task["records"].to_string();
-    assert!(said.contains("spend cap"), "the task says why: {said}");
 }
 
 #[test]

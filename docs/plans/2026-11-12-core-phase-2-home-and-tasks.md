@@ -49,7 +49,7 @@ claim's holder is whatever the caller names.
 | 4   | Rules: tasks     | Create, set (per field, against the rev the caller last saw), append, remove with a tombstone             | The 19 cases in `packages/hub/test/hub.test.ts`, ported                               |
 | 5   | Determinism      | A check that replays a project's log from nothing                                                         | Replaying any recorded log reproduces the stored state exactly                        |
 | 6   | Methods          | `task.create`, `get`, `list` (with filters), `set`, `comment`, `remove`                                   | The CLI can create, edit, list and remove a task in a scratch project                 |
-| 7   | Claims           | Claim and release; refusal when held or when declared paths overlap                                       | Path overlap matches `packages/core/src/conflicts.ts`, including `dir/**` and escapes |
+| 7   | Claims           | Claim and release; refusal when held; overlapping declared paths reported, never refused                  | Path overlap matches `packages/core/src/conflicts.ts`, including `dir/**` and escapes |
 | 8   | Events           | `task.created`, `changed`, `appended`, `removed`, `claim.granted`, `claim.released`, with the apply table | A subscriber that only applies events ends with the same board as a fresh snapshot    |
 | 9   | Records          | Comments, findings, ledger entries and evidence as appends on a task                                      | Each kind round-trips and keeps its order                                             |
 | 10  | What to work on  | `task.next`: ready, unblocked, unclaimed, ordered by priority                                             | Matches `packages/core/src/scoring.ts` and `graph.ts` on a fixture board              |
@@ -95,3 +95,13 @@ claim's holder is whatever the caller names.
   task, and 169 evidence rows, in 2.6 s on a debug build.
 - The CLI fills `--project` from the working directory (`cli_fills` on the
   method), so `dispatch-core task list` inside a project folder just works.
+  An array flag takes one value per flag (`--writes a --writes b`) or one
+  JSON array (`--writes '["a","b"]'`).
+- **Changed since (2026-11-12): declared paths are advisory.** Step 7's
+  overlap refusal is gone. A claim is refused only when someone else holds
+  the task; one whose paths overlap another claim's is granted, and the
+  overlap rides on `claim.granted` and `task.claim`'s result as `overlaps`
+  and stays in `overseer.collisions`. Declared paths only tell other
+  Overseers which tasks may conflict when they merge. `Refusal::Overlap` is
+  retired but kept so acks stored by older builds still read; home's rules
+  are version 2, since an old overlapping claim now applies differently.

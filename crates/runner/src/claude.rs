@@ -1,11 +1,11 @@
 //! Claude Code in its protocol mode: `claude -p` with stream-json in and
 //! out, approvals through Dispatch's MCP as the permission prompt tool, and
-//! a `PreToolUse` hook that holds writes outside the declared files and
+//! a `PreToolUse` hook that holds writes outside the run's worktree and
 //! anything the floor covers. See `docs/decisions/agent-protocols.md`.
 
 use serde_json::{Value, json};
 
-use crate::model::{Caps, Mode};
+use crate::model::Mode;
 use crate::protocol::{Out, brief};
 
 /// The MCP tool Claude Code asks for permission: `approve` on the server the
@@ -22,8 +22,6 @@ pub struct Start<'a> {
     pub exe: &'a str,
     pub mode: Mode,
     pub resume: Option<&'a str>,
-    /// What is left of the run's caps for this phase.
-    pub caps: Caps,
     pub model: Option<&'a str>,
     /// A review phase: read-only, nothing that would prompt is allowed.
     pub review: bool,
@@ -73,12 +71,6 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     argv.extend(["--settings".into(), settings.to_string()]);
     if let Some(id) = s.resume {
         argv.extend(["--resume".into(), id.to_owned()]);
-    }
-    if let Some(turns) = s.caps.max_turns {
-        argv.extend(["--max-turns".into(), turns.to_string()]);
-    }
-    if let Some(usd) = s.caps.max_usd {
-        argv.extend(["--max-budget-usd".into(), format!("{usd:.4}")]);
     }
     if let Some(model) = s.model {
         argv.extend(["--model".into(), model.to_owned()]);
@@ -274,21 +266,21 @@ mod tests {
     }
 
     #[test]
-    fn the_argv_wires_the_prompt_tool_hook_and_caps() {
+    fn the_argv_wires_the_prompt_tool_and_hook_and_no_limits() {
         let a = argv(&Start {
             program: "claude",
             exe: "/bin/dc",
             mode: Mode::Manual,
             resume: Some("s-1"),
-            caps: Caps {
-                max_usd: Some(1.5),
-                max_turns: Some(7),
-            },
             model: None,
             review: false,
         });
         let has = |w: &str| a.iter().any(|x| x == w);
-        assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1") && has("7") && has("1.5000"));
+        assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1"));
+        assert!(
+            !has("--max-turns") && !has("--max-budget-usd"),
+            "caps only warn: Claude is never told to stop at one"
+        );
         let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
         assert!(settings.contains("'/bin/dc' run-hook"), "{settings}");
     }

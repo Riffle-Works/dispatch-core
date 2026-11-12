@@ -170,17 +170,18 @@ fn bypass() -> Value {
 #[test]
 fn two_finished_runs_touching_one_file_land_in_order() {
     let repo = Repo::new("");
-    // A task that declares README.md holds it: a second may not claim it.
+    // Declared files are advisory: two tasks that both declare README.md
+    // both start, and the overlap is shown, not refused.
     let held = repo.task("Holds the readme", &["README.md"]);
     let other = repo.task("Wants the readme", &["README.md"]);
     let h = repo.start(&held, "claude", &edit_line(1, "TWO"), &bypass());
-    let err = repo.refused(
-        "run.start",
-        &json!({ "project": "p", "task": other, "program": super::FAKE }),
-    );
-    assert!(err.contains("declares paths you would write"), "{err}");
-    repo.call("run.stop", &json!({ "run": h }));
-    repo.wait_state(&h, "stopped");
+    let o = repo.start(&other, "claude", &edit_line(1, "TWO"), &bypass());
+    let collisions = repo.call("overseer.collisions", &json!({}))["items"].to_string();
+    assert!(collisions.contains(&other), "{collisions}");
+    for run in [&h, &o] {
+        repo.call("run.stop", &json!({ "run": run }));
+        repo.wait_state(run, "stopped");
+    }
 
     // Tasks that declare nothing hold only themselves, so both run; they
     // land one at a time, the second rebased onto the first.
@@ -206,10 +207,15 @@ fn two_finished_runs_touching_one_file_land_in_order() {
     );
     let landed_a = repo.log_text(&a);
     assert!(landed_a.contains("[merge] landed"), "{landed_a}");
-    let findings = repo.task_view(&t1)["records"].to_string();
+    assert_eq!(
+        repo.task_view(&t1)["fields"]["writes"],
+        json!(["README.md"]),
+        "a task that declared nothing declares what it wrote"
+    );
+    let records = repo.task_view(&t1)["records"].to_string();
     assert!(
-        findings.contains("1 file changed outside declared writes"),
-        "{findings}"
+        !records.contains("outside declared writes"),
+        "writing undeclared files is never a finding: {records}"
     );
 }
 

@@ -78,7 +78,7 @@ phases add rows, never a second mechanism.
 | --- | --- | --- |
 | `board.reset` | `project` | Drop every task and claim of `project`, then subscribe again for a fresh snapshot. |
 | `channel.changed` | `channel` | Replace the channel whose `name` matches with `channel`, or append it. |
-| `claim.granted` | `project`, `claim` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
+| `claim.granted` | `project`, `claim`, `overlaps` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
 | `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
 | `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |

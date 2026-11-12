@@ -64,6 +64,36 @@ pub struct Claim {
     pub seq: u64,
 }
 
+/// Another claim whose declared paths overlap a claim's: the two tasks may
+/// conflict when they merge. Information only; it never refuses a claim.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaimOverlap {
+    pub task: String,
+    pub holder: String,
+    /// This claim's paths that can touch a path the other declares.
+    pub paths: Vec<String>,
+}
+
+impl Board {
+    /// The other claims `writes` overlaps, in task order. Declared paths are
+    /// advisory: this is how overlap is shown, never a reason to refuse.
+    pub fn overlaps(&self, task: &str, writes: &[String]) -> Vec<ClaimOverlap> {
+        self.claims
+            .values()
+            .filter(|c| c.task != task)
+            .filter_map(|other| {
+                let paths = overlapping(writes, &other.writes);
+                (!paths.is_empty()).then(|| ClaimOverlap {
+                    task: other.task.clone(),
+                    holder: other.holder.clone(),
+                    paths,
+                })
+            })
+            .collect()
+    }
+}
+
 /// A project's whole board.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Board {
@@ -210,7 +240,8 @@ pub enum Refusal {
     Held {
         holder: Claim,
     },
-    /// Another claim declares paths this one would write.
+    /// Retired: overlapping declared paths no longer refuse a claim. Kept
+    /// so acks stored by older builds still read.
     Overlap {
         holder: Claim,
         paths: Vec<String>,
@@ -290,7 +321,12 @@ pub enum HomeEvent {
     #[serde(rename = "task.removed")]
     Removed { id: String, rev: u64 },
     #[serde(rename = "claim.granted")]
-    ClaimGranted { claim: Claim },
+    ClaimGranted {
+        claim: Claim,
+        /// Other claims whose declared paths overlap this one's.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        overlaps: Vec<ClaimOverlap>,
+    },
     #[serde(rename = "claim.released")]
     ClaimReleased {
         task: String,
@@ -331,7 +367,8 @@ impl Rules for HomeRules {
     type Command = Command;
     type Ack = Ack;
     type Event = HomeEvent;
-    const VERSION: u32 = 1;
+    /// 2: overlapping declared paths no longer refuse a claim.
+    const VERSION: u32 = 2;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {
@@ -599,8 +636,8 @@ impl Step<'_> {
         applied(self.stamp.seq)
     }
 
-    // Admits a claim when nobody else holds the task and no other claim
-    // declares overlapping paths. A claim with no paths holds only its task.
+    // Admits a claim when nobody else holds the task. Overlapping declared
+    // paths are reported on the event, never refused.
     fn claim(&mut self, task: &str, holder: &str, writes: &[String]) -> Ack {
         if self.board.live(task).is_none() {
             return Self::unknown(task);
@@ -610,15 +647,6 @@ impl Step<'_> {
             return Ack::Refused(Refusal::Held {
                 holder: other.clone(),
             });
-        }
-        for other in self.board.claims.values().filter(|c| c.task != task) {
-            let paths = overlapping(writes, &other.writes);
-            if !paths.is_empty() {
-                return Ack::Refused(Refusal::Overlap {
-                    holder: other.clone(),
-                    paths,
-                });
-            }
         }
         if let Some(mine) = existing
             && mine.writes == writes
@@ -633,8 +661,10 @@ impl Step<'_> {
             since_ms: existing.map_or(self.stamp.at_ms, |c| c.since_ms),
             seq: self.stamp.seq,
         };
+        let overlaps = self.board.overlaps(task, writes);
         self.board.claims.insert(task.to_owned(), claim.clone());
-        self.events.push(HomeEvent::ClaimGranted { claim });
+        self.events
+            .push(HomeEvent::ClaimGranted { claim, overlaps });
         applied(self.stamp.seq)
     }
 

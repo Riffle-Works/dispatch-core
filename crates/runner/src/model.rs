@@ -76,7 +76,7 @@ pub enum Adapter {
 pub enum Mode {
     /// Every call the agent asks about goes to a person.
     Manual,
-    /// Edits inside the declared files are allowed; other asks go to a person.
+    /// Edits in the worktree are allowed; other asks go to a person.
     AcceptEdits,
     /// Nothing is asked, except what the floor holds (force-push, publish).
     BypassPermissions,
@@ -98,7 +98,8 @@ impl Mode {
     }
 }
 
-/// Spend and turn caps for one run, across all its rounds.
+/// Spend and turn warnings for one run, across all its rounds. Reaching
+/// one posts a notice on the task once; the run keeps going.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Caps {
@@ -133,8 +134,9 @@ pub struct Run {
     pub turns: u32,
     pub tokens: u64,
     pub caps: Caps,
-    /// The files the run may write: the task's declared files, plus any a
-    /// person granted since. Empty: the task declared none.
+    /// The files the run is expected to write: the task's declared files,
+    /// plus every file it has written since that they did not cover.
+    /// Advisory: they show other tasks where merges may conflict.
     pub writes: Vec<String>,
     /// Why the run stopped, failed or went to a person.
     pub reason: Option<String>,
@@ -192,25 +194,34 @@ impl Usages {
     }
 }
 
-/// Which cap a run has reached, if any, said for a person.
-pub fn capped(total: Usage, caps: Caps) -> Option<String> {
+/// The caps a run's spend has reached, each with a stable key (so its
+/// notice is posted once) and what to tell a person. A cap only warns:
+/// nothing stops, pauses or fails when one is reached.
+pub fn reached(total: Usage, caps: Caps) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
     if let Some(max) = caps.max_usd
         && total.cost_usd >= max
     {
-        return Some(format!(
-            "it reached its spend cap: ${:.2} of ${max:.2}",
-            total.cost_usd
+        out.push((
+            "cap-usd",
+            format!(
+                "it has spent ${:.2}, past its ${max:.2} spend warning",
+                total.cost_usd
+            ),
         ));
     }
     if let Some(max) = caps.max_turns
         && total.turns >= max
     {
-        return Some(format!(
-            "it reached its turn cap: {} of {max} turns",
-            total.turns
+        out.push((
+            "cap-turns",
+            format!(
+                "it has taken {} turns, past its {max}-turn warning",
+                total.turns
+            ),
         ));
     }
-    None
+    out
 }
 
 /// What finished, for [`advance`].

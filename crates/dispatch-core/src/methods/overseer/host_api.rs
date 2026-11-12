@@ -11,8 +11,8 @@ use runner::model::{Adapter, Caps, Mode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::live::{Live, end_turn, save, say};
-use super::store::{self, Conversation, TalkState};
+use super::live::{Live, end_turn, save, say, warn_past_cap};
+use super::store::{self, Conversation};
 use super::{cost, role};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -37,7 +37,8 @@ struct HostSpec {
     env: BTreeMap<String, String>,
     /// The agent session to pick up; none on a fresh one.
     resume: Option<String>,
-    /// What is left of the Overseer's spend cap.
+    /// What is left of the Overseer's spend cap. Information only: the
+    /// agent is never started with a limit from it.
     caps: Caps,
     model: Option<String>,
     /// Where the agent works.
@@ -71,7 +72,8 @@ struct ReportParams {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReportResult {
-    /// Set when the turn must stop now, saying why.
+    /// Set when the turn must stop now, saying why. The spend cap never
+    /// sets it: past the cap the Overseer says so once and goes on.
     stop: Option<String>,
 }
 
@@ -140,15 +142,9 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
             c.context_tokens = v;
         }
         store::save(w.conn(), &c)?;
-        let stop = cost::over_cap(cost::spent_all(w.conn())?, cap);
-        if let Some(why) = &stop {
-            end_turn(&mut c);
-            c.turns += 1;
-            c.state = TalkState::Capped;
-            say(w, &c.id, None, "notice", why, true)?;
-        }
+        warn_past_cap(w, &c.id, cap)?;
         save(w, &mut c)?;
-        Ok(ReportResult { stop })
+        Ok(ReportResult { stop: None })
     })
 }
 
@@ -196,7 +192,8 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
         method(
             "overseer.report",
             "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own \
-             session. Answers `stop` at the spend cap.",
+             session. Never answers `stop` for spend: past the cap the Overseer says so once \
+             and goes on.",
             |ctx, p: ReportParams| report(ctx, p),
         )
         .access(Access::Overseer),

@@ -42,16 +42,14 @@ fn matches_todays_prompt_for_a_task_with_a_parent_milestone() {
 }
 
 #[test]
-fn scope_goes_to_the_owner_when_the_human_cannot_grant_it() {
+fn the_prompt_never_asks_leave_to_write_outside_the_declared_files() {
     let prompt = task_prompt(&PromptInput {
         human: Some("human:bo".into()),
-        scope_decider: Some("human:wyat".into()),
         ..input()
     });
     assert!(prompt.contains("(to: [\"human:bo\"], kind: \"question\""));
-    assert!(prompt.contains(
-        "msg_send(to: [\"human:wyat\"], kind: \"question\", blocking: true, choices: [\"grant\", \"deny\"]"
-    ));
+    assert!(!prompt.contains("\"grant\""), "{prompt}");
+    assert!(prompt.contains("edit whatever the task needs"));
 }
 
 #[test]

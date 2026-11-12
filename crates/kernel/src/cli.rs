@@ -89,6 +89,28 @@ fn parse_value(param: &str, schema: &Value, raw: &str) -> Result<Value, RpcError
     }
 }
 
+/// The values one CLI word gives a param. For an array param, a word that
+/// is itself a JSON array (`--writes '["a.md","b.md"]'`) gives each of its
+/// items; any other word is one item, as one flag per value always was.
+fn parse_values(param: &str, schema: &Value, raw: &str) -> Result<Vec<Value>, RpcError> {
+    if types(schema) != ["array"] {
+        return Ok(vec![parse_value(param, schema, raw)?]);
+    }
+    let item = &schema["items"];
+    if raw.trim_start().starts_with('[')
+        && let Ok(Value::Array(items)) = serde_json::from_str::<Value>(raw)
+    {
+        return items
+            .into_iter()
+            .map(|v| match v {
+                Value::String(s) => parse_value(param, item, &s),
+                other => Ok(other),
+            })
+            .collect();
+    }
+    Ok(vec![parse_value(param, item, raw)?])
+}
+
 /// Map CLI words after the command to the method's params.
 pub fn parse_args<S: AsRef<str>>(def: &MethodDef, args: &[S]) -> Result<Value, RpcError> {
     let usage_hint = || format!("Usage: {}", usage(def, "dispatch-core"));
@@ -117,18 +139,20 @@ pub fn parse_args<S: AsRef<str>>(def: &MethodDef, args: &[S]) -> Result<Value, R
             } else {
                 schema
             };
-            let value = match inline {
-                Some(raw) => parse_value(name, item_schema, raw)?,
-                None if is_flag(item_schema) => Value::Bool(true),
+            let values = match inline {
+                Some(raw) => parse_values(name, schema, raw)?,
+                None if is_flag(item_schema) => vec![Value::Bool(true)],
                 None => {
                     let raw = words.next().ok_or_else(|| {
                         RpcError::invalid_params(format!("--{flag} needs a value"))
                             .hint(usage_hint())
                     })?;
-                    parse_value(name, item_schema, raw)?
+                    parse_values(name, schema, raw)?
                 }
             };
-            insert(&mut params, name, schema, value);
+            for value in values {
+                insert(&mut params, name, schema, value);
+            }
         } else {
             let name = positional.next().ok_or_else(|| {
                 RpcError::invalid_params(format!("unexpected argument `{word}`")).hint(usage_hint())
