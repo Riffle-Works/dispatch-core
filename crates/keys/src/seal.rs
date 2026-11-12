@@ -111,15 +111,24 @@ pub fn seal(
     })
 }
 
-/// Open a sealed change, checking first that `sender` signed it.
-pub fn open(key: &TeamKey, sealed: &Sealed, sender: &DevicePub) -> Result<Vec<u8>, KeyError> {
+/// Check that `sender` signed `sealed`, without the key: the check `open`
+/// makes first. A blind home uses it to refuse a value from a device not on
+/// the list before storing it.
+pub fn verify_sender(sealed: &Sealed, sender: &DevicePub) -> Result<(), KeyError> {
     if sender.id != sealed.header.device {
         return Err(fail("the change names another sender"));
     }
+    let nonce: [u8; 24] = unb64_array(&sealed.nonce)?;
+    let ct = unb64(&sealed.ct)?;
+    sender.verify(&signed_part(&sealed.header.aad(), &nonce, &ct), &sealed.sig)
+}
+
+/// Open a sealed change, checking first that `sender` signed it.
+pub fn open(key: &TeamKey, sealed: &Sealed, sender: &DevicePub) -> Result<Vec<u8>, KeyError> {
+    verify_sender(sealed, sender)?;
     let aad = sealed.header.aad();
     let nonce: [u8; 24] = unb64_array(&sealed.nonce)?;
     let ct = unb64(&sealed.ct)?;
-    sender.verify(&signed_part(&aad, &nonce, &ct), &sealed.sig)?;
     XChaCha20Poly1305::new(key.0.as_ref().into())
         .decrypt(
             XNonce::from_slice(&nonce),
@@ -192,6 +201,25 @@ mod tests {
             ..sealed
         };
         assert!(open(&key, &forged, &me.public("me")).is_err());
+    }
+
+    #[test]
+    fn the_sender_is_checked_without_the_key() {
+        let (key, me, other) = (
+            TeamKey::generate(),
+            DeviceKeys::generate(),
+            DeviceKeys::generate(),
+        );
+        let sealed = seal(&key, header(&me), b"x", &me).unwrap();
+        verify_sender(&sealed, &me.public("me")).unwrap();
+        assert!(verify_sender(&sealed, &other.public("other")).is_err());
+        // Another device names `me` as the sender but can only sign as itself.
+        let mut forged = seal(&key, header(&other), b"x", &other).unwrap();
+        forged.header.device = me.id();
+        assert!(verify_sender(&forged, &me.public("me")).is_err());
+        let mut moved = sealed;
+        moved.header.outer = "elsewhere".into();
+        assert!(verify_sender(&moved, &me.public("me")).is_err());
     }
 
     #[test]
