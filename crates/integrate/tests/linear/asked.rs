@@ -123,6 +123,31 @@ fn coverage_says_exactly_what_is_mirrored_and_why_the_rest_is_not() {
 }
 
 #[test]
+fn a_task_made_in_the_links_own_millisecond_is_held_back() {
+    let mut w = World::new_unlinked();
+    let link_ms = w.now();
+    w.task(
+        "t-same",
+        json!({ "created": integrate::engine::iso(link_ms) }),
+    );
+    let linking = Pass {
+        local: &mut w.board,
+        tracker: &w.tracker,
+        model: &w.model,
+        mapping: &w.mapping,
+        state: &mut w.state,
+        now_ms: link_ms,
+        person: None,
+    }
+    .run(false);
+    assert!(linking.baseline);
+    assert_eq!(w.pass(false).created_remote, 0, "linking sends nothing");
+    let tasks: Vec<_> = w.board.tasks.values().cloned().collect();
+    let c = export::coverage(&tasks, Provider::Linear, &w.state, false);
+    assert_eq!(c.unlinked[0].reason, "heldBack", "{c:?}");
+}
+
+#[test]
 fn capacity_matches_the_counts_it_was_given() {
     let counts = Counts {
         teams: vec![
