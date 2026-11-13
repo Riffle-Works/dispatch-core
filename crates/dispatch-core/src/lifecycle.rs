@@ -6,7 +6,7 @@
 //! exits, and both commands connect to the winner.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kernel::rpc::{ErrorKind, RpcError};
@@ -18,25 +18,25 @@ use crate::platform;
 /// How long a command waits for a core it started, or for one to stop.
 const WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(20);
-/// While waiting, start another core this often if none holds the lock (the
-/// first may have lost a race with a core that was shutting down).
-const RESTART_EVERY: Duration = Duration::from_millis(250);
 
 /// Connect to the session's core, starting it first if none runs.
+///
+/// The core this command started is started again only once it has exited
+/// and no core holds the lock (it lost a race with a core that was shutting
+/// down). A core still starting up has not taken the lock yet, so a free
+/// lock alone does not mean none is coming.
 pub fn connect_or_start(paths: &Paths) -> Result<Client, RpcError> {
     match Client::connect(paths) {
         Err(err) if err.kind == ErrorKind::Unavailable => {}
         connected => return connected,
     }
-    start(paths)?;
+    let mut started = start(paths)?;
     let deadline = Instant::now() + WAIT;
-    let mut last_start = Instant::now();
     loop {
         match Client::connect(paths) {
             Err(err) if err.kind == ErrorKind::Unavailable && Instant::now() < deadline => {
-                if last_start.elapsed() >= RESTART_EVERY && try_lock(paths)?.is_some() {
-                    start(paths)?;
-                    last_start = Instant::now();
+                if exited(&mut started) && try_lock(paths)?.is_some() {
+                    started = start(paths)?;
                 }
                 std::thread::sleep(POLL);
             }
@@ -55,9 +55,14 @@ pub fn connect_or_start(paths: &Paths) -> Result<Client, RpcError> {
     }
 }
 
+/// Whether a core this command started has exited (reaping it if so).
+fn exited(child: &mut Child) -> bool {
+    !matches!(child.try_wait(), Ok(None))
+}
+
 /// Spawn `dispatch-core core run` in the background, its output appended
 /// to `core.log`.
-fn start(paths: &Paths) -> Result<(), RpcError> {
+fn start(paths: &Paths) -> Result<Child, RpcError> {
     platform::make_private_dir(&paths.dir)
         .map_err(|err| RpcError::internal(format!("create {}: {err}", paths.dir.display())))?;
     let log = OpenOptions::new()
@@ -75,8 +80,7 @@ fn start(paths: &Paths) -> Result<(), RpcError> {
         .stderr(log);
     platform::detach(&mut cmd)
         .spawn()
-        .map_err(|err| RpcError::internal(format!("start the core: {err}")))?;
-    Ok(())
+        .map_err(|err| RpcError::internal(format!("start the core: {err}")))
 }
 
 /// The lock that makes a core the session's one core. `None` when another
