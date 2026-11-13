@@ -129,6 +129,22 @@ pub fn iso(ms: i64) -> String {
         .unwrap_or_default()
 }
 
+/// When a link starts: now, or just after the newest task already on the
+/// board, so a task made in the link's own millisecond is not taken for one
+/// made since.
+pub(crate) fn link_start(now_ms: i64, tasks: &[LocalTask]) -> i64 {
+    tasks
+        .iter()
+        .filter_map(|t| {
+            t.fields
+                .get("created")
+                .and_then(Value::as_str)
+                .and_then(millis)
+        })
+        .map(|created| created + 1)
+        .fold(now_ms, i64::max)
+}
+
 /// The task changed since the sync accounted for it.
 pub(crate) fn outstanding(updated: &str, pushed: Option<&String>) -> bool {
     match pushed {
@@ -227,9 +243,8 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                         self.state.pushed.insert(t.id.clone(), t.updated.clone());
                     }
                 }
-                let now = iso(self.now_ms);
-                self.state.bootstrapped = Some(now.clone());
-                self.state.cursor = Some(now);
+                self.state.bootstrapped = Some(iso(link_start(self.now_ms, &tasks)));
+                self.state.cursor = Some(iso(self.now_ms));
                 s.baseline = true;
             }
             Err(e) => s.errors.push(e),

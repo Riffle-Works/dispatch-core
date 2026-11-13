@@ -18,7 +18,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::engine::{Halt, Local, LocalTask, Pass, Summary, iso, outstanding};
+use crate::engine::{Halt, Local, LocalTask, Pass, Summary, iso, link_start, outstanding};
 use crate::map::to_remote;
 use crate::merge::{Action, Input, Values, merge_fields, millis, next_base};
 use crate::state::SyncState;
@@ -198,7 +198,7 @@ impl<L: Local> Containers<'_, L> {
             return s;
         };
         if self.state.containers_from.is_none() {
-            self.state.containers_from = Some(iso(self.now_ms));
+            self.state.containers_from = Some(iso(link_start(self.now_ms, &tasks)));
             if !import {
                 for c in &remote {
                     if let Some(t) = by_external(&tasks, c.kind, &c.id) {

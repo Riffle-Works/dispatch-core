@@ -57,7 +57,8 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
     let mut words: Vec<&str> = args.iter().map(String::as_str).collect();
     let wants_help = words.iter().any(|w| matches!(*w, "--help" | "-h"));
     words.retain(|w| !matches!(*w, "--help" | "-h"));
-    let api = methods::api();
+    // Built only when needed: `core run` and the holders start without it.
+    let api = std::cell::LazyCell::new(methods::api);
 
     match words.as_slice() {
         [] if !wants_help => {
