@@ -164,6 +164,7 @@ fn a_person_can_split_a_task_and_start_a_run_through_the_overseer() {
     assert_eq!(run["state"], "done", "{run}");
     assert_eq!(run["kind"], "dispatch", "start-run is dispatch's old name");
     assert_eq!(run["consent"], "operator");
-    let runs = repo.call("run.list", &json!({}))["runs"].to_string();
+    // The fake agent may already be done: list finished runs too.
+    let runs = repo.call("run.list", &json!({ "all": true }))["runs"].to_string();
     assert!(runs.contains(&first), "{runs}");
 }

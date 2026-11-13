@@ -58,6 +58,7 @@ fn a_runs_diff_lists_each_file_with_counts_and_hunks_before_and_after_landing() 
 
     repo.call("run.merge", &json!({ "run": run }));
     let landed = repo.wait_state(&run, "landed");
+    crate::common::wait_for(|| repo.log_text(&run).contains("worktree and branch removed"));
     assert!(!std::path::Path::new(landed["worktree"]["path"].as_str().unwrap()).exists());
     let after = repo.call("run.diff", &json!({ "run": run }));
     assert_eq!(after["head"], landed["landed"]);

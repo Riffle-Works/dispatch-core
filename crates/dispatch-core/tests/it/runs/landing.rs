@@ -106,6 +106,8 @@ fn done_check(agent: &str, said: &str) {
     let landed = repo.wait_state(&id, "landed");
     assert_eq!(landed["pr"]["state"], "merged");
     assert_eq!(landed["landed"], open["pr"]["pushed"]);
+    // The run is landed before its task is closed and its worktree removed.
+    crate::common::wait_for(|| repo.log_text(&id).contains("worktree and branch removed"));
     let t = repo.task_view(&task);
     assert_eq!(t["fields"]["status"], "landed");
     assert!(t["fields"]["archivedAt"].is_string(), "{t}");
