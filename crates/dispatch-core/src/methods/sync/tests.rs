@@ -97,7 +97,7 @@ fn connect(core: &Core, provider: &str) {
         "pushComments": true,
     });
     params[if provider == "linear" { "team" } else { "repo" }] = json!(if provider == "linear" {
-        "team-1"
+        "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a"
     } else {
         "acme/app"
     });

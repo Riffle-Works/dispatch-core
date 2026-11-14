@@ -5,6 +5,8 @@
 //! Linear.
 
 mod board;
+mod connect;
+mod listen;
 mod sign_in;
 
 use std::sync::Arc;
@@ -72,7 +74,7 @@ impl Core {
         core.call(
             "integrate.connect",
             json!({
-                "project": "p", "provider": "linear", "token": "test-token", "team": "team-1",
+                "project": "p", "provider": "linear", "token": "test-token", "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a",
                 "states": ["Todo", "In Progress", "Done"],
                 "statuses": { "ready": "Todo", "working": "In Progress", "landed": "Done" },
             }),

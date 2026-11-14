@@ -17,9 +17,9 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use super::local::BoardLocal;
-use super::person;
 use super::role::core_id;
 use super::store::{self, Linked};
+use super::{person, signed};
 use crate::homes::status_model;
 use crate::methods::project::{self, Project};
 use crate::methods::task::board::Board;
@@ -177,14 +177,15 @@ pub fn linear_clients(
         .team
         .clone()
         .ok_or_else(|| RpcError::invalid_params("this connection has no team"))?;
-    let client = Linear::new(Network::default(), &linked.token, &team);
-    let person = person::current(
-        &board.links.secrets(),
-        &Network::default(),
-        kernel::now_ms(),
-        errors,
-    )?
-    .map(|r| (Linear::new(Network::default(), &r.auth(), &team), r.actor));
+    let (secrets, now) = (board.links.secrets(), kernel::now_ms());
+    let auth = signed::auth(&secrets, &Network::default(), linked, now)?;
+    let client = Linear::new(Network::default(), &auth, &team);
+    // A connection on the operator's sign-in already acts as them.
+    if linked.settings.sign_in {
+        return Ok((client, None));
+    }
+    let person = person::current(&secrets, &Network::default(), now, errors)?
+        .map(|r| (Linear::new(Network::default(), &r.auth(), &team), r.actor));
     Ok((client, person))
 }
 

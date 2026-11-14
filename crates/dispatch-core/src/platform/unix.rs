@@ -120,6 +120,23 @@ pub fn detach(cmd: &mut Command) -> &mut Command {
     cmd.process_group(0)
 }
 
+/// Open `url` in the person's browser: `open` on macOS, `xdg-open`
+/// elsewhere. Whether the opener started; it is not waited on.
+pub fn open_in_browser(url: &str) -> bool {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(opener)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+}
+
 /// Close every descriptor this process inherited beyond stdin, stdout and
 /// stderr. A background core lives for hours; holding a pipe its starter's
 /// parent is reading would keep that parent waiting for an end of file that

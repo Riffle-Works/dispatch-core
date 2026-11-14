@@ -11,6 +11,7 @@ mod connect;
 mod generated;
 mod homes;
 mod lifecycle;
+mod linear;
 mod links;
 mod login;
 mod mcp;
@@ -160,6 +161,7 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
             out.text(text, &json!({ "stopped": stopped }));
         }
         "terminal.attach" => attach::run(&paths, params)?,
+        "linear.signIn" => linear::sign_in(&paths, &params, out)?,
         "events.subscribe" => {
             let mut client = lifecycle::connect_or_start(&paths)?;
             println!("{}", client.call(def.name, &params)?);
