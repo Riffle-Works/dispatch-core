@@ -24,5 +24,6 @@ pub mod pr;
 mod push;
 mod reconcile;
 pub mod state;
+pub mod teams;
 pub mod tracker;
 pub mod workspace;

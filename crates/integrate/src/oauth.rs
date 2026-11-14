@@ -4,8 +4,8 @@
 //! Linear offers the authorization-code grant with PKCE (a public client
 //! needs no secret) and no device flow. The person opens the consent URL;
 //! Linear sends the browser to the redirect address with `code` and
-//! `state`; the person hands that address back and the code is exchanged
-//! here. Access tokens expire (a day); Linear rotates the refresh token on
+//! `state`; the core's loopback listener catches that address (or the
+//! person hands it back) and the code is exchanged here. Access tokens expire (a day); Linear rotates the refresh token on
 //! every refresh, so the new pair replaces the old before it is used.
 //! `actor=app` is never asked for: the token acts as the person.
 
@@ -139,6 +139,29 @@ pub fn callback(url: &str) -> std::result::Result<(String, String), String> {
                 .into(),
         ),
     }
+}
+
+/// One query parameter of an address, decoded.
+pub fn query_value(url: &str, name: &str) -> Option<String> {
+    let query = url.split_once('?')?.1.split('#').next().unwrap_or("");
+    query.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        (k == name).then(|| decode(v))
+    })
+}
+
+/// The path a loopback redirect lands on.
+pub const CALLBACK_PATH: &str = "/linear/callback";
+
+/// The port of a redirect this machine can listen for itself:
+/// `http://127.0.0.1:<port>/linear/callback`, and nothing else.
+pub fn loopback_port(redirect: &str) -> Option<u16> {
+    let rest = redirect.strip_prefix("http://127.0.0.1:")?;
+    let (port, path) = rest.split_once('/')?;
+    (format!("/{path}") == CALLBACK_PATH)
+        .then(|| port.parse().ok())
+        .flatten()
+        .filter(|p| *p != 0)
 }
 
 /// Compare two secrets without stopping at the first difference.
@@ -278,6 +301,23 @@ mod tests {
         );
         assert!(callback("http://x/?code=only").is_err());
         assert!(same("abc", "abc") && !same("abc", "abd") && !same("abc", "ab"));
+        assert_eq!(
+            query_value("/linear/callback?code=c&state=a%2Bb", "state").as_deref(),
+            Some("a+b")
+        );
+        assert_eq!(query_value("/linear/callback", "state"), None);
+    }
+
+    #[test]
+    fn only_the_loopback_callback_is_listened_for() {
+        assert_eq!(loopback_port(REDIRECT), Some(47823));
+        assert_eq!(
+            loopback_port("http://localhost:47823/linear/callback"),
+            None
+        );
+        assert_eq!(loopback_port("http://127.0.0.1:47823/other"), None);
+        assert_eq!(loopback_port("https://example.com/linear/callback"), None);
+        assert_eq!(loopback_port("http://127.0.0.1:0/linear/callback"), None);
     }
 
     #[test]
