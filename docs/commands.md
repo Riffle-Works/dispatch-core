@@ -38,7 +38,7 @@ Commands:
   dispatch-core gate get                Show a gate and its answer, once there is one.
   dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
-  dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.
+  dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
   dispatch-core integrate sync          Run a sync pass now. Only the core the project names as its syncer may.
   dispatch-core linear capacity         How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
   dispatch-core linear comment          Comment on a Linear issue. The comment names who it came from.
@@ -47,12 +47,13 @@ Commands:
   dispatch-core linear import           Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
   dispatch-core linear issue            Read a Linear issue by key: its fields, comments and the states it can move to.
   dispatch-core linear search           Search the connected Linear team's issues by text (at most 25).
-  dispatch-core linear signIn           Sign in to Linear as yourself, so your board edits show in Linear as yours.
-  dispatch-core linear signInFinish     Finish a Linear OAuth sign-in with the address the browser landed on.
+  dispatch-core linear signIn           Sign in to Linear as yourself: no API key needed.
+  dispatch-core linear signInFinish     Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
   dispatch-core linear signOut          Sign out of Linear here: forget your token and ask Linear to revoke it.
   dispatch-core linear state            Move a Linear issue to one of its team's workflow states, by name.
+  dispatch-core linear teams            The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
   dispatch-core linear watch            Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
-  dispatch-core linear whoami           Who you are signed in to Linear as, if anyone. Never shows the token.
+  dispatch-core linear whoami           Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
   dispatch-core link handover           For a core taking a project over: move the project's home there.
   dispatch-core link hello              For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit             For a linked core: sequence one of its changes to a project here.
@@ -717,17 +718,19 @@ List every command, or show one command's help.
 ## `dispatch-core integrate connect`
 
 ```text
-Usage: dispatch-core integrate connect [--project <string>] --provider <string> --token <string> [--team <string>] [--repo <string>] [--statuses <object>] [--states <array>] [--people <object>] [--push-comments] [--create-labels] [--containers] [--interval-sec <integer>] [--review-pulls]
+Usage: dispatch-core integrate connect [--project <string>] --provider <string> [--token <string>] [--team <string>] [--repo <string>] [--statuses <object>] [--states <array>] [--people <object>] [--push-comments] [--create-labels] [--containers] [--interval-sec <integer>] [--review-pulls]
 
 Connect a project to Linear or GitHub Issues.
+
+Linear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.
 
 Nothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.
 
 Inputs:
   --project        optional. 
   --provider       required. Which service.
-  --token          required. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate.
-  --team           optional. Linear: the team's id.
+  --token          optional. A Linear personal API key, or a GitHub token. Kept in this machine's database; never shown again and never sent to a teammate. Linear without one: the operator's own sign-in (`linear signIn`), read at each use and never copied here.
+  --team           optional. Linear: the team's key (`ENG`), name or id. Left out, the only team; with several, the refusal lists them.
   --repo           optional. GitHub: `owner/name`.
   --statuses       optional. Dispatch status → Linear state name. A status sharing a state's name needs no entry; one with neither is reported, never guessed.
   --states         optional. The team's state names, when known.
@@ -761,7 +764,7 @@ Calls `integrate.disconnect`. Add --json for the raw result.
 ```text
 Usage: dispatch-core integrate status [--project <string>]
 
-How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.
+How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
 
 Inputs:
   --project        optional. 
@@ -891,9 +894,9 @@ Calls `linear.search`. Add --json for the raw result.
 ```text
 Usage: dispatch-core linear signIn [--key <string>] [--client-id <string>] [--redirect-uri <string>]
 
-Sign in to Linear as yourself, so your board edits show in Linear as yours.
+Sign in to Linear as yourself: no API key needed.
 
-With --key, a personal API key. Without, an OAuth sign-in starts: open the address it gives, approve, and pass the address the browser lands on to `linear signInFinish`. The token stays in this core's private state; no answer shows it.
+Without --key, an OAuth sign-in starts: the CLI opens the consent address in your browser (and prints it), and the sign-in finishes by itself when you approve, through a listener on http://127.0.0.1:47823/linear/callback that waits up to 5 minutes. If that port is taken, approve and pass the address the browser lands on to `linear signInFinish`. With --key, a personal API key instead. Then `integrate connect --provider linear` needs no token. The token stays in this core's private state; no answer shows it.
 
 Inputs:
   --key            optional. A Linear personal API key. Left out, an OAuth sign-in starts.
@@ -908,7 +911,7 @@ Calls `linear.signIn`. Add --json for the raw result.
 ```text
 Usage: dispatch-core linear signInFinish <url>
 
-Finish a Linear OAuth sign-in with the address the browser landed on.
+Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
 
 Inputs:
   <url>            required. The whole address the browser landed on after you approved.
@@ -941,6 +944,16 @@ Inputs:
 Calls `linear.state`. Add --json for the raw result.
 ```
 
+## `dispatch-core linear teams`
+
+```text
+Usage: dispatch-core linear teams
+
+The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
+
+Calls `linear.teams`. Add --json for the raw result.
+```
+
 ## `dispatch-core linear watch`
 
 ```text
@@ -961,7 +974,7 @@ Calls `linear.watch`. Add --json for the raw result.
 ```text
 Usage: dispatch-core linear whoami
 
-Who you are signed in to Linear as, if anyone. Never shows the token.
+Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
 
 Calls `linear.whoami`. Add --json for the raw result.
 ```

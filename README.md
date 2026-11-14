@@ -25,6 +25,26 @@ command is one API call; `dispatch-core help` lists them and
 for raw results. Errors are JSON whenever stderr is not a terminal, and the
 exit code says which kind of error it was.
 
+## Connect a project to Linear
+
+No API key needed:
+
+```bash
+dispatch-core linear signIn                 # opens Linear in your browser; finishes when you approve
+dispatch-core integrate connect --project p --provider linear [--team ENG]
+dispatch-core linear import --project p     # only if you want the existing issues
+```
+
+`linear signIn` listens on `http://127.0.0.1:47823/linear/callback` for up
+to five minutes and finishes by itself when the browser lands there. If that
+port is taken it says so: approve, then pass the address the browser landed on
+to `dispatch-core linear signInFinish`. `--team` takes a key, a name or an id;
+leave it out when the workspace has one team (`dispatch-core linear teams`
+lists them). The connection uses your sign-in each time it syncs, refreshing
+it when due, and keeps no token of its own; after `linear signOut`,
+`integrate status` says `signed out of Linear`. A personal API key still
+works: `linear signIn --key <key>`, or `integrate connect --token <key>`.
+
 ## Talk to it directly
 
 The core speaks JSON-RPC 2.0, one message per line, so any language can use it:

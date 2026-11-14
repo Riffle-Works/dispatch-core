@@ -6346,7 +6346,7 @@
     {
       "name": "integrate.connect",
       "summary": "Connect a project to Linear or GitHub Issues.",
-      "description": "Connect a project to Linear or GitHub Issues.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
+      "description": "Connect a project to Linear or GitHub Issues.\n\nLinear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -6371,10 +6371,13 @@
         },
         {
           "name": "token",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
-            "description": "A Linear personal API key, or a GitHub token. Kept in this\nmachine's database; never shown again and never sent to a teammate."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Linear personal API key, or a GitHub token. Kept in this\nmachine's database; never shown again and never sent to a teammate.\nLinear without one: the operator's own sign-in (`linear signIn`),\nread at each use and never copied here."
           }
         },
         {
@@ -6385,7 +6388,7 @@
               "string",
               "null"
             ],
-            "description": "Linear: the team's id."
+            "description": "Linear: the team's key (`ENG`), name or id. Left out, the only\nteam; with several, the refusal lists them."
           }
         },
         {
@@ -6576,6 +6579,11 @@
                 "reviewPulls": {
                   "type": "boolean",
                   "description": "GitHub: make a review task for each open pull request.",
+                  "default": false
+                },
+                "signIn": {
+                  "type": "boolean",
+                  "description": "Linear: the connection uses the operator's own Linear sign-in, read\nat each use, and keeps no token of its own.",
                   "default": false
                 }
               },
@@ -6836,6 +6844,13 @@
                 ]
               }
             },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What stops passes until someone acts, such as a signed-out\noperator whose sign-in the connection uses."
+            },
             "notice": {
               "type": "string",
               "description": "Who can read what is synced."
@@ -6986,396 +7001,9 @@
                         "description": "GitHub: make a review task for each open pull request.",
                         "type": "boolean",
                         "default": false
-                      }
-                    },
-                    "required": [
-                      "mapping",
-                      "intervalSec"
-                    ]
-                  },
-                  "last": {
-                    "description": "What a pass did.",
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "baseline": {
-                        "description": "The first pass: the link is made and nothing is copied.",
-                        "type": "boolean"
                       },
-                      "pulled": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "pushed": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "createdLocal": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "createdRemote": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "commentsPulled": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "commentsPushed": {
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0
-                      },
-                      "conflicts": {
-                        "type": "array",
-                        "items": {
-                          "description": "A field both sides changed, and which edit was kept.",
-                          "type": "object",
-                          "properties": {
-                            "task": {
-                              "type": "string"
-                            },
-                            "field": {
-                              "type": "string"
-                            },
-                            "kept": {
-                              "description": "`local` or `remote`.",
-                              "type": "string"
-                            },
-                            "atMs": {
-                              "type": "integer",
-                              "format": "int64"
-                            }
-                          },
-                          "required": [
-                            "task",
-                            "field",
-                            "kept",
-                            "atMs"
-                          ]
-                        }
-                      },
-                      "unmapped": {
-                        "type": "array",
-                        "items": {
-                          "description": "A value that could not be mapped.",
-                          "type": "object",
-                          "properties": {
-                            "task": {
-                              "type": "string"
-                            },
-                            "field": {
-                              "type": "string"
-                            },
-                            "value": {
-                              "type": "string"
-                            },
-                            "direction": {
-                              "description": "`push` (a Dispatch value with no remote one) or `pull`.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "task",
-                            "field",
-                            "value",
-                            "direction"
-                          ]
-                        }
-                      },
-                      "errors": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "rateLimited": {
-                        "type": "boolean"
-                      },
-                      "changed": {
-                        "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id.",
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "asPerson": {
-                        "description": "Writes made with the signed-in person's own token.",
-                        "type": "integer",
-                        "format": "uint",
-                        "minimum": 0,
-                        "default": 0
-                      },
-                      "createdLabels": {
-                        "description": "Labels the service lacked and the sync made there.",
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "containers": {
-                        "description": "Linear projects and milestones, when the connection syncs them.",
-                        "type": [
-                          "object",
-                          "null"
-                        ],
-                        "properties": {
-                          "baseline": {
-                            "type": "boolean"
-                          },
-                          "pulled": {
-                            "type": "integer",
-                            "format": "uint",
-                            "minimum": 0
-                          },
-                          "pushed": {
-                            "type": "integer",
-                            "format": "uint",
-                            "minimum": 0
-                          },
-                          "createdLocal": {
-                            "type": "integer",
-                            "format": "uint",
-                            "minimum": 0
-                          },
-                          "createdRemote": {
-                            "type": "integer",
-                            "format": "uint",
-                            "minimum": 0
-                          },
-                          "errors": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "required": [
-                          "baseline",
-                          "pulled",
-                          "pushed",
-                          "createdLocal",
-                          "createdRemote",
-                          "errors"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "baseline",
-                      "pulled",
-                      "pushed",
-                      "createdLocal",
-                      "createdRemote",
-                      "commentsPulled",
-                      "commentsPushed",
-                      "conflicts",
-                      "unmapped",
-                      "errors",
-                      "rateLimited"
-                    ]
-                  },
-                  "lastMs": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "unmapped": {
-                    "description": "What could not be mapped, until someone maps it.",
-                    "type": "array",
-                    "items": {
-                      "description": "A value that could not be mapped.",
-                      "type": "object",
-                      "properties": {
-                        "task": {
-                          "type": "string"
-                        },
-                        "field": {
-                          "type": "string"
-                        },
-                        "value": {
-                          "type": "string"
-                        },
-                        "direction": {
-                          "description": "`push` (a Dispatch value with no remote one) or `pull`.",
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "task",
-                        "field",
-                        "value",
-                        "direction"
-                      ]
-                    }
-                  },
-                  "conflicts": {
-                    "type": "array",
-                    "items": {
-                      "description": "A field both sides changed, and which edit was kept.",
-                      "type": "object",
-                      "properties": {
-                        "task": {
-                          "type": "string"
-                        },
-                        "field": {
-                          "type": "string"
-                        },
-                        "kept": {
-                          "description": "`local` or `remote`.",
-                          "type": "string"
-                        },
-                        "atMs": {
-                          "type": "integer",
-                          "format": "int64"
-                        }
-                      },
-                      "required": [
-                        "task",
-                        "field",
-                        "kept",
-                        "atMs"
-                      ]
-                    }
-                  },
-                  "notice": {
-                    "description": "Who can read what is synced.",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "project",
-                  "provider",
-                  "settings",
-                  "lastMs",
-                  "unmapped",
-                  "conflicts",
-                  "notice"
-                ]
-              }
-            }
-          },
-          "required": [
-            "connections"
-          ],
-          "title": "ConnectionList"
-        }
-      }
-    },
-    {
-      "name": "integrate.status",
-      "summary": "How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.",
-      "description": "How a project's sync is doing: its connections, last pass, conflicts and what could not be mapped.",
-      "paramStructure": "by-name",
-      "x-access": "operator",
-      "params": [
-        {
-          "name": "project",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "type": "object",
-          "properties": {
-            "connections": {
-              "type": "array",
-              "items": {
-                "description": "A connection as the API shows it: never its token.",
-                "type": "object",
-                "properties": {
-                  "project": {
-                    "type": "string"
-                  },
-                  "provider": {
-                    "description": "Which service.",
-                    "type": "string",
-                    "enum": [
-                      "linear",
-                      "github"
-                    ]
-                  },
-                  "settings": {
-                    "description": "What a connection syncs with, without its token.",
-                    "type": "object",
-                    "properties": {
-                      "team": {
-                        "description": "Linear: the team's id.",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "repo": {
-                        "description": "GitHub: `owner/name`.",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      },
-                      "mapping": {
-                        "description": "How a project's words map to the service's.",
-                        "type": "object",
-                        "properties": {
-                          "statuses": {
-                            "description": "Dispatch status → Linear workflow state name. A status a Linear\nstate shares its name with (any case) maps without an entry.",
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            },
-                            "default": {}
-                          },
-                          "states": {
-                            "description": "The service's state names, as last read.",
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            },
-                            "default": []
-                          },
-                          "people": {
-                            "description": "Dispatch assignee (`human:wyat`) → the service's user id or login.",
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            },
-                            "default": {}
-                          },
-                          "pushComments": {
-                            "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
-                            "type": "boolean",
-                            "default": false
-                          },
-                          "createLabels": {
-                            "description": "Linear: make the labels a task carries that the team lacks,\ninstead of reporting them.",
-                            "type": "boolean",
-                            "default": false
-                          },
-                          "containers": {
-                            "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
-                            "type": "boolean",
-                            "default": false
-                          }
-                        }
-                      },
-                      "intervalSec": {
-                        "description": "Seconds between passes (30 at least).",
-                        "type": "integer",
-                        "format": "uint32",
-                        "minimum": 0
-                      },
-                      "reviewPulls": {
-                        "description": "GitHub: make a review task for each open pull request.",
+                      "signIn": {
+                        "description": "Linear: the connection uses the operator's own Linear sign-in, read\nat each use, and keeps no token of its own.",
                         "type": "boolean",
                         "default": false
                       }
@@ -7635,6 +7263,417 @@
                         "atMs"
                       ]
                     }
+                  },
+                  "problem": {
+                    "description": "What stops passes until someone acts, such as a signed-out\noperator whose sign-in the connection uses.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "notice": {
+                    "description": "Who can read what is synced.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "provider",
+                  "settings",
+                  "lastMs",
+                  "unmapped",
+                  "conflicts",
+                  "notice"
+                ]
+              }
+            }
+          },
+          "required": [
+            "connections"
+          ],
+          "title": "ConnectionList"
+        }
+      }
+    },
+    {
+      "name": "integrate.status",
+      "summary": "How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).",
+      "description": "How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connections": {
+              "type": "array",
+              "items": {
+                "description": "A connection as the API shows it: never its token.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "description": "Which service.",
+                    "type": "string",
+                    "enum": [
+                      "linear",
+                      "github"
+                    ]
+                  },
+                  "settings": {
+                    "description": "What a connection syncs with, without its token.",
+                    "type": "object",
+                    "properties": {
+                      "team": {
+                        "description": "Linear: the team's id.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "repo": {
+                        "description": "GitHub: `owner/name`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "mapping": {
+                        "description": "How a project's words map to the service's.",
+                        "type": "object",
+                        "properties": {
+                          "statuses": {
+                            "description": "Dispatch status → Linear workflow state name. A status a Linear\nstate shares its name with (any case) maps without an entry.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "states": {
+                            "description": "The service's state names, as last read.",
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "default": []
+                          },
+                          "people": {
+                            "description": "Dispatch assignee (`human:wyat`) → the service's user id or login.",
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "default": {}
+                          },
+                          "pushComments": {
+                            "description": "Post the board's new comments to the service. Off unless turned\non: a comment there is readable by everyone the service shows it to.",
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "createLabels": {
+                            "description": "Linear: make the labels a task carries that the team lacks,\ninstead of reporting them.",
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "containers": {
+                            "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
+                            "type": "boolean",
+                            "default": false
+                          }
+                        }
+                      },
+                      "intervalSec": {
+                        "description": "Seconds between passes (30 at least).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "reviewPulls": {
+                        "description": "GitHub: make a review task for each open pull request.",
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "signIn": {
+                        "description": "Linear: the connection uses the operator's own Linear sign-in, read\nat each use, and keeps no token of its own.",
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "mapping",
+                      "intervalSec"
+                    ]
+                  },
+                  "last": {
+                    "description": "What a pass did.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "baseline": {
+                        "description": "The first pass: the link is made and nothing is copied.",
+                        "type": "boolean"
+                      },
+                      "pulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "pushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdLocal": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "createdRemote": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPulled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "commentsPushed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "conflicts": {
+                        "type": "array",
+                        "items": {
+                          "description": "A field both sides changed, and which edit was kept.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "kept": {
+                              "description": "`local` or `remote`.",
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "kept",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "unmapped": {
+                        "type": "array",
+                        "items": {
+                          "description": "A value that could not be mapped.",
+                          "type": "object",
+                          "properties": {
+                            "task": {
+                              "type": "string"
+                            },
+                            "field": {
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "string"
+                            },
+                            "direction": {
+                              "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "task",
+                            "field",
+                            "value",
+                            "direction"
+                          ]
+                        }
+                      },
+                      "errors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "rateLimited": {
+                        "type": "boolean"
+                      },
+                      "changed": {
+                        "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "asPerson": {
+                        "description": "Writes made with the signed-in person's own token.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "default": 0
+                      },
+                      "createdLabels": {
+                        "description": "Labels the service lacked and the sync made there.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "containers": {
+                        "description": "Linear projects and milestones, when the connection syncs them.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "baseline": {
+                            "type": "boolean"
+                          },
+                          "pulled": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "pushed": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdLocal": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "createdRemote": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "baseline",
+                          "pulled",
+                          "pushed",
+                          "createdLocal",
+                          "createdRemote",
+                          "errors"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "baseline",
+                      "pulled",
+                      "pushed",
+                      "createdLocal",
+                      "createdRemote",
+                      "commentsPulled",
+                      "commentsPushed",
+                      "conflicts",
+                      "unmapped",
+                      "errors",
+                      "rateLimited"
+                    ]
+                  },
+                  "lastMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "unmapped": {
+                    "description": "What could not be mapped, until someone maps it.",
+                    "type": "array",
+                    "items": {
+                      "description": "A value that could not be mapped.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "direction": {
+                          "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "value",
+                        "direction"
+                      ]
+                    }
+                  },
+                  "conflicts": {
+                    "type": "array",
+                    "items": {
+                      "description": "A field both sides changed, and which edit was kept.",
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string"
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "kept": {
+                          "description": "`local` or `remote`.",
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "task",
+                        "field",
+                        "kept",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "problem": {
+                    "description": "What stops passes until someone acts, such as a signed-out\noperator whose sign-in the connection uses.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "notice": {
                     "description": "Who can read what is synced.",
@@ -9050,8 +9089,8 @@
     },
     {
       "name": "linear.signIn",
-      "summary": "Sign in to Linear as yourself, so your board edits show in Linear as yours.",
-      "description": "Sign in to Linear as yourself, so your board edits show in Linear as yours.\n\nWith --key, a personal API key. Without, an OAuth sign-in starts: open the address it gives, approve, and pass the address the browser lands on to `linear signInFinish`. The token stays in this core's private state; no answer shows it.",
+      "summary": "Sign in to Linear as yourself: no API key needed.",
+      "description": "Sign in to Linear as yourself: no API key needed.\n\nWithout --key, an OAuth sign-in starts: the CLI opens the consent address in your browser (and prints it), and the sign-in finishes by itself when you approve, through a listener on http://127.0.0.1:47823/linear/callback that waits up to 5 minutes. If that port is taken, approve and pass the address the browser lands on to `linear signInFinish`. With --key, a personal API key instead. Then `integrate connect --provider linear` needs no token. The token stays in this core's private state; no answer shows it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -9150,7 +9189,26 @@
                 "string",
                 "null"
               ],
-              "description": "For a started OAuth sign-in: open this, approve, and pass the\naddress the browser lands on to `linear.signInFinish`."
+              "description": "For a started OAuth sign-in: open this and approve."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "A browser sign-in is waiting for Linear to send the browser back\nto this core; it finishes by itself.",
+              "default": false
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the last browser sign-in did not finish."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when there is something to do."
             },
             "notice": {
               "type": "string"
@@ -9167,8 +9225,8 @@
     },
     {
       "name": "linear.signInFinish",
-      "summary": "Finish a Linear OAuth sign-in with the address the browser landed on.",
-      "description": "Finish a Linear OAuth sign-in with the address the browser landed on.",
+      "summary": "Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.",
+      "description": "Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -9242,7 +9300,26 @@
                 "string",
                 "null"
               ],
-              "description": "For a started OAuth sign-in: open this, approve, and pass the\naddress the browser lands on to `linear.signInFinish`."
+              "description": "For a started OAuth sign-in: open this and approve."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "A browser sign-in is waiting for Linear to send the browser back\nto this core; it finishes by itself.",
+              "default": false
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the last browser sign-in did not finish."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when there is something to do."
             },
             "notice": {
               "type": "string"
@@ -9325,7 +9402,26 @@
                 "string",
                 "null"
               ],
-              "description": "For a started OAuth sign-in: open this, approve, and pass the\naddress the browser lands on to `linear.signInFinish`."
+              "description": "For a started OAuth sign-in: open this and approve."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "A browser sign-in is waiting for Linear to send the browser back\nto this core; it finishes by itself.",
+              "default": false
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the last browser sign-in did not finish."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when there is something to do."
             },
             "notice": {
               "type": "string"
@@ -9413,6 +9509,50 @@
       }
     },
     {
+      "name": "linear.teams",
+      "summary": "The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).",
+      "description": "The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "teams": {
+              "type": "array",
+              "items": {
+                "description": "One Linear team.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The short key issues carry, like `ENG` in `ENG-12`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "key",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "teams"
+          ],
+          "title": "TeamList"
+        }
+      }
+    },
+    {
       "name": "linear.watch",
       "summary": "Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.",
       "description": "Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.",
@@ -9461,8 +9601,8 @@
     },
     {
       "name": "linear.whoami",
-      "summary": "Who you are signed in to Linear as, if anyone. Never shows the token.",
-      "description": "Who you are signed in to Linear as, if anyone. Never shows the token.",
+      "summary": "Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.",
+      "description": "Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -9527,7 +9667,26 @@
                 "string",
                 "null"
               ],
-              "description": "For a started OAuth sign-in: open this, approve, and pass the\naddress the browser lands on to `linear.signInFinish`."
+              "description": "For a started OAuth sign-in: open this and approve."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "A browser sign-in is waiting for Linear to send the browser back\nto this core; it finishes by itself.",
+              "default": false
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the last browser sign-in did not finish."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when there is something to do."
             },
             "notice": {
               "type": "string"

@@ -44,7 +44,7 @@ fn an_oauth_sign_in_checks_its_state_and_refreshes_its_token() {
         0,
     )
     .unwrap();
-    let url = started.authorize_url.unwrap();
+    let url = started.0.authorize_url.unwrap();
     let state = url
         .split("state=")
         .nth(1)

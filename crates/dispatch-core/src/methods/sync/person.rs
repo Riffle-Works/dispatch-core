@@ -3,24 +3,24 @@
 //!
 //! Two ways in, both operator-only: a personal API key (Linear → Settings
 //! → Security & access → Personal API keys), checked by asking Linear who
-//! it belongs to; or OAuth with PKCE (`linear.signIn` with no key gives
-//! the consent address, `linear.signInFinish` takes the address the
-//! browser lands on). Linear has no device flow. The sign-in lives in this
-//! core's private state as a `0600` file, never in the database, the
-//! board, a log or an event, and no answer shows its token.
+//! it belongs to; or OAuth with PKCE. `linear.signIn` with no key gives the
+//! consent address and listens on the loopback redirect (`callback`), so
+//! the sign-in finishes by itself when the browser lands; when that port
+//! is taken, `linear.signInFinish` takes the address the browser landed on
+//! instead. Linear has no device flow. The sign-in lives in this core's
+//! private state as a `0600` file, never in the database, the board, a log
+//! or an event, and no answer shows its token.
 
-use integrate::http::{Http, Network};
+use integrate::http::Http;
 use integrate::linear::Linear;
 use integrate::oauth::{self, Grant, Pending};
 use integrate::tracker::ErrorKind;
 use integrate::workspace::{Viewer, Workspace};
-use kernel::methods::{Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::methods::caller::principal;
-use crate::methods::task::board::Board;
+use super::browser::{Browser, Status};
 use crate::team::store::Secrets;
 
 const FILE: &str = "linear-person.json";
@@ -67,9 +67,16 @@ pub struct SignInView {
     pub actor: Option<String>,
     /// For OAuth: when the access token runs out (it refreshes itself).
     pub expires_at_ms: Option<i64>,
-    /// For a started OAuth sign-in: open this, approve, and pass the
-    /// address the browser lands on to `linear.signInFinish`.
+    /// For a started OAuth sign-in: open this and approve.
     pub authorize_url: Option<String>,
+    /// A browser sign-in is waiting for Linear to send the browser back
+    /// to this core; it finishes by itself.
+    #[serde(default)]
+    pub waiting: bool,
+    /// Why the last browser sign-in did not finish.
+    pub failure: Option<String>,
+    /// What to do next, when there is something to do.
+    pub next: Option<String>,
     pub notice: String,
 }
 
@@ -84,8 +91,22 @@ fn view(r: Option<&Record>) -> SignInView {
         actor: r.map(|r| r.actor.clone()),
         expires_at_ms: r.and_then(|r| r.grant.as_ref().map(|g| g.expires_at_ms)),
         authorize_url: None,
+        waiting: false,
+        failure: None,
+        next: None,
         notice: NOTICE.into(),
     }
+}
+
+/// The sign-in as it stands, with where a browser sign-in got to.
+pub(super) fn view_now(secrets: &Secrets, browser: &Browser) -> Result<SignInView, RpcError> {
+    let mut answer = view(read(secrets)?.as_ref());
+    match browser.status() {
+        Status::Waiting => answer.waiting = true,
+        Status::Failed(why) => answer.failure = Some(why),
+        Status::Idle => {}
+    }
+    Ok(answer)
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(text: &str, what: &str) -> Result<T, RpcError> {
@@ -103,7 +124,7 @@ fn failed(e: &integrate::tracker::TrackerError) -> RpcError {
     }
 }
 
-fn read(secrets: &Secrets) -> Result<Option<Record>, RpcError> {
+pub(super) fn read(secrets: &Secrets) -> Result<Option<Record>, RpcError> {
     secrets
         .read_private(FILE)?
         .map(|t| parse(&t, "the Linear sign-in"))
@@ -138,19 +159,24 @@ pub fn sign_in_key(
     )
 }
 
-/// Start an OAuth sign-in: keep the verifier and state, give the address.
-pub fn start(
+/// Start an OAuth sign-in: keep the verifier and state, give the address
+/// and the `state` to listen for.
+pub(super) fn start(
     secrets: &Secrets,
     random: &[u8; 64],
     client_id: &str,
     redirect: &str,
     now_ms: i64,
-) -> Result<SignInView, RpcError> {
+) -> Result<(SignInView, String), RpcError> {
     let (pending, url) = oauth::start(random, client_id, redirect, now_ms);
     secrets.write_private(PENDING, &json(&pending)?)?;
     let mut answer = view(read(secrets)?.as_ref());
     answer.authorize_url = Some(url);
-    Ok(answer)
+    answer.next = Some(
+        "Open the address, approve, then run `dispatch-core linear signInFinish '<the address the browser landed on>'`."
+            .into(),
+    );
+    Ok((answer, pending.state))
 }
 
 /// Finish an OAuth sign-in from the address the browser landed on.
@@ -194,20 +220,28 @@ pub fn finish(
     )
 }
 
-/// The sign-in to use now, refreshed first when its token is due. A
-/// refresh Linear refuses ends the sign-in: the connection's token is used
-/// from then on, and `errors` says so.
-pub fn current(
+/// Why a due OAuth sign-in was not renewed.
+#[derive(Debug)]
+pub enum Unrenewed {
+    /// Linear refused the refresh, for the person named: the sign-in is
+    /// gone.
+    Refused(String),
+    /// Linear could not be reached; the sign-in is kept for next time.
+    Unreachable(String),
+}
+
+/// The kept sign-in, its OAuth token refreshed first when due. Linear
+/// refusing the refresh ends the sign-in.
+pub fn renewed(
     secrets: &Secrets,
     http: &dyn Http,
     now_ms: i64,
-    errors: &mut Vec<String>,
-) -> Result<Option<Record>, RpcError> {
+) -> Result<Result<Option<Record>, Unrenewed>, RpcError> {
     let Some(mut record) = read(secrets)? else {
-        return Ok(None);
+        return Ok(Ok(None));
     };
     let Some(grant) = record.grant.clone().filter(|g| oauth::due(g, now_ms)) else {
-        return Ok(Some(record));
+        return Ok(Ok(Some(record)));
     };
     let client = record
         .client_id
@@ -217,19 +251,38 @@ pub fn current(
         Ok(fresh) => {
             record.grant = Some(fresh);
             save(secrets, &record)?;
-            Ok(Some(record))
+            Ok(Ok(Some(record)))
         }
         Err(e) if e.kind == ErrorKind::Auth => {
             secrets.remove_private(FILE)?;
+            Ok(Err(Unrenewed::Refused(record.viewer.name)))
+        }
+        Err(e) => Ok(Err(Unrenewed::Unreachable(format!(
+            "renewing the Linear sign-in: {e}"
+        )))),
+    }
+}
+
+/// The sign-in to use now, refreshed first when its token is due. A
+/// refresh Linear refuses ends the sign-in: the connection's token is used
+/// from then on, and `errors` says so.
+pub fn current(
+    secrets: &Secrets,
+    http: &dyn Http,
+    now_ms: i64,
+    errors: &mut Vec<String>,
+) -> Result<Option<Record>, RpcError> {
+    match renewed(secrets, http, now_ms)? {
+        Ok(record) => Ok(record),
+        Err(Unrenewed::Refused(name)) => {
             errors.push(format!(
-                "Linear refused to renew {}'s sign-in; edits go as the connection until they sign in again",
-                record.viewer.name
+                "Linear refused to renew {name}'s sign-in; edits go as the connection until they sign in again"
             ));
             Ok(None)
         }
         // Not reachable now: try again next pass, as the connection.
-        Err(e) => {
-            errors.push(format!("renewing the Linear sign-in: {e}"));
+        Err(Unrenewed::Unreachable(why)) => {
+            errors.push(why);
             Ok(None)
         }
     }
@@ -244,87 +297,4 @@ pub fn sign_out(secrets: &Secrets, http: &dyn Http) -> Result<SignInView, RpcErr
         let _ = oauth::revoke(http, grant);
     }
     Ok(view(None))
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct SignInParams {
-    /// A Linear personal API key. Left out, an OAuth sign-in starts.
-    key: Option<String>,
-    /// OAuth: your own Linear app's client id (Dispatch's by default).
-    client_id: Option<String>,
-    /// OAuth: the redirect address registered with that app.
-    redirect_uri: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct FinishParams {
-    /// The whole address the browser landed on after you approved.
-    url: String,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct NoParams {}
-
-pub fn register(table: &mut MethodTable, board: &Board) {
-    let b = board.clone();
-    table.add(method(
-        "linear.signIn",
-        "Sign in to Linear as yourself, so your board edits show in Linear as yours.\n\n\
-         With --key, a personal API key. Without, an OAuth sign-in starts: open the address \
-         it gives, approve, and pass the address the browser lands on to `linear signInFinish`. \
-         The token stays in this core's private state; no answer shows it.",
-        move |ctx: &Ctx<'_>, p: SignInParams| {
-            let secrets = b.links.secrets();
-            let now = kernel::now_ms();
-            if let Some(key) = p.key {
-                if key.trim().is_empty() || key.contains(char::is_whitespace) {
-                    return Err(RpcError::invalid_params("a key is one word"));
-                }
-                let linear = Linear::new(Network::default(), &key, "");
-                return sign_in_key(&secrets, &linear, &key, &principal(ctx), now);
-            }
-            let mut random = [0u8; 64];
-            getrandom::fill(&mut random)
-                .map_err(|e| RpcError::internal(format!("randomness: {e}")))?;
-            start(
-                &secrets,
-                &random,
-                p.client_id.as_deref().unwrap_or(oauth::CLIENT_ID),
-                p.redirect_uri.as_deref().unwrap_or(oauth::REDIRECT),
-                now,
-            )
-        },
-    ));
-    let b = board.clone();
-    table.add(
-        method(
-            "linear.signInFinish",
-            "Finish a Linear OAuth sign-in with the address the browser landed on.",
-            move |ctx: &Ctx<'_>, p: FinishParams| {
-                finish(
-                    &b.links.secrets(),
-                    &Network::default(),
-                    &p.url,
-                    &principal(ctx),
-                    kernel::now_ms(),
-                )
-            },
-        )
-        .positional(&["url"]),
-    );
-    let b = board.clone();
-    table.add(method(
-        "linear.signOut",
-        "Sign out of Linear here: forget your token and ask Linear to revoke it.",
-        move |_ctx: &Ctx<'_>, _p: NoParams| sign_out(&b.links.secrets(), &Network::default()),
-    ));
-    let b = board.clone();
-    table.add(method(
-        "linear.whoami",
-        "Who you are signed in to Linear as, if anyone. Never shows the token.",
-        move |_ctx: &Ctx<'_>, _p: NoParams| Ok(view(read(&b.links.secrets())?.as_ref())),
-    ));
 }

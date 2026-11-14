@@ -7,11 +7,14 @@
 //! Pull requests are read and reviewed through `pr.*`; runs open and
 //! watch theirs through [`GithubForge`].
 //!
-//! Linear beyond the pass: a person's own sign-in (`linear.signIn`), export,
+//! Linear beyond the pass: a person's own sign-in (`linear.signIn`), which
+//! a connection may use instead of a token (`signed`), export,
 //! import, coverage and capacity (`linear.export` …), and the tools agents
 //! use (`linear.issue`, `linear.search`, `linear.state`, `linear.comment`,
 //! `linear.watch`).
 
+mod browser;
+mod callback;
 mod connect;
 mod extras;
 mod forge;
@@ -19,6 +22,8 @@ mod local;
 mod person;
 mod role;
 mod run;
+mod sign_in;
+mod signed;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -43,7 +48,8 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     let board = board.clone();
     role::register(table, &board);
     connect::register(table, &board);
-    person::register(table, &board);
+    sign_in::register(table, &board);
+    signed::register(table, &board);
     extras::register(table, &board);
     tools::register(table, &board);
 }

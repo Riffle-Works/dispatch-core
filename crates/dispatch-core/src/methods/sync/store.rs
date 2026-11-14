@@ -63,6 +63,10 @@ pub struct Settings {
     /// GitHub: make a review task for each open pull request.
     #[serde(default)]
     pub review_pulls: bool,
+    /// Linear: the connection uses the operator's own Linear sign-in, read
+    /// at each use, and keeps no token of its own.
+    #[serde(default)]
+    pub sign_in: bool,
 }
 
 /// A stored connection.
