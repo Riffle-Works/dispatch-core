@@ -13,6 +13,12 @@ use crate::workspace::{
 
 /// Pages of closed issues walked per team, at 250 each.
 const CLOSED_PAGES: usize = 10;
+/// Projects per page, and milestones read with each. Linear multiplies nested
+/// page sizes into a query's cost, so both stay small to fit its limit.
+const PROJECT_PAGE: usize = 25;
+const NESTED_MILESTONES: usize = 50;
+/// The most pages read for projects, and for one project's extra milestones.
+const CONTAINER_PAGES: usize = 40;
 const PROJECT_FIELDS: &str = "id name description updatedAt archivedAt";
 const MILESTONE_FIELDS: &str = "id name description updatedAt archivedAt project { id }";
 
@@ -91,6 +97,31 @@ impl<H: Http> Linear<H> {
         }
         Ok((completed, canceled, true))
     }
+
+    /// A project's milestones past the ones its page carried, read on their
+    /// own so a project with many never inflates the projects query.
+    fn more_milestones(
+        &self,
+        project: &str,
+        mut after: Value,
+        out: &mut Vec<Container>,
+    ) -> Result<()> {
+        let q = format!(
+            "query($id: String!, $after: String) {{ project(id: $id) {{ projectMilestones(first: 250, after: $after) {{ nodes {{ {MILESTONE_FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"
+        );
+        for _ in 0..CONTAINER_PAGES {
+            let data = self.query(&q, &json!({ "id": project, "after": after }))?;
+            let page = &data["project"]["projectMilestones"];
+            for m in page["nodes"].as_array().into_iter().flatten() {
+                out.push(container(ContainerKind::Milestone, m, Some(project)));
+            }
+            if page["pageInfo"]["hasNextPage"] != true {
+                break;
+            }
+            after = page["pageInfo"]["endCursor"].clone();
+        }
+        Ok(())
+    }
 }
 
 impl<H: Http> Workspace for Linear<H> {
@@ -142,25 +173,30 @@ impl<H: Http> Workspace for Linear<H> {
 
     fn containers(&self) -> Result<Vec<Container>> {
         let q = format!(
-            "query($id: String!) {{ team(id: $id) {{ projects(first: 250, includeArchived: true) {{ nodes {{ {PROJECT_FIELDS} projectMilestones(first: 250) {{ nodes {{ {MILESTONE_FIELDS} }} }} }} }} }} }}"
+            "query($id: String!, $after: String) {{ team(id: $id) {{ projects(first: {PROJECT_PAGE}, after: $after, includeArchived: true) {{ nodes {{ {PROJECT_FIELDS} projectMilestones(first: {NESTED_MILESTONES}) {{ nodes {{ {MILESTONE_FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"
         );
-        let data = self.query(&q, &json!({ "id": self.team() }))?;
         let mut out = Vec::new();
-        for p in data["team"]["projects"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            let project = container(ContainerKind::Project, p, None);
-            let pid = project.id.clone();
-            out.push(project);
-            for m in p["projectMilestones"]["nodes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-            {
-                out.push(container(ContainerKind::Milestone, m, Some(&pid)));
+        let mut after = Value::Null;
+        for _ in 0..CONTAINER_PAGES {
+            let data = self.query(&q, &json!({ "id": self.team(), "after": after }))?;
+            let projects = &data["team"]["projects"];
+            for p in projects["nodes"].as_array().into_iter().flatten() {
+                let project = container(ContainerKind::Project, p, None);
+                let pid = project.id.clone();
+                out.push(project);
+                let milestones = &p["projectMilestones"];
+                for m in milestones["nodes"].as_array().into_iter().flatten() {
+                    out.push(container(ContainerKind::Milestone, m, Some(&pid)));
+                }
+                if milestones["pageInfo"]["hasNextPage"] == true {
+                    let cursor = milestones["pageInfo"]["endCursor"].clone();
+                    self.more_milestones(&pid, cursor, &mut out)?;
+                }
             }
+            if projects["pageInfo"]["hasNextPage"] != true {
+                break;
+            }
+            after = projects["pageInfo"]["endCursor"].clone();
         }
         Ok(out)
     }

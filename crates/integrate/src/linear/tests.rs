@@ -83,6 +83,38 @@ fn only_the_labels_the_team_lacks_are_made() {
 }
 
 #[test]
+fn projects_and_milestones_are_read_in_pages_small_enough_for_linear() {
+    use crate::workspace::{ContainerKind, Workspace};
+    let first = r#"{"data":{"team":{"projects":{"nodes":[{"id":"p-1","name":"A","description":null,"updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null,"projectMilestones":{"nodes":[{"id":"m-1","name":"One","description":null,"updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null}],"pageInfo":{"hasNextPage":true,"endCursor":"m-c"}}}],"pageInfo":{"hasNextPage":true,"endCursor":"p-c"}}}}}"#;
+    let extra = r#"{"data":{"project":{"projectMilestones":{"nodes":[{"id":"m-2","name":"Two","description":null,"updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}"#;
+    let second = r#"{"data":{"team":{"projects":{"nodes":[{"id":"p-2","name":"B","description":null,"updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null,"projectMilestones":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}"#;
+    let client = Linear::new(
+        Canned::new([(200, first), (200, extra), (200, second)]),
+        "k",
+        "team-1",
+    );
+    let all = client.containers().unwrap();
+    let got: Vec<_> = all
+        .iter()
+        .map(|c| (c.kind, c.id.as_str(), c.project.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (ContainerKind::Project, "p-1", None),
+            (ContainerKind::Milestone, "m-1", Some("p-1")),
+            (ContainerKind::Milestone, "m-2", Some("p-1")),
+            (ContainerKind::Project, "p-2", None),
+        ]
+    );
+    let sent = client.http.sent.borrow();
+    let bodies: Vec<&str> = sent.iter().map(|s| s.body.as_deref().unwrap()).collect();
+    assert!(bodies[0].contains("first: 25") && !bodies[0].contains("first: 250"));
+    assert!(bodies[1].contains(r#""after":"m-c""#) && bodies[1].contains(r#""id":"p-1""#));
+    assert!(bodies[2].contains(r#""after":"p-c""#));
+}
+
+#[test]
 fn projects_milestones_and_an_issues_place_are_read() {
     use crate::workspace::{ContainerKind, Workspace};
     let team = r#"{"data":{"team":{"projects":{"nodes":[{"id":"p-1","name":"Launch","description":"Why\n","updatedAt":"2026-07-01T00:00:00.000Z","archivedAt":null,"projectMilestones":{"nodes":[{"id":"m-1","name":"Beta","description":null,"updatedAt":"2026-07-02T00:00:00.000Z","archivedAt":null}]}}]}}}}"#;
