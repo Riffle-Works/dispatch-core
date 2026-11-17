@@ -38,7 +38,10 @@ impl sessions::Teammates for Shared {
             .published(conn)?
             .into_iter()
             .filter(|(_, seen)| !mine(seen, &me, Some(&my_device)) && kept(seen, now))
-            .map(|(key, seen)| teammate(key, seen))
+            .map(|(key, seen)| {
+                let who = name_of(conn, seen.device.as_deref());
+                teammate(key, seen, who)
+            })
             .collect())
     }
 }
@@ -56,9 +59,10 @@ pub fn emit(
     if seen.is_some_and(|s| mine(s, &machine, device)) {
         return Ok(0);
     }
-    let session = seen
-        .filter(|s| kept(s, kernel::now_ms()))
-        .map(|s| teammate(key.to_owned(), s.clone()));
+    let session = seen.filter(|s| kept(s, kernel::now_ms())).map(|s| {
+        let who = name_of(w.conn(), s.device.as_deref());
+        teammate(key.to_owned(), s.clone(), who)
+    });
     w.emit(
         "session.teammate",
         &TeammateEvent {
@@ -68,8 +72,23 @@ pub fn emit(
     )
 }
 
-/// A teammate's published session as this core lists it.
-fn teammate(key: String, seen: Seen) -> Session {
+/// The name a device has on a team's signed device list, as this core last
+/// verified it (`team_device_names`), or none.
+fn name_of(conn: &Connection, device: Option<&str>) -> Option<String> {
+    use rusqlite::OptionalExtension as _;
+    conn.query_row(
+        "SELECT name FROM team_device_names WHERE device = ?1 ORDER BY team LIMIT 1",
+        [device?],
+        |r| r.get(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+/// A teammate's published session as this core lists it, named by its
+/// device's place on the team's list when that is known.
+fn teammate(key: String, seen: Seen, who: Option<String>) -> Session {
     let r = seen.record;
     let word = |w: &str| serde_json::from_value::<State>(Value::from(w)).ok();
     let state = if r.ended_ms.is_some() {
@@ -102,6 +121,7 @@ fn teammate(key: String, seen: Seen) -> Session {
         waiting_on: None,
         machine: Some(r.machine),
         device: seen.device,
+        who,
         task: r.task,
         run: r.run,
     }

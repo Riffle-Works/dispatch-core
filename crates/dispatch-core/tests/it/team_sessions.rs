@@ -179,6 +179,7 @@ fn a_teammates_sessions_show_with_their_machine_and_cannot_be_acted_on() {
     for s in &theirs {
         assert_eq!(s["machine"], alice_machine.as_str(), "{s}");
         assert_eq!(s["device"], alice_device.as_str(), "{s}");
+        assert_eq!(s["who"], "alice", "named from the signed device list: {s}");
         assert!(s["cwd"].is_null() && s["terminal"].is_null(), "{s}");
         assert!(s["task"].is_string(), "{s}");
     }

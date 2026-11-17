@@ -108,6 +108,10 @@ pub struct Session {
     /// is whose it is (the machine is only what that device says).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// For a teammate's session: the name that device has on the team's
+    /// signed device list, such as `ada`, when this core has seen the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
     /// For a teammate's session: the task it works on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
@@ -180,6 +184,7 @@ impl Reader {
             waiting_on: row.get(10)?,
             machine: None,
             device: None,
+            who: None,
             task: None,
             run: None,
         })

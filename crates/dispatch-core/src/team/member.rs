@@ -43,7 +43,35 @@ pub const MIGRATIONS: &[Migration] = &[
                   PRIMARY KEY (team, device)
               );",
     },
+    // The names devices have on each team's signed list, kept from the last
+    // list this core verified, so a teammate's session can say whose it is.
+    Migration {
+        id: "team/0004-device-names",
+        sql: "CREATE TABLE team_device_names (
+                  team TEXT NOT NULL,
+                  device TEXT NOT NULL,
+                  name TEXT NOT NULL,
+                  PRIMARY KEY (team, device)
+              );",
+    },
 ];
+
+/// Keeps every device's name from a verified list, removed devices
+/// included, so their earlier sessions keep a name.
+pub fn remember_names(
+    conn: &rusqlite::Connection,
+    list: &keys::roster::Roster,
+) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare(
+        "INSERT INTO team_device_names (team, device, name) VALUES (?1, ?2, ?3)
+         ON CONFLICT (team, device) DO UPDATE SET name = excluded.name
+         WHERE name != excluded.name",
+    )?;
+    for d in list.ever.values() {
+        stmt.execute((&list.team, &d.id, &d.name))?;
+    }
+    Ok(())
+}
 
 /// What a member method needs.
 #[derive(Debug, Clone)]

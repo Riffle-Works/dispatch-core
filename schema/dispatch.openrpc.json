@@ -4359,6 +4359,13 @@
                       "null"
                     ]
                   },
+                  "who": {
+                    "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "task": {
                     "description": "For a teammate's session: the task it works on.",
                     "type": [
@@ -29611,6 +29618,13 @@
               ],
               "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
             },
+            "who": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
+            },
             "task": {
               "type": [
                 "string",
@@ -29859,6 +29873,13 @@
                 "null"
               ],
               "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "who": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
             },
             "task": {
               "type": [
@@ -30134,6 +30155,13 @@
                   ],
                   "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
                 },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
+                },
                 "task": {
                   "type": [
                     "string",
@@ -30405,6 +30433,13 @@
               ],
               "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
             },
+            "who": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
+            },
             "task": {
               "type": [
                 "string",
@@ -30644,6 +30679,13 @@
                 "null"
               ],
               "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "who": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
             },
             "task": {
               "type": [
@@ -30901,6 +30943,13 @@
                       "null"
                     ]
                   },
+                  "who": {
+                    "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "task": {
                     "description": "For a teammate's session: the task it works on.",
                     "type": [
@@ -31145,6 +31194,13 @@
                 "null"
               ],
               "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+            },
+            "who": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
             },
             "task": {
               "type": [
@@ -38944,6 +39000,13 @@
                 ],
                 "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
               },
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
+              },
               "task": {
                 "type": [
                   "string",
@@ -39206,6 +39269,13 @@
                 ],
                 "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
               },
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
+              },
               "task": {
                 "type": [
                   "string",
@@ -39455,6 +39525,13 @@
                   "null"
                 ],
                 "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
+              },
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
               },
               "task": {
                 "type": [

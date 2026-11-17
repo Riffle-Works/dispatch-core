@@ -368,6 +368,7 @@ pub async fn sync(
     project: &SealedProject,
 ) -> Result<(), RpcError> {
     let list = roster(pipe, &project.team).await?;
+    kernel.write(|w| Ok(crate::team::member::remember_names(w.conn(), &list)?))?;
     pull(kernel, homes, secrets, pipe, project, &list).await?;
     let queued = kernel.read(|conn| outbox::pending(conn, &project.local))?;
     if queued.is_empty() {

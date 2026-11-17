@@ -114,8 +114,9 @@ fn for_runs() -> Vec<Tool> {
         },
         Tool {
             name: "agent_list",
-            description: "List the agents and sessions on this machine: who is online, where \
-                          they work and what they are doing."
+            description: "List the agents and sessions on this machine and your teammates' in \
+                          shared projects: whose each is, whether it is online, its task and \
+                          what it is doing."
                 .into(),
             input_schema: object(&json!({}), &[]),
             call: Box::new(|client, _| agent_list(client)),
@@ -192,6 +193,10 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
                 "cwd": s["cwd"],
                 "label": s["label"],
                 "you": s["id"] == me["id"],
+                "teammate": !s["machine"].is_null(),
+                "who": s["who"],
+                "task": s["task"],
+                "run": s["run"],
             })
         })
         .collect();
