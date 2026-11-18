@@ -225,3 +225,73 @@ fn a_session_with_unread_mail_sees_the_count_on_its_next_tool_result() {
         "read mail is not news"
     );
 }
+
+#[test]
+fn marking_a_message_read_or_replying_to_it_handles_only_your_own_copy() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let (a, token_a) = session.token_terminal();
+    let (b, token_b) = session.token_terminal();
+    let address = |t: &str| {
+        session.run_json(&["session", "get", t])["address"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (a_address, b_address) = (address(&a), address(&b));
+    let unread =
+        |token: &str| ok(&call_as(&session, token, "message.unread", &json!({})))["count"].clone();
+
+    // The operator writes to both; a marks its copy read, b's stays unread.
+    let both = call(
+        &session,
+        "message.send",
+        &json!({ "to": [a_address, b_address], "body": "standup at ten" }),
+    );
+    let id = both["message"]["id"].as_str().unwrap().to_owned();
+    let marked = ok(&call_as(
+        &session,
+        &token_a,
+        "message.markRead",
+        &json!({ "message": id }),
+    ));
+    assert_eq!(marked["deliveries"][0]["state"], "read", "{marked}");
+    assert_eq!(marked["deliveries"][0]["recipient"], a_address.as_str());
+    assert_eq!(unread(&token_a), 0);
+    assert_eq!(unread(&token_b), 1, "b's copy is b's");
+
+    // A message that was never yours cannot be marked.
+    let own = call(
+        &session,
+        "message.send",
+        &json!({ "to": [b_address], "body": "for b only" }),
+    );
+    let theirs = own["message"]["id"].as_str().unwrap();
+    let out = call_as(
+        &session,
+        &token_a,
+        "message.markRead",
+        &json!({ "message": theirs }),
+    );
+    assert_eq!(out.status.code(), Some(66), "not found");
+    assert_eq!(unread(&token_b), 2);
+
+    // Replying to a plain message handles it too.
+    ok(&call_as(
+        &session,
+        &token_b,
+        "message.reply",
+        &json!({ "message": id, "body": "on my way" }),
+    ));
+    assert_eq!(unread(&token_b), 1, "only the one replied to is read");
+    let inbox = ok(&call_as(
+        &session,
+        &token_b,
+        "message.inbox",
+        &json!({ "state": ["read"] }),
+    ));
+    assert_eq!(inbox["items"][0]["message"]["id"], id.as_str());
+    for t in [a, b] {
+        session.run_json(&["terminal", "kill", &t]);
+    }
+}

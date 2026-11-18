@@ -74,7 +74,8 @@ Commands:
   dispatch-core memory save             Save a lesson.
   dispatch-core memory search           Find memory by words; every word must appear.
   dispatch-core message inbox           Read an inbox, newest first.
-  dispatch-core message reply           Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
+  dispatch-core message markRead        Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
+  dispatch-core message reply           Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
   dispatch-core message send            Send a message to sessions, people or channels.
   dispatch-core message thread          Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread          Count unread mail, and say who it is from.
@@ -1305,12 +1306,25 @@ Inputs:
 Calls `message.inbox`. Add --json for the raw result.
 ```
 
+## `dispatch-core message markRead`
+
+```text
+Usage: dispatch-core message markRead <message>
+
+Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
+
+Inputs:
+  <message>        required. The message, as its `id` in the caller's inbox.
+
+Calls `message.markRead`. Add --json for the raw result.
+```
+
 ## `dispatch-core message reply`
 
 ```text
 Usage: dispatch-core message reply --message <string> --body <string> [--choice <string>] [--data <json>]
 
-Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.
+Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
 
 Inputs:
   --message        required. The message to reply to; the reply goes to its sender.

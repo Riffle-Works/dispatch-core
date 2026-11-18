@@ -12688,9 +12688,115 @@
       }
     },
     {
+      "name": "message.markRead",
+      "summary": "Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.",
+      "description": "Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "message",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The message, as its `id` in the caller's inbox."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One recipient's copy of a message.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "`d-` and hex.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "recipient": {
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "How a delivery reached its recipient.",
+                    "type": "string",
+                    "enum": [
+                      "direct",
+                      "channel"
+                    ]
+                  },
+                  "state": {
+                    "description": "Where one delivery of a message is.",
+                    "oneOf": [
+                      {
+                        "description": "The recipient is away (its session ended); it arrives when it returns.",
+                        "type": "string",
+                        "const": "held"
+                      },
+                      {
+                        "description": "It is in the recipient's inbox, unread.",
+                        "type": "string",
+                        "const": "notified"
+                      },
+                      {
+                        "description": "The recipient read it.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "The question it carries was answered.",
+                        "type": "string",
+                        "const": "answered"
+                      },
+                      {
+                        "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                        "type": "string",
+                        "const": "failed"
+                      }
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "reason": {
+                    "description": "Why it failed, when it did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "message",
+                  "recipient",
+                  "via",
+                  "state",
+                  "updatedAtMs"
+                ]
+              },
+              "description": "The caller's deliveries of the message, as they now stand."
+            }
+          },
+          "required": [
+            "deliveries"
+          ],
+          "title": "Marked"
+        }
+      }
+    },
+    {
       "name": "message.reply",
-      "summary": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.",
-      "description": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer.",
+      "summary": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.",
+      "description": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [

@@ -147,7 +147,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
         method(
             "message.reply",
             "Reply to a message: to its sender, in its thread. A reply to a question \
-             or a handoff is its answer.",
+             or a handoff is its answer. Your own unread copy of it is marked read.",
             move |ctx, p: ReplyParams| {
                 ctx.kernel.write(|w| {
                     let sender = reply.sender(w.conn(), ctx.caller)?;
@@ -163,12 +163,15 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                         to: vec![target.from.clone()],
                         body: p.body,
                         kind: Some(kind),
-                        reply_to: Some(target.id),
+                        reply_to: Some(target.id.clone()),
                         data: p.data,
                         choice: p.choice,
                         ..Draft::default()
                     };
-                    reply.send(w, &sender, &draft)
+                    let answer = reply.send(w, &sender, &draft)?;
+                    // Replying handles it: the replier's own copy is read.
+                    crate::read::mark_read(w, &target.id, &sender.address)?;
+                    Ok(answer)
                 })
             },
         )

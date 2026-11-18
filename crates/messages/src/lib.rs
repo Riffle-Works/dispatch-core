@@ -9,6 +9,7 @@ pub mod gates;
 mod incoming;
 mod mail;
 mod notes;
+mod read;
 pub mod store;
 mod unread;
 pub mod validate;
@@ -38,6 +39,7 @@ pub fn register(
     channels::register(table, &mail);
     gates::register(table, &mail);
     unread::register(table, &mail);
+    read::register(table, &mail);
     sessions.hook(mail.clone());
     terminals.observe(mail.clone());
     mail
