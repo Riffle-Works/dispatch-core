@@ -79,30 +79,30 @@ pub fn emit(
 /// by a short form of the device id: a name alone never passes for someone
 /// else.
 fn name_of(conn: &Connection, project: &str, device: Option<&str>) -> Option<String> {
-    use rusqlite::OptionalExtension as _;
     let device = device?;
-    let row: Option<(String, i64)> = conn
-        .query_row(
-            "SELECT n.name, (SELECT COUNT(*) FROM team_device_names o
-                              WHERE o.team = n.team AND o.name = n.name AND o.device != n.device)
-             FROM team_device_names n JOIN projects p ON p.team = n.team
-             WHERE p.id = ?1 AND n.device = ?2",
-            [project, device],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+    let rows: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT n.device, n.name FROM team_device_names n
+             JOIN projects p ON p.team = n.team WHERE p.id = ?1",
         )
-        .optional()
-        .ok()
-        .flatten();
-    let (name, others) = row?;
-    if others == 0 {
-        return Some(name);
+        .and_then(|mut stmt| {
+            stmt.query_map([project], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
+        .ok()?;
+    let name = rows.iter().find(|(d, _)| d == device)?.1.clone();
+    let skeleton = crate::team::member::name_skeleton(&name);
+    let shared = rows
+        .iter()
+        .any(|(d, n)| d != device && crate::team::member::name_skeleton(n) == skeleton);
+    if shared {
+        Some(format!(
+            "{name} ({})",
+            crate::team::member::device_tag(device)
+        ))
+    } else {
+        Some(name)
     }
-    let short: String = device
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(6)
-        .collect();
-    Some(format!("{name} ({short})"))
 }
 
 /// A teammate's published session as this core lists it, named by its
@@ -161,7 +161,7 @@ mod tests {
              INSERT INTO projects VALUES ('p-work', 'tm-a'), ('p-side', 'tm-b');
              INSERT INTO team_device_names VALUES
                ('tm-a', 'k-ada', 'ada'), ('tm-b', 'k-ada', 'boss'),
-               ('tm-a', 'k-bob', 'bob'), ('tm-a', 'k-eve1', 'bob');",
+               ('tm-a', 'k-bob', 'bob'), ('tm-a', 'k-eve1', 'B.ob');",
         )
         .unwrap();
         assert_eq!(
@@ -172,14 +172,13 @@ mod tests {
             name_of(&conn, "p-side", Some("k-ada")).as_deref(),
             Some("boss")
         );
-        assert_eq!(
-            name_of(&conn, "p-work", Some("k-bob")).as_deref(),
-            Some("bob (kbob)")
+        let bob = name_of(&conn, "p-work", Some("k-bob")).unwrap();
+        let eve = name_of(&conn, "p-work", Some("k-eve1")).unwrap();
+        assert!(
+            bob.starts_with("bob (") && eve.starts_with("B.ob ("),
+            "{bob} / {eve}"
         );
-        assert_eq!(
-            name_of(&conn, "p-work", Some("k-eve1")).as_deref(),
-            Some("bob (keve1)")
-        );
+        assert_ne!(bob, eve, "a name another device shares is told apart");
         assert_eq!(
             name_of(&conn, "p-side", Some("k-bob")),
             None,

@@ -76,17 +76,44 @@ pub fn remember_names(
     Ok(())
 }
 
-/// A device's chosen name as it is shown: no control characters, spaces
-/// folded, at most 40 characters.
+/// A device's chosen name as it is shown: ASCII letters, digits, spaces and
+/// `. - _ '` only (so no look-alike letters, invisible or direction marks,
+/// and no `(…)` to fake the tag a shared name gets), spaces folded, at most
+/// 40 characters.
 pub fn clean_name(raw: &str) -> String {
-    let folded: String = raw
+    let kept: String = raw
         .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '\'') {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let folded = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     folded.chars().take(40).collect()
+}
+
+/// What two names are compared by: lowercase letters and digits only, so
+/// `Ada`, `ada` and `a.da` are the same name.
+pub fn name_skeleton(name: &str) -> String {
+    name.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+/// The tag a name shared with another device on the team is shown with: 16
+/// characters of a hash of the full device id, too long to grind a match.
+pub fn device_tag(device: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    use std::fmt::Write as _;
+    let digest = Sha256::digest(device.as_bytes());
+    digest.iter().take(8).fold(String::new(), |mut tag, b| {
+        let _ = write!(tag, "{b:02x}");
+        tag
+    })
 }
 
 /// What a member method needs.
@@ -698,8 +725,13 @@ mod name_tests {
     fn a_chosen_name_is_shown_on_one_short_line() {
         assert_eq!(
             clean_name("  ada \n\u{1b}[31m  lovelace "),
-            "ada [31m lovelace"
+            "ada 31m lovelace"
         );
+        assert_eq!(clean_name("a\u{200b}da"), "a da");
+        assert_eq!(clean_name("\u{0430}da"), "da", "no look-alike letters");
+        assert_eq!(clean_name("bob (1234)"), "bob 1234", "no faked tag");
+        assert_eq!(super::name_skeleton("A.da"), super::name_skeleton("ada"));
+        assert_eq!(super::device_tag("k-ada").len(), 16);
         assert_eq!(clean_name(&"x".repeat(90)).len(), 40);
         assert_eq!(clean_name("\n\t"), "");
     }
