@@ -33482,8 +33482,8 @@
     },
     {
       "name": "team.members",
-      "summary": "The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.",
-      "description": "The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.\n\nAnswered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).",
+      "summary": "The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.",
+      "description": "The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.\n\nAnswered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -33521,14 +33521,14 @@
                           "type": "boolean"
                         },
                         "presence": {
-                          "description": "What the hosting server last saw of it, or none.",
+                          "description": "What the hosting server last saw of it; failing that, `online` when\nthis core saw it at work on a shared line in the last five minutes;\notherwise none.",
                           "type": [
                             "object",
                             "null"
                           ],
                           "properties": {
                             "state": {
-                              "description": "`connected` or `silent`.",
+                              "description": "`connected` or `silent` (the server's word), or `online` (seen at\nwork here lately).",
                               "type": "string"
                             },
                             "sinceMs": {

@@ -192,6 +192,10 @@ fn a_forged_sender_is_the_true_one_mail_arrives_once_and_an_ended_session_is_ref
         };
         assert_eq!(d["name"], name, "{d}");
         assert_eq!(d["me"], me, "{d}");
+        // The test server says nothing of presence; both cores were at
+        // work on the line just now, so both show online.
+        assert_eq!(d["presence"]["state"], "online", "{d}");
+        assert!(d["presence"]["sinceMs"].as_i64().unwrap() > 0, "{d}");
     }
 
     // Once alice's agent leaves, bob's core refuses mail to it.

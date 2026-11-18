@@ -184,11 +184,26 @@ pub async fn pull(
             return Ok(());
         }
         for entry in entries {
-            let opened = match clear_fact(&entry) {
-                Some(kept) => kept,
-                None => open_entry(pipe, secrets, &me, list, project, kernel, &entry).await?,
+            let (opened, from) = match clear_fact(&entry) {
+                Some(kept) => (kept, None),
+                None => (
+                    open_entry(pipe, secrets, &me, list, project, kernel, &entry).await?,
+                    entry.command["header"]["device"]
+                        .as_str()
+                        .map(str::to_owned),
+                ),
             };
             apply(kernel, homes, &project.local, &opened)?;
+            if let Some(device) = from {
+                kernel.write(|w| {
+                    Ok(crate::team::members::saw(
+                        w.conn(),
+                        &project.team,
+                        &device,
+                        entry.at_ms,
+                    )?)
+                })?;
+            }
             if entry.n.is_multiple_of(SNAPSHOT_EVERY) {
                 upload_snapshot(homes, secrets, pipe, project, list, &me).await?;
             }
@@ -403,9 +418,16 @@ pub async fn sync(
     project: &SealedProject,
 ) -> Result<(), RpcError> {
     let list = roster(pipe, &project.team).await?;
+    let me = secrets.device()?.id();
     kernel.write(|w| {
         crate::team::member::remember_names(w.conn(), &list)?;
-        Ok(crate::team::members::remember_members(w.conn(), &list)?)
+        crate::team::members::remember_members(w.conn(), &list)?;
+        Ok(crate::team::members::saw(
+            w.conn(),
+            &list.team,
+            &me,
+            kernel::now_ms(),
+        )?)
     })?;
     pull(kernel, homes, secrets, pipe, project, &list).await?;
     let queued = kernel.read(|conn| outbox::pending(conn, &project.local))?;

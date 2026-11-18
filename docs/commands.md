@@ -188,7 +188,7 @@ Commands:
   dispatch-core team host               For a team's founder: host its device list here.
   dispatch-core team invite             Make a one-time link that lets a new device join.
   dispatch-core team join               Join a team with an invite link.
-  dispatch-core team members            The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.
+  dispatch-core team members            The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
   dispatch-core team putEnvelopes       Store team keys sealed to devices.
   dispatch-core team putInvite          Store a sealed invite until it is taken or expires.
   dispatch-core team recover            Add this device to a team with its recovery phrase.
@@ -460,7 +460,7 @@ Calls `doc.get`. Add --json for the raw result.
 ## `dispatch-core doc link`
 
 ```text
-Usage: dispatch-core doc link <doc> <target> [--project <string>] [--rel <json>] [--remove] [--replace] [--author <string>] [--cid <string>]
+Usage: dispatch-core doc link <doc> <target> [--project <string>] [--rel <string>] [--remove] [--replace] [--author <string>] [--cid <string>]
 
 Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
 
@@ -682,7 +682,7 @@ Calls `gate.answer`. Add --json for the raw result.
 ## `dispatch-core gate ask`
 
 ```text
-Usage: dispatch-core gate ask --type <json> --body <string> --data <object>
+Usage: dispatch-core gate ask --type <string> --body <string> --data <object>
 
 Ask a person to decide something you cannot go on without.
 
@@ -834,7 +834,7 @@ Calls `linear.coverage`. Add --json for the raw result.
 ## `dispatch-core linear export`
 
 ```text
-Usage: dispatch-core linear export [--project <string>] [--ids <array>] [--scope <json>] [--limit <integer>] [--dry-run]
+Usage: dispatch-core linear export [--project <string>] [--ids <array>] [--scope <string>] [--limit <integer>] [--dry-run]
 
 Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
 
@@ -1338,7 +1338,7 @@ Calls `message.reply`. Add --json for the raw result.
 ## `dispatch-core message send`
 
 ```text
-Usage: dispatch-core message send --to <array> --body <string> [--kind <json>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>]
+Usage: dispatch-core message send --to <array> --body <string> [--kind <string>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>]
 
 Send a message to sessions, people or channels.
 
@@ -2486,7 +2486,7 @@ Calls `run.sendBack`. Add --json for the raw result.
 ## `dispatch-core run start`
 
 ```text
-Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <json>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>]
+Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>]
 
 Dispatch a task: start its agent in a worktree, in a held terminal.
 
@@ -3048,7 +3048,7 @@ Calls `team.join`. Add --json for the raw result.
 ```text
 Usage: dispatch-core team members
 
-The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.
+The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
 
 Answered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).
 

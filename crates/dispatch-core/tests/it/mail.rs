@@ -260,6 +260,24 @@ fn marking_a_message_read_or_replying_to_it_handles_only_your_own_copy() {
     assert_eq!(unread(&token_a), 0);
     assert_eq!(unread(&token_b), 1, "b's copy is b's");
 
+    // The CLI takes the states a word, a comma list, a JSON array or a
+    // repeated flag at a time.
+    for states in [
+        vec!["--state", "read"],
+        vec!["--state", "read,answered"],
+        vec!["--state", r#"["read"]"#],
+        vec!["--state", "answered", "--state", "read"],
+    ] {
+        let mut args = vec!["message", "inbox", "--recipient", a_address.as_str()];
+        args.extend(states.iter().copied());
+        let read = session.run_json(&args);
+        assert_eq!(
+            read["items"][0]["message"]["id"],
+            id.as_str(),
+            "{states:?}: {read}"
+        );
+    }
+
     // A message that was never yours cannot be marked.
     let own = call(
         &session,

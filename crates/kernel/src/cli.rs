@@ -44,18 +44,36 @@ pub fn flag_name(param: &str) -> String {
     out
 }
 
-/// The JSON types a schema accepts, ignoring `null`.
+/// The JSON types a schema accepts, ignoring `null`, each once. An enum
+/// written as `oneOf`/`anyOf` branches (each a `const`) has its branches'
+/// types.
 fn types(schema: &Value) -> Vec<&str> {
     let mut out: Vec<&str> = match &schema["type"] {
         Value::String(t) => vec![t.as_str()],
         Value::Array(ts) => ts.iter().filter_map(Value::as_str).collect(),
-        _ => schema["anyOf"]
-            .as_array()
-            .map(|branches| branches.iter().flat_map(types).collect())
-            .unwrap_or_default(),
+        _ => ["anyOf", "oneOf"]
+            .iter()
+            .filter_map(|k| schema[*k].as_array())
+            .flatten()
+            .flat_map(types)
+            .collect(),
     };
     out.retain(|t| *t != "null");
+    out.dedup();
     out
+}
+
+/// Whether a schema allows only a closed set of values or ones that never
+/// hold a comma (an enum, numbers, booleans), so a comma can separate items
+/// of an array of them. Free text never splits.
+fn splits_on_commas(item: &Value) -> bool {
+    let closed = item["enum"].is_array()
+        || ["anyOf", "oneOf"].iter().any(|k| {
+            item[*k]
+                .as_array()
+                .is_some_and(|b| !b.is_empty() && b.iter().all(|b| !b["const"].is_null()))
+        });
+    closed || matches!(types(item).as_slice(), ["integer" | "number" | "boolean"])
 }
 
 fn is_flag(schema: &Value) -> bool {
@@ -91,7 +109,9 @@ fn parse_value(param: &str, schema: &Value, raw: &str) -> Result<Value, RpcError
 
 /// The values one CLI word gives a param. For an array param, a word that
 /// is itself a JSON array (`--writes '["a.md","b.md"]'`) gives each of its
-/// items; any other word is one item, as one flag per value always was.
+/// items; a comma-separated list gives each piece when the items cannot hold
+/// a comma (`--state read,answered`); any other word is one item, and the
+/// flag may be repeated, one value each.
 fn parse_values(param: &str, schema: &Value, raw: &str) -> Result<Vec<Value>, RpcError> {
     if types(schema) != ["array"] {
         return Ok(vec![parse_value(param, schema, raw)?]);
@@ -106,6 +126,14 @@ fn parse_values(param: &str, schema: &Value, raw: &str) -> Result<Vec<Value>, Rp
                 Value::String(s) => parse_value(param, item, &s),
                 other => Ok(other),
             })
+            .collect();
+    }
+    if raw.contains(',') && splits_on_commas(item) {
+        return raw
+            .split(',')
+            .map(str::trim)
+            .filter(|piece| !piece.is_empty())
+            .map(|piece| parse_value(param, item, piece))
             .collect();
     }
     Ok(vec![parse_value(param, item, raw)?])
@@ -281,4 +309,47 @@ pub fn list(table: &MethodTable, bin: &str) -> String {
         let _ = writeln!(out, "  {cmd:<width$}  {summary}");
         out
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn states() -> Value {
+        json!({ "type": ["array", "null"], "items": { "oneOf": [
+            { "type": "string", "const": "held" },
+            { "type": "string", "const": "read" },
+            { "type": "string", "const": "answered" },
+        ]}})
+    }
+
+    #[test]
+    fn an_array_of_an_enum_takes_a_word_a_comma_list_or_a_json_array() {
+        let s = states();
+        assert_eq!(parse_values("state", &s, "read").unwrap(), [json!("read")]);
+        assert_eq!(
+            parse_values("state", &s, "read, answered").unwrap(),
+            [json!("read"), json!("answered")]
+        );
+        assert_eq!(
+            parse_values("state", &s, r#"["read","held"]"#).unwrap(),
+            [json!("read"), json!("held")]
+        );
+        let nums = json!({ "type": "array", "items": { "type": "integer" } });
+        assert_eq!(
+            parse_values("n", &nums, "1,2").unwrap(),
+            [json!(1), json!(2)]
+        );
+    }
+
+    #[test]
+    fn free_text_items_never_split_on_commas() {
+        let text = json!({ "type": "array", "items": { "type": "string" } });
+        assert_eq!(
+            parse_values("choices", &text, "Yes, ship it").unwrap(),
+            [json!("Yes, ship it")]
+        );
+    }
 }
