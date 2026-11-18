@@ -1,0 +1,152 @@
+//! Mail from a teammate's core, delivered here: the core that applied the
+//! shared line hands over a message it has already checked was addressed
+//! to one of its own sessions (or its person), with a sender address it
+//! built from the device the line verified.
+
+use kernel::Write;
+use kernel::rpc::RpcError;
+use serde_json::Value;
+
+use crate::mail::{Sent, new_id, set_state};
+use crate::store::{self, Delivery, DeliveryState, Kind, Message, Via};
+use crate::validate::{self, Draft};
+
+/// A teammate's message, ready to deliver.
+#[derive(Debug, Clone)]
+pub struct Incoming {
+    /// The sender's address, made by the receiving core from the verified
+    /// device: never anything the sender wrote.
+    pub from: String,
+    /// The sending device's name on the team's list.
+    pub who: Option<String>,
+    /// Who here it is for.
+    pub recipient: String,
+    /// The recipient's session has ended: hold it until it returns.
+    pub held: bool,
+    pub kind: Kind,
+    pub body: String,
+    pub data: Option<Value>,
+    pub urgent: bool,
+    pub blocking: bool,
+    pub choices: Option<Vec<String>>,
+    pub choice: Option<String>,
+    /// The message here it replies to, already resolved by the caller.
+    pub reply_to: Option<String>,
+}
+
+/// Whether an answer may answer `target`: an open question or handoff
+/// that is no gate (only a person here answers those), with one of its
+/// choices when it has any.
+fn answers(
+    w: &Write<'_>,
+    target: Option<&Message>,
+    choice: Option<&String>,
+) -> Result<bool, RpcError> {
+    let Some(target) = target else {
+        return Ok(false);
+    };
+    if !matches!(target.kind, Kind::Question | Kind::Handoff)
+        || crate::gates::gate_type(target).is_some()
+        || store::is_answered(w.conn(), &target.id)?
+    {
+        return Ok(false);
+    }
+    Ok(match (&target.choices, choice) {
+        (Some(choices), Some(choice)) => choices.contains(choice),
+        (Some(_), None) => false,
+        (None, _) => true,
+    })
+}
+
+/// Deliver a teammate's message to one recipient here. It joins the thread
+/// of the message it replies to. An answer that cannot answer what it
+/// replies to arrives as a plain message, and a message shaped like a gate
+/// arrives as a plain one too: only this core's own sessions ask for gates.
+pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> {
+    let target = match &incoming.reply_to {
+        Some(id) => store::get_message(w.conn(), id)?,
+        None => None,
+    };
+    let mut kind = incoming.kind;
+    let mut choice = incoming.choice;
+    let mut choices = incoming.choices;
+    let mut blocking = incoming.blocking;
+    if kind == Kind::Answer && !answers(w, target.as_ref(), choice.as_ref())? {
+        kind = Kind::Message;
+    }
+    if kind != Kind::Answer {
+        choice = None;
+    }
+    let gate_like = matches!(kind, Kind::Question | Kind::Handoff)
+        && incoming
+            .data
+            .as_ref()
+            .and_then(|d| d.get("type"))
+            .and_then(Value::as_str)
+            .and_then(|t| serde_json::from_value::<crate::gates::GateType>(Value::from(t)).ok())
+            .is_some();
+    if gate_like || kind == Kind::Notice {
+        kind = Kind::Message;
+        choices = None;
+        blocking = false;
+    }
+    let draft = Draft {
+        to: vec![incoming.recipient.clone()],
+        body: incoming.body,
+        kind: Some(kind),
+        reply_to: target.as_ref().map(|t| t.id.clone()),
+        data: incoming.data,
+        urgent: incoming.urgent,
+        blocking,
+        choices,
+        choice,
+    };
+    let (kind, choices) = validate::check(&draft)?;
+    let id = new_id("m");
+    let now = kernel::now_ms();
+    let message = Message {
+        thread: target
+            .as_ref()
+            .map_or_else(|| id.clone(), |t| t.thread.clone()),
+        id,
+        reply_to: draft.reply_to.clone(),
+        from: incoming.from,
+        to: draft.to.clone(),
+        kind,
+        body: draft.body,
+        data: draft.data,
+        urgent: draft.urgent,
+        blocking: draft.blocking,
+        choices,
+        choice: draft.choice,
+        created_at_ms: now,
+        who: incoming.who,
+    };
+    store::insert_message(w.conn(), &message)?;
+    let delivery = Delivery {
+        id: new_id("d"),
+        message: message.id.clone(),
+        recipient: incoming.recipient,
+        via: Via::Direct,
+        state: if incoming.held {
+            DeliveryState::Held
+        } else {
+            DeliveryState::Notified
+        },
+        updated_at_ms: now,
+    };
+    store::insert_delivery(w.conn(), &delivery)?;
+    let sent = Sent {
+        message,
+        deliveries: vec![delivery],
+    };
+    w.emit("message.sent", &sent)?;
+    if kind == Kind::Answer
+        && let Some(question) = target
+    {
+        for d in store::deliveries_of(w.conn(), &question.id)? {
+            set_state(w, &d.id, DeliveryState::Answered)?;
+        }
+    }
+    Ok(sent)
+}

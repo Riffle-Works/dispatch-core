@@ -84,6 +84,7 @@ pub fn refused(refusal: Refusal) -> RpcError {
         })
         .hint("Name the core that syncs now as `from` to take over from it."),
         Refusal::BadSession { reason } => RpcError::invalid_params(reason),
+        Refusal::BadMail { reason } => RpcError::conflict(reason),
         Refusal::UnknownRecordKind { kind } => RpcError::invalid_params(format!(
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
@@ -210,6 +211,8 @@ pub fn emit(
             HomeEvent::Session { key, .. } => {
                 crate::links::teammates::emit(w, project, &key, state.sessions.get(&key), device)?
             }
+            // Delivered by the sealed line as it applies, never from here.
+            HomeEvent::Mail { .. } => 0,
         };
     }
     Ok(())

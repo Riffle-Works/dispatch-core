@@ -20,7 +20,8 @@ pub const HANDOFF_CHOICES: [&str; 2] = ["accept", "decline"];
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Draft {
-    /// Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`.
+    /// Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`;
+    /// a teammate's `agent:<device>/<session>` or `human:<device>`.
     pub to: Vec<String>,
     pub body: String,
     /// `message` (default), `question`, `answer`, `handoff` or `notice`.

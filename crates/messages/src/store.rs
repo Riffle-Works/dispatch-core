@@ -7,9 +7,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "messages/0001-mail",
-    sql: "CREATE TABLE messages (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "messages/0001-mail",
+        sql: "CREATE TABLE messages (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               thread TEXT NOT NULL,
@@ -45,7 +46,14 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               member TEXT NOT NULL,
               PRIMARY KEY (channel, member)
           );",
-}];
+    },
+    Migration {
+        // The name of a teammate's device a message came from, as its team's
+        // signed list gave it when the message arrived.
+        id: "messages/0002-who",
+        sql: "ALTER TABLE messages ADD COLUMN who TEXT;",
+    },
+];
 
 /// What a message is for. Built-in kinds only; custom ones are `x-…`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -107,6 +115,10 @@ pub struct Message {
     pub choices: Option<Vec<String>>,
     pub choice: Option<String>,
     pub created_at_ms: i64,
+    /// On a message from a teammate's core: the name its device has on
+    /// the team's signed list, as this core last verified it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
 }
 
 /// One recipient's copy of a message.
@@ -136,7 +148,7 @@ pub fn text<T: Serialize>(value: &T) -> String {
 }
 
 const MESSAGE_COLUMNS: &str = "id, thread, reply_to, sender, kind, body, data, urgent, blocking, \
-                               choices, choice, created_at_ms, to_list";
+                               choices, choice, created_at_ms, to_list, who";
 
 fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
     let json = |i: usize| -> rusqlite::Result<Option<Value>> {
@@ -161,6 +173,7 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         choices,
         choice: row.get(10)?,
         created_at_ms: row.get(11)?,
+        who: row.get(13)?,
     })
 }
 
@@ -200,7 +213,7 @@ pub fn thread_messages(conn: &Connection, thread: &str) -> Result<Vec<Message>, 
 pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
     let json = |v: &Option<Value>| v.as_ref().map(Value::to_string);
     conn.execute(
-        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"),
+        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"),
         rusqlite::params![
             m.id,
             m.thread,
@@ -215,6 +228,7 @@ pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
             m.choice,
             m.created_at_ms,
             serde_json::to_string(&m.to).unwrap_or_default(),
+            m.who,
         ],
     )?;
     Ok(())

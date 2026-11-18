@@ -187,6 +187,7 @@ Commands:
   dispatch-core team host               For a team's founder: host its device list here.
   dispatch-core team invite             Make a one-time link that lets a new device join.
   dispatch-core team join               Join a team with an invite link.
+  dispatch-core team members            The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.
   dispatch-core team putEnvelopes       Store team keys sealed to devices.
   dispatch-core team putInvite          Store a sealed invite until it is taken or expires.
   dispatch-core team recover            Add this device to a team with its recovery phrase.
@@ -1329,8 +1330,10 @@ Send a message to sessions, people or channels.
 
 A recipient whose session ended gets it held until the session returns.
 
+A teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended, or whose device left the team, is refused.
+
 Inputs:
-  --to             required. Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`.
+  --to             required. Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`; a teammate's `agent:<device>/<session>` or `human:<device>`.
   --body           required. 
   --kind           optional. `message` (default), `question`, `answer`, `handoff` or `notice`.
   --reply-to       optional. The message this replies to; it joins that thread.
@@ -3024,6 +3027,18 @@ Inputs:
   --name           optional. 
 
 Calls `team.join`. Add --json for the raw result.
+```
+
+## `dispatch-core team members`
+
+```text
+Usage: dispatch-core team members
+
+The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.
+
+Answered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).
+
+Calls `team.members`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team putEnvelopes`

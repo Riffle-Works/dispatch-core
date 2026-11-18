@@ -119,6 +119,8 @@ impl Modules {
     pub fn start(&self, kernel: &Arc<Kernel>, paths: &Paths) -> Result<(), RpcError> {
         self.operator.mint(paths)?;
         self.homes.set_device(self.links.secrets().device()?.id());
+        self.homes
+            .set_operator(self.sessions.reader.operator.clone());
         self.sessions.start(kernel)?;
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
@@ -170,11 +172,16 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     project::register(&mut table, modules.homes.clone());
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
-    messages::register(&mut table, &modules.sessions, &modules.terminals);
+    let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);
+    mail.set_remote(Arc::new(crate::links::teammail::TeamPost {
+        homes: modules.homes.clone(),
+        links: modules.links.clone(),
+    }));
     machine::register(&mut table, &modules.links);
     remote::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     table.add_migrations(crate::links::team::MIGRATIONS);
+    table.add_migrations(crate::links::teammail::MIGRATIONS);
     let board = task::register(
         &mut table,
         modules.homes.clone(),
@@ -192,6 +199,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     };
     crate::team::member::register(&mut table, &member);
     crate::team::departure::register(&mut table, &member);
+    crate::team::members::register(&mut table, modules.links.secrets());
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);

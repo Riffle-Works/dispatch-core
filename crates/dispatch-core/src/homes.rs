@@ -23,6 +23,9 @@ pub struct Homes {
     /// This core's key device, once started: which records on a shared
     /// board it published itself.
     device: OnceLock<String>,
+    /// This core's operator handle, once started: whose inbox a teammate's
+    /// message to the person here lands in.
+    operator: OnceLock<String>,
 }
 
 impl Homes {
@@ -32,12 +35,23 @@ impl Homes {
             dir,
             open: Mutex::new(HashMap::new()),
             device: OnceLock::new(),
+            operator: OnceLock::new(),
         }
     }
 
     /// Say which key device is this core's.
     pub fn set_device(&self, device: String) {
         let _ = self.device.set(device);
+    }
+
+    /// Say whose core this is.
+    pub fn set_operator(&self, operator: String) {
+        let _ = self.operator.set(operator);
+    }
+
+    /// This core's operator handle, when the core has started.
+    pub fn operator(&self) -> Option<&str> {
+        self.operator.get().map(String::as_str)
     }
 
     /// This core's key device, when the core has started.

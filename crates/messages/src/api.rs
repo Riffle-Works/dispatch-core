@@ -122,20 +122,24 @@ pub(crate) fn register_events(table: &mut MethodTable) {
     ));
 }
 
+const SEND_DOC: &str = "Send a message to sessions, people or channels.\n\n\
+     A recipient whose session ended gets it held until the session returns.\n\n\
+     A teammate's session in a shared project is addressed as `session.list` \
+     shows it, `agent:<device>/<session>`, and a teammate in person as \
+     `human:<device>`: the message goes sealed through the project's line to \
+     their core, which delivers it from `agent:<your device>/<your session>` \
+     (or `human:<your device>`) with `who`, your device's name on the team. \
+     A teammate's session that ended, or whose device left the team, is refused.";
+
 pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
     let send = mail.clone();
     table.add(
-        method(
-            "message.send",
-            "Send a message to sessions, people or channels.\n\n\
-             A recipient whose session ended gets it held until the session returns.",
-            move |ctx, draft: Draft| {
-                ctx.kernel.write(|w| {
-                    let sender = send.sender(w.conn(), ctx.caller)?;
-                    send.send(w, &sender, &draft)
-                })
-            },
-        )
+        method("message.send", SEND_DOC, move |ctx, draft: Draft| {
+            ctx.kernel.write(|w| {
+                let sender = send.sender(w.conn(), ctx.caller)?;
+                send.send(w, &sender, &draft)
+            })
+        })
         .access(Access::Session),
     );
     let reply = mail.clone();

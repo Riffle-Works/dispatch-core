@@ -147,6 +147,7 @@ mod tests {
             choices: None,
             choice: None,
             created_at_ms: 0,
+            who: None,
         }
     }
 

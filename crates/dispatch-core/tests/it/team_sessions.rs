@@ -13,17 +13,17 @@ use crate::fake_server::FakeServer;
 use crate::runs::{FAKE, git};
 use crate::server::{Device, join_bob, linked, wait_until};
 
-struct Team {
-    server: FakeServer,
-    alice: Device,
-    bob: Device,
-    id: String,
-    sealed: String,
+pub struct Team {
+    pub server: FakeServer,
+    pub alice: Device,
+    pub bob: Device,
+    pub id: String,
+    pub sealed: String,
 }
 
 /// Alice founds a team, shares a git project with a bare origin, and Bob
 /// joins it.
-fn team() -> Team {
+pub fn team() -> Team {
     let server = FakeServer::start("tok-good");
     let alice = linked("alice", &server);
     let team = alice.run(&["team", "found", "--machine", "team", "--name", "alice"])["team"]
@@ -65,7 +65,7 @@ fn team() -> Team {
     }
 }
 
-fn call(device: &Device, method: &str, params: &Value) -> Value {
+pub fn call(device: &Device, method: &str, params: &Value) -> Value {
     let out = device.session.run(&["call", method, &params.to_string()]);
     assert!(
         out.status.success(),
@@ -75,7 +75,7 @@ fn call(device: &Device, method: &str, params: &Value) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
-fn refused(device: &Device, method: &str, params: &Value) -> String {
+pub fn refused(device: &Device, method: &str, params: &Value) -> String {
     let out = device.session.run(&["call", method, &params.to_string()]);
     assert!(!out.status.success(), "{method} should have been refused");
     String::from_utf8_lossy(&out.stderr).into_owned()
@@ -127,7 +127,7 @@ fn machine_id(device: &Device) -> String {
 }
 
 /// Every session `device` lists, ended ones included.
-fn sessions(device: &Device) -> Vec<Value> {
+pub fn sessions(device: &Device) -> Vec<Value> {
     call(device, "session.list", &json!({ "ended": true }))["sessions"]
         .as_array()
         .cloned()
@@ -216,7 +216,7 @@ fn key_files(device: &Device, team: &str) -> (DeviceKeys, TeamKey) {
 
 /// Seal `command` as `device` and line it up at the server through its
 /// own link, the way a modified core would.
-fn submit_as(t: &Team, device: &Device, cid: &str, command: &Value) {
+pub fn submit_as(t: &Team, device: &Device, cid: &str, command: &Value) {
     let (me, key) = key_files(device, &t.id);
     let payload = json!({ "cid": cid, "actor": "human:bob", "rules": 1, "command": command });
     let header = Header {

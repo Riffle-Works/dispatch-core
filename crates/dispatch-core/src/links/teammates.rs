@@ -74,35 +74,19 @@ pub fn emit(
 }
 
 /// The name `device` has on the signed list of the team that shares
-/// `project`, as this core last verified it, or none. Names are chosen by
-/// their devices, so one another device on that list also uses is followed
-/// by a short form of the device id: a name alone never passes for someone
-/// else.
-fn name_of(conn: &Connection, project: &str, device: Option<&str>) -> Option<String> {
+/// `project`, as this core last verified it, or none; see
+/// `team::members::name_on`.
+pub(crate) fn name_of(conn: &Connection, project: &str, device: Option<&str>) -> Option<String> {
+    use rusqlite::OptionalExtension as _;
     let device = device?;
-    let rows: Vec<(String, String)> = conn
-        .prepare(
-            "SELECT n.device, n.name FROM team_device_names n
-             JOIN projects p ON p.team = n.team WHERE p.id = ?1",
-        )
-        .and_then(|mut stmt| {
-            stmt.query_map([project], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect()
+    let team: String = conn
+        .query_row("SELECT team FROM projects WHERE id = ?1", [project], |r| {
+            r.get(0)
         })
-        .ok()?;
-    let name = rows.iter().find(|(d, _)| d == device)?.1.clone();
-    let skeleton = crate::team::member::name_skeleton(&name);
-    let shared = rows
-        .iter()
-        .any(|(d, n)| d != device && crate::team::member::name_skeleton(n) == skeleton);
-    if shared {
-        Some(format!(
-            "{name} ({})",
-            crate::team::member::device_tag(device)
-        ))
-    } else {
-        Some(name)
-    }
+        .optional()
+        .ok()
+        .flatten()?;
+    crate::team::members::name_on(conn, &team, device)
 }
 
 /// A teammate's published session as this core lists it, named by its

@@ -50,6 +50,7 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Syncer { .. }
         | Command::Lead { .. }
         | Command::Session { .. }
+        | Command::Mail { .. }
         | Command::Clear { .. } => "",
         Command::AsLead { command, .. } => task_of(command),
     }
@@ -103,7 +104,8 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::Memory { .. }
         | HomeEvent::SyncerChanged { .. }
         | HomeEvent::LeadChanged { .. }
-        | HomeEvent::Session { .. } => "",
+        | HomeEvent::Session { .. }
+        | HomeEvent::Mail { .. } => "",
     }
 }
 
@@ -167,7 +169,7 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
             Some(s) => format!("core `{}` already syncs this project", s.core),
             None => "the syncing core changed first".to_owned(),
         },
-        Refusal::BadSession { reason } => reason.clone(),
+        Refusal::BadSession { reason } | Refusal::BadMail { reason } => reason.clone(),
     };
     format!(
         "An offline change by {} was not applied: {what}.",

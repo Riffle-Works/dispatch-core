@@ -251,11 +251,12 @@ async fn open_entry(
     })
 }
 
-/// A session record names the device it was opened from, whatever the
-/// sender wrote: the rules keep each record under that device, so a
-/// device can only ever replace or end its own records.
+/// A session record or a teammate's message names the device it was
+/// opened from, whatever the sender wrote: the rules keep each record under
+/// that device, so a device can only ever replace or end its own records,
+/// and a message is from that device, so no one sends as another.
 fn stamp_sender(mut command: Value, device: &str) -> Value {
-    if command["type"] == "session"
+    if (command["type"] == "session" || command["type"] == "mail")
         && let Some(fields) = command.as_object_mut()
     {
         fields.insert("device".into(), Value::from(device));
@@ -267,6 +268,7 @@ fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(
     kernel.write(|w| {
         let quiet = outbox::pending(w.conn(), local)?.is_empty();
         let events = homes.with(local, |log| Ok(log.append(entry)?.events))?;
+        deliver_mail(w, homes, local, &events)?;
         if quiet {
             homes.with(local, |log| {
                 emit(w, local, events, log.state(), homes.device())
@@ -281,6 +283,28 @@ fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(
             Ok(())
         }
     })
+}
+
+/// Deliver the teammates' messages among `events` that are for this
+/// core's device, in the same write that applies them, so each arrives
+/// once with its line position.
+fn deliver_mail(
+    w: &mut kernel::Write<'_>,
+    homes: &Homes,
+    local: &str,
+    events: &[home::HomeEvent],
+) -> Result<(), RpcError> {
+    let (Some(me), Some(operator)) = (homes.device(), homes.operator()) else {
+        return Ok(());
+    };
+    for event in events {
+        if let home::HomeEvent::Mail { from, mail, .. } = event {
+            homes.with(local, |log| {
+                super::teammail::deliver(w, local, log.state(), me, operator, from, mail)
+            })?;
+        }
+    }
+    Ok(())
 }
 
 /// Remember that this project has changes from newer rules: reading goes on,
@@ -368,7 +392,10 @@ pub async fn sync(
     project: &SealedProject,
 ) -> Result<(), RpcError> {
     let list = roster(pipe, &project.team).await?;
-    kernel.write(|w| Ok(crate::team::member::remember_names(w.conn(), &list)?))?;
+    kernel.write(|w| {
+        crate::team::member::remember_names(w.conn(), &list)?;
+        Ok(crate::team::members::remember_members(w.conn(), &list)?)
+    })?;
     pull(kernel, homes, secrets, pipe, project, &list).await?;
     let queued = kernel.read(|conn| outbox::pending(conn, &project.local))?;
     if queued.is_empty() {

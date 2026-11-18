@@ -5776,6 +5776,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -6019,6 +6026,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -6219,6 +6233,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -6327,6 +6348,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -12581,6 +12609,13 @@
                       "createdAtMs": {
                         "type": "integer",
                         "format": "int64"
+                      },
+                      "who": {
+                        "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -12745,6 +12780,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -12837,7 +12879,7 @@
     {
       "name": "message.send",
       "summary": "Send a message to sessions, people or channels.",
-      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.",
+      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended, or whose device left the team, is refused.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -12849,7 +12891,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`."
+            "description": "Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`;\na teammate's `agent:<device>/<session>` or `human:<device>`."
           }
         },
         {
@@ -13058,6 +13100,13 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "who": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
                 }
               },
               "required": [
@@ -13264,6 +13313,13 @@
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "who": {
+                    "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -33254,6 +33310,90 @@
       }
     },
     {
+      "name": "team.members",
+      "summary": "The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.",
+      "description": "The teams this device belongs to and the devices on each, with their names, which one is this device, and what the hosting server last saw of each.\n\nAnswered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "teams": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "devices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "description": "The device's id: the `device` a teammate's session carries.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Its name on the team's signed list, told apart from another device\nusing the same one; the `who` its sessions carry.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "me": {
+                          "description": "This device.",
+                          "type": "boolean"
+                        },
+                        "presence": {
+                          "description": "What the hosting server last saw of it, or none.",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "state": {
+                              "description": "`connected` or `silent`.",
+                              "type": "string"
+                            },
+                            "sinceMs": {
+                              "description": "Since when, in milliseconds since the Unix epoch.",
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "sinceMs"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "me"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "team",
+                  "devices"
+                ]
+              }
+            }
+          },
+          "required": [
+            "teams"
+          ],
+          "title": "Members"
+        }
+      }
+    },
+    {
       "name": "team.putEnvelopes",
       "summary": "Store team keys sealed to devices.",
       "description": "Store team keys sealed to devices.",
@@ -36666,6 +36806,13 @@
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "who": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
               }
             },
             "required": [

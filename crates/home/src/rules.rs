@@ -221,6 +221,14 @@ pub enum Command {
         device: Option<String>,
         record: crate::session::SessionRecord,
     },
+    /// A message to a teammate's session or person, from `device`: the
+    /// sender a sealed change was opened from, set by the core that opened
+    /// it, never by the sender. It changes nothing on the board; see `mail`.
+    Mail {
+        #[serde(default)]
+        device: Option<String>,
+        mail: crate::mail::TeamMail,
+    },
     /// A fact a server wrote in the clear into a sealed project's line
     /// (`{"clear": …}`). It keeps its place in the log and changes nothing.
     Clear {
@@ -264,6 +272,11 @@ pub enum Refusal {
     },
     /// A session record that is not well formed.
     BadSession {
+        reason: String,
+    },
+    /// A teammate's message that may not go: malformed, unsigned, to the
+    /// sending device itself, or to a session that has ended.
+    BadMail {
         reason: String,
     },
 }
@@ -354,6 +367,14 @@ pub enum HomeEvent {
     Session {
         key: String,
         record: Option<crate::session::SessionRecord>,
+        rev: u64,
+    },
+    /// A teammate's message, from the device `from`, for the core whose
+    /// device it names to deliver.
+    #[serde(rename = "mail")]
+    Mail {
+        from: String,
+        mail: crate::mail::TeamMail,
         rev: u64,
     },
 }
@@ -459,7 +480,10 @@ impl Step<'_> {
             Command::AsLead { core, command } => {
                 let nested = matches!(
                     **command,
-                    Command::Lead { .. } | Command::AsLead { .. } | Command::Session { .. }
+                    Command::Lead { .. }
+                        | Command::AsLead { .. }
+                        | Command::Session { .. }
+                        | Command::Mail { .. }
                 );
                 if nested || !crate::lead::may_act(self.board, core) {
                     Ack::Refused(Refusal::NotLead {
@@ -474,6 +498,13 @@ impl Step<'_> {
                 self.stamp,
                 device.as_deref(),
                 record,
+                &mut self.events,
+            ),
+            Command::Mail { device, mail } => crate::mail::send(
+                self.board,
+                self.stamp,
+                device.as_deref(),
+                mail,
                 &mut self.events,
             ),
             Command::Clear { .. } => applied(head(self.stamp)),

@@ -25,6 +25,7 @@ mod socket_and_stdio;
 mod sync;
 mod tasks;
 mod team;
+mod team_mail;
 mod team_sessions;
 mod terminals;
 mod tiers;

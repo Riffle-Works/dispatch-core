@@ -6,6 +6,7 @@ pub mod address;
 mod api;
 mod channels;
 pub mod gates;
+mod incoming;
 mod mail;
 mod notes;
 pub mod store;
@@ -16,7 +17,8 @@ use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
-pub use mail::{Mail, Sender};
+pub use incoming::{Incoming, receive};
+pub use mail::{Mail, Remote, Sender};
 
 /// Add the message methods, events and migrations; mail held for a session
 /// arrives when it returns.
@@ -28,6 +30,7 @@ pub fn register(
     let mail = Arc::new(Mail {
         sessions: sessions.clone(),
         noted_blocked: std::sync::Mutex::default(),
+        remote: std::sync::OnceLock::new(),
     });
     table.add_migrations(store::MIGRATIONS);
     api::register_events(table);

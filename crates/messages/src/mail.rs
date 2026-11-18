@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use kernel::Write;
 use kernel::rpc::RpcError;
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::Serialize;
 use sessions::Sessions;
@@ -55,9 +56,39 @@ pub struct Mail {
     /// Child terminals whose parent was last told they are blocked, so a
     /// repeated report is not a repeated note.
     pub noted_blocked: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Where mail to teammates on other cores goes; none until set.
+    pub remote: std::sync::OnceLock<Arc<dyn Remote>>,
 }
 
-fn new_id(prefix: &str) -> String {
+/// Mail to teammates' sessions and people on other cores: who they are,
+/// and putting a message on its way to one.
+pub trait Remote: Send + Sync + std::fmt::Debug {
+    /// `address` as a teammate's, when it is one: `Ok(None)` when it is not
+    /// a teammate's at all, an error when it is but cannot take mail now
+    /// (the session ended, the device left the team). `conn` is the machine
+    /// database, open for the caller's write.
+    fn recipient(&self, conn: &Connection, address: &str) -> Result<Option<String>, RpcError>;
+    /// Send `message`, just stored here, on to `to`, an address
+    /// `recipient` accepted, inside the same write.
+    fn send(
+        &self,
+        conn: &Connection,
+        sender: &Sender,
+        message: &Message,
+        to: &str,
+    ) -> Result<(), RpcError>;
+}
+
+/// One recipient of a message: its address, how it was reached, the state
+/// its delivery starts in, and whether it is on a teammate's core.
+struct Recipient {
+    address: String,
+    via: Via,
+    state: DeliveryState,
+    remote: bool,
+}
+
+pub(crate) fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", kernel::random_hex(8))
 }
 
@@ -102,38 +133,55 @@ impl Mail {
         }
     }
 
+    /// Set where mail to teammates on other cores goes.
+    pub fn set_remote(&self, remote: Arc<dyn Remote>) {
+        let _ = self.remote.set(remote);
+    }
+
     /// Every recipient, with how it was reached; direct beats channel, the
-    /// sender is left out.
+    /// sender is left out. A teammate's address is reached only directly,
+    /// never through a channel.
     fn resolve(
         &self,
         w: &Write<'_>,
         sender: &str,
         to: &[String],
-    ) -> Result<Vec<(String, Via, DeliveryState)>, RpcError> {
-        let mut out: Vec<(String, Via, DeliveryState)> = Vec::new();
-        let mut add = |address: String, via: Via, state: DeliveryState| {
+    ) -> Result<Vec<Recipient>, RpcError> {
+        let mut out: Vec<Recipient> = Vec::new();
+        let mut add = |address: String, via: Via, state: DeliveryState, remote: bool| {
             if address == sender {
                 return;
             }
-            match out.iter_mut().find(|(a, ..)| *a == address) {
-                Some(existing) if via == Via::Direct => existing.1 = Via::Direct,
+            match out.iter_mut().find(|r| r.address == address) {
+                Some(existing) if via == Via::Direct => existing.via = Via::Direct,
                 Some(_) => {}
-                None => out.push((address, via, state)),
+                None => out.push(Recipient {
+                    address,
+                    via,
+                    state,
+                    remote,
+                }),
             }
         };
         for raw in to {
+            if let Some(remote) = self.remote.get()
+                && let Some(address) = remote.recipient(w.conn(), raw)?
+            {
+                add(address, Via::Direct, DeliveryState::Notified, true);
+                continue;
+            }
             if let Address::Channel { name } = address::parse(raw, "to")? {
                 let members = store::channel_members(w.conn(), &name)?
                     .ok_or_else(|| RpcError::not_found(format!("no channel `{name}`")))?;
                 for member in members {
                     // A member that is gone no longer gets the channel's mail.
                     if let Ok((address, state)) = self.resolve_one(w, &member) {
-                        add(address, Via::Channel, state);
+                        add(address, Via::Channel, state, false);
                     }
                 }
             } else {
                 let (address, state) = self.resolve_one(w, raw)?;
-                add(address, Via::Direct, state);
+                add(address, Via::Direct, state, false);
             }
         }
         Ok(out)
@@ -218,16 +266,22 @@ impl Mail {
             choices,
             choice: draft.choice.clone(),
             created_at_ms: now,
+            who: None,
         };
         store::insert_message(w.conn(), &message)?;
         let mut deliveries = Vec::new();
-        for (recipient, via, state) in recipients {
+        for r in recipients {
+            if r.remote
+                && let Some(remote) = self.remote.get()
+            {
+                remote.send(w.conn(), sender, &message, &r.address)?;
+            }
             let delivery = Delivery {
                 id: new_id("d"),
                 message: message.id.clone(),
-                recipient,
-                via,
-                state,
+                recipient: r.address,
+                via: r.via,
+                state: r.state,
                 updated_at_ms: now,
             };
             store::insert_delivery(w.conn(), &delivery)?;
@@ -259,13 +313,18 @@ impl Mail {
         id: &str,
         state: DeliveryState,
     ) -> Result<(), RpcError> {
-        if store::set_state(w.conn(), id, state, kernel::now_ms())?
-            && let Some(delivery) = store::get_delivery(w.conn(), id)?
-        {
-            w.emit("delivery.changed", &DeliveryChanged { delivery })?;
-        }
-        Ok(())
+        set_state(w, id, state)
     }
+}
+
+/// Move a delivery and announce it, when it changes.
+pub(crate) fn set_state(w: &mut Write<'_>, id: &str, state: DeliveryState) -> Result<(), RpcError> {
+    if store::set_state(w.conn(), id, state, kernel::now_ms())?
+        && let Some(delivery) = store::get_delivery(w.conn(), id)?
+    {
+        w.emit("delivery.changed", &DeliveryChanged { delivery })?;
+    }
+    Ok(())
 }
 
 impl sessions::SessionHook for Mail {

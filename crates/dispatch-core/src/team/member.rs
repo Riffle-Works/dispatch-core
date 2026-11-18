@@ -386,6 +386,10 @@ struct ShareParams {
 fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, RpcError> {
     let machine = Member::machine_of(ctx, team)?;
     let list = member.roster(&machine, team)?;
+    ctx.kernel.write(|w| {
+        remember_names(w.conn(), &list)?;
+        Ok(super::members::remember_members(w.conn(), &list)?)
+    })?;
     let me = member.secrets.device()?.id();
     let mut seen = presence(ctx, team)?;
     let devices = list

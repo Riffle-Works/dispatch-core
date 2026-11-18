@@ -5,6 +5,7 @@
 //! (`next`). Everything here is pure: it takes values and returns values.
 
 pub mod lead;
+pub mod mail;
 pub mod model;
 pub mod next;
 pub mod paths;
