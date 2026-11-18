@@ -211,3 +211,78 @@ fn a_record_unchanged_is_not_a_change_and_none_rides_inside_as_lead() {
     let ack = log.submit("c4", "x", 13, &nested).unwrap().ack;
     assert!(matches!(ack, Ack::Refused(Refusal::NotLead { .. })));
 }
+
+#[test]
+fn a_cores_announcement_is_kept_for_good_and_only_in_its_reserved_form() {
+    let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+    let core = SessionRecord {
+        kind: "core".into(),
+        session: "core".into(),
+        ended_ms: Some(0),
+        rules: Some(3),
+        ..record("m-a", "core", "working")
+    };
+    let core = SessionRecord {
+        state: None,
+        ..core
+    };
+    let ack = log
+        .submit(
+            "c-1",
+            "a",
+            1,
+            &Command::Session {
+                device: Some("k-a".into()),
+                record: core.clone(),
+            },
+        )
+        .unwrap()
+        .ack;
+    assert!(matches!(ack, Ack::Applied { .. }), "{ack:?}");
+    // Another record, a day and more later, does not forget it.
+    log.submit(
+        "c-2",
+        "a",
+        1 + 2 * home::session::KEEP_ENDED_MS,
+        &Command::Session {
+            device: Some("k-a".into()),
+            record: record("m-a", "t1", "working"),
+        },
+    )
+    .unwrap();
+    assert!(log.state().sessions.contains_key("k-a/core"));
+    for (n, bad) in [
+        SessionRecord {
+            session: "t9".into(),
+            ..core.clone()
+        },
+        SessionRecord {
+            rules: None,
+            ..core.clone()
+        },
+        SessionRecord {
+            ended_ms: None,
+            ..core.clone()
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let ack = log
+            .submit(
+                &format!("c-bad-{n}"),
+                "a",
+                1,
+                &Command::Session {
+                    device: Some("k-b".into()),
+                    record: bad,
+                },
+            )
+            .unwrap()
+            .ack;
+        assert!(
+            matches!(ack, Ack::Refused(Refusal::BadSession { .. })),
+            "{ack:?}"
+        );
+    }
+}

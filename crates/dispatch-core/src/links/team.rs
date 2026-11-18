@@ -114,29 +114,63 @@ pub fn publish_sessions(kernel: &Kernel, homes: &Homes, project: &str) -> Result
             if run.is_none() && claimed.is_none() {
                 continue;
             }
-            let record = record_of(&me, &s, run, claimed);
-            let text = serde_json::to_string(&record).map_err(|e| internal("record", e))?;
-            if !due(conn, project, &s.id, &text, record.ended_ms.is_some(), now)? {
-                continue;
-            }
-            let queued = Queued {
-                cid: cid_or_new(None),
-                actor: "system:sessions".into(),
-                at_ms: now,
-                command: Command::Session {
-                    device: None,
-                    record,
-                },
-            };
-            outbox::queue(conn, project, &queued)?;
-            conn.execute(
-                "INSERT OR REPLACE INTO session_published (project, session, record, at_ms)
-                 VALUES (?1, ?2, ?3, ?4)",
-                (project, &s.id, &text, now),
-            )?;
+            publish(conn, project, &s.id, record_of(&me, &s, run, claimed), now)?;
         }
-        Ok(())
+        publish(conn, project, ANNOUNCED, announcement(&me), now)
     })
+}
+
+/// Where this core's announcement is kept in `session_published`: no
+/// session's id has a `#`.
+const ANNOUNCED: &str = "#core";
+
+/// This core's announcement of its rules version on a shared line, so
+/// teammates' cores know it reads team mail. The same each time, so it goes
+/// out once per project and version.
+fn announcement(me: &str) -> SessionRecord {
+    SessionRecord {
+        machine: me.to_owned(),
+        session: home::session::CORE.into(),
+        kind: home::session::CORE.into(),
+        client: None,
+        label: None,
+        state: None,
+        task: None,
+        run: None,
+        started_ms: 0,
+        ended_ms: Some(0),
+        rules: Some(<home::HomeRules as sequence::Rules>::VERSION),
+    }
+}
+
+/// Queue `record` for `project` under `key` when it is due.
+fn publish(
+    conn: &Connection,
+    project: &str,
+    key: &str,
+    record: SessionRecord,
+    now: i64,
+) -> Result<(), RpcError> {
+    let text = serde_json::to_string(&record).map_err(|e| internal("record", e))?;
+    if !due(conn, project, key, &text, record.ended_ms.is_some(), now)? {
+        return Ok(());
+    }
+    let queued = Queued {
+        cid: cid_or_new(None),
+        actor: "system:sessions".into(),
+        at_ms: now,
+        command: Command::Session {
+            device: None,
+            record,
+        },
+    };
+    outbox::queue(conn, project, &queued)?;
+    conn.execute(
+        "INSERT OR REPLACE INTO session_published (project, session, record, at_ms)
+         VALUES (?1, ?2, ?3, ?4)",
+        (project, key, &text, now),
+    )?;
+    Ok(())
 }
 
 /// Whether a session's record `text` should go out now.

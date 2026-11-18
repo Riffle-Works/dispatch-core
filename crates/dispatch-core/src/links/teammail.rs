@@ -115,6 +115,7 @@ impl TeamPost {
                 .with(&project, |log| Ok(log.state().sessions.get(&key).cloned()))?;
             if let Some(seen) = seen
                 && seen.device.as_deref() == Some(device)
+                && !seen.record.is_core()
                 && found
                     .as_ref()
                     .is_none_or(|(.., held)| held.at_ms < seen.at_ms)

@@ -9,24 +9,57 @@ use serde_json::{Value, json};
 
 use crate::server::wait_until;
 use crate::team_mail::{alices_agent, call_as, join};
-use crate::team_sessions::{call, read_until, refused, sessions, submit_as, submit_under, team};
+use crate::team_sessions::{call, read_until, sessions, submit_as, submit_under, team};
 
 #[test]
 fn mail_waits_for_every_teammate_and_newer_rules_ask_for_an_update() {
     let t = team();
     let alice_device = t.alice.me(&t.id);
 
-    // Alice's core has published nothing yet, so bob's cannot tell it reads
-    // team mail: sending is refused, naming her.
-    let why = refused(
-        &t.bob,
-        "message.send",
-        &json!({ "to": [format!("human:{alice_device}")], "body": "Hi" }),
-    );
-    assert!(
-        why.contains("alice needs to update Dispatch to get messages"),
-        "{why}"
-    );
+    let bob_device = t.bob.me(&t.id);
+    let to_bob = json!({ "to": [format!("human:{bob_device}")], "body": "Welcome!" });
+    let sends = |device: &crate::server::Device, params: &Value| {
+        device
+            .session
+            .run(&["call", "message.send", &params.to_string()])
+    };
+
+    // Bob just joined and runs no agent, yet his core announced what it
+    // reads as soon as it synced: alice can write to him in person.
+    wait_until("alice to be able to write to bob", || {
+        sends(&t.alice, &to_bob).status.success()
+    });
+    wait_until("bob to get alice's welcome", || {
+        call(&t.bob, "message.inbox", &json!({}))
+            .to_string()
+            .contains("Welcome!")
+    });
+    // The announcement is never a session, on either core.
+    for device in [&t.alice, &t.bob] {
+        for s in sessions(device) {
+            assert_ne!(s["kind"], "core", "{s}");
+            assert!(!s["id"].as_str().unwrap().ends_with("/core"), "{s}");
+        }
+        let snapshot = call(device, "events.subscribe", &json!({}));
+        assert!(
+            !snapshot["sessions"].to_string().contains("/core"),
+            "{snapshot}"
+        );
+    }
+
+    // Bob's core claims, on the line, rules too old for mail, as a core
+    // from before team mail would: alice's core will not write to him,
+    // naming him.
+    let old = json!({ "type": "session",
+        "record": { "machine": "m-old", "session": "core", "kind": "core",
+                    "startedMs": 0, "endedMs": 0, "rules": 2 } });
+    submit_as(&t, &t.bob, "c-old-core", &old);
+    wait_until("alice's core to see bob's as too old", || {
+        let out = sends(&t.alice, &to_bob);
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stderr)
+                .contains("bob needs to update Dispatch to get messages")
+    });
 
     // A change on the line that needs rules newer than alice's core has:
     // her core stops applying the line there and asks to be updated, and

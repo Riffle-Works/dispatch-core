@@ -26,6 +26,19 @@ pub const MAX_LIVE: usize = 200;
 /// The kinds a session may be.
 pub const KINDS: &[&str] = &["terminal", "agent"];
 
+/// The reserved kind (and session id) of a core's announcement of its rules
+/// version on a shared line: a record, so cores on rules 2 read it without
+/// stopping (they refuse it as malformed and change nothing), never a
+/// session to show. Published ended, kept for good, one per device.
+pub const CORE: &str = "core";
+
+impl SessionRecord {
+    /// Whether this is a core's announcement rather than a session.
+    pub fn is_core(&self) -> bool {
+        self.kind == CORE
+    }
+}
+
 /// One session, as its core publishes it. No folder, no token, no text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +119,11 @@ fn malformed(record: &SessionRecord) -> Option<&'static str> {
     if !word_ok(&record.machine) || !word_ok(&record.session) {
         return Some("a session record names its machine and session in plain words");
     }
-    if !KINDS.contains(&record.kind.as_str()) {
+    if record.is_core() {
+        if record.session != CORE || record.rules.is_none() || record.ended_ms.is_none() {
+            return Some("a core's announcement is the ended record `core` with its rules");
+        }
+    } else if !KINDS.contains(&record.kind.as_str()) {
         return Some("a session is a `terminal` or an `agent`");
     }
     let words = [&record.client, &record.state, &record.task, &record.run];
@@ -177,7 +194,11 @@ fn forget_ended(board: &mut Board, stamp: &Stamp, events: &mut Vec<HomeEvent>) {
     let old: Vec<String> = board
         .sessions
         .iter()
-        .filter(|(_, s)| s.record.ended_ms.is_some() && stamp.at_ms - s.at_ms >= KEEP_ENDED_MS)
+        .filter(|(_, s)| {
+            !s.record.is_core()
+                && s.record.ended_ms.is_some()
+                && stamp.at_ms - s.at_ms >= KEEP_ENDED_MS
+        })
         .map(|(key, _)| key.clone())
         .collect();
     for key in old {

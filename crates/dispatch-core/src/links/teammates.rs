@@ -23,10 +23,11 @@ fn mine(seen: &Seen, machine: &str, device: Option<&str>) -> bool {
     }
 }
 
-/// Whether a teammate's record is still shown: not ended, or ended less
-/// than a day ago by the line's clock.
+/// Whether a teammate's record is still shown: a session (a core's
+/// announcement never is), not ended or ended less than a day ago by the
+/// line's clock.
 fn kept(seen: &Seen, now: i64) -> bool {
-    seen.record.ended_ms.is_none() || now - seen.at_ms < KEEP_ENDED_MS
+    !seen.record.is_core() && (seen.record.ended_ms.is_none() || now - seen.at_ms < KEEP_ENDED_MS)
 }
 
 impl sessions::Teammates for Shared {
@@ -57,7 +58,9 @@ pub fn emit(
     device: Option<&str>,
 ) -> Result<u64, RpcError> {
     let machine = machine_id(w.conn())?;
-    if seen.is_some_and(|s| mine(s, &machine, device)) {
+    if seen.is_some_and(|s| mine(s, &machine, device) || s.record.is_core())
+        || key.ends_with(&format!("/{}", home::session::CORE))
+    {
         return Ok(0);
     }
     let session = seen.filter(|s| kept(s, kernel::now_ms())).map(|s| {
