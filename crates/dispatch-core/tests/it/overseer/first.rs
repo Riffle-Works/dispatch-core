@@ -22,9 +22,10 @@ fn rescript(repo: &Repo, script: &Value) {
     std::fs::write(&file, script.to_string()).unwrap();
 }
 
-/// Wait (up to a minute) for the action `ready` picks.
+/// Wait (up to three minutes, for a loaded machine) for the action `ready`
+/// picks; it returns as soon as the action is there.
 pub fn wait_action(repo: &Repo, ready: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_mins(1);
+    let deadline = Instant::now() + Duration::from_mins(3);
     loop {
         let actions = repo.call("overseer.actions", &json!({}))["actions"].clone();
         if let Some(a) = actions.as_array().unwrap().iter().find(|a| ready(a)) {
@@ -35,9 +36,10 @@ pub fn wait_action(repo: &Repo, ready: impl Fn(&Value) -> bool) -> Value {
     }
 }
 
-/// Wait (up to a minute) for a line in the conversation; its text.
+/// Wait (up to three minutes, for a loaded machine) for a line in the
+/// conversation; its text.
 pub fn wait_line(repo: &Repo, id: &str, role: &str, has: &str) -> String {
-    let deadline = Instant::now() + Duration::from_mins(1);
+    let deadline = Instant::now() + Duration::from_mins(3);
     loop {
         let t = repo.call("overseer.conversation", &json!({ "conversation": id }));
         let found = t["lines"]

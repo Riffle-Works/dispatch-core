@@ -67,7 +67,7 @@ TEAM=${TEAM%%[/?#]*}
 
 say "Ada signs her core in and founds the team's keys"
 sign_in "$ADA" ada "$TEAM"
-KEYS=$(as_core "$ADA" team found --machine team --name ada | json_get "d['team']")
+KEYS=$(as_core "$ADA" team found --machine team --name Ada | json_get "d['team']")
 
 say "Ada shares pocket-weather with the team"
 make_repo "$REPO"
@@ -85,7 +85,7 @@ web bob -o /dev/null "$URL/auth/dev?login=bob&next=$join"
 web bob -o /dev/null -X POST "$URL$join"
 sign_in "$BOB" bob "$TEAM"
 link=$(as_core "$ADA" team invite "$KEYS" | json_get "d['link']")
-as_core "$BOB" team join "$link" --name bob >/dev/null
+as_core "$BOB" team join "$link" --name Bob >/dev/null
 rm -rf "$BOB_REPO" && git clone -q "$REPO.origin.git" "$BOB_REPO"
 as_core "$BOB" project link --machine team --project "$SEALED" --path "$BOB_REPO" \
   --name pocket-weather --team "$KEYS" >/dev/null

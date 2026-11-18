@@ -67,13 +67,18 @@ fn types(schema: &Value) -> Vec<&str> {
 /// hold a comma (an enum, numbers, booleans), so a comma can separate items
 /// of an array of them. Free text never splits.
 fn splits_on_commas(item: &Value) -> bool {
-    let closed = item["enum"].is_array()
+    closed(item) || matches!(types(item).as_slice(), ["integer" | "number" | "boolean"])
+}
+
+/// Whether a schema allows only a closed set of values: an `enum`, or
+/// `oneOf`/`anyOf` branches that are each a `const`.
+fn closed(schema: &Value) -> bool {
+    schema["enum"].is_array()
         || ["anyOf", "oneOf"].iter().any(|k| {
-            item[*k]
+            schema[*k]
                 .as_array()
                 .is_some_and(|b| !b.is_empty() && b.iter().all(|b| !b["const"].is_null()))
-        });
-    closed || matches!(types(item).as_slice(), ["integer" | "number" | "boolean"])
+        })
 }
 
 fn is_flag(schema: &Value) -> bool {
@@ -89,6 +94,13 @@ fn parse_value(param: &str, schema: &Value, raw: &str) -> Result<Value, RpcError
         ))
     };
     match types(schema).as_slice() {
+        // A closed set's value may also come JSON-quoted (`'"manual"'`), as
+        // scripts wrote it before enums were read as strings; free text is
+        // always taken as written.
+        ["string"] if closed(schema) => match serde_json::from_str::<Value>(raw) {
+            Ok(Value::String(word)) => Ok(Value::String(word)),
+            _ => Ok(Value::String(raw.to_owned())),
+        },
         ["string"] => Ok(Value::String(raw.to_owned())),
         ["integer"] => raw
             .parse::<i64>()
@@ -341,6 +353,31 @@ mod tests {
         assert_eq!(
             parse_values("n", &nums, "1,2").unwrap(),
             [json!(1), json!(2)]
+        );
+    }
+
+    #[test]
+    fn an_enum_takes_a_word_or_a_json_quoted_word_and_free_text_keeps_its_quotes() {
+        let mode = json!({ "oneOf": [
+            { "type": "string", "const": "manual" },
+            { "type": "string", "const": "bypassPermissions" },
+        ]});
+        assert_eq!(
+            parse_value("mode", &mode, "bypassPermissions").unwrap(),
+            json!("bypassPermissions")
+        );
+        assert_eq!(
+            parse_value("mode", &mode, "\"bypassPermissions\"").unwrap(),
+            json!("bypassPermissions")
+        );
+        let text = json!({ "type": "string" });
+        assert_eq!(
+            parse_value("body", &text, "\"quoted\" words").unwrap(),
+            json!("\"quoted\" words")
+        );
+        assert_eq!(
+            parse_value("body", &text, "\"hi\"").unwrap(),
+            json!("\"hi\"")
         );
     }
 
