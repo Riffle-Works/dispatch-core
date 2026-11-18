@@ -95,13 +95,32 @@ pub fn clean_name(raw: &str) -> String {
     folded.chars().take(40).collect()
 }
 
-/// What two names are compared by: lowercase letters and digits only, so
-/// `Ada`, `ada` and `a.da` are the same name.
+/// What two names are compared by: lowercase letters and digits, with
+/// characters that look alike folded together (`0`/`o`, `1`/`l`/`i`, `5`/`s`,
+/// `rn`/`m`, `vv`/`w`, ...), so `Ada`, `a.da` and `4da` are the same name and
+/// a shared name gets its device tag.
 pub fn name_skeleton(name: &str) -> String {
-    name.chars()
+    let plain: String = name
+        .chars()
         .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
+        .map(|c| match c.to_ascii_lowercase() {
+            '0' => 'o',
+            '1' | 'l' | 'j' => 'i',
+            '2' => 'z',
+            '3' => 'e',
+            '4' => 'a',
+            '5' => 's',
+            '6' | '8' => 'b',
+            '7' => 't',
+            '9' | 'q' => 'g',
+            c => c,
+        })
+        .collect();
+    plain
+        .replace("rn", "m")
+        .replace("vv", "w")
+        .replace("cl", "d")
+        .replace("nn", "m")
 }
 
 /// The tag a name shared with another device on the team is shown with: 16
@@ -731,6 +750,10 @@ mod name_tests {
         assert_eq!(clean_name("\u{0430}da"), "da", "no look-alike letters");
         assert_eq!(clean_name("bob (1234)"), "bob 1234", "no faked tag");
         assert_eq!(super::name_skeleton("A.da"), super::name_skeleton("ada"));
+        assert_eq!(super::name_skeleton("4da"), super::name_skeleton("ada"));
+        assert_eq!(super::name_skeleton("Kim"), super::name_skeleton("Kirn"));
+        assert_eq!(super::name_skeleton("will"), super::name_skeleton("vvi11"));
+        assert_ne!(super::name_skeleton("ada"), super::name_skeleton("bob"));
         assert_eq!(super::device_tag("k-ada").len(), 16);
         assert_eq!(clean_name(&"x".repeat(90)).len(), 40);
         assert_eq!(clean_name("\n\t"), "");
