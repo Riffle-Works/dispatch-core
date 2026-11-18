@@ -12,26 +12,25 @@
 use std::sync::Arc;
 
 use home::Command;
-use home::mail::{TeamMail, word_ok};
+use home::mail::{MAIL_RULES, TeamMail, word_ok};
 use home::session::{Seen, key};
-use kernel::Write;
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use link::Queued;
-use messages::store::{Kind, Message, text, word};
-use messages::{Incoming, Sender};
+use messages::Sender;
+use messages::store::{Kind, Message, text};
 use rusqlite::{Connection, OptionalExtension};
 
-use super::teammates::name_of;
 use super::{Links, outbox};
 use crate::homes::Homes;
 use crate::methods::task::board::cid_or_new;
-use crate::team::members::{is_member, name_on};
+use crate::team::members::{is_member, members_of, name_on};
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
     // Each message that crossed to or from a teammate's core: its id here,
     // the other device, the address here (sender out, recipient in), the
-    // other side's address, and, coming in, its id on the sending core.
+    // other side's address, and, coming in, its id on the sending core, when
+    // the line carried it, and whether it was dropped for coming too fast.
     id: "link/0003-team-mail",
     sql: "CREATE TABLE team_mail (
               local TEXT NOT NULL,
@@ -40,8 +39,11 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               here TEXT NOT NULL,
               peer TEXT NOT NULL,
               remote TEXT,
-              inbound INTEGER NOT NULL
+              inbound INTEGER NOT NULL,
+              at_ms INTEGER NOT NULL DEFAULT 0,
+              dropped INTEGER NOT NULL DEFAULT 0
           );
+          CREATE INDEX team_mail_from ON team_mail (device, inbound, at_ms);
           CREATE UNIQUE INDEX team_mail_once ON team_mail (device, remote, here)
               WHERE inbound = 1;
           CREATE INDEX team_mail_local ON team_mail (local);
@@ -123,6 +125,45 @@ impl TeamPost {
         Ok(found)
     }
 
+    /// A device on `team` (other than `me`) whose core has not shown it
+    /// reads team mail: every core on a shared line applies every entry, and
+    /// one with older rules would stop there. A core shows it by the rules
+    /// version on the session records it publishes, or by having sent mail.
+    fn behind(&self, conn: &Connection, team: &str, me: &str) -> Result<Option<String>, RpcError> {
+        let mut known: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+        for (project, t) in sealed_projects(conn)? {
+            if t != team {
+                continue;
+            }
+            self.homes.with(&project, |log| {
+                for seen in log.state().sessions.values() {
+                    if let (Some(device), Some(rules)) = (&seen.device, seen.record.rules) {
+                        let held = known.entry(device.clone()).or_default();
+                        *held = (*held).max(rules);
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        for device in members_of(conn, team)? {
+            if device == me || known.get(&device).is_some_and(|r| *r >= MAIL_RULES) {
+                continue;
+            }
+            let wrote: bool = conn
+                .query_row(
+                    "SELECT 1 FROM team_mail WHERE device = ?1 AND inbound = 1 LIMIT 1",
+                    [&device],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if !wrote {
+                return Ok(Some(device));
+            }
+        }
+        Ok(None)
+    }
+
     /// Where `address` leads, if it is a teammate's. A session is reached
     /// through the project whose board holds it, or one that sent mail here
     /// through the project it came by; a person through the project their
@@ -176,6 +217,15 @@ impl TeamPost {
             return Err(RpcError::conflict(format!(
                 "{who}'s device is no longer on team `{team}`: mail to it is refused"
             )));
+        }
+        if let Some(behind) = self.behind(conn, &team, &me)? {
+            let who = name_on(conn, &team, &behind).unwrap_or(behind);
+            return Err(RpcError::conflict(format!(
+                "{who} needs to update Dispatch to get messages"
+            ))
+            .hint(
+                "Every device on the team reads a shared project's line; mail waits until all can.",
+            ));
         }
         Ok(Some(Route {
             project,
@@ -276,123 +326,6 @@ impl messages::Remote for TeamPost {
     }
 }
 
-/// Deliver a teammate's message the line carried, when it is for this
-/// core's device: `from` is the device the line verified it came from, and
-/// `board` the project's board after it. A message for a session goes only
-/// to one of this core's own that it published to that board, or that
-/// sent mail to `from` before; one for the person goes to the operator.
-/// Each arrives once, however often the line is read. A reply joins the
-/// thread it names only when that message crossed between the same two
-/// devices and went to or came from the very recipient here; otherwise it
-/// starts its own.
-pub fn deliver(
-    w: &mut Write<'_>,
-    project: &str,
-    board: &home::Board,
-    me: &str,
-    operator: &str,
-    from: &str,
-    mail: &TeamMail,
-) -> Result<(), RpcError> {
-    if mail.to_device != me || from == me || home::mail::malformed(mail).is_some() {
-        return Ok(());
-    }
-    let team: Option<String> = w
-        .conn()
-        .query_row("SELECT team FROM projects WHERE id = ?1", [project], |r| {
-            r.get(0)
-        })
-        .optional()?
-        .flatten();
-    if team.is_none() {
-        return Ok(()); // mail travels only on sealed lines
-    }
-    let peer = match &mail.from_session {
-        Some(session) => format!("agent:{from}/{session}"),
-        None => format!("human:{from}"),
-    };
-    let (recipient, held) = match &mail.to_session {
-        None => (format!("human:{operator}"), false),
-        Some(session) => {
-            let reader = sessions::store::Reader {
-                operator: operator.to_owned(),
-            };
-            let Some(s) = reader.get(w.conn(), session)? else {
-                return Ok(());
-            };
-            let published = board
-                .sessions
-                .get(&key(me, session))
-                .is_some_and(|seen| seen.device.as_deref() == Some(me));
-            let wrote_to_them: bool = w
-                .conn()
-                .query_row(
-                    "SELECT 1 FROM team_mail WHERE here = ?1 AND device = ?2 AND inbound = 0",
-                    [&s.address, from],
-                    |_| Ok(()),
-                )
-                .optional()?
-                .is_some();
-            if !published && !wrote_to_them {
-                return Ok(());
-            }
-            let ended = s.observed == Some(sessions::store::Observed::Ended);
-            (s.address, ended)
-        }
-    };
-    let fresh = w.conn().execute(
-        "INSERT OR IGNORE INTO team_mail (local, project, device, here, peer, remote, inbound)
-         VALUES ('', ?1, ?2, ?3, ?4, ?5, 1)",
-        (project, from, &recipient, &peer, &mail.id),
-    )?;
-    if fresh == 0 {
-        return Ok(()); // delivered before
-    }
-    let reply_to = match &mail.reply_to {
-        Some(id) => w
-            .conn()
-            .query_row(
-                "SELECT local FROM team_mail WHERE device = ?1 AND here = ?3 AND
-                   ((inbound = 0 AND local = ?2) OR (inbound = 1 AND remote = ?2 AND local != ''))
-                 ORDER BY inbound LIMIT 1",
-                [from, id, &recipient],
-                |r| r.get(0),
-            )
-            .optional()?,
-        None => None,
-    };
-    let Ok(kind) = word::<Kind>(&mail.kind) else {
-        return Ok(());
-    };
-    let incoming = Incoming {
-        from: peer,
-        who: name_of(w.conn(), project, Some(from)),
-        recipient: recipient.clone(),
-        held,
-        kind,
-        body: mail.body.clone(),
-        data: mail.data.clone(),
-        urgent: mail.urgent,
-        blocking: mail.blocking,
-        choices: mail.choices.clone(),
-        choice: mail.choice.clone(),
-        reply_to,
-    };
-    match messages::receive(w, incoming) {
-        Ok(sent) => {
-            w.conn().execute(
-                "UPDATE team_mail SET local = ?1
-                 WHERE inbound = 1 AND device = ?2 AND remote = ?3 AND here = ?4",
-                (&sent.message.id, from, &mail.id, &recipient),
-            )?;
-            Ok(())
-        }
-        // A message this core's own checks refuse is dropped, not retried.
-        Err(e) if e.kind == kernel::rpc::ErrorKind::InvalidParams => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,8 +350,8 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(MIGRATIONS[0].sql).unwrap();
         conn.execute_batch(
-            "INSERT INTO team_mail VALUES ('m-in', 'p', 'k-bob', 'agent:me/s1', 'agent:k-bob/s9', 'm-theirs', 1);
-             INSERT INTO team_mail VALUES ('m-out', 'p', 'k-bob', 'agent:me/s1', 'agent:k-bob/s9', NULL, 0);",
+            "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound) VALUES ('m-in', 'p', 'k-bob', 'agent:me/s1', 'agent:k-bob/s9', 'm-theirs', 1);
+             INSERT INTO team_mail (local, project, device, here, peer, remote, inbound) VALUES ('m-out', 'p', 'k-bob', 'agent:me/s1', 'agent:k-bob/s9', NULL, 0);",
         )
         .unwrap();
         assert_eq!(

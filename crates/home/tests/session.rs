@@ -18,6 +18,7 @@ fn record(machine: &str, session: &str, state: &str) -> SessionRecord {
         run: Some("r-1".into()),
         started_ms: 1,
         ended_ms: (state == "ended").then_some(2),
+        rules: None,
     }
 }
 

@@ -52,6 +52,11 @@ pub struct SessionRecord {
     pub started_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_ms: Option<i64>,
+    /// The publishing core's rules version, so teammates can tell what its
+    /// core reads (team mail needs `mail::MAIL_RULES`); absent from cores
+    /// older than that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<u32>,
 }
 
 /// A record as the board holds it: who published it (the verified device;

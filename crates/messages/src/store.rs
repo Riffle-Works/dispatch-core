@@ -53,6 +53,11 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "messages/0002-who",
         sql: "ALTER TABLE messages ADD COLUMN who TEXT;",
     },
+    Migration {
+        // Why a delivery failed: a teammate's core's line refused it.
+        id: "messages/0003-failed",
+        sql: "ALTER TABLE deliveries ADD COLUMN reason TEXT;",
+    },
 ];
 
 /// What a message is for. Built-in kinds only; custom ones are `x-…`.
@@ -82,6 +87,8 @@ pub enum DeliveryState {
     Read,
     /// The question it carries was answered.
     Answered,
+    /// It never arrived: a teammate's core refused it (`reason` says why).
+    Failed,
 }
 
 /// How a delivery reached its recipient.
@@ -132,6 +139,9 @@ pub struct Delivery {
     pub via: Via,
     pub state: DeliveryState,
     pub updated_at_ms: i64,
+    /// Why it failed, when it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 pub fn word<T: for<'de> Deserialize<'de>>(raw: &str) -> rusqlite::Result<T> {
@@ -177,7 +187,7 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
     })
 }
 
-const DELIVERY_COLUMNS: &str = "id, message, recipient, via, state, updated_at_ms";
+const DELIVERY_COLUMNS: &str = "id, message, recipient, via, state, updated_at_ms, reason";
 
 fn delivery_row(row: &Row<'_>) -> rusqlite::Result<Delivery> {
     Ok(Delivery {
@@ -187,6 +197,7 @@ fn delivery_row(row: &Row<'_>) -> rusqlite::Result<Delivery> {
         via: word(&row.get::<_, String>(3)?)?,
         state: word(&row.get::<_, String>(4)?)?,
         updated_at_ms: row.get(5)?,
+        reason: row.get(6)?,
     })
 }
 
@@ -236,7 +247,7 @@ pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
 
 pub fn insert_delivery(conn: &Connection, d: &Delivery) -> Result<(), RpcError> {
     conn.execute(
-        &format!("INSERT INTO deliveries ({DELIVERY_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"),
+        &format!("INSERT INTO deliveries ({DELIVERY_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"),
         (
             &d.id,
             &d.message,
@@ -244,6 +255,7 @@ pub fn insert_delivery(conn: &Connection, d: &Delivery) -> Result<(), RpcError> 
             text(&d.via),
             text(&d.state),
             d.updated_at_ms,
+            &d.reason,
         ),
     )?;
     Ok(())
@@ -301,6 +313,25 @@ pub fn set_state(
         (id, text(&state), now_ms),
     )?;
     Ok(changed > 0)
+}
+
+/// Mark the delivery of `message` to `recipient` failed for `reason`;
+/// its id when one changed.
+pub fn fail(
+    conn: &Connection,
+    message: &str,
+    recipient: &str,
+    reason: &str,
+    now_ms: i64,
+) -> Result<Option<String>, RpcError> {
+    Ok(conn
+        .query_row(
+            "UPDATE deliveries SET state = 'failed', reason = ?3, updated_at_ms = ?4
+             WHERE message = ?1 AND recipient = ?2 AND state != 'failed' RETURNING id",
+            (message, recipient, reason, now_ms),
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
 /// Whether `address` sent or received anything in `thread`.

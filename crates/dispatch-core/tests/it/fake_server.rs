@@ -37,6 +37,9 @@ pub struct State {
     pub refuse_once: BTreeMap<String, Value>,
     /// The same for one project: (method, project) to the error.
     pub refuse_in: BTreeMap<(String, String), Value>,
+    /// A key device whose sealed changes `sealed.submit` refuses (as if its
+    /// link were down), while every other device's go through.
+    pub hold_device: Option<String>,
     /// A machine id to claim when asked `machine.whoami`.
     pub whoami: Option<String>,
     /// Each `presence.willing`: the team and whether the core was willing.
@@ -211,6 +214,13 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
         .get(&method)
         .or_else(|| s.refuse_in.get(&(method.clone(), project)))
     {
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+    }
+    if method == "sealed.submit"
+        && s.hold_device.is_some()
+        && params["sealed"]["header"]["device"].as_str() == s.hold_device.as_deref()
+    {
+        let error = kernel::rpc::RpcError::conflict("held back").to_json();
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
     match method.as_str() {

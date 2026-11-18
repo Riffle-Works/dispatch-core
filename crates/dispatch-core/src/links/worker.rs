@@ -298,7 +298,12 @@ async fn sync_machine(
                 remote,
                 team,
             };
-            sync_sealed(links, kernel, homes, machine, pipe, &project).await?;
+            match sync_sealed(links, kernel, homes, machine, pipe, &project).await {
+                // A project with changes from newer rules waits for this
+                // core to be updated; the others go on.
+                Err(err) if err.kind == ErrorKind::Incompatible => {}
+                other => other?,
+            }
             continue;
         }
         if server {

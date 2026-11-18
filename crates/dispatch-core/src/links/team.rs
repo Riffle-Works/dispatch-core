@@ -80,6 +80,7 @@ fn record_of(
         run: run.map(|r| r.id.clone()),
         started_ms: s.started_at_ms,
         ended_ms: s.ended_at_ms,
+        rules: Some(<home::HomeRules as sequence::Rules>::VERSION),
     }
 }
 

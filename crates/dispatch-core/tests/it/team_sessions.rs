@@ -217,8 +217,13 @@ fn key_files(device: &Device, team: &str) -> (DeviceKeys, TeamKey) {
 /// Seal `command` as `device` and line it up at the server through its
 /// own link, the way a modified core would.
 pub fn submit_as(t: &Team, device: &Device, cid: &str, command: &Value) {
+    submit_under(t, device, cid, 1, command);
+}
+
+/// The same, saying the change needs rules version `rules`.
+pub fn submit_under(t: &Team, device: &Device, cid: &str, rules: u32, command: &Value) {
     let (me, key) = key_files(device, &t.id);
-    let payload = json!({ "cid": cid, "actor": "human:bob", "rules": 1, "command": command });
+    let payload = json!({ "cid": cid, "actor": "human:bob", "rules": rules, "command": command });
     let header = Header {
         team: t.id.clone(),
         project: t.sealed.clone(),
@@ -329,7 +334,7 @@ fn a_run_claimed_by_two_devices_is_read_from_neither() {
 }
 
 /// Read `reader`'s lines until `pick` takes one, for at most 25 seconds.
-fn read_until(
+pub fn read_until(
     reader: &mut std::io::BufReader<std::os::unix::net::UnixStream>,
     what: &str,
     mut pick: impl FnMut(&Value) -> bool,

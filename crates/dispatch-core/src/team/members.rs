@@ -35,6 +35,14 @@ pub fn remember_members(conn: &Connection, list: &Roster) -> rusqlite::Result<()
     Ok(())
 }
 
+/// Who is on `team`'s list, as this core last verified it.
+pub fn members_of(conn: &Connection, team: &str) -> Result<Vec<String>, RpcError> {
+    let mut stmt =
+        conn.prepare("SELECT device FROM team_members WHERE team = ?1 ORDER BY device")?;
+    let rows = stmt.query_map([team], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// Whether `device` was on `team`'s list as this core last verified it.
 pub fn is_member(conn: &Connection, team: &str, device: &str) -> Result<bool, RpcError> {
     Ok(conn

@@ -34,7 +34,8 @@ const SNAPSHOT_EVERY: u64 = 200;
 pub struct Payload {
     pub cid: String,
     pub actor: String,
-    /// The rules version of the core that made it.
+    /// The oldest rules version that can apply it (`Command::rules`): a
+    /// core with older rules stops there and asks to be updated.
     pub rules: u32,
     pub command: Value,
 }
@@ -268,7 +269,7 @@ fn apply(kernel: &Kernel, homes: &Homes, local: &str, entry: &Entry) -> Result<(
     kernel.write(|w| {
         let quiet = outbox::pending(w.conn(), local)?.is_empty();
         let events = homes.with(local, |log| Ok(log.append(entry)?.events))?;
-        deliver_mail(w, homes, local, &events)?;
+        deliver_mail(w, homes, local, &events, entry.at_ms)?;
         if quiet {
             homes.with(local, |log| {
                 emit(w, local, events, log.state(), homes.device())
@@ -293,6 +294,7 @@ fn deliver_mail(
     homes: &Homes,
     local: &str,
     events: &[home::HomeEvent],
+    at_ms: i64,
 ) -> Result<(), RpcError> {
     let (Some(me), Some(operator)) = (homes.device(), homes.operator()) else {
         return Ok(());
@@ -300,7 +302,16 @@ fn deliver_mail(
     for event in events {
         if let home::HomeEvent::Mail { from, mail, .. } = event {
             homes.with(local, |log| {
-                super::teammail::deliver(w, local, log.state(), me, operator, from, mail)
+                super::mailin::Arrival {
+                    project: local,
+                    board: log.state(),
+                    me,
+                    operator,
+                    from,
+                    mail,
+                    at_ms,
+                }
+                .deliver(w)
             })?;
         }
     }
@@ -362,7 +373,7 @@ pub async fn send(
     let payload = Payload {
         cid: cid.to_owned(),
         actor: actor.to_owned(),
-        rules: HomeRules::VERSION,
+        rules: command.rules(),
         command: serde_json::to_value(command).map_err(|e| RpcError::internal(e.to_string()))?,
     };
     let plain = serde_json::to_vec(&payload).map_err(|e| RpcError::internal(e.to_string()))?;
@@ -424,6 +435,13 @@ pub async fn sync(
                 )
                 .map(|_| ())
             })?;
+            if let Command::Mail { mail, .. } = &q.command {
+                let why = match refusal {
+                    home::Refusal::BadMail { reason } => reason.clone(),
+                    _ => note.clone(),
+                };
+                kernel.write(|w| super::mailin::refused(w, mail, &why))?;
+            }
             if !task.is_empty() && !matches!(refusal, home::Refusal::UnknownTask { .. }) {
                 let comment = Command::Append {
                     id: task,

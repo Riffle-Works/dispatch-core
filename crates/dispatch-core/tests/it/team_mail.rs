@@ -9,7 +9,7 @@ use crate::server::{Device, wait_until};
 use crate::team_sessions::{Team, call, refused, sessions, submit_as, team};
 
 /// A session `device` joins as an agent: its id and token.
-fn join(device: &Device, key: &str) -> (String, String) {
+pub fn join(device: &Device, key: &str) -> (String, String) {
     let joined = call(
         device,
         "session.join",
@@ -22,7 +22,12 @@ fn join(device: &Device, key: &str) -> (String, String) {
 }
 
 /// Call `method` as the session holding `token`.
-fn call_as(device: &Device, token: &str, method: &str, params: &Value) -> Result<Value, String> {
+pub fn call_as(
+    device: &Device,
+    token: &str,
+    method: &str,
+    params: &Value,
+) -> Result<Value, String> {
     let out = device
         .session
         .run_as(token, &["call", method, &params.to_string()]);
@@ -34,7 +39,7 @@ fn call_as(device: &Device, token: &str, method: &str, params: &Value) -> Result
 }
 
 /// Every message in the inbox of the session holding `token`.
-fn inbox(device: &Device, token: &str) -> Vec<Value> {
+pub fn inbox(device: &Device, token: &str) -> Vec<Value> {
     let all = json!({ "state": ["held", "notified", "read", "answered"] });
     call_as(device, token, "message.inbox", &all).unwrap()["items"]
         .as_array()
@@ -46,7 +51,7 @@ fn inbox(device: &Device, token: &str) -> Vec<Value> {
 
 /// Alice's agent joins and claims her task, so her core publishes it; bob
 /// sees it. Answers its id, token and address as bob's core shows it.
-fn alices_agent(t: &Team) -> (String, String, String) {
+pub fn alices_agent(t: &Team) -> (String, String, String) {
     let (mine, token) = join(&t.alice, "ada-agent");
     let task = t.alice.run(&["task", "list"])["tasks"][0]["id"]
         .as_str()

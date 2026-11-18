@@ -134,6 +134,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
             DeliveryState::Notified
         },
         updated_at_ms: now,
+        reason: None,
     };
     store::insert_delivery(w.conn(), &delivery)?;
     let sent = Sent {
@@ -149,4 +150,70 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         }
     }
     Ok(sent)
+}
+
+/// A message this core sent a teammate never arrived: the shared line
+/// refused it. Its delivery to `recipient` is marked failed with `reason`,
+/// and `delivery.changed` says so.
+pub fn fail(
+    w: &mut Write<'_>,
+    message: &str,
+    recipient: &str,
+    reason: &str,
+) -> Result<(), RpcError> {
+    if let Some(id) = store::fail(w.conn(), message, recipient, reason, kernel::now_ms())?
+        && let Some(delivery) = store::get_delivery(w.conn(), &id)?
+    {
+        w.emit(
+            "delivery.changed",
+            &crate::mail::DeliveryChanged { delivery },
+        )?;
+    }
+    Ok(())
+}
+
+/// A notice from the core itself to `recipient` here.
+pub fn notice(
+    w: &mut Write<'_>,
+    recipient: &str,
+    body: &str,
+    data: Option<Value>,
+) -> Result<(), RpcError> {
+    let id = new_id("m");
+    let now = kernel::now_ms();
+    let message = Message {
+        thread: id.clone(),
+        id,
+        reply_to: None,
+        from: crate::address::SYSTEM.to_owned(),
+        to: vec![recipient.to_owned()],
+        kind: Kind::Notice,
+        body: body.to_owned(),
+        data,
+        urgent: false,
+        blocking: false,
+        choices: None,
+        choice: None,
+        created_at_ms: now,
+        who: None,
+    };
+    store::insert_message(w.conn(), &message)?;
+    let delivery = Delivery {
+        id: new_id("d"),
+        message: message.id.clone(),
+        recipient: recipient.to_owned(),
+        via: Via::Direct,
+        state: DeliveryState::Notified,
+        updated_at_ms: now,
+        reason: None,
+    };
+    store::insert_delivery(w.conn(), &delivery)?;
+    w.emit(
+        "message.sent",
+        &Sent {
+            message,
+            deliveries: vec![delivery],
+        },
+    )?;
+    Ok(())
 }

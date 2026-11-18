@@ -5844,12 +5844,24 @@
                         "description": "The question it carries was answered.",
                         "type": "string",
                         "const": "answered"
+                      },
+                      {
+                        "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                        "type": "string",
+                        "const": "failed"
                       }
                     ]
                   },
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "reason": {
+                    "description": "Why it failed, when it did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -6094,12 +6106,24 @@
                         "description": "The question it carries was answered.",
                         "type": "string",
                         "const": "answered"
+                      },
+                      {
+                        "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                        "type": "string",
+                        "const": "failed"
                       }
                     ]
                   },
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "reason": {
+                    "description": "Why it failed, when it did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -12415,6 +12439,11 @@
                   "description": "The question it carries was answered.",
                   "type": "string",
                   "const": "answered"
+                },
+                {
+                  "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                  "type": "string",
+                  "const": "failed"
                 }
               ]
             },
@@ -12501,12 +12530,24 @@
                             "description": "The question it carries was answered.",
                             "type": "string",
                             "const": "answered"
+                          },
+                          {
+                            "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                            "type": "string",
+                            "const": "failed"
                           }
                         ]
                       },
                       "updatedAtMs": {
                         "type": "integer",
                         "format": "int64"
+                      },
+                      "reason": {
+                        "description": "Why it failed, when it did.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -12848,12 +12889,24 @@
                         "description": "The question it carries was answered.",
                         "type": "string",
                         "const": "answered"
+                      },
+                      {
+                        "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                        "type": "string",
+                        "const": "failed"
                       }
                     ]
                   },
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "reason": {
+                    "description": "Why it failed, when it did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -13168,12 +13221,24 @@
                         "description": "The question it carries was answered.",
                         "type": "string",
                         "const": "answered"
+                      },
+                      {
+                        "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                        "type": "string",
+                        "const": "failed"
                       }
                     ]
                   },
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "reason": {
+                    "description": "Why it failed, when it did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -36032,6 +36097,11 @@
                     "type": "string",
                     "const": "answered",
                     "description": "The question it carries was answered."
+                  },
+                  {
+                    "type": "string",
+                    "const": "failed",
+                    "description": "It never arrived: a teammate's core refused it (`reason` says why)."
                   }
                 ],
                 "description": "Where one delivery of a message is."
@@ -36039,6 +36109,13 @@
               "updatedAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why it failed, when it did."
               }
             },
             "required": [
@@ -36874,12 +36951,24 @@
                       "description": "The question it carries was answered.",
                       "type": "string",
                       "const": "answered"
+                    },
+                    {
+                      "description": "It never arrived: a teammate's core refused it (`reason` says why).",
+                      "type": "string",
+                      "const": "failed"
                     }
                   ]
                 },
                 "updatedAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "reason": {
+                  "description": "Why it failed, when it did.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [

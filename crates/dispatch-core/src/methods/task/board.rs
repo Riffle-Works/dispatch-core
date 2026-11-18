@@ -305,7 +305,8 @@ impl Board {
                 [&project.id],
                 |r| r.get(0),
             )?;
-            if let Some(rules) = newer {
+            // Updated since the line said so: writing is fine again.
+            if let Some(rules) = newer.filter(|r| *r > <home::HomeRules as sequence::Rules>::VERSION) {
                 return Err(RpcError::new(
                     kernel::rpc::ErrorKind::Incompatible,
                     format!("this project has changes made with rules version {rules}; this core reads them but cannot write"),

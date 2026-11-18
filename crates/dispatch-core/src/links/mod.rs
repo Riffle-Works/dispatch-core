@@ -8,6 +8,7 @@
 pub mod hold;
 mod lead;
 mod line;
+pub mod mailin;
 pub mod outbox;
 mod pipe;
 mod plain;

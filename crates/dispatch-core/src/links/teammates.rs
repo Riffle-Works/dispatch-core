@@ -184,6 +184,7 @@ mod tests {
                 run: None,
                 started_ms: 1,
                 ended_ms: ended,
+                rules: None,
             },
             device: device.map(str::to_owned),
             seq: 1,

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
-pub use incoming::{Incoming, receive};
+pub use incoming::{Incoming, fail, notice, receive};
 pub use mail::{Mail, Remote, Sender};
 
 /// Add the message methods, events and migrations; mail held for a session

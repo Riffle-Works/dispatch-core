@@ -17,6 +17,10 @@ use serde_json::Value;
 
 use crate::rules::{Ack, Board, HomeEvent, Refusal};
 
+/// The rules version that first reads `Mail`: a core publishing an older
+/// one (or none) on its session records cannot take it.
+pub const MAIL_RULES: u32 = 3;
+
 /// The most a message's body may be, as `messages` allows.
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
 /// The most its data may be, as JSON.
@@ -274,6 +278,24 @@ mod tests {
     }
 
     #[test]
+    fn only_mail_needs_the_rules_that_read_it() {
+        assert_eq!(sent(Some("k-bob"), mail(None)).rules(), MAIL_RULES);
+        let lead = Command::AsLead {
+            core: "m-a".into(),
+            command: Box::new(sent(Some("k-bob"), mail(None))),
+        };
+        assert_eq!(lead.rules(), MAIL_RULES);
+        assert_eq!(Command::Remove { id: "t-1".into() }.rules(), 2);
+        const {
+            assert!(
+                MAIL_RULES > 2,
+                "a core on rules 2 asks to be updated for it"
+            );
+        };
+        assert_eq!(<HomeRules as sequence::Rules>::VERSION, MAIL_RULES);
+    }
+
+    #[test]
     fn mail_to_a_session_the_board_shows_ended_is_refused() {
         let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
         let record = |ended: Option<i64>| Command::Session {
@@ -289,6 +311,7 @@ mod tests {
                 run: None,
                 started_ms: 1,
                 ended_ms: ended,
+                rules: None,
             },
         };
         log.submit("c-1", "a", 1, &record(None)).unwrap();

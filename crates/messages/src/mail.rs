@@ -283,6 +283,7 @@ impl Mail {
                 via: r.via,
                 state: r.state,
                 updated_at_ms: now,
+                reason: None,
             };
             store::insert_delivery(w.conn(), &delivery)?;
             deliveries.push(delivery);

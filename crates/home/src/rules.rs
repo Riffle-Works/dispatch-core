@@ -236,6 +236,21 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// The oldest rules version that can apply this command: what a sealed
+    /// change says it needs. A core whose rules are older stops applying the
+    /// line there and asks to be updated (`projects.newer_rules`) instead of
+    /// failing on a command it cannot read, so every other command keeps
+    /// saying 2 and older cores keep working until someone sends mail.
+    pub fn rules(&self) -> u32 {
+        match self {
+            Command::Mail { .. } => crate::mail::MAIL_RULES,
+            Command::AsLead { command, .. } => command.rules(),
+            _ => 2,
+        }
+    }
+}
+
 /// Why a command was refused.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "why", rename_all = "kebab-case")]
@@ -389,7 +404,8 @@ impl Rules for HomeRules {
     type Ack = Ack;
     type Event = HomeEvent;
     /// 2: overlapping declared paths no longer refuse a claim.
-    const VERSION: u32 = 2;
+    /// 3: `Mail`, a teammate's message (see `Command::rules`).
+    const VERSION: u32 = 3;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {
