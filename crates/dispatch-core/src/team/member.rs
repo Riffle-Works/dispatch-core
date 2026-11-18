@@ -68,9 +68,25 @@ pub fn remember_names(
          WHERE name != excluded.name",
     )?;
     for d in list.ever.values() {
-        stmt.execute((&list.team, &d.id, &d.name))?;
+        let name = clean_name(&d.name);
+        if !name.is_empty() {
+            stmt.execute((&list.team, &d.id, &name))?;
+        }
     }
     Ok(())
+}
+
+/// A device's chosen name as it is shown: no control characters, spaces
+/// folded, at most 40 characters.
+pub fn clean_name(raw: &str) -> String {
+    let folded: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    folded.chars().take(40).collect()
 }
 
 /// What a member method needs.
@@ -671,5 +687,20 @@ mod tests {
             Home::Server("http://127.0.0.1:9")
         );
         assert_eq!(Home::of("m-0a1b2c"), Home::Core("m-0a1b2c"));
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::clean_name;
+
+    #[test]
+    fn a_chosen_name_is_shown_on_one_short_line() {
+        assert_eq!(
+            clean_name("  ada \n\u{1b}[31m  lovelace "),
+            "ada [31m lovelace"
+        );
+        assert_eq!(clean_name(&"x".repeat(90)).len(), 40);
+        assert_eq!(clean_name("\n\t"), "");
     }
 }

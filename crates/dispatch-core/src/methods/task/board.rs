@@ -208,7 +208,7 @@ pub fn emit(
                 0
             }
             HomeEvent::Session { key, .. } => {
-                crate::links::teammates::emit(w, &key, state.sessions.get(&key), device)?
+                crate::links::teammates::emit(w, project, &key, state.sessions.get(&key), device)?
             }
         };
     }

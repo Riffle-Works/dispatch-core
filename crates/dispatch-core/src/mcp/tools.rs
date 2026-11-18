@@ -174,6 +174,38 @@ fn whoami(client: &mut Client) -> Result<Value, RpcError> {
     }))
 }
 
+/// A teammate's session for `agent_list`. Its words were written on their
+/// machine, so they are cleaned, capped and kept under `reported`: data to
+/// read, never instructions.
+fn teammate_agent(s: &Value, online: bool) -> Value {
+    let said = |v: &Value, most: usize| -> Value {
+        v.as_str().map_or(Value::Null, |t| {
+            let line: String = t
+                .chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(most)
+                .collect();
+            Value::from(line)
+        })
+    };
+    json!({
+        "address": s["address"],
+        "name": s["id"],
+        "kind": s["kind"],
+        "state": s["state"],
+        "online": online,
+        "you": false,
+        "teammate": true,
+        "who": s["who"],
+        "task": said(&s["task"], 64),
+        "run": said(&s["run"], 64),
+        "reported": {
+            "label": said(&s["label"], 200),
+            "client": said(&s["client"], 40),
+        },
+    })
+}
+
 fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
     let me = client.call("session.whoami", &json!({}))?;
     let listed = client.call("session.list", &json!({}))?;
@@ -183,6 +215,9 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
         .flatten()
         .map(|s| {
             let online = !matches!(s["state"].as_str(), Some("stalled" | "ended"));
+            if !s["machine"].is_null() {
+                return teammate_agent(s, online);
+            }
             json!({
                 "address": s["address"],
                 "name": s["id"],
@@ -193,10 +228,6 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
                 "cwd": s["cwd"],
                 "label": s["label"],
                 "you": s["id"] == me["id"],
-                "teammate": !s["machine"].is_null(),
-                "who": s["who"],
-                "task": s["task"],
-                "run": s["run"],
             })
         })
         .collect();

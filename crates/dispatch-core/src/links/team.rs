@@ -242,21 +242,25 @@ impl Shared {
             .ok_or_else(|| RpcError::new(ErrorKind::Unavailable, "the core is stopping"))
     }
 
-    /// Every project's published sessions, by board key.
-    pub(super) fn published(&self, conn: &Connection) -> Result<BTreeMap<String, Seen>, RpcError> {
+    /// Every project's published sessions, by board key, each with the
+    /// project whose board holds it.
+    pub(super) fn published(
+        &self,
+        conn: &Connection,
+    ) -> Result<BTreeMap<String, (Seen, String)>, RpcError> {
         let projects: Vec<String> = {
             let mut stmt = conn.prepare("SELECT id FROM projects")?;
             let rows = stmt.query_map([], |r| r.get(0))?;
             rows.collect::<Result<Vec<_>, _>>()?
         };
-        let mut all: BTreeMap<String, Seen> = BTreeMap::new();
+        let mut all: BTreeMap<String, (Seen, String)> = BTreeMap::new();
         for project in projects {
             let seen = self
                 .homes
                 .with(&project, |log| Ok(log.state().sessions.clone()))?;
             for (key, s) in seen {
-                if all.get(&key).is_none_or(|held| held.at_ms < s.at_ms) {
-                    all.insert(key, s);
+                if all.get(&key).is_none_or(|(held, _)| held.at_ms < s.at_ms) {
+                    all.insert(key, (s, project.clone()));
                 }
             }
         }

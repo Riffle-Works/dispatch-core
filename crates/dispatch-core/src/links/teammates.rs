@@ -37,9 +37,9 @@ impl sessions::Teammates for Shared {
         Ok(self
             .published(conn)?
             .into_iter()
-            .filter(|(_, seen)| !mine(seen, &me, Some(&my_device)) && kept(seen, now))
-            .map(|(key, seen)| {
-                let who = name_of(conn, seen.device.as_deref());
+            .filter(|(_, (seen, _))| !mine(seen, &me, Some(&my_device)) && kept(seen, now))
+            .map(|(key, (seen, project))| {
+                let who = name_of(conn, &project, seen.device.as_deref());
                 teammate(key, seen, who)
             })
             .collect())
@@ -51,6 +51,7 @@ impl sessions::Teammates for Shared {
 /// `seen` is the board's record after the change; `device` is this core's.
 pub fn emit(
     w: &mut Write<'_>,
+    project: &str,
     key: &str,
     seen: Option<&Seen>,
     device: Option<&str>,
@@ -60,7 +61,7 @@ pub fn emit(
         return Ok(0);
     }
     let session = seen.filter(|s| kept(s, kernel::now_ms())).map(|s| {
-        let who = name_of(w.conn(), s.device.as_deref());
+        let who = name_of(w.conn(), project, s.device.as_deref());
         teammate(key.to_owned(), s.clone(), who)
     });
     w.emit(
@@ -72,18 +73,36 @@ pub fn emit(
     )
 }
 
-/// The name a device has on a team's signed device list, as this core last
-/// verified it (`team_device_names`), or none.
-fn name_of(conn: &Connection, device: Option<&str>) -> Option<String> {
+/// The name `device` has on the signed list of the team that shares
+/// `project`, as this core last verified it, or none. Names are chosen by
+/// their devices, so one another device on that list also uses is followed
+/// by a short form of the device id: a name alone never passes for someone
+/// else.
+fn name_of(conn: &Connection, project: &str, device: Option<&str>) -> Option<String> {
     use rusqlite::OptionalExtension as _;
-    conn.query_row(
-        "SELECT name FROM team_device_names WHERE device = ?1 ORDER BY team LIMIT 1",
-        [device?],
-        |r| r.get(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
+    let device = device?;
+    let row: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT n.name, (SELECT COUNT(*) FROM team_device_names o
+                              WHERE o.team = n.team AND o.name = n.name AND o.device != n.device)
+             FROM team_device_names n JOIN projects p ON p.team = n.team
+             WHERE p.id = ?1 AND n.device = ?2",
+            [project, device],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    let (name, others) = row?;
+    if others == 0 {
+        return Some(name);
+    }
+    let short: String = device
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(6)
+        .collect();
+    Some(format!("{name} ({short})"))
 }
 
 /// A teammate's published session as this core lists it, named by its
@@ -132,6 +151,42 @@ mod tests {
     use home::session::SessionRecord;
 
     use super::*;
+
+    #[test]
+    fn a_name_comes_from_the_projects_own_team_and_a_shared_name_is_told_apart() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE projects (id TEXT, team TEXT);
+             CREATE TABLE team_device_names (team TEXT, device TEXT, name TEXT);
+             INSERT INTO projects VALUES ('p-work', 'tm-a'), ('p-side', 'tm-b');
+             INSERT INTO team_device_names VALUES
+               ('tm-a', 'k-ada', 'ada'), ('tm-b', 'k-ada', 'boss'),
+               ('tm-a', 'k-bob', 'bob'), ('tm-a', 'k-eve1', 'bob');",
+        )
+        .unwrap();
+        assert_eq!(
+            name_of(&conn, "p-work", Some("k-ada")).as_deref(),
+            Some("ada")
+        );
+        assert_eq!(
+            name_of(&conn, "p-side", Some("k-ada")).as_deref(),
+            Some("boss")
+        );
+        assert_eq!(
+            name_of(&conn, "p-work", Some("k-bob")).as_deref(),
+            Some("bob (kbob)")
+        );
+        assert_eq!(
+            name_of(&conn, "p-work", Some("k-eve1")).as_deref(),
+            Some("bob (keve1)")
+        );
+        assert_eq!(
+            name_of(&conn, "p-side", Some("k-bob")),
+            None,
+            "not on that team"
+        );
+        assert_eq!(name_of(&conn, "p-work", None), None);
+    }
 
     fn seen(machine: &str, device: Option<&str>, ended: Option<i64>, at_ms: i64) -> Seen {
         Seen {
