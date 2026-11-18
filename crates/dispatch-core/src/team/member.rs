@@ -100,27 +100,38 @@ pub fn clean_name(raw: &str) -> String {
 /// `rn`/`m`, `vv`/`w`, ...), so `Ada`, `a.da` and `4da` are the same name and
 /// a shared name gets its device tag.
 pub fn name_skeleton(name: &str) -> String {
-    let plain: String = name
+    let mut skeleton: String = name
         .chars()
         .filter(char::is_ascii_alphanumeric)
-        .map(|c| match c.to_ascii_lowercase() {
-            '0' => 'o',
-            '1' | 'l' | 'j' => 'i',
-            '2' => 'z',
-            '3' => 'e',
-            '4' => 'a',
-            '5' => 's',
-            '6' | '8' => 'b',
-            '7' => 't',
-            '9' | 'q' => 'g',
-            c => c,
-        })
+        .map(|c| c.to_ascii_lowercase())
         .collect();
-    plain
-        .replace("rn", "m")
-        .replace("vv", "w")
-        .replace("cl", "d")
-        .replace("nn", "m")
+    // Fold until nothing changes, so the result does not depend on order.
+    loop {
+        let folded: String = skeleton
+            .replace("rn", "m")
+            .replace("vv", "w")
+            .replace("cl", "d")
+            .replace("ci", "d")
+            .replace("nn", "m")
+            .chars()
+            .map(|c| match c {
+                '0' => 'o',
+                '1' | 'l' | 'j' => 'i',
+                '2' => 'z',
+                '3' => 'e',
+                '4' => 'a',
+                '5' => 's',
+                '6' | '8' => 'b',
+                '7' => 't',
+                '9' | 'q' => 'g',
+                c => c,
+            })
+            .collect();
+        if folded == skeleton {
+            return skeleton;
+        }
+        skeleton = folded;
+    }
 }
 
 /// The tag a name shared with another device on the team is shown with: 16
@@ -754,6 +765,12 @@ mod name_tests {
         assert_eq!(super::name_skeleton("Kim"), super::name_skeleton("Kirn"));
         assert_eq!(super::name_skeleton("will"), super::name_skeleton("vvi11"));
         assert_ne!(super::name_skeleton("ada"), super::name_skeleton("bob"));
+        assert_eq!(super::name_skeleton("clave"), super::name_skeleton("dave"));
+        assert_eq!(super::name_skeleton("c1ave"), super::name_skeleton("dave"));
+        for name in ["Clave", "vvi11", "Kirn", "4da", "c1ave"] {
+            let once = super::name_skeleton(name);
+            assert_eq!(super::name_skeleton(&once), once, "idempotent: {name}");
+        }
         assert_eq!(super::device_tag("k-ada").len(), 16);
         assert_eq!(clean_name(&"x".repeat(90)).len(), 40);
         assert_eq!(clean_name("\n\t"), "");
