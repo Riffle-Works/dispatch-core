@@ -1,8 +1,10 @@
 # Dispatch core: agent-to-agent messaging — plan
 
-2026-11-29. Status: **draft for Wyat's review**. Not a phase of
-[the design](../spec.md) yet; it builds on phases 3 (messages), 6 (keys) and 7
-(server).
+2026-11-29. Status: **steps 1 to 7 and 9 built** on branch
+`claude/agent-messaging-f819e4`, not merged. Steps 8 and 10 are programs
+outside this repository; [what step 7 gives them](#what-step-7-gives-steps-8-and-10)
+is below. Not a phase of [the design](../spec.md) yet; it builds on phases 3
+(messages), 6 (keys) and 7 (server).
 
 ## Goal
 
@@ -26,9 +28,14 @@ which post (`apps/discord-bot/src/relay/` in `Nairrator-Hyat/audio`). Every
 part of that relay is something `messages` should already do. This plan lists
 what was missing.
 
-## What mail does today
+## What mail did before this plan
 
-Read in the code at `main` (5262656), not run.
+Read in the code at `main` (5262656), not run. Building it confirmed each
+row but one: a run that asks a blocking question and ends its turn does wait
+(`runner/src/asked.rs` holds it `waiting` and resumes it on the answer,
+whoever gave it), so "the asker does not wait" was true only of a session a
+person drives by hand. That resume worded every answer as the run's
+person's; step 6 fixed it.
 
 | Need                              | Today                                                                                                                                                                                              | Where                                                    |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -133,6 +140,10 @@ In the order they hurt.
 
 ## Steps
 
+Steps 1 to 7 and 9 are built, each with its test; see
+[What was built](#what-was-built) for where, and
+[What was narrowed](#what-was-narrowed-and-why) for what each leaves out.
+
 | #   | Step              | What it adds                                                                                                     | Test that proves it                                                                                        |
 | --- | ----------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | 1   | One hearing path  | The "can it hear now" decision moves from `runner` to where `messages` can use it; `run.message` keeps working   | The existing `run.message` tests pass unchanged against the moved code                                     |
@@ -161,19 +172,126 @@ fencing. Steps 7 and 8 are the smallest slice that retires the Discord relay.
 - The relay this replaces: `apps/discord-bot/src/relay/` in
   `Nairrator-Hyat/audio`.
 
-## Not verified
+## What was built
 
-- Nothing here was run; the table of today's behavior comes from reading.
-- Whether resuming an interactive Claude Code session with a turn it did not
-  ask for is possible outside a run host. If it is not, step 6 covers runs
-  and Overseer conversations only, and a person's own session keeps the
-  footer.
-- Whether Codex can take a message mid-turn. `person.rs` names only Claude
-  Code's hook for that.
-- How a gateway's session stays alive with no terminal. It may need the
-  always-on core the spec describes for teams, or a session kind with no
-  lease.
-- The numbers: 50 seconds, seven days, the urgent quota and the loop limit
-  are placeholders.
-- Whether `ext:` needs a rules-version bump on the shared line
-  (`home::mail::MAIL_RULES`), since older cores check address words.
+| #   | Commit    | Where                                                                                  | Its tests                                                                                                   |
+| --- | --------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 1   | `cde45b2` | `messages/src/hearing.rs`; `runner/src/person.rs` (`turn`)                             | `runner/tests/model.rs`; `tests/it/runs/talk.rs` unchanged                                                  |
+| 2   | `4d5b514` | `messages/src/deadline.rs`, `validate.rs`; `sessions` `SessionHook::tick`              | `tests/it/mail_deadline.rs`                                                                                 |
+| 3   | `ce9507e` | `home/src/mail.rs` (rules 4); `links/teammail.rs`, `mailin.rs`                         | `home/src/mail.rs` tests; `tests/it/team_mail.rs`, `team_mail_guards.rs`                                    |
+| 4   | `90ef28e` | `messages/src/wait.rs`; `mcp/ask.rs` (`msg_ask`, `msg_wait`)                           | `tests/it/mail_wait.rs`                                                                                     |
+| 5   | `f56c4dd` | `messages/src/fence.rs`, `model.rs` (`origin`); `mcp/mod.rs`                           | `fence.rs` tests; `tests/it/team_mail_fence.rs`                                                             |
+| 6   | `e95e686` | `messages/src/wake.rs`, `wake_turn.rs`, `wake_api.rs`, `breaker.rs`; `runner/src/mailed.rs` | `tests/it/runs/mail.rs`, `mail_loop.rs`                                                                |
+| 7   | `8c04de7` | `messages/src/gateway.rs`, `address.rs` (`ext:`); `mail.rs` (`as`); `api.rs` (`waitMs`) | `tests/it/mail_gateway.rs`; the gateway test in `runs/mail.rs` (the fence in a wake turn)                   |
+| 9   | `1bd6fca` | `sessions/src/purpose.rs`; `home/src/session.rs`; `mcp/agents.rs`                      | `purpose.rs` tests; `tests/it/team_purpose.rs`                                                              |
+
+Review of the commits found faults in steps 3, 5 and 6 as they first landed;
+each is fixed in the commit after it and named in that commit's message.
+
+New methods: `message.wait`, `message.wake`, `message.policy`,
+`gateway.register`, `gateway.list`, `gateway.remove`, `session.purpose`. New
+optional inputs: `expiresAtMs`, `key` and `as` on `message.send`; `as` on
+`message.reply`; `waitMs` on `message.inbox`. New outputs: delivery state
+`expired`; `origin` and `expiresAtMs` on a message; `urgentRefused` on a
+send's answer; `blocking` on `message.unread`; `purpose` and `tags` on a
+session. New MCP tools: `msg_ask`, `msg_wait`, `msg_wake`, `session_purpose`;
+`agent_list` takes `for`. The released schema is untouched: every change adds.
+
+The shared line's rules are at version 4, and mail needs 4
+(`home::mail::MAIL_RULES`): on a team where one core is older, mail waits and
+names who must update, as it did when mail first arrived.
+
+## What was narrowed, and why
+
+- **A session a person drives by hand is never given a turn** (step 6). It
+  joins over MCP (`dispatch-core mcp`), where the core only answers tool
+  calls: there is no call by which it could start a turn. Its mail stays the
+  line on its next tool result and the stop hook's one block, as the plan
+  allowed for. The line now says when someone waits on its answer.
+- **The Overseer's conversations are not woken by mail** (step 6). Each of
+  its turns is a new terminal, so a conversation has no address mail could
+  go to, and its own wake (`overseer/wake.rs`) counts only flag reports. The
+  rule that a wake turn is never the person's line therefore has nothing to
+  guard there yet; for runs it is kept by wording (`# Mail for you`, never
+  `# Your person says`) and tested.
+- **A run waiting on an answer it asked for is not woken.** Resuming it would
+  drop what it waits on (`asked` is rebuilt from the new session's address at
+  the end of each turn). Its mail is taken up after the answer's turn.
+- **`never` stays never.** Decision 2 says urgent asks to wake a session whose
+  setting would not. Built: urgent lifts `blocking` (questions only) to wake
+  for plain direct mail; it does not lift `never`, so a person can truly
+  silence a session.
+- **Codex hears at the end of its turn.** Only Claude Code's `PreToolUse` hook
+  calls `run.heard`; Codex's app server answers an approval with a decision
+  and nothing more. `hearing(turn, hook)` says so.
+- **The line's limit is per project; the receiving core keeps its own count**
+  (step 3). The rules refuse the 61st message a device sends one line in a
+  minute, and the sending core marks it failed. A device sharing several
+  lines with one core could send that many times the limit, so the receiving
+  core still counts across its lines and drops what is over. That second cut
+  cannot reach the sender: its core sees only its own lines' answers. Decision
+  5 holds on one line and not across several.
+- **A teammate's read is not seen** (step 3). The sending core cannot see a
+  teammate's inbox, so its copy of a message with a deadline expires as
+  "no answer by its deadline", not as unread. A day after a teammate's
+  session ended the board forgets it; mail to it is then refused at send,
+  unless it wrote to this core before, since nothing else says whose it was.
+- **Gateways stop at this core** (step 7). `ext:` mail does not cross to a
+  teammate's core and a teammate cannot address one. `TeamMail` has no field
+  for the name, and a core on older rules ignores fields it does not know,
+  so it would hand such mail to the device's person. It needs fields of its
+  own and another rules version.
+- **A run's purpose is not set from its task** (step 9). A run keeps its
+  task's id, not its title; the session or the operator sets the line.
+
+## The open questions, answered
+
+- **Can an interactive Claude Code session be given a turn it did not ask
+  for?** Not through anything this core holds. See the first narrowing.
+- **Can Codex take a message mid-turn?** No. See above.
+- **How does a gateway's session stay alive with no terminal?** It needs
+  none. A session that joins under a key (`session.join`) keeps its id for
+  as long as it rejoins under that key. While its program is quiet it shows
+  `stalled` and still takes mail; if it leaves, mail is held until it joins
+  again. No new session kind, and no always-on core.
+- **The numbers.** 50 seconds for one held call (`message.wait`,
+  `message.inbox`), under the common 60-second proxy and tool timeouts, with
+  the MCP looping up to an hour. Seven days of holding for a teammate's
+  ended session. Ten urgent an hour and twenty agent messages in a row are
+  today's engine's (`urgentPerHour`, `agentTurnsPerThreadPerHour`), the
+  second now counted in a row rather than per hour. Twelve mail turns a run
+  an hour matches the Overseer's own wake. 60 a minute and 600 an hour are
+  unchanged. None is measured against use yet.
+- **Does `ext:` need a rules bump?** Not as built, since it never touches
+  the line. Crossing cores would; see the gateway narrowing. Step 3 did bump
+  the rules, to 4.
+
+## What step 7 gives steps 8 and 10
+
+Step 8, the Discord gateway, is a program that:
+
+1. Joins once with `session.join` under a fixed key and keeps the token.
+2. Calls `gateway.register` with `gateway: "discord"` and a name and label
+   for each person it speaks for, again whenever that list changes.
+3. Loops on `message.inbox` with `waitMs` and `markRead`. Each item's `to`
+   names who it is for (`ext:discord/hadi`); it posts the body to that
+   person and remembers which Discord message carries which `message.id`.
+4. On a reply in Discord, calls `message.reply` with that id and `as` set
+   to the name speaking. A question is answered that way, which ends the
+   asker's `msg_ask`.
+
+That replaces the relay's HTTP inbox, long-poll script and reply matching.
+The operator runs `message.policy` once if Discord names should wake runs;
+until then they only leave mail. Step 10, the A2A bridge, is the same shape
+with agents in place of people.
+
+## Follow-ups noticed, not done
+
+- Three copies of the helper that moves a wait off the async workers
+  (`kernel::blocking`, and ones in `terminals` and `runner/src/start.rs`).
+- A local question shaped like a gate (`data.type` naming a gate type) can
+  be sent with `message.send` by any session; only outside mail is kept
+  plain.
+- `run.message` to a run that waits on an answer has the same fault mail
+  wake avoids: the resumed turn forgets what the run was waiting on.
+- `home/src/rules.rs` is well past 400 lines.

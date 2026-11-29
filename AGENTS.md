@@ -45,7 +45,9 @@ The toolchain is pinned in `rust-toolchain.toml`. The crates:
 - `crates/sessions`: every session on the machine, its reported status and
   its lease (`stalled` after silence).
 - `crates/messages`: mail between sessions and the operator: deliveries,
-  inboxes, threads, channels and gates.
+  inboxes, threads, channels and gates; deadlines, held waits, what may
+  wake an agent, the fence around words written outside this core, and
+  gateways for those who do not run Dispatch.
 - `crates/runner`: runs. Agent CLIs on tasks in worktrees, their
   protocols, the tool-call policy, review, verify, the merge queue,
   plans and milestones.

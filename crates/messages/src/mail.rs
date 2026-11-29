@@ -4,8 +4,10 @@
 //! reply joins its thread and only a participant may reply; a question is
 //! answered once, with one of its choices; channels fan out to their
 //! members; the sender never gets its own copy; a recipient that is away
-//! gets the message held until it returns. Dropped for now: federation,
-//! A2A, the urgent quota, the ping-pong breaker, muting and wake requests.
+//! gets the message held until it returns. Since rebuilt here in their own
+//! files: the urgent quota and waking (`wake`), the ping-pong breaker
+//! (`breaker`). Still dropped: federation, A2A (a gateway's job, see
+//! `gateway`) and muting.
 
 use std::sync::Arc;
 
