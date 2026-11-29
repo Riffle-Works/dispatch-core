@@ -221,6 +221,11 @@ names who must update, as it did when mail first arrived.
   setting would not. Built: urgent lifts `blocking` (questions only) to wake
   for plain direct mail; it does not lift `never`, so a person can truly
   silence a session.
+- **Only this core's person restarts a cut loop** (step 6). A teammate's
+  person and a gateway's name are whoever another program says they are, so
+  their messages neither count toward the twenty nor reset it. A long talk
+  between an agent and someone on a gateway is cut after the agent's
+  twentieth message until this core's person writes in the thread.
 - **Codex hears at the end of its turn.** Only Claude Code's `PreToolUse` hook
   calls `run.heard`; Codex's app server answers an approval with a decision
   and nothing more. `hearing(turn, hook)` says so.

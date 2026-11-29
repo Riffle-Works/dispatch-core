@@ -1,8 +1,10 @@
 //! The reply loop is cut. Agents that keep answering each other in one
 //! thread, with no person's message between, are stopped after
 //! [`LOOP_LIMIT`] messages in a row: the next agent's reply is refused and
-//! this core's person is asked to step in, once. A person writing in the
-//! thread starts the count again. On a thread between two cores each core
+//! this core's person is asked to step in, once. Only this core's own
+//! person writing in the thread starts the count again: a teammate's person
+//! and a gateway's name are whoever another program says they are, so
+//! their messages neither count nor reset it. On a thread between two cores each core
 //! counts its own copy, so each stops its own agent and tells its own
 //! person.
 
@@ -27,27 +29,32 @@ fn is_cut(m: &Message) -> bool {
             == Some("x-breaker")
 }
 
-/// Whether an agent wrote `m`: a session here or on a teammate's core. A
-/// person (`human:`) did not, and neither did someone a gateway speaks
-/// for, who may well be a person.
+/// Whether an agent wrote `m`: a session here or on a teammate's core.
 fn by_agent(m: &Message) -> bool {
     m.from.starts_with("agent:") && m.from != SYSTEM
 }
 
-/// How many messages agents sent in a row at the end of `thread`, and
-/// whether the person was already told that run was cut. The core's own
-/// notices neither count nor break the run.
+/// Whether this core's own person wrote `m`. Nothing written outside this
+/// core is: an address is only what its sender's program says.
+fn by_person_here(m: &Message) -> bool {
+    m.origin.is_none() && m.from.starts_with("human:")
+}
+
+/// How many messages agents sent in a row at the end of `thread`, back to
+/// the last one this core's person wrote, and whether the person was
+/// already told that run was cut. The core's own notices, and messages from
+/// outside that no agent is known to have written, neither count nor
+/// break the run.
 pub fn streak(thread: &[Message]) -> (usize, bool) {
     let mut run = 0;
     let mut told = false;
     for m in thread.iter().rev() {
         if is_cut(m) {
             told = true;
-        } else if m.from == SYSTEM {
+        } else if by_person_here(m) {
+            break;
         } else if by_agent(m) {
             run += 1;
-        } else {
-            break;
         }
     }
     (run, told)
@@ -134,11 +141,14 @@ mod tests {
             (2, false),
             "a person's message starts the count again"
         );
-        assert_eq!(
-            streak(&[a(), message("ext:discord/hadi", false), b()]),
-            (1, false),
-            "someone a gateway speaks for may be a person"
-        );
+        // Who a gateway or a teammate's core says wrote it is their word:
+        // it neither counts nor starts the count again.
+        let mut ext = message("ext:discord/hadi", false);
+        ext.origin = Some(crate::store::Origin::Gateway);
+        assert_eq!(streak(&[a(), ext, b()]), (2, false));
+        let mut theirs = message("human:k-bob", false);
+        theirs.origin = Some(crate::store::Origin::Team);
+        assert_eq!(streak(&[a(), theirs, b()]), (2, false));
         // The core's own notices neither count nor break the run.
         let note = message(SYSTEM, false);
         assert_eq!(streak(&[a(), note, b()]), (2, false));
