@@ -107,8 +107,10 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         kind,
         body: draft.body,
         data: draft.data,
-        // A teammate's `urgent` is granted from the same hourly quota.
-        urgent: draft.urgent && crate::wake::grant_urgent(w.conn(), &incoming.from, now)?,
+        // A teammate's `urgent` comes from one hourly quota for their whole
+        // device: their core names its own senders.
+        urgent: draft.urgent
+            && crate::wake::grant_urgent(w.conn(), &incoming.from, Some(Origin::Team), now)?,
         blocking: draft.blocking,
         choices,
         choice: draft.choice,

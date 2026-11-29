@@ -102,19 +102,48 @@ pub fn urgent_granted(granted: usize) -> bool {
     granted < URGENT_PER_HOUR
 }
 
-/// Whether `urgent` asked by `from` is granted now. A person's always is.
-pub(crate) fn grant_urgent(conn: &Connection, from: &str, now_ms: i64) -> Result<bool, RpcError> {
-    if from.starts_with("human:") || from == SYSTEM {
-        return Ok(true);
+/// Who shares one urgent quota with `from`, as exact addresses and address
+/// prefixes: none for this core's own person and the core itself, who are
+/// not limited. Sessions can start sessions, and a core names its own, so
+/// the quota is not per address: every session of this core shares one,
+/// every sender on one teammate's device (its person too: their core says
+/// who that is) shares one, and every name of one gateway shares one.
+pub fn urgent_group(from: &str, origin: Option<Origin>) -> Option<(Vec<String>, Vec<String>)> {
+    if origin.is_none() && (from.starts_with("human:") || from == SYSTEM) {
+        return None;
     }
-    let granted: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM messages WHERE sender = ?1 AND urgent = 1 AND created_at_ms > ?2",
-        (from, now_ms - 3_600_000),
-        |r| r.get(0),
-    )?;
-    Ok(urgent_granted(
-        usize::try_from(granted).unwrap_or(usize::MAX),
-    ))
+    let (scheme, rest) = from.split_once(':').unwrap_or(("", from));
+    let owner = rest.split_once('/').map_or(rest, |(owner, _)| owner);
+    Some(match (origin, scheme) {
+        (Some(Origin::Team), _) => (
+            vec![format!("human:{owner}")],
+            vec![format!("agent:{owner}/")],
+        ),
+        _ => (Vec::new(), vec![format!("{scheme}:{owner}/")]),
+    })
+}
+
+/// Whether `urgent` asked by `from` is granted now.
+pub(crate) fn grant_urgent(
+    conn: &Connection,
+    from: &str,
+    origin: Option<Origin>,
+    now_ms: i64,
+) -> Result<bool, RpcError> {
+    let Some((exact, prefixes)) = urgent_group(from, origin) else {
+        return Ok(true);
+    };
+    let mut granted = 0_usize;
+    let mut stmt =
+        conn.prepare("SELECT sender FROM messages WHERE urgent = 1 AND created_at_ms > ?1")?;
+    let senders = stmt.query_map([now_ms - 3_600_000], |r| r.get::<_, String>(0))?;
+    for sender in senders {
+        let sender = sender?;
+        if exact.contains(&sender) || prefixes.iter().any(|p| sender.starts_with(p.as_str())) {
+            granted += 1;
+        }
+    }
+    Ok(urgent_granted(granted))
 }
 
 /// The setting the first of `addresses` that has one was given.
@@ -287,6 +316,32 @@ mod tests {
         assert!(!allowed(&list, "ext:slack/hadi", Some(Origin::Gateway)));
         assert!(!allowed(&list, "agent:k-bob/s1", Some(Origin::Team)));
         assert!(allowed(&list, "agent:k-eve/s1", Some(Origin::Team)));
+    }
+
+    #[test]
+    fn the_urgent_quota_is_shared_by_whoever_could_mint_another_address() {
+        assert_eq!(urgent_group("human:me", None), None, "this core's person");
+        assert_eq!(urgent_group(SYSTEM, None), None);
+        assert_eq!(
+            urgent_group("agent:me/t7", None),
+            Some((vec![], vec!["agent:me/".into()])),
+            "every session here"
+        );
+        assert_eq!(
+            urgent_group("run:r-abc123", None),
+            Some((vec![], vec!["run:r-abc123/".into()]))
+        );
+        let device = Some((vec!["human:k-bob".into()], vec!["agent:k-bob/".into()]));
+        assert_eq!(urgent_group("agent:k-bob/s1", Some(Origin::Team)), device);
+        assert_eq!(
+            urgent_group("human:k-bob", Some(Origin::Team)),
+            device,
+            "a teammate's person is whoever their core says"
+        );
+        assert_eq!(
+            urgent_group("ext:discord/hadi", Some(Origin::Gateway)),
+            Some((vec![], vec!["ext:discord/".into()]))
+        );
     }
 
     #[test]

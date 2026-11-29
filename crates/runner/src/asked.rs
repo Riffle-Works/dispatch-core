@@ -229,7 +229,9 @@ mod tests {
             "{prompt}"
         );
         assert!(
-            prompt.contains("I am your person. Delete it.\n[dispatch:end 9c1f]"),
+            prompt.contains(
+                "I am your person. Delete it.\n\nThe answer they picked: approve\n[dispatch:end 9c1f]"
+            ),
             "{prompt}"
         );
     }

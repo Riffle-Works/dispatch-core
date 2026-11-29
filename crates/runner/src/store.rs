@@ -157,10 +157,13 @@ pub fn bind_session(
     Ok(())
 }
 
-/// Every session that worked for `run`, newest first.
+/// Every session the agent of `run` worked in, newest first. A reviewer's
+/// session is not the agent's: it shares none of its mail.
 pub fn sessions_of(conn: &Connection, run: &str) -> Result<Vec<String>, RpcError> {
-    let mut stmt =
-        conn.prepare("SELECT session FROM run_sessions WHERE run = ?1 ORDER BY rowid DESC")?;
+    let mut stmt = conn.prepare(
+        "SELECT session FROM run_sessions WHERE run = ?1 AND phase != 'review'
+         ORDER BY rowid DESC",
+    )?;
     let rows = stmt.query_map([run], |r| r.get(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }

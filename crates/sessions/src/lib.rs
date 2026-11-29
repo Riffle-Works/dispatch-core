@@ -7,6 +7,7 @@
 
 mod api;
 pub mod join;
+pub mod purpose;
 mod registry;
 pub mod store;
 pub mod tokens;
@@ -28,6 +29,7 @@ pub fn register(
     api::register_events(table, sessions);
     api::register_methods(table, sessions);
     join::register(table, sessions);
+    purpose::register(table, sessions);
     terminals.observe(sessions.clone());
     terminals.set_identify(sessions.clone());
 }

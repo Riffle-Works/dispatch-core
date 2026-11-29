@@ -447,6 +447,8 @@ mod tests {
                 started_ms: 1,
                 ended_ms: ended,
                 rules: None,
+                purpose: None,
+                tags: Vec::new(),
             },
         };
         log.submit("c-1", "a", 1, &record(None)).unwrap();

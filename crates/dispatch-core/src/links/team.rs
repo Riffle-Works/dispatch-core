@@ -81,6 +81,8 @@ fn record_of(
         started_ms: s.started_at_ms,
         ended_ms: s.ended_at_ms,
         rules: Some(<home::HomeRules as sequence::Rules>::VERSION),
+        purpose: s.purpose.clone(),
+        tags: s.tags.clone(),
     }
 }
 
@@ -140,6 +142,8 @@ fn announcement(me: &str) -> SessionRecord {
         started_ms: 0,
         ended_ms: Some(0),
         rules: Some(<home::HomeRules as sequence::Rules>::VERSION),
+        purpose: None,
+        tags: Vec::new(),
     }
 }
 

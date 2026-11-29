@@ -19,6 +19,8 @@ fn record(machine: &str, session: &str, state: &str) -> SessionRecord {
         started_ms: 1,
         ended_ms: (state == "ended").then_some(2),
         rules: None,
+        purpose: None,
+        tags: Vec::new(),
     }
 }
 
@@ -220,6 +222,8 @@ fn a_cores_announcement_is_kept_for_good_and_only_in_its_reserved_form() {
         session: "core".into(),
         ended_ms: Some(0),
         rules: Some(3),
+        purpose: None,
+        tags: Vec::new(),
         ..record("m-a", "core", "working")
     };
     let core = SessionRecord {
@@ -258,6 +262,8 @@ fn a_cores_announcement_is_kept_for_good_and_only_in_its_reserved_form() {
         },
         SessionRecord {
             rules: None,
+            purpose: None,
+            tags: Vec::new(),
             ..core.clone()
         },
         SessionRecord {

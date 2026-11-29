@@ -58,9 +58,12 @@ impl messages::Kin for Runner {
         conn: &Connection,
         session: &sessions::store::Session,
     ) -> Result<Vec<String>, RpcError> {
-        let Some((run, _)) = store::run_of_session(conn, &session.id)? else {
+        let Some((run, phase)) = store::run_of_session(conn, &session.id)? else {
             return Ok(Vec::new());
         };
+        if phase == Phase::Review {
+            return Ok(Vec::new()); // a reviewer is not the run's agent
+        }
         let all = addresses(conn, &self.sessions.reader.operator, &run)?;
         Ok(all.into_iter().filter(|a| *a != session.address).collect())
     }

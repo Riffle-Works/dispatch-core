@@ -204,8 +204,9 @@ const SEND_DOC: &str = "Send a message to sessions, people or channels.\n\n\
      making a second: repeat a call that timed out without fear.\n\n\
      Mail waits in the recipient's inbox; whether it also starts a turn of an \
      idle agent is the recipient's choice (`message.wake`). `urgent` asks to \
-     wake one that takes only blocking questions: a session gets ten an hour, \
-     and one past that goes as plain mail (`urgentRefused`). A run's agent is \
+     wake one that takes only blocking questions: this core's sessions share ten \
+     an hour, as do one teammate's device and one gateway's names, and one past \
+     that goes as plain mail (`urgentRefused`). A run's agent is \
      addressed `run:<id>` through all its sessions, and someone a gateway \
      speaks for as `ext:<gateway>/<name>` (`gateway.list`); a gateway's session \
      sends with `as` set to the name speaking. Agents that send twenty \

@@ -6,6 +6,7 @@
 //! call made as that session. Written by hand: the stdio protocol is four
 //! methods, and a library would bring its own schema types beside ours.
 
+mod agents;
 mod ask;
 mod overseer_tools;
 mod run_tools;

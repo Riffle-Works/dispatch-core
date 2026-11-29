@@ -171,6 +171,7 @@ Commands:
   dispatch-core session label           Say what a session is working on.
   dispatch-core session leave           End the calling session: the agent is done.
   dispatch-core session list            List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
+  dispatch-core session purpose         Say what a session is for.
   dispatch-core session whoami          Show the calling session.
   dispatch-core sync release            Stop this core syncing the project.
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
@@ -1410,7 +1411,7 @@ A recipient whose session ended gets it held until the session returns.
 
 With `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.
 
-Mail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions, and someone a gateway speaks for as `ext:<gateway>/<name>` (`gateway.list`); a gateway's session sends with `as` set to the name speaking. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.
+Mail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: this core's sessions share ten an hour, as do one teammate's device and one gateway's names, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions, and someone a gateway speaks for as `ext:<gateway>/<name>` (`gateway.list`); a gateway's session sends with `as` set to the name speaking. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.
 
 A teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.
 
@@ -1480,11 +1481,11 @@ Usage: dispatch-core message wake [--wake <string>] [--address <string>]
 
 Say what may start a turn of a session's agent, or read the setting.
 
-Mail always waits in the inbox. For an agent the core can start a turn of (a run's, between turns or at its next tool call), mail its setting takes becomes that turn, with words from outside this core fenced. A run starts as `blocking`: only a blocking question sent to it directly, or urgent mail the sender's hourly quota granted, wakes it. A session you drive by hand cannot be given a turn it did not ask for, so its mail stays a line on its next tool result whatever the setting.
+Mail always waits in the inbox. For an agent the core can start a turn of (a run's, between turns or at its next tool call), mail its setting takes becomes that turn, with words from outside this core fenced. A run starts as `blocking`: only a blocking question sent to it directly, or urgent mail the sender's hourly quota granted, wakes it. A session you drive by hand cannot be given a turn it did not ask for, so its mail stays a line on its next tool result whatever the setting. What the operator sets on a run's address decides for the run, whatever its sessions set for themselves.
 
 Inputs:
   --wake           optional. What may start a turn: `never`, `direct` (any mail sent to it directly) or `blocking` (blocking questions, and granted urgent mail). Leave out to read the setting.
-  --address        optional. Whose setting. A session leaves this out: it is its own. The operator names a session's address, or a run's (`run:<id>`).
+  --address        optional. Whose setting. A session leaves this out: it is its own, and it may set no other. The operator names a session's address, or a run's (`run:<id>`), whose setting comes before any its sessions made.
 
 Calls `message.wake`. Add --json for the raw result.
 ```
@@ -2776,6 +2777,23 @@ Inputs:
   --ended          optional. Include sessions that ended (they are kept for a day).
 
 Calls `session.list`. Add --json for the raw result.
+```
+
+## `dispatch-core session purpose`
+
+```text
+Usage: dispatch-core session purpose [<session>] <purpose> [--tags <array>]
+
+Say what a session is for.
+
+Its label says what it is doing now; its purpose says what to bring to it, and stays. Other sessions see both, teammates' too, and an agent looking for who can do a thing searches them.
+
+Inputs:
+  <session>        optional. The session's id or address. A session says its own and may leave it out.
+  <purpose>        required. What the session is for, one line of 1 to 200 characters: what another agent should bring to it.
+  --tags           optional. Up to eight plain lowercase words to find it by (`rust`, `review`).
+
+Calls `session.purpose`. Add --json for the raw result.
 ```
 
 ## `dispatch-core session whoami`

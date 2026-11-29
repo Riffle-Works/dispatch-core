@@ -19,8 +19,9 @@ struct WakeParams {
     /// directly) or `blocking` (blocking questions, and granted urgent
     /// mail). Leave out to read the setting.
     wake: Option<Wake>,
-    /// Whose setting. A session leaves this out: it is its own. The
-    /// operator names a session's address, or a run's (`run:<id>`).
+    /// Whose setting. A session leaves this out: it is its own, and it
+    /// may set no other. The operator names a session's address, or a
+    /// run's (`run:<id>`), whose setting comes before any its sessions made.
     address: Option<String>,
 }
 
@@ -94,13 +95,16 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
              as `blocking`: only a blocking question sent to it directly, or urgent mail \
              the sender's hourly quota granted, wakes it. A session you drive by hand \
              cannot be given a turn it did not ask for, so its mail stays a line on its \
-             next tool result whatever the setting.",
+             next tool result whatever the setting. What the operator sets on a run's \
+             address decides for the run, whatever its sessions set for themselves.",
             move |ctx, p: WakeParams| {
                 ctx.kernel.write(|w| {
                     let sender = wake_of.sender(w.conn(), ctx.caller)?;
                     let address = match (&p.address, &sender.session) {
                         (None, _) => sender.address.clone(),
-                        (Some(named), Some(_)) if !sender.is(named) => {
+                        // Its own address only: a run's address is the
+                        // operator's to set, and what is set there wins.
+                        (Some(named), Some(_)) if *named != sender.address => {
                             return Err(sessions::tokens::forbidden(format!(
                                 "`{}` sets only its own wake setting",
                                 sender.address

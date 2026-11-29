@@ -96,6 +96,9 @@ pub(crate) fn name_of(conn: &Connection, project: &str, device: Option<&str>) ->
 /// device's place on the team's list when that is known.
 fn teammate(key: String, seen: Seen, who: Option<String>) -> Session {
     let r = seen.record;
+    // Their core's own words about what the session is for: cleaned and
+    // capped before anything here shows them.
+    let (purpose, tags) = sessions::purpose::shown(r.purpose.as_deref(), &r.tags);
     let word = |w: &str| serde_json::from_value::<State>(Value::from(w)).ok();
     let state = if r.ended_ms.is_some() {
         Some(State::Ended)
@@ -130,6 +133,8 @@ fn teammate(key: String, seen: Seen, who: Option<String>) -> Session {
         who,
         task: r.task,
         run: r.run,
+        purpose,
+        tags,
     }
 }
 
@@ -188,6 +193,8 @@ mod tests {
                 started_ms: 1,
                 ended_ms: ended,
                 rules: None,
+                purpose: None,
+                tags: Vec::new(),
             },
             device: device.map(str::to_owned),
             seq: 1,

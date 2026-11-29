@@ -34,6 +34,12 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "sessions/0003-gates",
         sql: "ALTER TABLE sessions ADD COLUMN waiting_on TEXT;",
     },
+    Migration {
+        // What a session is for: one line, and a few tags as a JSON list.
+        id: "sessions/0004-purpose",
+        sql: "ALTER TABLE sessions ADD COLUMN purpose TEXT;
+              ALTER TABLE sessions ADD COLUMN tags TEXT;",
+    },
 ];
 
 /// What kind of thing a session is.
@@ -118,10 +124,17 @@ pub struct Session {
     /// For a teammate's session: the run it works for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// What it is for, in one line: what to bring to it. A teammate's is
+    /// their core's words, cleaned and capped here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    /// A few words to find it by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 const COLUMNS: &str = "id, kind, client, label, terminal, cwd, status, observed, started_at_ms, \
-                       ended_at_ms, waiting_on";
+                       ended_at_ms, waiting_on, purpose, tags";
 
 fn word<T: for<'de> Deserialize<'de>>(raw: &str) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(raw.to_owned())).map_err(|err| {
@@ -187,6 +200,11 @@ impl Reader {
             who: None,
             task: None,
             run: None,
+            purpose: row.get(11)?,
+            tags: row
+                .get::<_, Option<String>>(12)?
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default(),
         })
     }
 
@@ -276,6 +294,19 @@ pub fn set_waiting_on(conn: &Connection, id: &str, gate: Option<&str>) -> Result
 
 pub fn set_label(conn: &Connection, id: &str, label: &str) -> Result<(), RpcError> {
     conn.execute("UPDATE sessions SET label = ?2 WHERE id = ?1", (id, label))?;
+    Ok(())
+}
+
+pub fn set_purpose(
+    conn: &Connection,
+    id: &str,
+    purpose: &str,
+    tags: &[String],
+) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE sessions SET purpose = ?2, tags = ?3 WHERE id = ?1",
+        (id, purpose, serde_json::to_string(tags).unwrap_or_default()),
+    )?;
     Ok(())
 }
 

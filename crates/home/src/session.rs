@@ -23,6 +23,12 @@ pub const KEEP_ENDED_MS: i64 = 86_400_000;
 /// The most live records one publisher keeps on a board.
 pub const MAX_LIVE: usize = 200;
 
+/// The most a record's purpose and tags may be on the line. Twice what a
+/// core lets its own sessions set, so a reader's cap is what shows.
+pub const MAX_PURPOSE_CHARS: usize = 400;
+pub const MAX_TAGS: usize = 16;
+pub const MAX_TAG_CHARS: usize = 64;
+
 /// The kinds a session may be.
 pub const KINDS: &[&str] = &["terminal", "agent"];
 
@@ -70,6 +76,13 @@ pub struct SessionRecord {
     /// older than that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<u32>,
+    /// What the session is for, in one line, when it or its person said.
+    /// Its core's own words: a reader cleans and caps them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    /// A few words to find it by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// A record as the board holds it: who published it (the verified device;
@@ -141,6 +154,18 @@ fn malformed(record: &SessionRecord) -> Option<&'static str> {
         .is_some_and(|l| l.chars().count() > 200 || l.contains('\n'))
     {
         return Some("a session's label is one line of at most 200 characters");
+    }
+    if record
+        .purpose
+        .as_ref()
+        .is_some_and(|p| p.chars().count() > MAX_PURPOSE_CHARS)
+        || record.tags.len() > MAX_TAGS
+        || record
+            .tags
+            .iter()
+            .any(|t| t.chars().count() > MAX_TAG_CHARS)
+    {
+        return Some("a session's purpose is at most 400 characters, with at most 16 tags of 64");
     }
     None
 }

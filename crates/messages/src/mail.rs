@@ -301,7 +301,7 @@ impl Mail {
         }
         let id = new_id("m");
         let now = kernel::now_ms();
-        let urgent = draft.urgent && crate::wake::grant_urgent(w.conn(), &from, now)?;
+        let urgent = draft.urgent && crate::wake::grant_urgent(w.conn(), &from, origin, now)?;
         let message = Message {
             thread: target
                 .as_ref()
