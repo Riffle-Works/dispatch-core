@@ -6,6 +6,7 @@ pub mod address;
 mod api;
 mod channels;
 pub mod gates;
+pub mod hearing;
 mod incoming;
 mod mail;
 mod notes;

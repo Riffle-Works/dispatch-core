@@ -224,6 +224,31 @@ fn a_persons_word_resumes_a_run_between_turns_only() {
     }
 }
 
+/// The runner says where a run's agent is; `messages::hearing` decides how
+/// words reach it, for the person and for mail alike.
+#[test]
+fn a_run_says_where_its_agent_is_and_hearing_decides() {
+    use messages::hearing::Turn;
+    use runner::model::Phase;
+    use runner::person::{between_turns, mid_turn, refusal, turn};
+    let ready = run(RunState::Ready, 0);
+    assert_eq!(turn(&ready), Turn::Between);
+    assert!(between_turns(&ready) && !mid_turn(&ready, Phase::Work));
+    let mut resuming = run(RunState::Ready, 0);
+    resuming.pending = Some(Action::Resume);
+    assert_eq!(turn(&resuming), Turn::Busy, "a turn is already on its way");
+    let working = run(RunState::Working, 0);
+    assert_eq!(turn(&working), Turn::Mid);
+    assert!(mid_turn(&working, Phase::Fix) && !mid_turn(&working, Phase::Review));
+    let checking = run(RunState::Checking, 0);
+    assert_eq!(turn(&checking), Turn::Busy);
+    assert!(!between_turns(&checking) && !mid_turn(&checking, Phase::Work));
+    let landed = run(RunState::Landed, 0);
+    assert_eq!(turn(&landed), Turn::Ended);
+    assert!(refusal(&landed).unwrap().contains("landed"));
+    assert_eq!(refusal(&working), None);
+}
+
 /// Runs stored by the old review loop and merge queue still load: their
 /// states read as today's, and what they had pending is dropped.
 #[test]

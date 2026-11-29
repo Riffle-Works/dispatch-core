@@ -12,6 +12,7 @@ use kernel::Kernel;
 use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use kernel::store::Migration;
+use messages::hearing::{Hearing, Turn, hearing};
 use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -46,14 +47,31 @@ pub struct PersonMessage {
     pub state: String,
 }
 
+/// Where the run's agent is in its work, for [`messages::hearing`]: the
+/// same question mail asks of any session.
+pub fn turn(run: &Run) -> Turn {
+    match run.state {
+        RunState::Landed | RunState::Failed | RunState::Stopped | RunState::Closed => Turn::Ended,
+        RunState::Waiting | RunState::Ready | RunState::ChecksFailed | RunState::PrOpen
+            if run.pending.is_none() =>
+        {
+            Turn::Between
+        }
+        RunState::Working | RunState::Fixing => Turn::Mid,
+        _ => Turn::Busy,
+    }
+}
+
 /// Why a run cannot take a message, or `None` when it can.
 pub fn refusal(run: &Run) -> Option<String> {
+    if turn(run) != Turn::Ended {
+        return None;
+    }
     let ended = match run.state {
         RunState::Landed => "landed",
         RunState::Failed => "failed",
         RunState::Stopped => "was stopped",
-        RunState::Closed => "had its pull request closed",
-        _ => return None,
+        _ => "had its pull request closed",
     };
     Some(format!(
         "run {} {ended}, so its agent is gone; start a new run on task {} to go on \
@@ -64,16 +82,13 @@ pub fn refusal(run: &Run) -> Option<String> {
 
 /// Whether the agent is between turns, so a message resumes it now.
 pub fn between_turns(run: &Run) -> bool {
-    matches!(
-        run.state,
-        RunState::Waiting | RunState::Ready | RunState::ChecksFailed | RunState::PrOpen
-    ) && run.pending.is_none()
+    hearing(turn(run), true) == Hearing::NextTurn
 }
 
 /// Whether the agent is mid-turn on the task, so its next tool call hears
 /// a message. A reviewer's session never does: it is not the agent.
 pub fn mid_turn(run: &Run, phase: Phase) -> bool {
-    matches!(run.state, RunState::Working | RunState::Fixing) && phase != Phase::Review
+    hearing(turn(run), true) == Hearing::NextToolCall && phase != Phase::Review
 }
 
 /// The next turn's prompt: what the person said, in order.
