@@ -16,6 +16,7 @@ mod read;
 pub mod store;
 mod unread;
 pub mod validate;
+mod wait;
 
 use std::sync::Arc;
 
@@ -43,6 +44,7 @@ pub fn register(
     gates::register(table, &mail);
     unread::register(table, &mail);
     read::register(table, &mail);
+    wait::register(table, &mail);
     sessions.hook(mail.clone());
     terminals.observe(mail.clone());
     mail

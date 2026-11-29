@@ -131,6 +131,7 @@ pub(crate) fn expire(mail: &Mail, w: &mut Write<'_>, now_ms: i64) -> Result<(), 
                 delivery: delivery.clone(),
             },
         )?;
+        crate::wait::ring();
         match by_message.iter_mut().find(|(m, _)| *m == delivery.message) {
             Some((_, list)) => list.push(delivery),
             None => by_message.push((delivery.message.clone(), vec![delivery])),

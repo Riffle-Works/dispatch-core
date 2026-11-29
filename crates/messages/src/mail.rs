@@ -309,6 +309,7 @@ impl Mail {
             deliveries,
         };
         w.emit("message.sent", &sent)?;
+        crate::wait::ring();
         if let Some(question) = target.filter(|_| kind == Kind::Answer) {
             for d in store::deliveries_of(w.conn(), &question.id)? {
                 self.set_state(w, &d.id, DeliveryState::Answered)?;
@@ -340,6 +341,7 @@ pub(crate) fn set_state(w: &mut Write<'_>, id: &str, state: DeliveryState) -> Re
         && let Some(delivery) = store::get_delivery(w.conn(), id)?
     {
         w.emit("delivery.changed", &DeliveryChanged { delivery })?;
+        crate::wait::ring();
     }
     Ok(())
 }

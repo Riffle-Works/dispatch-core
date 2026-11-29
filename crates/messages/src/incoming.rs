@@ -146,6 +146,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         deliveries: vec![delivery],
     };
     w.emit("message.sent", &sent)?;
+    crate::wait::ring();
     if kind == Kind::Answer
         && let Some(question) = target
     {
@@ -172,6 +173,7 @@ pub fn fail(
             "delivery.changed",
             &crate::mail::DeliveryChanged { delivery },
         )?;
+        crate::wait::ring();
     }
     Ok(())
 }

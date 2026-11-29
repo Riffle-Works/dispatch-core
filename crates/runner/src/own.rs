@@ -17,7 +17,8 @@ use serde_json::Value;
 use crate::policy::{Call, Decision, Stage, decide};
 
 /// Dispatch tools a run calls without asking, whatever their arguments:
-/// reads (Linear's included), its own label, its gates to its person, its
+/// reads (Linear's included, and waiting on a question it asked), its own
+/// label, its gates to its person, its
 /// evidence, doc and memory saves (project-scoped, and turned into
 /// proposals), and watching a Linear issue (a notice to its own inbox).
 /// Moving or commenting on a Linear issue asks.
@@ -27,6 +28,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
     "mcp__dispatch__msg_thread",
+    "mcp__dispatch__msg_wait",
     "mcp__dispatch__gate_ask",
     "mcp__dispatch__gate_get",
     "mcp__dispatch__doc_list",

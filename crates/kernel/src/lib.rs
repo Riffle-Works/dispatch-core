@@ -24,6 +24,18 @@ pub fn now_ms() -> i64 {
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
 }
 
+/// Run a wait from a handler. Handlers are synchronous but run on the
+/// core's async workers; this moves the wait off the worker's queue, so a
+/// call the core holds for a while does not hold up other connections.
+pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(f)
+        }
+        _ => f(),
+    }
+}
+
 /// `bytes` random bytes from the OS, as lowercase hex: for ids that must not
 /// be guessed, and for tokens.
 pub fn random_hex(bytes: usize) -> String {

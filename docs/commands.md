@@ -79,6 +79,7 @@ Commands:
   dispatch-core message send            Send a message to sessions, people or channels.
   dispatch-core message thread          Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread          Count unread mail, and say who it is from.
+  dispatch-core message wait            Wait for the answer to a question or handoff you sent.
   dispatch-core milestone land          Land a finished milestone: open its one pull request from its branch into the default branch.
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
   dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
@@ -1388,6 +1389,22 @@ Inputs:
   --session        optional. The session to ask about. A session asks about itself and leaves this out; the operator names one, or gets their own.
 
 Calls `message.unread`. Add --json for the raw result.
+```
+
+## `dispatch-core message wait`
+
+```text
+Usage: dispatch-core message wait <message> [--timeout-ms <integer>]
+
+Wait for the answer to a question or handoff you sent.
+
+The call is held until it is `answered`, until every delivery of it `expired` (its deadline passed) or `failed`, or until `timeoutMs` (50 seconds at most) is up, when it says `waiting`: call again to keep waiting. Nothing is read or marked by waiting.
+
+Inputs:
+  <message>        required. The question or handoff you sent.
+  --timeout-ms     optional. Hold the call at most this long (default and most: 50000).
+
+Calls `message.wait`. Add --json for the raw result.
 ```
 
 ## `dispatch-core milestone land`
