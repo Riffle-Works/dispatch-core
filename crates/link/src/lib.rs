@@ -105,7 +105,8 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::SyncerChanged { .. }
         | HomeEvent::LeadChanged { .. }
         | HomeEvent::Session { .. }
-        | HomeEvent::Mail { .. } => "",
+        | HomeEvent::Mail { .. }
+        | HomeEvent::MailRefused { .. } => "",
     }
 }
 

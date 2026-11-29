@@ -10,6 +10,7 @@ pub mod gates;
 pub mod hearing;
 mod incoming;
 mod mail;
+mod model;
 mod notes;
 mod read;
 pub mod store;

@@ -329,6 +329,16 @@ fn deliver_mail(
                 .deliver(w)
             })?;
         }
+        if let home::HomeEvent::MailRefused {
+            from,
+            to_device,
+            id,
+            ..
+        } = event
+            && to_device == me
+        {
+            super::mailin::too_fast(w, local, operator, from, id, at_ms)?;
+        }
     }
     Ok(())
 }

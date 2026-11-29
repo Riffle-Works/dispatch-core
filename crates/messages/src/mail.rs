@@ -63,11 +63,16 @@ pub struct Mail {
 /// Mail to teammates' sessions and people on other cores: who they are,
 /// and putting a message on its way to one.
 pub trait Remote: Send + Sync + std::fmt::Debug {
-    /// `address` as a teammate's, when it is one: `Ok(None)` when it is not
-    /// a teammate's at all, an error when it is but cannot take mail now
-    /// (the session ended, the device left the team). `conn` is the machine
-    /// database, open for the caller's write.
-    fn recipient(&self, conn: &Connection, address: &str) -> Result<Option<String>, RpcError>;
+    /// Whether `address` is a teammate's, and the state mail to it starts
+    /// in: `held` when their core will hold it (the session has ended),
+    /// else `notified`. `Ok(None)` when it is not a teammate's at all, an
+    /// error when it is but cannot take mail now (the device left the
+    /// team). `conn` is the machine database, open for the caller's write.
+    fn recipient(
+        &self,
+        conn: &Connection,
+        address: &str,
+    ) -> Result<Option<DeliveryState>, RpcError>;
     /// Send `message`, just stored here, on to `to`, an address
     /// `recipient` accepted, inside the same write.
     fn send(
@@ -165,9 +170,9 @@ impl Mail {
         };
         for raw in to {
             if let Some(remote) = self.remote.get()
-                && let Some(address) = remote.recipient(w.conn(), raw)?
+                && let Some(state) = remote.recipient(w.conn(), raw)?
             {
-                add(address, Via::Direct, DeliveryState::Notified, true);
+                add(raw.clone(), Via::Direct, state, true);
                 continue;
             }
             if let Address::Channel { name } = address::parse(raw, "to")? {

@@ -212,7 +212,7 @@ pub fn emit(
                 crate::links::teammates::emit(w, project, &key, state.sessions.get(&key), device)?
             }
             // Delivered by the sealed line as it applies, never from here.
-            HomeEvent::Mail { .. } => 0,
+            HomeEvent::Mail { .. } | HomeEvent::MailRefused { .. } => 0,
         };
     }
     Ok(())

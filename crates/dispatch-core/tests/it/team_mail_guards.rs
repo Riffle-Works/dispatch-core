@@ -1,14 +1,15 @@
 //! What keeps team mail safe to turn on: a core with older rules waits to
 //! be updated instead of failing, no one sends mail until every teammate's
-//! core reads it, a message the line refuses shows failed to its sender,
-//! and a device that sends too fast is cut off.
+//! core reads it, and a device that sends too fast is refused by the line:
+//! each message over the limit shows failed to its sender, and the person
+//! it was for is told once.
 
 use std::io::Write as _;
 
 use serde_json::{Value, json};
 
 use crate::server::wait_until;
-use crate::team_mail::{alices_agent, call_as, join};
+use crate::team_mail::{call_as, join};
 use crate::team_sessions::{call, read_until, sessions, submit_as, submit_under, team};
 
 #[test]
@@ -87,14 +88,11 @@ fn mail_waits_for_every_teammate_and_newer_rules_ask_for_an_update() {
 }
 
 #[test]
-fn a_message_the_line_refuses_shows_failed_to_its_sender() {
+fn the_sixty_first_message_in_a_minute_fails_too_fast_on_the_sending_core() {
     let t = team();
+    let alice_device = t.alice.me(&t.id);
     let bob_device = t.bob.me(&t.id);
-    let (_, alice_token, alices) = alices_agent(&t);
     let (_, bob_token) = join(&t.bob, "bob-agent");
-
-    // Bob's changes are held back at the server while his agent writes.
-    t.server.with(|s| s.hold_device = Some(bob_device.clone()));
     let (mut reader, mut writer) = t.bob.session.operator_socket();
     reader
         .get_ref()
@@ -103,35 +101,49 @@ fn a_message_the_line_refuses_shows_failed_to_its_sender() {
     let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "events.subscribe", "params": {} });
     writeln!(writer, "{req}").unwrap();
     read_until(&mut reader, "the snapshot", |m| m["id"] == 1);
-    let sent = call_as(
-        &t.bob,
-        &bob_token,
-        "message.send",
-        &json!({ "to": [alices], "body": "Are you there?" }),
-    )
-    .unwrap();
-    let id = sent["message"]["id"].as_str().unwrap().to_owned();
 
-    // Alice's agent leaves before bob's message reaches the line.
-    call_as(&t.alice, &alice_token, "session.leave", &json!({})).unwrap();
-    wait_until("bob to see alice's agent end", || {
-        sessions(&t.bob)
-            .iter()
-            .any(|s| s["address"] == alices.as_str() && s["state"] == "ended")
-    });
-    t.server.with(|s| s.hold_device = None);
-    let event = read_until(&mut reader, "the delivery to fail", |m| {
+    // Bob's agent writes to alice sixty-one times inside a minute.
+    let alice = format!("human:{alice_device}");
+    let mut last = String::new();
+    for n in 0..61 {
+        let sent = call_as(
+            &t.bob,
+            &bob_token,
+            "message.send",
+            &json!({ "to": [alice], "body": format!("note {n}") }),
+        )
+        .unwrap();
+        last = sent["message"]["id"].as_str().unwrap().to_owned();
+    }
+
+    // The line refuses the sixty-first, and bob's core says so to its sender.
+    let event = read_until(&mut reader, "the sixty-first to fail", |m| {
         m["method"] == "event"
             && m["params"]["type"] == "delivery.changed"
-            && m["params"]["delivery"]["message"] == id.as_str()
             && m["params"]["delivery"]["state"] == "failed"
     });
     let delivery = &event["params"]["delivery"];
-    assert_eq!(delivery["recipient"], alices.as_str(), "{delivery}");
+    assert_eq!(
+        delivery["message"],
+        last.as_str(),
+        "only the last: {delivery}"
+    );
+    assert_eq!(delivery["recipient"], alice.as_str(), "{delivery}");
     assert!(
-        delivery["reason"].as_str().unwrap().contains("ended"),
+        delivery["reason"].as_str().unwrap().starts_with("too fast"),
         "{delivery}"
     );
+
+    // Alice got the sixty before it and is told the rest were refused.
+    wait_until("alice to get sixty and hear of the rest", || {
+        let inbox = operator_inbox(&t);
+        let from_bob = inbox
+            .iter()
+            .filter(|m| m["who"] == "bob" && m["from"].as_str().unwrap().contains(&bob_device))
+            .count();
+        from_bob == 60 && inbox.iter().any(|m| m["from"] == "agent:dispatch")
+    });
+    assert!(!operator_inbox(&t).iter().any(|m| m["body"] == "note 60"));
 }
 
 /// Every message in alice's own inbox.
@@ -181,4 +193,51 @@ fn a_device_sending_too_fast_is_cut_off_and_the_operator_told_once() {
         "{notices:?}"
     );
     assert!(!inbox.iter().any(|m| m["body"] == last.as_str()));
+}
+
+#[test]
+fn a_deadline_crosses_to_a_teammate_and_expires_on_both_cores() {
+    let t = team();
+    let alice_device = t.alice.me(&t.id);
+    let (_, bob_token) = join(&t.bob, "bob-agent");
+    let deadline = crate::mail_deadline::now_ms() + 4000;
+    let sent = call_as(
+        &t.bob,
+        &bob_token,
+        "message.send",
+        &json!({ "to": [format!("human:{alice_device}")], "body": "Before four?",
+                 "expiresAtMs": deadline }),
+    )
+    .unwrap();
+    let id = sent["message"]["id"].as_str().unwrap().to_owned();
+    let alices_copy = |states: &[&str]| {
+        call(&t.alice, "message.inbox", &json!({ "state": states }))["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["message"]["body"] == "Before four?")
+            .cloned()
+    };
+    wait_until("alice to get it, deadline and all", || {
+        alices_copy(&["notified", "expired"]).is_some()
+    });
+    let got = alices_copy(&["notified", "expired"]).unwrap();
+    assert_eq!(got["message"]["expiresAtMs"], deadline, "{got}");
+
+    // Nobody reads it: alice's copy expires on her core, and bob's agent
+    // is told by his own, which saw no answer come back.
+    wait_until("alice's copy to expire", || {
+        alices_copy(&["expired"]).is_some()
+    });
+    wait_until("bob's agent to be told", || {
+        let mine = call_as(&t.bob, &bob_token, "message.inbox", &json!({})).unwrap();
+        mine["items"].as_array().unwrap().iter().any(|i| {
+            i["message"]["from"] == "agent:dispatch"
+                && i["message"]["replyTo"] == id.as_str()
+                && i["message"]["body"]
+                    .as_str()
+                    .unwrap()
+                    .contains("no answer by its deadline")
+        })
+    });
 }

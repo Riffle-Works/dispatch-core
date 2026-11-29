@@ -1,10 +1,12 @@
 //! Teammates' messages arriving here: what the shared line carried for
 //! this core's device, delivered once into its own mail from the device the
-//! line verified, a reply joining only a thread it may, and a device that
-//! sends too fast cut off. Also marking a message this core sent failed
-//! when the line refuses it. The sending side is `teammail`.
+//! line verified, a reply joining only a thread it may, held when its
+//! session has ended. The line itself refuses a device that sends too
+//! fast: this core tells its person when mail for it was refused so, and
+//! marks a message it sent failed when the line refuses it. The sending
+//! side is `teammail`.
 
-use home::mail::TeamMail;
+use home::mail::{PER_HOUR, PER_MINUTE, TeamMail};
 use home::session::key;
 use kernel::Write;
 use kernel::rpc::RpcError;
@@ -80,8 +82,9 @@ impl Arrival<'_> {
     }
 
     /// Deliver it, when it is for this core's device and from another, on
-    /// a sealed line. Each arrives once, however often the line is read,
-    /// and a device sending too fast has the rest dropped.
+    /// a sealed line. Each arrives once, however often the line is read.
+    /// One already past its deadline is not delivered: its sender's core
+    /// expires its own copy.
     pub fn deliver(&self, w: &mut Write<'_>) -> Result<(), RpcError> {
         let (mail, from) = (self.mail, self.from);
         if mail.to_device != self.me || from == self.me || home::mail::malformed(mail).is_some() {
@@ -118,15 +121,13 @@ impl Arrival<'_> {
         if seen_before {
             return Ok(()); // delivered (or dropped) before
         }
-        let (minute, hour) = recent(w.conn(), from, self.at_ms)?;
-        let dropped = !within_limits(minute, hour);
         w.conn().execute(
             "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound, at_ms, dropped)
-             VALUES ('', ?1, ?2, ?3, ?4, ?5, 1, ?6, ?7)",
-            (self.project, from, &recipient, &peer, &mail.id, self.at_ms, dropped),
+             VALUES ('', ?1, ?2, ?3, ?4, ?5, 1, ?6, 0)",
+            (self.project, from, &recipient, &peer, &mail.id, self.at_ms),
         )?;
-        if dropped {
-            return too_fast(w, self.project, self.operator, from, self.at_ms);
+        if mail.expires_at_ms.is_some_and(|at| at <= kernel::now_ms()) {
+            return Ok(());
         }
         let Ok(kind) = word::<Kind>(&mail.kind) else {
             return Ok(());
@@ -144,6 +145,7 @@ impl Arrival<'_> {
             choices: mail.choices.clone(),
             choice: mail.choice.clone(),
             reply_to: self.reply_to(w.conn(), &recipient)?,
+            expires_at_ms: mail.expires_at_ms,
         };
         match messages::receive(w, incoming) {
             Ok(sent) => {
@@ -161,9 +163,9 @@ impl Arrival<'_> {
     }
 }
 
-/// A message this core sent that the shared line refused (the session
-/// ended before it got there, say): its delivery here is marked failed
-/// with `reason`, so the sender sees it never arrived.
+/// A message this core sent that the shared line refused (it came too
+/// fast, say): its delivery here is marked failed with `reason`, so the
+/// sender sees it never arrived.
 pub fn refused(w: &mut Write<'_>, mail: &TeamMail, reason: &str) -> Result<(), RpcError> {
     let to = match &mail.to_session {
         Some(session) => format!("agent:{}/{session}", mail.to_device),
@@ -172,47 +174,32 @@ pub fn refused(w: &mut Write<'_>, mail: &TeamMail, reason: &str) -> Result<(), R
     messages::fail(w, &mail.id, &to, reason)
 }
 
-/// The most messages one device's core delivers here in a minute, and in
-/// an hour, by the line's clock; the rest are dropped.
-pub const PER_MINUTE: u32 = 60;
-pub const PER_HOUR: u32 = 600;
-
-/// Whether one more message fits after `minute` and `hour` delivered.
-fn within_limits(minute: u32, hour: u32) -> bool {
-    minute < PER_MINUTE && hour < PER_HOUR
-}
-
-/// How many messages from `device` were delivered in the minute and the
-/// hour before `at_ms`.
-fn recent(conn: &Connection, device: &str, at_ms: i64) -> Result<(u32, u32), RpcError> {
-    Ok(conn.query_row(
-        "SELECT COALESCE(SUM(at_ms > ?2 - 60000), 0), COUNT(*) FROM team_mail
-         WHERE device = ?1 AND inbound = 1 AND dropped = 0 AND at_ms > ?2 - 3600000",
-        rusqlite::params![device, at_ms],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?)
-}
-
-/// A message from `from` came too fast and was dropped: say so in the log,
-/// and tell the operator once an hour per device.
-fn too_fast(
+/// The line refused a message from `from` for this core's device because
+/// it came too fast (`home::mail`): note it, say so in the log, and tell
+/// the operator once an hour per device. The sender's core marks its own
+/// copy failed.
+pub fn too_fast(
     w: &mut Write<'_>,
     project: &str,
     operator: &str,
     from: &str,
+    id: &str,
     at_ms: i64,
 ) -> Result<(), RpcError> {
+    let noted = w.conn().execute(
+        "INSERT OR IGNORE INTO team_mail
+             (local, project, device, here, peer, remote, inbound, at_ms, dropped)
+         VALUES ('', ?1, ?2, '', '', ?3, 1, ?4, 1)",
+        (project, from, id, at_ms),
+    )?;
+    if noted == 0 {
+        return Ok(()); // told of this one before
+    }
     let who = name_of(w.conn(), project, Some(from)).unwrap_or_else(|| from.to_owned());
     eprintln!(
-        "team mail: dropped a message from {who}: more than {PER_MINUTE} a minute or {PER_HOUR} an hour"
+        "team mail: the line refused a message from {who}: more than {PER_MINUTE} a minute or {PER_HOUR} an hour"
     );
-    let earlier: i64 = w.conn().query_row(
-        "SELECT COUNT(*) FROM team_mail WHERE device = ?1 AND inbound = 1 AND dropped = 1
-         AND at_ms > ?2 - 3600000",
-        rusqlite::params![from, at_ms],
-        |r| r.get(0),
-    )?;
-    if earlier > 1 {
+    if told_within_the_hour(w.conn(), from, at_ms)? {
         return Ok(());
     }
     messages::notice(
@@ -220,10 +207,22 @@ fn too_fast(
         &format!("human:{operator}"),
         &format!(
             "Messages from {who} are arriving faster than {PER_MINUTE} a minute or {PER_HOUR} \
-             an hour; the rest are dropped until they slow down."
+             an hour; the rest are refused until they slow down, and {who}'s core is told."
         ),
         Some(serde_json::json!({ "teammate": from })),
     )
+}
+
+/// Whether a message from `device` refused before the one just noted was
+/// refused in the hour before `at_ms`: the operator already heard.
+fn told_within_the_hour(conn: &Connection, device: &str, at_ms: i64) -> Result<bool, RpcError> {
+    let refused: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM team_mail WHERE device = ?1 AND inbound = 1 AND dropped = 1
+         AND at_ms > ?2 - 3600000",
+        rusqlite::params![device, at_ms],
+        |r| r.get(0),
+    )?;
+    Ok(refused > 1)
 }
 
 #[cfg(test)]
@@ -231,24 +230,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_device_gets_sixty_a_minute_and_six_hundred_an_hour() {
-        assert!(within_limits(0, 0));
-        assert!(within_limits(PER_MINUTE - 1, PER_HOUR - 1));
-        assert!(!within_limits(PER_MINUTE, 100));
-        assert!(!within_limits(10, PER_HOUR));
+    fn the_operator_hears_of_a_device_refused_for_speed_once_an_hour() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(super::super::teammail::MIGRATIONS[0].sql)
             .unwrap();
-        conn.execute_batch(
-            "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound, at_ms, dropped)
-             VALUES ('a', 'p', 'k-bob', 'h', 'x', 'r1', 1, 1000, 0),
-                    ('b', 'p', 'k-bob', 'h', 'x', 'r2', 1, 3000000, 0),
-                    ('c', 'p', 'k-bob', 'h', 'x', 'r3', 1, 3590000, 0),
-                    ('', 'p', 'k-bob', 'h', 'x', 'r4', 1, 3595000, 1),
-                    ('d', 'p', 'k-eve', 'h', 'x', 'r5', 1, 3595000, 0),
-                    ('e', 'p', 'k-bob', 'h', 'x', NULL, 0, 3595000, 0);",
-        )
-        .unwrap();
-        assert_eq!(recent(&conn, "k-bob", 3_602_000).unwrap(), (1, 2));
+        let refuse = |id: &str, at_ms: i64| {
+            conn.execute(
+                "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound, at_ms, dropped)
+                 VALUES ('', 'p', 'k-bob', '', '', ?1, 1, ?2, 1)",
+                (id, at_ms),
+            )
+            .unwrap();
+        };
+        refuse("r1", 1_000);
+        assert!(!told_within_the_hour(&conn, "k-bob", 1_000).unwrap());
+        refuse("r2", 2_000);
+        assert!(told_within_the_hour(&conn, "k-bob", 2_000).unwrap());
+        refuse("r3", 3_700_000);
+        assert!(
+            !told_within_the_hour(&conn, "k-bob", 3_700_000).unwrap(),
+            "an hour on, they hear again"
+        );
+        assert!(!told_within_the_hour(&conn, "k-eve", 2_000).unwrap());
     }
 }

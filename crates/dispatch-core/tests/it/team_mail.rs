@@ -1,12 +1,13 @@
 //! Teammates message each other's sessions through a shared sealed project:
 //! the receiving core delivers from the device the line verified, a reply
-//! finds its way back, a message arrives once, and an ended session is
-//! refused. `team.members` lists the team from what this core verified.
+//! finds its way back, a message arrives once, and mail to an ended session
+//! is held on its core until it returns. `team.members` lists the team from
+//! what this core verified.
 
 use serde_json::{Value, json};
 
 use crate::server::{Device, wait_until};
-use crate::team_sessions::{Team, call, refused, sessions, submit_as, team};
+use crate::team_sessions::{Team, call, sessions, submit_as, team};
 
 /// A session `device` joins as an agent: its id and token.
 pub fn join(device: &Device, key: &str) -> (String, String) {
@@ -150,7 +151,7 @@ fn a_teammates_session_gets_mail_from_the_true_sender_and_replies_back() {
 }
 
 #[test]
-fn a_forged_sender_is_the_true_one_mail_arrives_once_and_an_ended_session_is_refused() {
+fn a_forged_sender_is_the_true_one_mail_arrives_once_and_mail_to_an_ended_teammate_is_held() {
     let t = team();
     let alice_device = t.alice.me(&t.id);
     let bob_device = t.bob.me(&t.id);
@@ -198,17 +199,46 @@ fn a_forged_sender_is_the_true_one_mail_arrives_once_and_an_ended_session_is_ref
         assert!(d["presence"]["sinceMs"].as_i64().unwrap() > 0, "{d}");
     }
 
-    // Once alice's agent leaves, bob's core refuses mail to it.
+    // Once alice's agent leaves, mail to it is held, as for a session on
+    // bob's own machine: bob's core says so at once, and alice's core
+    // keeps it until the session returns.
     call_as(&t.alice, &alice_token, "session.leave", &json!({})).unwrap();
     wait_until("bob to see alice's agent end", || {
         sessions(&t.bob)
             .iter()
             .any(|s| s["address"] == alices.as_str() && s["state"] == "ended")
     });
-    let why = refused(
+    let sent = call(
         &t.bob,
         "message.send",
         &json!({ "to": [alices], "body": "Still there?" }),
     );
-    assert!(why.contains("ended"), "{why}");
+    assert_eq!(sent["deliveries"][0]["state"], "held", "{sent}");
+    let local = call(&t.alice, "session.get", &json!({ "session": mine }))["address"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let held = || {
+        call(
+            &t.alice,
+            "message.inbox",
+            &json!({ "recipient": local, "state": ["held"] }),
+        )["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["message"]["body"] == "Still there?")
+            .count()
+    };
+    wait_until("alice's core to hold bob's message", || held() == 1);
+
+    // The agent comes back under the same key: the held mail arrives.
+    let (again, token) = join(&t.alice, "ada-agent");
+    assert_eq!(again, mine, "the same session returned");
+    let got = inbox(&t.alice, &token);
+    assert!(
+        got.iter().any(|m| m["body"] == "Still there?"),
+        "it arrived when the session returned: {got:?}"
+    );
+    assert_eq!(held(), 0);
 }

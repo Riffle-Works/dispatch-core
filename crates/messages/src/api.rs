@@ -134,7 +134,11 @@ const SEND_DOC: &str = "Send a message to sessions, people or channels.\n\n\
      `human:<device>`: the message goes sealed through the project's line to \
      their core, which delivers it from `agent:<your device>/<your session>` \
      (or `human:<your device>`) with `who`, your device's name on the team. \
-     A teammate's session that ended, or whose device left the team, is refused.";
+     A teammate's session that ended gets it held on their core until it \
+     returns, like one of your own, for seven days at most; mail to a device \
+     that left the team is refused. One device sends a shared project at most \
+     60 messages a minute and 600 an hour: one over that is `failed`, reason \
+     `too fast`.";
 
 pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
     let send = mail.clone();

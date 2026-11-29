@@ -5,7 +5,8 @@
 //! Sending puts a `Mail` command on the line of a sealed project both share;
 //! the core that opens it stamps the device it came from. Each core applies
 //! it, and only the addressed device's core delivers it, into its own mail,
-//! from an address it builds from that stamped device. A reply goes back the
+//! from an address it builds from that stamped device; mail for a session
+//! of theirs that has ended is held there until it returns. A reply goes back the
 //! same way. `team_mail` remembers which messages crossed, so a reply can
 //! only join a thread a message between the same two devices started.
 
@@ -18,7 +19,7 @@ use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use link::Queued;
 use messages::Sender;
-use messages::store::{Kind, Message, text};
+use messages::store::{DeliveryState, Kind, Message, text};
 use rusqlite::{Connection, OptionalExtension};
 
 use super::{Links, outbox};
@@ -127,9 +128,10 @@ impl TeamPost {
     }
 
     /// A device on `team` (other than `me`) whose core has not shown it
-    /// reads team mail: every core on a shared line applies every entry, and
-    /// one with older rules would stop there. A core shows it by the rules
-    /// version on the session records it publishes, or by having sent mail.
+    /// reads team mail as these rules send it: every core on a shared line
+    /// applies every entry, and one with older rules would stop there. A
+    /// core shows it by the rules version on the session records it
+    /// publishes (its announcement, when it runs no session).
     fn behind(&self, conn: &Connection, team: &str, me: &str) -> Result<Option<String>, RpcError> {
         let mut known: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
         for (project, t) in sealed_projects(conn)? {
@@ -146,30 +148,17 @@ impl TeamPost {
                 Ok(())
             })?;
         }
-        for device in members_of(conn, team)? {
-            if device == me || known.get(&device).is_some_and(|r| *r >= MAIL_RULES) {
-                continue;
-            }
-            let wrote: bool = conn
-                .query_row(
-                    "SELECT 1 FROM team_mail WHERE device = ?1 AND inbound = 1 LIMIT 1",
-                    [&device],
-                    |_| Ok(()),
-                )
-                .optional()?
-                .is_some();
-            if !wrote {
-                return Ok(Some(device));
-            }
-        }
-        Ok(None)
+        Ok(members_of(conn, team)?
+            .into_iter()
+            .find(|device| *device != me && known.get(device).is_none_or(|r| *r < MAIL_RULES)))
     }
 
-    /// Where `address` leads, if it is a teammate's. A session is reached
+    /// Where `address` leads, if it is a teammate's, and whether its
+    /// session has ended (their core holds mail for it). A session is reached
     /// through the project whose board holds it, or one that sent mail here
     /// through the project it came by; a person through the project their
     /// mail came by, or the first sealed project of a team they are on.
-    fn route(&self, conn: &Connection, address: &str) -> Result<Option<Route>, RpcError> {
+    fn route(&self, conn: &Connection, address: &str) -> Result<Option<(Route, bool)>, RpcError> {
         let Some((device, session)) = parts(address) else {
             return Ok(None);
         };
@@ -182,14 +171,11 @@ impl TeamPost {
                 .map(|(_, t)| t.clone())
         };
         let mut place: Option<(String, String)> = None;
+        let mut ended = false;
         if let Some(session) = session
             && let Some((project, team, seen)) = self.published(conn, device, session)?
         {
-            if seen.record.ended_ms.is_some() {
-                return Err(RpcError::conflict(format!(
-                    "`{address}` has ended: mail goes only to a teammate's live session"
-                )));
-            }
+            ended = seen.record.ended_ms.is_some();
             place = Some((project, team));
         }
         if place.is_none()
@@ -228,11 +214,12 @@ impl TeamPost {
                 "Every device on the team reads a shared project's line; mail waits until all can.",
             ));
         }
-        Ok(Some(Route {
+        let route = Route {
             project,
             device: device.to_owned(),
             session: session.map(str::to_owned),
-        }))
+        };
+        Ok(Some((route, ended)))
     }
 }
 
@@ -257,8 +244,18 @@ fn reply_id(conn: &Connection, local: &str, device: &str) -> Result<Option<Strin
 }
 
 impl messages::Remote for TeamPost {
-    fn recipient(&self, conn: &Connection, address: &str) -> Result<Option<String>, RpcError> {
-        Ok(self.route(conn, address)?.map(|_| address.to_owned()))
+    fn recipient(
+        &self,
+        conn: &Connection,
+        address: &str,
+    ) -> Result<Option<DeliveryState>, RpcError> {
+        Ok(self.route(conn, address)?.map(|(_, ended)| {
+            if ended {
+                DeliveryState::Held
+            } else {
+                DeliveryState::Notified
+            }
+        }))
     }
 
     fn send(
@@ -268,7 +265,7 @@ impl messages::Remote for TeamPost {
         message: &Message,
         to: &str,
     ) -> Result<(), RpcError> {
-        let route = self
+        let (route, _) = self
             .route(conn, to)?
             .ok_or_else(|| RpcError::not_found(format!("`{to}` is no teammate's")))?;
         if message.kind == Kind::Notice {
@@ -293,6 +290,7 @@ impl messages::Remote for TeamPost {
             choices: message.choices.clone(),
             choice: message.choice.clone(),
             reply_to,
+            expires_at_ms: message.expires_at_ms,
         };
         if let Some(why) = home::mail::malformed(&mail) {
             return Err(RpcError::invalid_params(why));

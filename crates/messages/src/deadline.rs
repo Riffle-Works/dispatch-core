@@ -18,6 +18,12 @@ pub const UNREAD: &str = "unread at its deadline";
 pub const UNANSWERED: &str =
     "no answer by its deadline; this core cannot see whether a teammate's session read it";
 
+/// How long a teammate's mail is held for a session that has ended, when
+/// it carries no deadline of its own.
+pub const HELD_FOR_MS: i64 = 7 * 24 * 3_600_000;
+/// Why such a delivery expired.
+pub const NEVER_RETURNED: &str = "held seven days for a session that did not return";
+
 /// Record the key `message` was sent under.
 pub(crate) fn set_key(conn: &Connection, message: &str, key: &str) -> Result<(), RpcError> {
     conn.execute(
@@ -54,14 +60,19 @@ pub(crate) fn sent_under(
 }
 
 /// The unread deliveries whose message's deadline is at or before `now_ms`,
-/// oldest first.
-fn due(conn: &Connection, now_ms: i64) -> Result<Vec<String>, RpcError> {
+/// oldest first, and a teammate's mail held [`HELD_FOR_MS`] with no
+/// deadline; each with whether it ran out of holding time.
+fn due(conn: &Connection, now_ms: i64) -> Result<Vec<(String, bool)>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT d.id FROM deliveries d JOIN messages m ON m.id = d.message
-         WHERE m.expires_at_ms IS NOT NULL AND m.expires_at_ms <= ?1
-           AND d.state IN ('held', 'notified') ORDER BY d.n",
+        "SELECT d.id, m.expires_at_ms IS NULL FROM deliveries d
+         JOIN messages m ON m.id = d.message
+         WHERE (m.expires_at_ms IS NOT NULL AND m.expires_at_ms <= ?1
+                AND d.state IN ('held', 'notified'))
+            OR (m.expires_at_ms IS NULL AND m.who IS NOT NULL AND d.state = 'held'
+                AND m.created_at_ms <= ?1 - ?2)
+         ORDER BY d.n",
     )?;
-    let rows = stmt.query_map([now_ms], |r| r.get(0))?;
+    let rows = stmt.query_map([now_ms, HELD_FOR_MS], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -95,11 +106,13 @@ impl Mail {
 /// message's sender once, when the sender is on this core.
 pub(crate) fn expire(mail: &Mail, w: &mut Write<'_>, now_ms: i64) -> Result<(), RpcError> {
     let mut by_message: Vec<(String, Vec<Delivery>)> = Vec::new();
-    for id in due(w.conn(), now_ms)? {
+    for (id, never_returned) in due(w.conn(), now_ms)? {
         let Some(before) = store::get_delivery(w.conn(), &id)? else {
             continue;
         };
-        let reason = if mail.is_here(&before.recipient) {
+        let reason = if never_returned {
+            NEVER_RETURNED
+        } else if mail.is_here(&before.recipient) {
             UNREAD
         } else {
             UNANSWERED
@@ -179,6 +192,48 @@ fn tell(w: &mut Write<'_>, about: &Message, body: &str, now_ms: i64) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deadline_or_seven_days_held_makes_a_delivery_due() {
+        let conn = Connection::open_in_memory().unwrap();
+        for m in store::MIGRATIONS {
+            conn.execute_batch(m.sql).unwrap();
+        }
+        let day = 24 * 3_600_000;
+        let add = |id: &str, who: Option<&str>, expires: Option<i64>, state: &str| {
+            conn.execute(
+                "INSERT INTO messages (id, thread, sender, to_list, kind, body, urgent, blocking,
+                     created_at_ms, who, expires_at_ms)
+                 VALUES (?1, ?1, 'a', '[]', 'message', '', 0, 0, 0, ?2, ?3)",
+                (id, who, expires),
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO deliveries (id, message, recipient, via, state, updated_at_ms)
+                 VALUES ('d-' || ?1, ?1, 'b', 'direct', ?2, 0)",
+                (id, state),
+            )
+            .unwrap();
+        };
+        add("deadline", None, Some(100), "notified");
+        add("read", None, Some(100), "read");
+        add("later", None, Some(900), "held");
+        add("teammate-held", Some("bob"), None, "held");
+        add("teammate-unread", Some("bob"), None, "notified");
+        add("local-held", None, None, "held");
+        let ids = |now: i64| -> Vec<(String, bool)> { due(&conn, now).unwrap() };
+        assert_eq!(ids(99), []);
+        assert_eq!(ids(100), [("d-deadline".to_owned(), false)]);
+        assert_eq!(
+            ids(7 * day),
+            [
+                ("d-deadline".to_owned(), false),
+                ("d-later".to_owned(), false),
+                ("d-teammate-held".to_owned(), true),
+            ],
+            "a local session's mail is held as long as it takes"
+        );
+    }
 
     #[test]
     fn the_sender_is_told_who_did_not_read_it_and_why() {

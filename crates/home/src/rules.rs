@@ -120,6 +120,10 @@ pub struct Board {
     /// `owner/session`; see `session`.
     #[serde(default)]
     pub sessions: BTreeMap<String, crate::session::Seen>,
+    /// When each device's admitted mail of the last hour was sent, by the
+    /// line's clock: what `mail` counts to refuse a device sending too fast.
+    #[serde(default)]
+    pub mail_sent: BTreeMap<String, Vec<i64>>,
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -290,7 +294,7 @@ pub enum Refusal {
         reason: String,
     },
     /// A teammate's message that may not go: malformed, unsigned, to the
-    /// sending device itself, or to a session that has ended.
+    /// sending device itself, or faster than a device may send.
     BadMail {
         reason: String,
     },
@@ -392,6 +396,18 @@ pub enum HomeEvent {
         mail: crate::mail::TeamMail,
         rev: u64,
     },
+    /// A teammate's message the line refused for coming too fast: the
+    /// core of the device it was for tells its person, and the sender's
+    /// core marks it failed from its own answer.
+    #[serde(rename = "mail.refused")]
+    MailRefused {
+        from: String,
+        to_device: String,
+        /// The message's id on the sending core.
+        id: String,
+        reason: String,
+        rev: u64,
+    },
 }
 
 /// `home`'s rules for the sequencer.
@@ -405,7 +421,9 @@ impl Rules for HomeRules {
     type Event = HomeEvent;
     /// 2: overlapping declared paths no longer refuse a claim.
     /// 3: `Mail`, a teammate's message (see `Command::rules`).
-    const VERSION: u32 = 3;
+    /// 4: mail to an ended session is admitted for its core to hold, one
+    ///    device's mail is limited on the line, and mail carries a deadline.
+    const VERSION: u32 = 4;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {

@@ -4,9 +4,10 @@
 //! person) by putting it on the line of a project both share. On a sealed
 //! line the core that opens the change stamps the device it came from; the
 //! sender cannot. The rules check the message is well formed, is not to the
-//! sending device itself, and is not to a session the board shows ended;
-//! the board itself never changes. Only the addressed device's core
-//! delivers it, into its own mail.
+//! sending device itself, and does not come faster than one device may
+//! send; the board keeps only when each device's recent mail was sent, to
+//! count that. Only the addressed device's core delivers it, into its own
+//! mail, and holds it there when the session it is for has ended.
 
 use std::collections::BTreeMap;
 
@@ -17,9 +18,36 @@ use serde_json::Value;
 
 use crate::rules::{Ack, Board, HomeEvent, Refusal};
 
-/// The rules version that first reads `Mail`: a core publishing an older
-/// one (or none) on its session records cannot take it.
-pub const MAIL_RULES: u32 = 3;
+/// The rules version mail needs: a core publishing an older one (or none)
+/// on its session records cannot take it. 3 first read `Mail`; 4 holds
+/// mail for an ended session instead of refusing it, limits how fast one
+/// device sends on the line itself (so the sender's core sees the refusal),
+/// and carries a message's deadline.
+pub const MAIL_RULES: u32 = 4;
+
+/// The most messages one device sends on a line in a minute, and in an
+/// hour, by the line's clock; the rest are refused as [`TOO_FAST`].
+pub const PER_MINUTE: u32 = 60;
+pub const PER_HOUR: u32 = 600;
+/// Why a message over the limit is refused.
+pub const TOO_FAST: &str = "too fast: more than 60 a minute or 600 an hour from one device";
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 3_600_000;
+
+/// Whether one more message fits after `minute` and `hour` admitted.
+pub fn within_limits(minute: u32, hour: u32) -> bool {
+    minute < PER_MINUTE && hour < PER_HOUR
+}
+
+/// How many of `sent` (the times a device's admitted mail was sent) fall in
+/// the minute and the hour before `at_ms`.
+pub fn recent(sent: &[i64], at_ms: i64) -> (u32, u32) {
+    let within = |span: i64| {
+        let n = sent.iter().filter(|t| **t > at_ms - span).count();
+        u32::try_from(n).unwrap_or(u32::MAX)
+    };
+    (within(MINUTE_MS), within(HOUR_MS))
+}
 
 /// The most a message's body may be, as `messages` allows.
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -61,6 +89,10 @@ pub struct TeamMail {
     /// a message that went between these two devices can be named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    /// Its deadline, when it has one: the receiving core expires a copy
+    /// still unread then, and the sending core its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<i64>,
 }
 
 /// A plain word of 1 to 64 letters, digits, `-`, `_` or `.`: ids and
@@ -121,10 +153,12 @@ fn bad(reason: &str) -> Ack {
 }
 
 /// Admit a message sent from `device` (`None` on a line no device signs,
-/// where mail never goes). The board is left as it was; the event carries
-/// the message to the cores that apply it.
+/// where mail never goes). The board only notes when it was sent, to count
+/// the device's mail; the event carries the message to the cores that
+/// apply it. Mail to a session the board shows ended is admitted: its own
+/// core holds it until the session returns.
 pub(crate) fn send(
-    board: &Board,
+    board: &mut Board,
     stamp: &Stamp,
     device: Option<&str>,
     mail: &TeamMail,
@@ -139,16 +173,20 @@ pub(crate) fn send(
     if mail.to_device == device {
         return bad("a device does not send mail to itself on the line");
     }
-    if let Some(session) = &mail.to_session {
-        let key = crate::session::key(&mail.to_device, session);
-        if board
-            .sessions
-            .get(&key)
-            .is_some_and(|s| s.record.ended_ms.is_some())
-        {
-            return bad("that session has ended");
-        }
+    let sent = board.mail_sent.entry(device.to_owned()).or_default();
+    sent.retain(|t| *t > stamp.at_ms - HOUR_MS);
+    let (minute, hour) = recent(sent, stamp.at_ms);
+    if !within_limits(minute, hour) {
+        events.push(HomeEvent::MailRefused {
+            from: device.to_owned(),
+            to_device: mail.to_device.clone(),
+            id: mail.id.clone(),
+            reason: TOO_FAST.to_owned(),
+            rev: stamp.seq,
+        });
+        return bad(TOO_FAST);
     }
+    sent.push(stamp.at_ms);
     events.push(HomeEvent::Mail {
         from: device.to_owned(),
         mail: mail.clone(),
@@ -184,6 +222,7 @@ mod tests {
             choices: None,
             choice: None,
             reply_to: None,
+            expires_at_ms: None,
         }
     }
 
@@ -202,9 +241,10 @@ mod tests {
     }
 
     #[test]
-    fn mail_from_a_device_is_an_event_and_leaves_the_board_alone() {
+    fn mail_from_a_device_is_an_event_and_the_board_only_notes_when() {
         let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
-        let before = log.state().clone();
+        let mut before = log.state().clone();
+        before.mail_sent.insert("k-bob".into(), vec![1]);
         let out = log
             .submit(
                 "c-1",
@@ -288,15 +328,108 @@ mod tests {
         assert_eq!(Command::Remove { id: "t-1".into() }.rules(), 2);
         const {
             assert!(
-                MAIL_RULES > 2,
-                "a core on rules 2 asks to be updated for it"
+                MAIL_RULES > 3,
+                "a core on rules 3 asks to be updated before it refuses what 4 holds"
             );
         };
         assert_eq!(<HomeRules as sequence::Rules>::VERSION, MAIL_RULES);
     }
 
+    fn flood(
+        log: &mut Sequencer<HomeRules>,
+        device: &str,
+        n: usize,
+        from: usize,
+        at_ms: i64,
+    ) -> Vec<Ack> {
+        (from..from + n)
+            .map(|i| {
+                let m = TeamMail {
+                    id: format!("m-{device}-{i}"),
+                    ..mail(None)
+                };
+                log.submit(
+                    &format!("c-{device}-{i}"),
+                    "a",
+                    at_ms,
+                    &sent(Some(device), m),
+                )
+                .unwrap()
+                .ack
+            })
+            .collect()
+    }
+
     #[test]
-    fn mail_to_a_session_the_board_shows_ended_is_refused() {
+    fn the_sixty_first_message_in_a_minute_is_refused_as_too_fast() {
+        let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+        let acks = flood(&mut log, "k-bob", 60, 0, 1_000);
+        assert!(acks.iter().all(|a| matches!(a, Ack::Applied { .. })));
+        let m = TeamMail {
+            id: "m-61".into(),
+            ..mail(None)
+        };
+        let out = log
+            .submit("c-61", "a", 30_000, &sent(Some("k-bob"), m))
+            .unwrap();
+        assert_eq!(reason(&out.ack), TOO_FAST);
+        match &out.events[..] {
+            [
+                HomeEvent::MailRefused {
+                    from,
+                    to_device,
+                    id,
+                    reason,
+                    ..
+                },
+            ] => {
+                assert_eq!((from.as_str(), to_device.as_str()), ("k-bob", "k-alice"));
+                assert_eq!((id.as_str(), reason.as_str()), ("m-61", TOO_FAST));
+            }
+            other => panic!("{other:?}"),
+        }
+        // Another device has its own count, and a minute on bob sends again.
+        let acks = flood(&mut log, "k-eve", 1, 0, 30_000);
+        assert!(matches!(acks[0], Ack::Applied { .. }));
+        let acks = flood(&mut log, "k-bob", 1, 100, 61_001);
+        assert!(matches!(acks[0], Ack::Applied { .. }), "{acks:?}");
+        log.check_replay().unwrap();
+    }
+
+    #[test]
+    fn a_device_gets_six_hundred_an_hour_and_old_mail_is_forgotten() {
+        assert!(within_limits(0, 0));
+        assert!(within_limits(PER_MINUTE - 1, PER_HOUR - 1));
+        assert!(!within_limits(PER_MINUTE, 100));
+        assert!(!within_limits(10, PER_HOUR));
+        assert_eq!(recent(&[1_000, 3_000_000, 3_590_000], 3_602_000), (1, 2));
+        let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
+        // Ten a minute for an hour: the six hundred and first is refused.
+        for minute in 0..60_i64 {
+            let acks = flood(
+                &mut log,
+                "k-bob",
+                10,
+                usize::try_from(minute).unwrap() * 10,
+                1_000 + minute * 60_000,
+            );
+            assert!(
+                acks.iter().all(|a| matches!(a, Ack::Applied { .. })),
+                "{minute}"
+            );
+        }
+        let acks = flood(&mut log, "k-bob", 1, 600, 3_600_000);
+        assert_eq!(reason(&acks[0]), TOO_FAST);
+        assert!(log.state().mail_sent["k-bob"].len() <= 600);
+        let acks = flood(&mut log, "k-bob", 1, 601, 3_601_001);
+        assert!(
+            matches!(acks[0], Ack::Applied { .. }),
+            "the first ten are an hour old"
+        );
+    }
+
+    #[test]
+    fn mail_to_a_session_the_board_shows_ended_is_admitted_for_its_core_to_hold() {
         let mut log: Sequencer<HomeRules> = Sequencer::in_memory().unwrap();
         let record = |ended: Option<i64>| Command::Session {
             device: Some("k-alice".into()),
@@ -321,11 +454,20 @@ mod tests {
             .ack;
         assert!(matches!(ack, Ack::Applied { .. }));
         log.submit("c-3", "a", 3, &record(Some(3))).unwrap();
-        let ack = log
-            .submit("c-4", "b", 4, &sent(Some("k-bob"), mail(Some("s1"))))
-            .unwrap()
-            .ack;
-        assert!(reason(&ack).contains("ended"));
+        let again = TeamMail {
+            id: "m-after".into(),
+            expires_at_ms: Some(99),
+            ..mail(Some("s1"))
+        };
+        let out = log
+            .submit("c-4", "b", 4, &sent(Some("k-bob"), again))
+            .unwrap();
+        assert!(matches!(out.ack, Ack::Applied { .. }), "{:?}", out.ack);
+        assert!(
+            matches!(&out.events[..], [HomeEvent::Mail { mail, .. }] if mail.expires_at_ms == Some(99)),
+            "its core gets it, deadline and all: {:?}",
+            out.events
+        );
         // A command made by hand on the wire reads the same.
         let wire: Command = serde_json::from_value(json!({
             "type": "mail", "device": "k-bob",

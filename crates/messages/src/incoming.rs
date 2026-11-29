@@ -32,6 +32,8 @@ pub struct Incoming {
     pub choice: Option<String>,
     /// The message here it replies to, already resolved by the caller.
     pub reply_to: Option<String>,
+    /// Its deadline, as its sender set it.
+    pub expires_at_ms: Option<i64>,
 }
 
 /// Whether an answer may answer `target`: an open question or handoff
@@ -122,7 +124,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         choice: draft.choice,
         created_at_ms: now,
         who: incoming.who,
-        expires_at_ms: None,
+        expires_at_ms: incoming.expires_at_ms,
     };
     store::insert_message(w.conn(), &message)?;
     let delivery = Delivery {
