@@ -47,6 +47,12 @@ pub trait Teammates: Send + Sync + std::fmt::Debug {
 /// arrives then.
 pub trait SessionHook: Send + Sync + std::fmt::Debug {
     fn returned(&self, w: &mut Write<'_>, session: &Session) -> Result<(), RpcError>;
+
+    /// Called on the registry's clock (each sweep, about once a second),
+    /// for work that is due by the time alone.
+    fn tick(&self, _w: &mut Write<'_>) -> Result<(), RpcError> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -235,6 +241,14 @@ impl Sessions {
             for id in store::ended_before(w.conn(), kernel::now_ms() - keep_ms)? {
                 store::remove(w.conn(), &id)?;
                 w.emit("session.removed", &Removed { id })?;
+            }
+            let hooks: Vec<Arc<dyn SessionHook>> = self
+                .hooks
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            for hook in hooks {
+                hook.tick(w)?;
             }
             Ok(())
         });

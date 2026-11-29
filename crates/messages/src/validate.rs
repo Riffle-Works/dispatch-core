@@ -39,6 +39,13 @@ pub struct Draft {
     pub choices: Option<Vec<String>>,
     /// The answer picked, on an answer to a question with choices.
     pub choice: Option<String>,
+    /// A deadline, in milliseconds since 1970: a delivery still unread then
+    /// becomes `expired`, and you are told.
+    pub expires_at_ms: Option<i64>,
+    /// Your own name for this send, one line. Sending again under the same
+    /// key returns the first message instead of making a second, so a call
+    /// that timed out can be repeated safely.
+    pub key: Option<String>,
 }
 
 fn single_line(s: &str, field: &str) -> Result<(), RpcError> {
@@ -107,6 +114,9 @@ pub fn check(draft: &Draft) -> Result<(Kind, Option<Vec<String>>), RpcError> {
         }
         single_line(choice, "choice")?;
     }
+    if let Some(key) = &draft.key {
+        single_line(key, "key")?;
+    }
     if kind == Kind::Answer && draft.reply_to.is_none() {
         return Err(RpcError::invalid_params(
             "replyTo: an answer replies to a question",
@@ -115,9 +125,35 @@ pub fn check(draft: &Draft) -> Result<(Kind, Option<Vec<String>>), RpcError> {
     Ok((kind, choices))
 }
 
+/// Check a draft's deadline against the clock: one already past is a
+/// mistake, not a message to expire at once.
+pub fn deadline(expires_at_ms: Option<i64>, now_ms: i64) -> Result<(), RpcError> {
+    match expires_at_ms {
+        Some(at) if at <= now_ms => Err(RpcError::invalid_params(format!(
+            "expiresAtMs: {at} is already past (now is {now_ms})"
+        ))
+        .hint("A deadline is milliseconds since 1970, in the future.")),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deadline_is_in_the_future_and_a_key_is_one_line() {
+        assert!(deadline(None, 10).is_ok());
+        assert!(deadline(Some(11), 10).is_ok());
+        assert!(deadline(Some(10), 10).is_err());
+        let mut d = draft(Kind::Message);
+        d.key = Some("retry-1".into());
+        assert!(check(&d).is_ok());
+        d.key = Some("two\nlines".into());
+        assert!(check(&d).is_err());
+        d.key = Some(String::new());
+        assert!(check(&d).is_err());
+    }
 
     fn draft(kind: Kind) -> Draft {
         Draft {

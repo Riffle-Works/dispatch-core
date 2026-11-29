@@ -117,13 +117,18 @@ pub(crate) fn register_events(table: &mut MethodTable) {
     ));
     table.add_event(event::<DeliveryChanged>(
         "delivery.changed",
-        "A delivery moved: it arrived, was read, or its question was answered.",
+        "A delivery moved: it arrived, was read, its question was answered, it failed, \
+         or it expired unread at its message's deadline.",
         "Replace the delivery whose `id` matches, if you keep it.",
     ));
 }
 
 const SEND_DOC: &str = "Send a message to sessions, people or channels.\n\n\
      A recipient whose session ended gets it held until the session returns.\n\n\
+     With `expiresAtMs`, a delivery still unread at that time becomes `expired` \
+     and the core tells you with a notice in the message's thread. With `key`, \
+     sending again under the same key returns the first message instead of \
+     making a second: repeat a call that timed out without fear.\n\n\
      A teammate's session in a shared project is addressed as `session.list` \
      shows it, `agent:<device>/<session>`, and a teammate in person as \
      `human:<device>`: the message goes sealed through the project's line to \

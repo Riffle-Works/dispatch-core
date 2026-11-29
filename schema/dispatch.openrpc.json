@@ -5783,6 +5783,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -5849,6 +5857,11 @@
                         "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                         "type": "string",
                         "const": "failed"
+                      },
+                      {
+                        "description": "Its message's deadline passed before the recipient read it.",
+                        "type": "string",
+                        "const": "expired"
                       }
                     ]
                   },
@@ -5857,7 +5870,7 @@
                     "format": "int64"
                   },
                   "reason": {
-                    "description": "Why it failed, when it did.",
+                    "description": "Why it failed or expired, when it did.",
                     "type": [
                       "string",
                       "null"
@@ -6045,6 +6058,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -6111,6 +6132,11 @@
                         "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                         "type": "string",
                         "const": "failed"
+                      },
+                      {
+                        "description": "Its message's deadline passed before the recipient read it.",
+                        "type": "string",
+                        "const": "expired"
                       }
                     ]
                   },
@@ -6119,7 +6145,7 @@
                     "format": "int64"
                   },
                   "reason": {
-                    "description": "Why it failed, when it did.",
+                    "description": "Why it failed or expired, when it did.",
                     "type": [
                       "string",
                       "null"
@@ -6264,6 +6290,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -6379,6 +6413,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -12444,6 +12486,11 @@
                   "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                   "type": "string",
                   "const": "failed"
+                },
+                {
+                  "description": "Its message's deadline passed before the recipient read it.",
+                  "type": "string",
+                  "const": "expired"
                 }
               ]
             },
@@ -12535,6 +12582,11 @@
                             "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                             "type": "string",
                             "const": "failed"
+                          },
+                          {
+                            "description": "Its message's deadline passed before the recipient read it.",
+                            "type": "string",
+                            "const": "expired"
                           }
                         ]
                       },
@@ -12543,7 +12595,7 @@
                         "format": "int64"
                       },
                       "reason": {
-                        "description": "Why it failed, when it did.",
+                        "description": "Why it failed or expired, when it did.",
                         "type": [
                           "string",
                           "null"
@@ -12657,6 +12709,14 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "expiresAtMs": {
+                        "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
                       }
                     },
                     "required": [
@@ -12759,6 +12819,11 @@
                         "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                         "type": "string",
                         "const": "failed"
+                      },
+                      {
+                        "description": "Its message's deadline passed before the recipient read it.",
+                        "type": "string",
+                        "const": "expired"
                       }
                     ]
                   },
@@ -12767,7 +12832,7 @@
                     "format": "int64"
                   },
                   "reason": {
-                    "description": "Why it failed, when it did.",
+                    "description": "Why it failed or expired, when it did.",
                     "type": [
                       "string",
                       "null"
@@ -12934,6 +12999,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -13000,6 +13073,11 @@
                         "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                         "type": "string",
                         "const": "failed"
+                      },
+                      {
+                        "description": "Its message's deadline passed before the recipient read it.",
+                        "type": "string",
+                        "const": "expired"
                       }
                     ]
                   },
@@ -13008,7 +13086,7 @@
                     "format": "int64"
                   },
                   "reason": {
-                    "description": "Why it failed, when it did.",
+                    "description": "Why it failed or expired, when it did.",
                     "type": [
                       "string",
                       "null"
@@ -13038,7 +13116,7 @@
     {
       "name": "message.send",
       "summary": "Send a message to sessions, people or channels.",
-      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended, or whose device left the team, is refused.",
+      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nWith `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended, or whose device left the team, is refused.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -13162,6 +13240,29 @@
             ],
             "description": "The answer picked, on an answer to a question with choices."
           }
+        },
+        {
+          "name": "expiresAtMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A deadline, in milliseconds since 1970: a delivery still unread then\nbecomes `expired`, and you are told."
+          }
+        },
+        {
+          "name": "key",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Your own name for this send, one line. Sending again under the same\nkey returns the first message instead of making a second, so a call\nthat timed out can be repeated safely."
+          }
         }
       ],
       "result": {
@@ -13266,6 +13367,14 @@
                     "null"
                   ],
                   "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
                 }
               },
               "required": [
@@ -13332,6 +13441,11 @@
                         "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                         "type": "string",
                         "const": "failed"
+                      },
+                      {
+                        "description": "Its message's deadline passed before the recipient read it.",
+                        "type": "string",
+                        "const": "expired"
                       }
                     ]
                   },
@@ -13340,7 +13454,7 @@
                     "format": "int64"
                   },
                   "reason": {
-                    "description": "Why it failed, when it did.",
+                    "description": "Why it failed or expired, when it did.",
                     "type": [
                       "string",
                       "null"
@@ -13491,6 +13605,14 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "expiresAtMs": {
+                    "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
                   }
                 },
                 "required": [
@@ -36155,8 +36277,8 @@
     },
     {
       "name": "delivery.changed",
-      "summary": "A delivery moved: it arrived, was read, or its question was answered.",
-      "description": "A delivery moved: it arrived, was read, or its question was answered.",
+      "summary": "A delivery moved: it arrived, was read, its question was answered, it failed, or it expired unread at its message's deadline.",
+      "description": "A delivery moved: it arrived, was read, its question was answered, it failed, or it expired unread at its message's deadline.",
       "apply": "Replace the delivery whose `id` matches, if you keep it.",
       "schema": {
         "type": "object",
@@ -36208,6 +36330,11 @@
                     "type": "string",
                     "const": "failed",
                     "description": "It never arrived: a teammate's core refused it (`reason` says why)."
+                  },
+                  {
+                    "type": "string",
+                    "const": "expired",
+                    "description": "Its message's deadline passed before the recipient read it."
                   }
                 ],
                 "description": "Where one delivery of a message is."
@@ -36221,7 +36348,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Why it failed, when it did."
+                "description": "Why it failed or expired, when it did."
               }
             },
             "required": [
@@ -36996,6 +37123,14 @@
                   "null"
                 ],
                 "description": "On a message from a teammate's core: the name its device has on\nthe team's signed list, as this core last verified it."
+              },
+              "expiresAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
               }
             },
             "required": [
@@ -37062,6 +37197,11 @@
                       "description": "It never arrived: a teammate's core refused it (`reason` says why).",
                       "type": "string",
                       "const": "failed"
+                    },
+                    {
+                      "description": "Its message's deadline passed before the recipient read it.",
+                      "type": "string",
+                      "const": "expired"
                     }
                   ]
                 },
@@ -37070,7 +37210,7 @@
                   "format": "int64"
                 },
                 "reason": {
-                  "description": "Why it failed, when it did.",
+                  "description": "Why it failed or expired, when it did.",
                   "type": [
                     "string",
                     "null"

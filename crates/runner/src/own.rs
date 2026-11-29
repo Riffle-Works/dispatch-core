@@ -63,7 +63,17 @@ pub struct Own<'a> {
 
 /// Every key `message.send` takes.
 pub const SEND_KEYS: &[&str] = &[
-    "to", "body", "kind", "replyTo", "data", "urgent", "blocking", "choices", "choice",
+    "to",
+    "body",
+    "kind",
+    "replyTo",
+    "data",
+    "urgent",
+    "blocking",
+    "choices",
+    "choice",
+    "expiresAtMs",
+    "key",
 ];
 /// Every key `task.comment` takes.
 pub const COMMENT_KEYS: &[&str] = &["project", "id", "text", "cid"];
@@ -89,7 +99,15 @@ fn to_person_only(input: &Value, person: &str) -> bool {
     let Some(map) = only_keys(
         input,
         &[
-            "to", "body", "kind", "blocking", "urgent", "choices", "data",
+            "to",
+            "body",
+            "kind",
+            "blocking",
+            "urgent",
+            "choices",
+            "data",
+            "expiresAtMs",
+            "key",
         ],
     ) else {
         return false;

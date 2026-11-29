@@ -100,6 +100,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         blocking,
         choices,
         choice,
+        ..Draft::default()
     };
     let (kind, choices) = validate::check(&draft)?;
     let id = new_id("m");
@@ -121,6 +122,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         choice: draft.choice,
         created_at_ms: now,
         who: incoming.who,
+        expires_at_ms: None,
     };
     store::insert_message(w.conn(), &message)?;
     let delivery = Delivery {
@@ -196,6 +198,7 @@ pub fn notice(
         choice: None,
         created_at_ms: now,
         who: None,
+        expires_at_ms: None,
     };
     store::insert_message(w.conn(), &message)?;
     let delivery = Delivery {

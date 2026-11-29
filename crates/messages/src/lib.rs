@@ -5,6 +5,7 @@
 pub mod address;
 mod api;
 mod channels;
+mod deadline;
 pub mod gates;
 pub mod hearing;
 mod incoming;

@@ -58,6 +58,15 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "messages/0003-failed",
         sql: "ALTER TABLE deliveries ADD COLUMN reason TEXT;",
     },
+    Migration {
+        // A message's deadline, and the key its sender sent it under: one
+        // message per sender and key, however often it is sent.
+        id: "messages/0004-deadline-and-key",
+        sql: "ALTER TABLE messages ADD COLUMN expires_at_ms INTEGER;
+              ALTER TABLE messages ADD COLUMN send_key TEXT;
+              CREATE UNIQUE INDEX messages_key ON messages (sender, send_key)
+                  WHERE send_key IS NOT NULL;",
+    },
 ];
 
 /// What a message is for. Built-in kinds only; custom ones are `x-…`.
@@ -89,6 +98,8 @@ pub enum DeliveryState {
     Answered,
     /// It never arrived: a teammate's core refused it (`reason` says why).
     Failed,
+    /// Its message's deadline passed before the recipient read it.
+    Expired,
 }
 
 /// How a delivery reached its recipient.
@@ -126,6 +137,10 @@ pub struct Message {
     /// the team's signed list, as this core last verified it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub who: Option<String>,
+    /// Its deadline, when its sender set one: a delivery still unread then
+    /// becomes `expired`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<i64>,
 }
 
 /// One recipient's copy of a message.
@@ -139,7 +154,7 @@ pub struct Delivery {
     pub via: Via,
     pub state: DeliveryState,
     pub updated_at_ms: i64,
-    /// Why it failed, when it did.
+    /// Why it failed or expired, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -158,7 +173,8 @@ pub fn text<T: Serialize>(value: &T) -> String {
 }
 
 const MESSAGE_COLUMNS: &str = "id, thread, reply_to, sender, kind, body, data, urgent, blocking, \
-                               choices, choice, created_at_ms, to_list, who";
+                               choices, choice, created_at_ms, to_list, who, \
+                               expires_at_ms";
 
 fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
     let json = |i: usize| -> rusqlite::Result<Option<Value>> {
@@ -184,6 +200,7 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         choice: row.get(10)?,
         created_at_ms: row.get(11)?,
         who: row.get(13)?,
+        expires_at_ms: row.get(14)?,
     })
 }
 
@@ -199,6 +216,14 @@ fn delivery_row(row: &Row<'_>) -> rusqlite::Result<Delivery> {
         updated_at_ms: row.get(5)?,
         reason: row.get(6)?,
     })
+}
+
+pub(crate) fn message_columns() -> &'static str {
+    MESSAGE_COLUMNS
+}
+
+pub(crate) fn read_message(row: &Row<'_>) -> rusqlite::Result<Message> {
+    message_row(row)
 }
 
 pub fn get_message(conn: &Connection, id: &str) -> Result<Option<Message>, RpcError> {
@@ -224,7 +249,7 @@ pub fn thread_messages(conn: &Connection, thread: &str) -> Result<Vec<Message>, 
 pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
     let json = |v: &Option<Value>| v.as_ref().map(Value::to_string);
     conn.execute(
-        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"),
+        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"),
         rusqlite::params![
             m.id,
             m.thread,
@@ -240,6 +265,7 @@ pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
             m.created_at_ms,
             serde_json::to_string(&m.to).unwrap_or_default(),
             m.who,
+            m.expires_at_ms,
         ],
     )?;
     Ok(())

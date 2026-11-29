@@ -246,6 +246,13 @@ impl Mail {
         draft: &Draft,
     ) -> Result<Sent, RpcError> {
         let (kind, choices) = validate::check(draft)?;
+        if let Some(key) = &draft.key
+            && let Some(first) = crate::deadline::sent_under(w.conn(), &sender.address, key)?
+        {
+            // Sent before under this key: the first message, nothing new.
+            return Ok(first);
+        }
+        validate::deadline(draft.expires_at_ms, kernel::now_ms())?;
         let target = Self::reply_thread(w, sender, draft, kind)?;
         let recipients = self.resolve(w, &sender.address, &draft.to)?;
         let id = new_id("m");
@@ -267,8 +274,12 @@ impl Mail {
             choice: draft.choice.clone(),
             created_at_ms: now,
             who: None,
+            expires_at_ms: draft.expires_at_ms,
         };
         store::insert_message(w.conn(), &message)?;
+        if let Some(key) = &draft.key {
+            crate::deadline::set_key(w.conn(), &message.id, key)?;
+        }
         let mut deliveries = Vec::new();
         for r in recipients {
             if r.remote
@@ -341,5 +352,10 @@ impl sessions::SessionHook for Mail {
             self.set_state(w, &d.id, DeliveryState::Notified)?;
         }
         Ok(())
+    }
+
+    /// The registry's clock: deliveries past their deadline expire.
+    fn tick(&self, w: &mut Write<'_>) -> Result<(), RpcError> {
+        crate::deadline::expire(self, w, kernel::now_ms())
     }
 }

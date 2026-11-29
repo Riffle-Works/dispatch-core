@@ -1338,11 +1338,13 @@ Calls `message.reply`. Add --json for the raw result.
 ## `dispatch-core message send`
 
 ```text
-Usage: dispatch-core message send --to <array> --body <string> [--kind <string>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>]
+Usage: dispatch-core message send --to <array> --body <string> [--kind <string>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>] [--expires-at-ms <integer>] [--key <string>]
 
 Send a message to sessions, people or channels.
 
 A recipient whose session ended gets it held until the session returns.
+
+With `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.
 
 A teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended, or whose device left the team, is refused.
 
@@ -1356,6 +1358,8 @@ Inputs:
   --blocking       optional. The sender waits for an answer (questions and handoffs only).
   --choices        optional. The answers a question allows.
   --choice         optional. The answer picked, on an answer to a question with choices.
+  --expires-at-ms  optional. A deadline, in milliseconds since 1970: a delivery still unread then becomes `expired`, and you are told.
+  --key            optional. Your own name for this send, one line. Sending again under the same key returns the first message instead of making a second, so a call that timed out can be repeated safely.
 
 Calls `message.send`. Add --json for the raw result.
 ```
