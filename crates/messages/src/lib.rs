@@ -4,6 +4,7 @@
 
 pub mod address;
 mod api;
+mod breaker;
 mod channels;
 mod deadline;
 pub mod fence;
@@ -18,13 +19,17 @@ pub mod store;
 mod unread;
 pub mod validate;
 mod wait;
+pub mod wake;
+mod wake_api;
+mod wake_turn;
+mod who;
 
 use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
 pub use incoming::{Incoming, fail, notice, receive};
-pub use mail::{Mail, Remote, Sender};
+pub use mail::{Kin, Mail, Remote, Sender};
 
 /// Add the message methods, events and migrations; mail held for a session
 /// arrives when it returns.
@@ -37,8 +42,10 @@ pub fn register(
         sessions: sessions.clone(),
         noted_blocked: std::sync::Mutex::default(),
         remote: std::sync::OnceLock::new(),
+        kin: std::sync::OnceLock::new(),
     });
     table.add_migrations(store::MIGRATIONS);
+    table.add_migrations(wake::MIGRATIONS);
     api::register_events(table);
     api::register(table, &mail);
     channels::register(table, &mail);
@@ -46,6 +53,7 @@ pub fn register(
     unread::register(table, &mail);
     read::register(table, &mail);
     wait::register(table, &mail);
+    wake_api::register(table, &mail);
     sessions.hook(mail.clone());
     terminals.observe(mail.clone());
     mail

@@ -61,11 +61,42 @@ fn approve(mcp: &mut Option<Mcp>, config: &Value, tool: &str, input: &Value) -> 
     )
 }
 
+/// The first message id (`m-` and sixteen hex digits) in `prompt`.
+fn message_in(prompt: &str) -> Option<&str> {
+    prompt.match_indices("m-").find_map(|(at, _)| {
+        let id = prompt.get(at..at + 18)?;
+        id[2..].chars().all(|c| c.is_ascii_hexdigit()).then_some(id)
+    })
+}
+
+/// `arguments` with each `"{message}"` replaced by the first message id
+/// the prompt names: how a scripted agent answers mail it was handed.
+fn fill(arguments: &Value, prompt: &str) -> Value {
+    match arguments {
+        Value::String(s) if s == "{message}" => {
+            Value::from(message_in(prompt).unwrap_or("{message}"))
+        }
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), fill(v, prompt)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// Call a tool on Dispatch's MCP server, as Claude Code would: the hook
 /// first, the permission prompt when the step asks, then the call, then
 /// what it answered as the next thing said.
-fn call_tool(settings: &Value, config: &Value, mcp: &mut Option<Mcp>, step: &Value, tool: &str) {
-    let arguments = &step["arguments"];
+fn call_tool(
+    settings: &Value,
+    config: &Value,
+    mcp: &mut Option<Mcp>,
+    step: &Value,
+    tool: &str,
+    prompt: &str,
+) {
+    let arguments = &fill(&step["arguments"], prompt);
     let name = format!("mcp__dispatch__{tool}");
     emit(&json!({ "type": "assistant", "message": { "content": [
         { "type": "tool_use", "id": "toolu_fake", "name": name, "input": arguments }] } }));
@@ -129,7 +160,7 @@ pub fn run(args: &[String], script: &Value) {
     let mut mcp: Option<Mcp> = None;
     for step in &steps {
         if let Some(tool) = step["mcp"].as_str() {
-            call_tool(&settings, &mcp_config, &mut mcp, step, tool);
+            call_tool(&settings, &mcp_config, &mut mcp, step, tool, &prompt);
         }
         if let Some(method) = step["core"].as_str() {
             call_core(&mcp_config, method, &step["params"]);

@@ -75,11 +75,13 @@ Commands:
   dispatch-core memory search           Find memory by words; every word must appear.
   dispatch-core message inbox           Read an inbox, newest first.
   dispatch-core message markRead        Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
+  dispatch-core message policy          Say who may wake this core's sessions, or read the list.
   dispatch-core message reply           Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
   dispatch-core message send            Send a message to sessions, people or channels.
   dispatch-core message thread          Read a whole thread, oldest first. Only its participants may.
   dispatch-core message unread          Count unread mail, and say who it is from.
   dispatch-core message wait            Wait for the answer to a question or handoff you sent.
+  dispatch-core message wake            Say what may start a turn of a session's agent, or read the setting.
   dispatch-core milestone land          Land a finished milestone: open its one pull request from its branch into the default branch.
   dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
   dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
@@ -144,7 +146,7 @@ Commands:
   dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
   dispatch-core run get                 Show one run.
-  dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
+  dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
   dispatch-core run list                List runs: live ones unless --all.
   dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
@@ -1320,6 +1322,23 @@ Inputs:
 Calls `message.markRead`. Add --json for the raw result.
 ```
 
+## `dispatch-core message policy`
+
+```text
+Usage: dispatch-core message policy [--sender <string>] [--may <string>] [--remove]
+
+Say who may wake this core's sessions, or read the list.
+
+A sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it.
+
+Inputs:
+  --sender         optional. A sender's address, or a prefix ending in `*` (`ext:discord/*`, `agent:<device>/*`). Leave out to read the list.
+  --may            optional. `wake`: its mail may start a turn where the session's setting agrees. `mail`: it only waits in the inbox.
+  --remove         optional. Take the sender off the list.
+
+Calls `message.policy`. Add --json for the raw result.
+```
+
 ## `dispatch-core message reply`
 
 ```text
@@ -1346,6 +1365,8 @@ Send a message to sessions, people or channels.
 A recipient whose session ended gets it held until the session returns.
 
 With `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.
+
+Mail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.
 
 A teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.
 
@@ -1405,6 +1426,22 @@ Inputs:
   --timeout-ms     optional. Hold the call at most this long (default and most: 50000).
 
 Calls `message.wait`. Add --json for the raw result.
+```
+
+## `dispatch-core message wake`
+
+```text
+Usage: dispatch-core message wake [--wake <string>] [--address <string>]
+
+Say what may start a turn of a session's agent, or read the setting.
+
+Mail always waits in the inbox. For an agent the core can start a turn of (a run's, between turns or at its next tool call), mail its setting takes becomes that turn, with words from outside this core fenced. A run starts as `blocking`: only a blocking question sent to it directly, or urgent mail the sender's hourly quota granted, wakes it. A session you drive by hand cannot be given a turn it did not ask for, so its mail stays a line on its next tool result whatever the setting.
+
+Inputs:
+  --wake           optional. What may start a turn: `never`, `direct` (any mail sent to it directly) or `blocking` (blocking questions, and granted urgent mail). Leave out to read the setting.
+  --address        optional. Whose setting. A session leaves this out: it is its own. The operator names a session's address, or a run's (`run:<id>`).
+
+Calls `message.wake`. Add --json for the raw result.
 ```
 
 ## `dispatch-core milestone land`
@@ -2361,7 +2398,7 @@ Calls `run.get`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run heard
 
-What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.
+What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
 
 Called by the run's own session (Claude Code's hook).
 

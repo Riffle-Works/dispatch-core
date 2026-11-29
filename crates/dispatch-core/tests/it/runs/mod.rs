@@ -5,6 +5,7 @@ mod approvals;
 mod asking;
 mod diff;
 mod landing;
+mod mail;
 mod milestones;
 mod talk;
 

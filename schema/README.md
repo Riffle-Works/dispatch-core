@@ -88,7 +88,7 @@ phases add rows, never a second mechanism.
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
 | `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |
 | `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |
-| `message.sent` | `message`, `deliveries` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
+| `message.sent` | `message`, `deliveries`, `urgentRefused` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |
 | `overseer.action` | `action` | Replace the action you hold with `action`. |
 | `overseer.changed` | `conversation` | Replace the conversation you hold with `conversation`. |
 | `overseer.flagged` | `item` | Show `item.todo` to the person; `overseer.answer` takes `item.item`. |

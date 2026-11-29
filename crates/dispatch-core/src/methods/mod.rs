@@ -173,6 +173,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
     let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);
+    mail.set_kin(modules.runner.clone());
     mail.set_remote(Arc::new(crate::links::teammail::TeamPost {
         homes: modules.homes.clone(),
         links: modules.links.clone(),

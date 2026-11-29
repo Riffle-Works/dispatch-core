@@ -5909,6 +5909,10 @@
                   "updatedAtMs"
                 ]
               }
+            },
+            "urgentRefused": {
+              "type": "boolean",
+              "description": "The sender asked for `urgent` past its hourly quota: the message\nwent as plain mail."
             }
           },
           "required": [
@@ -6207,6 +6211,10 @@
                   "updatedAtMs"
                 ]
               }
+            },
+            "urgentRefused": {
+              "type": "boolean",
+              "description": "The sender asked for `urgent` past its hourly quota: the message\nwent as plain mail."
             }
           },
           "required": [
@@ -12974,6 +12982,105 @@
       }
     },
     {
+      "name": "message.policy",
+      "summary": "Say who may wake this core's sessions, or read the list.",
+      "description": "Say who may wake this core's sessions, or read the list.\n\nA sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "sender",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A sender's address, or a prefix ending in `*` (`ext:discord/*`,\n`agent:<device>/*`). Leave out to read the list."
+          }
+        },
+        {
+          "name": "may",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "wake",
+                    "description": "Its mail may wake a session, where the session's setting agrees."
+                  },
+                  {
+                    "type": "string",
+                    "const": "mail",
+                    "description": "Its mail only waits in the inbox."
+                  }
+                ],
+                "description": "What a sender may do, by the operator's list."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`wake`: its mail may start a turn where the session's setting\nagrees. `mail`: it only waits in the inbox."
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Take the sender off the list.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "senders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sender": {
+                    "type": "string"
+                  },
+                  "may": {
+                    "description": "What a sender may do, by the operator's list.",
+                    "oneOf": [
+                      {
+                        "description": "Its mail may wake a session, where the session's setting agrees.",
+                        "type": "string",
+                        "const": "wake"
+                      },
+                      {
+                        "description": "Its mail only waits in the inbox.",
+                        "type": "string",
+                        "const": "mail"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "sender",
+                  "may"
+                ]
+              },
+              "description": "Longest match decides. A sender no entry names may wake when it is\nthis core's own or a teammate's, and may only leave mail when a\ngateway speaks for it."
+            }
+          },
+          "required": [
+            "senders"
+          ],
+          "title": "Policy"
+        }
+      }
+    },
+    {
       "name": "message.reply",
       "summary": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.",
       "description": "Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.",
@@ -13240,6 +13347,10 @@
                   "updatedAtMs"
                 ]
               }
+            },
+            "urgentRefused": {
+              "type": "boolean",
+              "description": "The sender asked for `urgent` past its hourly quota: the message\nwent as plain mail."
             }
           },
           "required": [
@@ -13254,7 +13365,7 @@
     {
       "name": "message.send",
       "summary": "Send a message to sessions, people or channels.",
-      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nWith `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.",
+      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nWith `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.\n\nMail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -13631,6 +13742,10 @@
                   "updatedAtMs"
                 ]
               }
+            },
+            "urgentRefused": {
+              "type": "boolean",
+              "description": "The sender asked for `urgent` past its hourly quota: the message\nwent as plain mail."
             }
           },
           "required": [
@@ -13866,13 +13981,20 @@
                 "type": "string"
               },
               "description": "Who sent them, newest first, each once."
+            },
+            "blocking": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many of them are blocking questions: someone waits on the answer."
             }
           },
           "required": [
             "recipient",
             "count",
             "direct",
-            "from"
+            "from",
+            "blocking"
           ],
           "description": "What is waiting in an inbox.",
           "title": "Unread"
@@ -14317,6 +14439,101 @@
           ],
           "description": "What `message.wait` answers.",
           "title": "Waited"
+        }
+      }
+    },
+    {
+      "name": "message.wake",
+      "summary": "Say what may start a turn of a session's agent, or read the setting.",
+      "description": "Say what may start a turn of a session's agent, or read the setting.\n\nMail always waits in the inbox. For an agent the core can start a turn of (a run's, between turns or at its next tool call), mail its setting takes becomes that turn, with words from outside this core fenced. A run starts as `blocking`: only a blocking question sent to it directly, or urgent mail the sender's hourly quota granted, wakes it. A session you drive by hand cannot be given a turn it did not ask for, so its mail stays a line on its next tool result whatever the setting.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "wake",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "never",
+                    "description": "Nothing: mail waits until the agent next looks."
+                  },
+                  {
+                    "type": "string",
+                    "const": "direct",
+                    "description": "Any mail sent to it directly."
+                  },
+                  {
+                    "type": "string",
+                    "const": "blocking",
+                    "description": "Blocking questions sent to it directly, and granted urgent mail."
+                  }
+                ],
+                "description": "What may start a turn of a session's agent."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What may start a turn: `never`, `direct` (any mail sent to it\ndirectly) or `blocking` (blocking questions, and granted urgent\nmail). Leave out to read the setting."
+          }
+        },
+        {
+          "name": "address",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose setting. A session leaves this out: it is its own. The\noperator names a session's address, or a run's (`run:<id>`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "wake": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "never",
+                      "description": "Nothing: mail waits until the agent next looks."
+                    },
+                    {
+                      "type": "string",
+                      "const": "direct",
+                      "description": "Any mail sent to it directly."
+                    },
+                    {
+                      "type": "string",
+                      "const": "blocking",
+                      "description": "Blocking questions sent to it directly, and granted urgent mail."
+                    }
+                  ],
+                  "description": "What may start a turn of a session's agent."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The setting given, or none: then it is what the address's kind\nstarts with (`blocking` for a run, `never` for anything else)."
+            }
+          },
+          "required": [
+            "address"
+          ],
+          "title": "WakeSetting"
         }
       }
     },
@@ -24532,8 +24749,8 @@
     },
     {
       "name": "run.heard",
-      "summary": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.",
-      "description": "What the run's person said that its agent, mid-turn, has not heard yet; it is marked delivered.\n\nCalled by the run's own session (Claude Code's hook).",
+      "summary": "What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.",
+      "description": "What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.\n\nCalled by the run's own session (Claude Code's hook).",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [],
@@ -24547,7 +24764,7 @@
                 "string",
                 "null"
               ],
-              "description": "The person's words for the agent, or none."
+              "description": "The person's words and the mail for the agent, or none."
             }
           },
           "description": "What the agent mid-turn should hear now.",
@@ -37874,6 +38091,10 @@
                 "updatedAtMs"
               ]
             }
+          },
+          "urgentRefused": {
+            "type": "boolean",
+            "description": "The sender asked for `urgent` past its hourly quota: the message\nwent as plain mail."
           }
         },
         "required": [

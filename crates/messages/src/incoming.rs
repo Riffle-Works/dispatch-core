@@ -102,12 +102,13 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
             .map_or_else(|| id.clone(), |t| t.thread.clone()),
         id,
         reply_to: draft.reply_to.clone(),
-        from: incoming.from,
+        from: incoming.from.clone(),
         to: draft.to.clone(),
         kind,
         body: draft.body,
         data: draft.data,
-        urgent: draft.urgent,
+        // A teammate's `urgent` is granted from the same hourly quota.
+        urgent: draft.urgent && crate::wake::grant_urgent(w.conn(), &incoming.from, now)?,
         blocking: draft.blocking,
         choices,
         choice: draft.choice,
@@ -134,6 +135,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
     let sent = Sent {
         message,
         deliveries: vec![delivery],
+        urgent_refused: false,
     };
     w.emit("message.sent", &sent)?;
     crate::wait::ring();
@@ -175,12 +177,33 @@ pub fn notice(
     body: &str,
     data: Option<Value>,
 ) -> Result<(), RpcError> {
+    post(w, None, recipient, body, data)
+}
+
+/// A notice from the core to `recipient`, in the thread of `about`.
+pub(crate) fn notice_in(
+    w: &mut Write<'_>,
+    about: &Message,
+    recipient: &str,
+    body: &str,
+    data: Option<Value>,
+) -> Result<(), RpcError> {
+    post(w, Some(about), recipient, body, data)
+}
+
+fn post(
+    w: &mut Write<'_>,
+    about: Option<&Message>,
+    recipient: &str,
+    body: &str,
+    data: Option<Value>,
+) -> Result<(), RpcError> {
     let id = new_id("m");
     let now = kernel::now_ms();
     let message = Message {
-        thread: id.clone(),
+        thread: about.map_or_else(|| id.clone(), |m| m.thread.clone()),
         id,
-        reply_to: None,
+        reply_to: about.map(|m| m.id.clone()),
         from: crate::address::SYSTEM.to_owned(),
         to: vec![recipient.to_owned()],
         kind: Kind::Notice,
@@ -211,6 +234,7 @@ pub fn notice(
         &Sent {
             message,
             deliveries: vec![delivery],
+            urgent_refused: false,
         },
     )?;
     Ok(())

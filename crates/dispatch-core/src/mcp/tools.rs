@@ -129,6 +129,7 @@ fn for_runs() -> Vec<Tool> {
         method_tool("msg_thread", "message.thread"),
         super::ask::ask_tool(),
         super::ask::wait_tool(),
+        method_tool("msg_wake", "message.wake"),
         method_tool("gate_ask", "gate.ask"),
         method_tool("gate_get", "gate.get"),
         method_tool("channel_join", "channel.join"),

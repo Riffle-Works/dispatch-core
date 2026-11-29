@@ -74,11 +74,16 @@ impl Mail {
         Ok(match self.sessions.caller(conn, caller)? {
             Some(s) => Sender {
                 address: s.address.clone(),
+                also: match self.kin.get() {
+                    Some(kin) => kin.aliases(conn, &s)?,
+                    None => Vec::new(),
+                },
                 session: Some(s),
             },
             None => Sender {
                 address: self.human(),
                 session: None,
+                also: Vec::new(),
             },
         })
     }
@@ -87,11 +92,26 @@ impl Mail {
     fn recipient(sender: &Sender, named: Option<&str>) -> Result<String, RpcError> {
         match (named, &sender.session) {
             (None, _) => Ok(sender.address.clone()),
-            (Some(named), Some(_)) if named != sender.address => Err(sessions::tokens::forbidden(
+            (Some(named), Some(_)) if !sender.is(named) => Err(sessions::tokens::forbidden(
                 format!("`{}` may not read `{named}`'s mail", sender.address),
             )),
             (Some(named), _) => Ok(named.to_owned()),
         }
+    }
+
+    /// Refuse a session's reply in a thread whose loop is cut, telling
+    /// this core's person the first time. Its own write, so the notice
+    /// stays when the reply is refused.
+    fn unless_cut(
+        &self,
+        ctx: &kernel::methods::Ctx<'_>,
+        reply_to: Option<&str>,
+    ) -> Result<(), RpcError> {
+        let cut = ctx.kernel.write(|w| {
+            let sender = self.sender(w.conn(), ctx.caller)?;
+            crate::breaker::check(w, self.operator(), &sender, reply_to)
+        })?;
+        cut.map_or(Ok(()), Err)
     }
 
     fn items(conn: &Connection, deliveries: Vec<Delivery>) -> Result<Vec<Item>, RpcError> {
@@ -129,6 +149,13 @@ const SEND_DOC: &str = "Send a message to sessions, people or channels.\n\n\
      and the core tells you with a notice in the message's thread. With `key`, \
      sending again under the same key returns the first message instead of \
      making a second: repeat a call that timed out without fear.\n\n\
+     Mail waits in the recipient's inbox; whether it also starts a turn of an \
+     idle agent is the recipient's choice (`message.wake`). `urgent` asks to \
+     wake one that takes only blocking questions: a session gets ten an hour, \
+     and one past that goes as plain mail (`urgentRefused`). A run's agent is \
+     addressed `run:<id>` through all its sessions. Agents that send twenty \
+     messages in a row in one thread, with no person's message between, have \
+     the next reply refused, and a person is asked to step in.\n\n\
      A teammate's session in a shared project is addressed as `session.list` \
      shows it, `agent:<device>/<session>`, and a teammate in person as \
      `human:<device>`: the message goes sealed through the project's line to \
@@ -144,6 +171,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
     let send = mail.clone();
     table.add(
         method("message.send", SEND_DOC, move |ctx, draft: Draft| {
+            send.unless_cut(ctx, draft.reply_to.as_deref())?;
             ctx.kernel.write(|w| {
                 let sender = send.sender(w.conn(), ctx.caller)?;
                 send.send(w, &sender, &draft)
@@ -158,6 +186,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
             "Reply to a message: to its sender, in its thread. A reply to a question \
              or a handoff is its answer. Your own unread copy of it is marked read.",
             move |ctx, p: ReplyParams| {
+                reply.unless_cut(ctx, Some(&p.message))?;
                 ctx.kernel.write(|w| {
                     let sender = reply.sender(w.conn(), ctx.caller)?;
                     let target = store::get_message(w.conn(), &p.message)?.ok_or_else(|| {
@@ -179,7 +208,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     };
                     let answer = reply.send(w, &sender, &draft)?;
                     // Replying handles it: the replier's own copy is read.
-                    crate::read::mark_read(w, &target.id, &sender.address)?;
+                    crate::read::mark_read(w, &target.id, &sender)?;
                     Ok(answer)
                 })
             },
@@ -223,7 +252,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     let sender = thread.sender(c, ctx.caller)?;
                     let missing = || RpcError::not_found(format!("no message `{}`", p.message));
                     let m = store::get_message(c, &p.message)?.ok_or_else(missing)?;
-                    if !sender.is_person() && !store::participates(c, &m.thread, &sender.address)? {
+                    if !sender.is_person() && !sender.participates(c, &m.thread)? {
                         return Err(missing());
                     }
                     Ok(Thread {

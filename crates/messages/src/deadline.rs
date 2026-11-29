@@ -8,8 +8,8 @@ use kernel::rpc::RpcError;
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::address::{self, Address, SYSTEM};
-use crate::mail::{DeliveryChanged, Mail, Sent, new_id};
-use crate::store::{self, Delivery, DeliveryState, Kind, Message, Via};
+use crate::mail::{DeliveryChanged, Mail, Sent};
+use crate::store::{self, Delivery, Message};
 
 /// Why a delivery on this core expired.
 pub const UNREAD: &str = "unread at its deadline";
@@ -56,6 +56,7 @@ pub(crate) fn sent_under(
     Ok(Some(Sent {
         deliveries: store::deliveries_of(conn, &message.id)?,
         message,
+        urgent_refused: false,
     }))
 }
 
@@ -97,6 +98,7 @@ impl Mail {
         match address::parse(address, "to") {
             Ok(Address::Agent { operator, .. }) => operator == self.operator(),
             Ok(Address::Human { handle }) => handle == self.operator(),
+            Ok(Address::Run { .. }) => true,
             _ => false,
         }
     }
@@ -145,55 +147,21 @@ pub(crate) fn expire(mail: &Mail, w: &mut Write<'_>, now_ms: i64) -> Result<(), 
         if message.from == SYSTEM || message.origin.is_some() || !mail.is_here(&message.from) {
             continue;
         }
-        tell(w, &message, &expired_note(&message, &expired), now_ms)?;
+        crate::incoming::notice_in(
+            w,
+            &message,
+            &message.from,
+            &expired_note(&message, &expired),
+            Some(serde_json::json!({ "expired": message.id })),
+        )?;
     }
-    Ok(())
-}
-
-/// A notice from the core to `about`'s sender, in its thread.
-fn tell(w: &mut Write<'_>, about: &Message, body: &str, now_ms: i64) -> Result<(), RpcError> {
-    let note = Message {
-        id: new_id("m"),
-        thread: about.thread.clone(),
-        reply_to: Some(about.id.clone()),
-        from: SYSTEM.to_owned(),
-        to: vec![about.from.clone()],
-        kind: Kind::Notice,
-        body: body.to_owned(),
-        data: Some(serde_json::json!({ "expired": about.id })),
-        urgent: false,
-        blocking: false,
-        choices: None,
-        choice: None,
-        created_at_ms: now_ms,
-        who: None,
-        expires_at_ms: None,
-        origin: None,
-    };
-    store::insert_message(w.conn(), &note)?;
-    let delivery = Delivery {
-        id: new_id("d"),
-        message: note.id.clone(),
-        recipient: about.from.clone(),
-        via: Via::Direct,
-        state: DeliveryState::Notified,
-        updated_at_ms: now_ms,
-        reason: None,
-    };
-    store::insert_delivery(w.conn(), &delivery)?;
-    w.emit(
-        "message.sent",
-        &Sent {
-            message: note,
-            deliveries: vec![delivery],
-        },
-    )?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::{DeliveryState, Kind, Via};
 
     #[test]
     fn a_deadline_or_seven_days_held_makes_a_delivery_due() {

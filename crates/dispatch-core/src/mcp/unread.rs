@@ -26,8 +26,14 @@ pub fn line(unread: &Value) -> Option<String> {
     } else {
         format!(" (from {})", shown.join(", "))
     };
+    // Someone held up by this agent is said first: it is the news.
+    let waits = match unread["blocking"].as_u64().unwrap_or(0) {
+        0 => String::new(),
+        1 => ", 1 waits on your answer".to_owned(),
+        n => format!(", {n} wait on your answer"),
+    };
     Some(format!(
-        "[dispatch] {count} unread{senders}. Call inbox_read."
+        "[dispatch] {count} unread{waits}{senders}. Call inbox_read."
     ))
 }
 
@@ -74,6 +80,13 @@ mod tests {
         assert_eq!(
             line(&unread(5, 5, &["a", "b", "c", "d", "e"])).unwrap(),
             "[dispatch] 5 unread (from a, b, c and 2 more). Call inbox_read."
+        );
+        // A blocking question among them is said: someone is held up.
+        let mut held_up = unread(2, 2, &["agent:me/t2"]);
+        held_up["blocking"] = json!(1);
+        assert_eq!(
+            line(&held_up).unwrap(),
+            "[dispatch] 2 unread, 1 waits on your answer (from agent:me/t2). Call inbox_read."
         );
     }
 

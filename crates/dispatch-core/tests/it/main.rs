@@ -13,6 +13,7 @@ mod link;
 mod login;
 mod mail;
 mod mail_deadline;
+mod mail_loop;
 mod mail_wait;
 mod mcp;
 mod memory;

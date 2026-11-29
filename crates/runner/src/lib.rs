@@ -23,6 +23,7 @@ pub mod git;
 mod host_api;
 mod land_api;
 mod landing;
+pub mod mailed;
 pub mod merge;
 pub mod milestone;
 pub mod model;

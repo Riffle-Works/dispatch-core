@@ -30,6 +30,8 @@ pub struct Unread {
     pub direct: usize,
     /// Who sent them, newest first, each once.
     pub from: Vec<String>,
+    /// How many of them are blocking questions: someone waits on the answer.
+    pub blocking: usize,
 }
 
 pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
@@ -46,10 +48,13 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     };
                     let waiting = store::inbox(c, &recipient, &UNREAD, usize::MAX)?;
                     let mut from: Vec<String> = Vec::new();
+                    let mut blocking = 0;
                     for d in &waiting {
-                        if let Some(m) = store::get_message(c, &d.message)?
-                            && !from.contains(&m.from)
-                        {
+                        let Some(m) = store::get_message(c, &d.message)? else {
+                            continue;
+                        };
+                        blocking += usize::from(m.blocking);
+                        if !from.contains(&m.from) {
                             from.push(m.from);
                         }
                     }
@@ -57,6 +62,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                         count: waiting.len(),
                         direct: waiting.iter().filter(|d| d.via == Via::Direct).count(),
                         from,
+                        blocking,
                         recipient,
                     })
                 })

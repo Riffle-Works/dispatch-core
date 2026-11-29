@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::UNREAD;
-use crate::mail::{Mail, set_state};
+use crate::mail::{Mail, Sender, set_state};
 use crate::store::{self, Delivery, DeliveryState};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -27,16 +27,16 @@ struct Marked {
     deliveries: Vec<Delivery>,
 }
 
-/// Mark `recipient`'s unread deliveries of `message` read; how many moved.
-/// Nobody else's delivery is touched.
+/// Mark `recipient`'s unread deliveries of `message` read, under any of
+/// its addresses; how many moved. Nobody else's delivery is touched.
 pub(crate) fn mark_read(
     w: &mut Write<'_>,
     message: &str,
-    recipient: &str,
+    recipient: &Sender,
 ) -> Result<usize, RpcError> {
     let mine: Vec<Delivery> = store::deliveries_of(w.conn(), message)?
         .into_iter()
-        .filter(|d| d.recipient == recipient && UNREAD.contains(&d.state))
+        .filter(|d| recipient.is(&d.recipient) && UNREAD.contains(&d.state))
         .collect();
     for d in &mine {
         set_state(w, &d.id, DeliveryState::Read)?;
@@ -54,12 +54,12 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
              one already read or answered stays as it is.",
             move |ctx, p: MarkReadParams| {
                 ctx.kernel.write(|w| {
-                    let me = mail.sender(w.conn(), ctx.caller)?.address;
+                    let me = mail.sender(w.conn(), ctx.caller)?;
                     let missing =
                         || RpcError::not_found(format!("no message `{}` for you", p.message));
                     let theirs: Vec<Delivery> = store::deliveries_of(w.conn(), &p.message)?
                         .into_iter()
-                        .filter(|d| d.recipient == me)
+                        .filter(|d| me.is(&d.recipient))
                         .collect();
                     if theirs.is_empty() {
                         return Err(missing());
@@ -67,7 +67,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     mark_read(w, &p.message, &me)?;
                     let deliveries = store::deliveries_of(w.conn(), &p.message)?
                         .into_iter()
-                        .filter(|d| d.recipient == me)
+                        .filter(|d| me.is(&d.recipient))
                         .collect();
                     Ok(Marked { deliveries })
                 })

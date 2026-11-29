@@ -29,6 +29,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__session_get",
     "mcp__dispatch__msg_thread",
     "mcp__dispatch__msg_wait",
+    "mcp__dispatch__msg_wake",
     "mcp__dispatch__gate_ask",
     "mcp__dispatch__gate_get",
     "mcp__dispatch__doc_list",

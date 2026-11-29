@@ -8,7 +8,6 @@ use terminals::observe::{Change, Observer};
 use terminals::status::StatusState;
 use terminals::store::{Reason, Terminal};
 
-use crate::address::SYSTEM;
 use crate::mail::{Mail, Sender};
 use crate::store::Kind;
 use crate::validate::Draft;
@@ -70,10 +69,7 @@ impl Observer for Mail {
         let Some(session) = self.sessions.reader.get(w.conn(), parent)? else {
             return Ok(());
         };
-        let system = Sender {
-            address: SYSTEM.to_owned(),
-            session: None,
-        };
+        let system = Sender::system();
         let draft = Draft {
             to: vec![session.address],
             body,

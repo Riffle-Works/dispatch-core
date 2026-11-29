@@ -11,7 +11,6 @@ use std::sync::Arc;
 
 use kernel::Write;
 use kernel::rpc::RpcError;
-use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::Serialize;
 use sessions::Sessions;
@@ -20,20 +19,7 @@ use sessions::store::{Observed, Session};
 use crate::address::{self, Address};
 use crate::store::{self, Delivery, DeliveryState, Kind, Message, Via};
 use crate::validate::{self, Draft};
-
-/// Who is sending: their address, and their session when they are one.
-#[derive(Debug, Clone)]
-pub struct Sender {
-    pub address: String,
-    pub session: Option<Session>,
-}
-
-impl Sender {
-    /// Whether this sender is a person (the operator), who may decide.
-    pub fn is_person(&self) -> bool {
-        self.session.is_none()
-    }
-}
+pub use crate::who::{Kin, Remote, Sender};
 
 /// What `message.send` answers and `message.sent` carries.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -41,6 +27,10 @@ impl Sender {
 pub struct Sent {
     pub message: Message,
     pub deliveries: Vec<Delivery>,
+    /// The sender asked for `urgent` past its hourly quota: the message
+    /// went as plain mail.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub urgent_refused: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -58,30 +48,8 @@ pub struct Mail {
     pub noted_blocked: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Where mail to teammates on other cores goes; none until set.
     pub remote: std::sync::OnceLock<Arc<dyn Remote>>,
-}
-
-/// Mail to teammates' sessions and people on other cores: who they are,
-/// and putting a message on its way to one.
-pub trait Remote: Send + Sync + std::fmt::Debug {
-    /// Whether `address` is a teammate's, and the state mail to it starts
-    /// in: `held` when their core will hold it (the session has ended),
-    /// else `notified`. `Ok(None)` when it is not a teammate's at all, an
-    /// error when it is but cannot take mail now (the device left the
-    /// team). `conn` is the machine database, open for the caller's write.
-    fn recipient(
-        &self,
-        conn: &Connection,
-        address: &str,
-    ) -> Result<Option<DeliveryState>, RpcError>;
-    /// Send `message`, just stored here, on to `to`, an address
-    /// `recipient` accepted, inside the same write.
-    fn send(
-        &self,
-        conn: &Connection,
-        sender: &Sender,
-        message: &Message,
-        to: &str,
-    ) -> Result<(), RpcError>;
+    /// Who knows which sessions are one agent's; none until set.
+    pub kin: std::sync::OnceLock<Arc<dyn Kin>>,
 }
 
 /// One recipient of a message: its address, how it was reached, the state
@@ -131,11 +99,26 @@ impl Mail {
             Address::Human { .. } => Err(RpcError::not_found(format!(
                 "`{raw}` is not this core's operator"
             ))),
-            Address::Run { .. } => Err(RpcError::not_found(format!(
-                "no run `{raw}`: runs arrive with the runner"
-            ))),
+            Address::Run { id } => {
+                let known = match self.kin.get() {
+                    Some(kin) => kin.run_known(w.conn(), &id)?,
+                    None => false,
+                };
+                if known {
+                    Ok((raw.to_owned(), DeliveryState::Notified))
+                } else {
+                    Err(RpcError::not_found(format!(
+                        "no run `{raw}` whose agent can be reached"
+                    )))
+                }
+            }
             Address::Channel { .. } => unreachable!("channels are expanded first"),
         }
+    }
+
+    /// Set who knows which sessions are one agent's.
+    pub fn set_kin(&self, kin: Arc<dyn Kin>) {
+        let _ = self.kin.set(kin);
     }
 
     /// Set where mail to teammates on other cores goes.
@@ -204,7 +187,7 @@ impl Mail {
         };
         let missing = || RpcError::not_found(format!("no message `{target_id}`"));
         let target = store::get_message(w.conn(), target_id)?.ok_or_else(missing)?;
-        if !sender.is_person() && !store::participates(w.conn(), &target.thread, &sender.address)? {
+        if !sender.is_person() && !sender.participates(w.conn(), &target.thread)? {
             return Err(missing());
         }
         if kind == Kind::Answer {
@@ -262,6 +245,7 @@ impl Mail {
         let recipients = self.resolve(w, &sender.address, &draft.to)?;
         let id = new_id("m");
         let now = kernel::now_ms();
+        let urgent = draft.urgent && crate::wake::grant_urgent(w.conn(), &sender.address, now)?;
         let message = Message {
             thread: target
                 .as_ref()
@@ -273,7 +257,7 @@ impl Mail {
             kind,
             body: draft.body.clone(),
             data: draft.data.clone(),
-            urgent: draft.urgent,
+            urgent,
             blocking: draft.blocking,
             choices,
             choice: draft.choice.clone(),
@@ -308,6 +292,7 @@ impl Mail {
         let sent = Sent {
             message,
             deliveries,
+            urgent_refused: draft.urgent && !urgent,
         };
         w.emit("message.sent", &sent)?;
         crate::wait::ring();

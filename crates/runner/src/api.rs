@@ -97,6 +97,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
 fn register_events(table: &mut MethodTable) {
     table.add_migrations(store::MIGRATIONS);
     table.add_migrations(crate::person::MIGRATIONS);
+    table.add_migrations(crate::mailed::MIGRATIONS);
     table.add_migrations(crate::milestone::MIGRATIONS);
     table.add_event(event::<RunEvent>(
         "run.started",

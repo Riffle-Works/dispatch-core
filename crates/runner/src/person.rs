@@ -145,7 +145,24 @@ fn resume(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError> {
     if texts.is_empty() {
         return Ok(());
     }
-    let mut prompt = resume_prompt(&texts);
+    resume_with(
+        runner,
+        kernel,
+        run,
+        resume_prompt(&texts),
+        "its person spoke; resuming the agent",
+    )
+}
+
+/// Resume a run between turns with `prompt` as its next turn, logging
+/// `why`.
+pub(crate) fn resume_with(
+    runner: &Runner,
+    kernel: &Kernel,
+    run: &Run,
+    mut prompt: String,
+    why: &str,
+) -> Result<(), RpcError> {
     kernel.write(|w| {
         let mut spec = store::spec(w.conn(), &run.id)?;
         if !run.adapter.abilities().resume || run.agent_session.is_none() {
@@ -163,12 +180,7 @@ fn resume(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError> {
         r.reason = None;
         Ok(())
     })?;
-    runner.log(
-        kernel,
-        &run.id,
-        "system",
-        "its person spoke; resuming the agent",
-    )?;
+    runner.log(kernel, &run.id, "system", why)?;
     runner.poke();
     Ok(())
 }
@@ -268,7 +280,7 @@ struct NoParams {}
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Heard {
-    /// The person's words for the agent, or none.
+    /// The person's words and the mail for the agent, or none.
     context: Option<String>,
 }
 
@@ -291,13 +303,17 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add(
         method(
             "run.heard",
-            "What the run's person said that its agent, mid-turn, has not heard yet; it \
-             is marked delivered.\n\nCalled by the run's own session (Claude Code's hook).",
+            "What the run's person said that its agent, mid-turn, has not heard yet, and \
+             the mail its wake setting lets in; both are marked delivered.\n\nCalled by \
+             the run's own session (Claude Code's hook).",
             move |ctx, _: NoParams| {
                 let (run, phase) = r.mine(ctx.kernel, ctx.caller)?;
                 let texts = heard(&r, ctx.kernel, &run, phase)?;
+                let said = (!texts.is_empty()).then(|| heard_text(&texts));
+                let mail = crate::mailed::heard(&r, ctx.kernel, &run, phase)?;
+                let context: Vec<String> = said.into_iter().chain(mail).collect();
                 Ok(Heard {
-                    context: (!texts.is_empty()).then(|| heard_text(&texts)),
+                    context: (!context.is_empty()).then(|| context.join("\n\n")),
                 })
             },
         )
