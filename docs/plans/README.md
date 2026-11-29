@@ -23,6 +23,10 @@ plans move to their own repositories when those exist.
 | 11  | Teardown and release          | [phase-11-teardown-and-release](2026-11-12-phase-11-teardown-and-release.md)             | all               | 7, 9, 10  |
 | 12  | Overseer agent                | [core-phase-12-overseer](2026-11-12-core-phase-12-overseer.md)                           | `dispatch-core`   | 4, then 7 |
 
+A plan outside the phases, also a draft for review:
+[agent-messaging](2026-11-29-agent-messaging.md) (what mail needs so agents,
+teammates and outside participants can reach each other and hear back).
+
 ## What can run at the same time
 
 ```text
