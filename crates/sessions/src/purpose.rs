@@ -18,6 +18,11 @@ pub const MAX_PURPOSE_CHARS: usize = 200;
 pub const MAX_TAGS: usize = 8;
 pub const MAX_TAG_CHARS: usize = 32;
 
+/// Whether `c` is a mark that shows nothing but reorders or hides text.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+}
+
 fn tag_ok(tag: &str) -> bool {
     !tag.is_empty()
         && tag.chars().count() <= MAX_TAG_CHARS
@@ -27,13 +32,13 @@ fn tag_ok(tag: &str) -> bool {
 }
 
 /// A purpose as a session here may set it: one line of 1 to 200 characters
-/// with no control characters, and up to eight tags that are plain
-/// lowercase words, each once.
+/// with no control characters and no invisible marks, and up to eight tags
+/// that are plain lowercase words, each once.
 pub fn checked(purpose: &str, tags: &[String]) -> Result<(String, Vec<String>), RpcError> {
     let line = purpose.trim();
     if line.is_empty()
         || line.chars().count() > MAX_PURPOSE_CHARS
-        || line.chars().any(char::is_control)
+        || line.chars().any(|c| c.is_control() || hidden(c))
     {
         return Err(RpcError::invalid_params(format!(
             "purpose: one line of 1 to {MAX_PURPOSE_CHARS} characters"
@@ -64,10 +69,7 @@ pub fn checked(purpose: &str, tags: &[String]) -> Result<(String, Vec<String>), 
 fn one_line(text: &str, most: usize) -> String {
     let spaced: String = text
         .chars()
-        .map(|c| {
-            let hidden = matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}');
-            if c.is_control() || hidden { ' ' } else { c }
-        })
+        .map(|c| if c.is_control() || hidden(c) { ' ' } else { c })
         .collect();
     spaced
         .split_whitespace()
@@ -163,6 +165,10 @@ mod tests {
         assert!(checked("", &[]).is_err());
         assert!(checked("two\nlines", &[]).is_err());
         assert!(checked("bell\u{7}", &[]).is_err());
+        assert!(
+            checked("Reviews\u{202E} Rust\u{200B}.", &[]).is_err(),
+            "no invisible marks, a session's own line no more than a teammate's"
+        );
         assert!(checked(&"x".repeat(201), &[]).is_err());
         assert!(checked("ok", &tags(&["Has Space"])).is_err());
         assert!(checked("ok", &tags(&["a", "b", "c", "d", "e", "f", "g", "h", "i"])).is_err());
