@@ -280,6 +280,7 @@ impl Mail {
             created_at_ms: now,
             who: None,
             expires_at_ms: draft.expires_at_ms,
+            origin: None,
         };
         store::insert_message(w.conn(), &message)?;
         if let Some(key) = &draft.key {

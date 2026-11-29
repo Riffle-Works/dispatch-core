@@ -1,12 +1,17 @@
 //! Teammates' messages arriving here: what the shared line carried for
 //! this core's device, delivered once into its own mail from the device the
 //! line verified, a reply joining only a thread it may, held when its
-//! session has ended. The line itself refuses a device that sends too
-//! fast: this core tells its person when mail for it was refused so, and
-//! marks a message it sent failed when the line refuses it. The sending
-//! side is `teammail`.
+//! session has ended. A device that sends too fast is cut off twice over.
+//! Each line refuses what one device sends it past the limit, and the
+//! sender's core marks that failed. This core also counts what a device
+//! sends it across every project they share, and drops what is over: a
+//! device on several lines could otherwise send that many times the limit.
+//! That second cut cannot reach the sender, whose core sees only its own
+//! lines' answers; this core's person is told either way. Also marking a
+//! message this core sent failed when a line refuses it. The sending side
+//! is `teammail`.
 
-use home::mail::{PER_HOUR, PER_MINUTE, TeamMail};
+use home::mail::{PER_HOUR, PER_MINUTE, TeamMail, within_limits};
 use home::session::key;
 use kernel::Write;
 use kernel::rpc::RpcError;
@@ -82,9 +87,10 @@ impl Arrival<'_> {
     }
 
     /// Deliver it, when it is for this core's device and from another, on
-    /// a sealed line. Each arrives once, however often the line is read.
-    /// One already past its deadline is not delivered: its sender's core
-    /// expires its own copy.
+    /// a sealed line. Each arrives once, however often the line is read,
+    /// and a device sending this core too fast across its lines has the
+    /// rest dropped. One already past its deadline is not delivered: its
+    /// sender's core expires its own copy.
     pub fn deliver(&self, w: &mut Write<'_>) -> Result<(), RpcError> {
         let (mail, from) = (self.mail, self.from);
         if mail.to_device != self.me || from == self.me || home::mail::malformed(mail).is_some() {
@@ -121,11 +127,16 @@ impl Arrival<'_> {
         if seen_before {
             return Ok(()); // delivered (or dropped) before
         }
+        let (minute, hour) = recent(w.conn(), from, self.at_ms)?;
+        let dropped = !within_limits(minute, hour);
         w.conn().execute(
             "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound, at_ms, dropped)
-             VALUES ('', ?1, ?2, ?3, ?4, ?5, 1, ?6, 0)",
-            (self.project, from, &recipient, &peer, &mail.id, self.at_ms),
+             VALUES ('', ?1, ?2, ?3, ?4, ?5, 1, ?6, ?7)",
+            (self.project, from, &recipient, &peer, &mail.id, self.at_ms, dropped),
         )?;
+        if dropped {
+            return too_fast(w, self.project, self.operator, from, self.at_ms);
+        }
         if mail.expires_at_ms.is_some_and(|at| at <= kernel::now_ms()) {
             return Ok(());
         }
@@ -174,11 +185,21 @@ pub fn refused(w: &mut Write<'_>, mail: &TeamMail, reason: &str) -> Result<(), R
     messages::fail(w, &mail.id, &to, reason)
 }
 
-/// The line refused a message from `from` for this core's device because
-/// it came too fast (`home::mail`): note it, say so in the log, and tell
-/// the operator once an hour per device. The sender's core marks its own
-/// copy failed.
-pub fn too_fast(
+/// How many messages from `device` were delivered here, across every
+/// project, in the minute and the hour before `at_ms`.
+fn recent(conn: &Connection, device: &str, at_ms: i64) -> Result<(u32, u32), RpcError> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(SUM(at_ms > ?2 - 60000), 0), COUNT(*) FROM team_mail
+         WHERE device = ?1 AND inbound = 1 AND dropped = 0 AND at_ms > ?2 - 3600000",
+        rusqlite::params![device, at_ms],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
+/// A line refused a message from `from` for this core's device because it
+/// came too fast (`home::mail`): note it once, and tell the operator. The
+/// sender's core marks its own copy failed.
+pub fn refused_here(
     w: &mut Write<'_>,
     project: &str,
     operator: &str,
@@ -195,9 +216,22 @@ pub fn too_fast(
     if noted == 0 {
         return Ok(()); // told of this one before
     }
+    too_fast(w, project, operator, from, at_ms)
+}
+
+/// A message from `from` came too fast and did not arrive (its row is
+/// already noted as dropped): say so in the log, and tell the operator
+/// once an hour per device.
+fn too_fast(
+    w: &mut Write<'_>,
+    project: &str,
+    operator: &str,
+    from: &str,
+    at_ms: i64,
+) -> Result<(), RpcError> {
     let who = name_of(w.conn(), project, Some(from)).unwrap_or_else(|| from.to_owned());
     eprintln!(
-        "team mail: the line refused a message from {who}: more than {PER_MINUTE} a minute or {PER_HOUR} an hour"
+        "team mail: a message from {who} did not arrive: more than {PER_MINUTE} a minute or {PER_HOUR} an hour"
     );
     if told_within_the_hour(w.conn(), from, at_ms)? {
         return Ok(());
@@ -207,7 +241,7 @@ pub fn too_fast(
         &format!("human:{operator}"),
         &format!(
             "Messages from {who} are arriving faster than {PER_MINUTE} a minute or {PER_HOUR} \
-             an hour; the rest are refused until they slow down, and {who}'s core is told."
+             an hour; the rest do not reach you until they slow down."
         ),
         Some(serde_json::json!({ "teammate": from })),
     )
@@ -228,6 +262,24 @@ fn told_within_the_hour(conn: &Connection, device: &str, at_ms: i64) -> Result<b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_device_delivered_here_is_counted_across_projects() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(super::super::teammail::MIGRATIONS[0].sql)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO team_mail (local, project, device, here, peer, remote, inbound, at_ms, dropped)
+             VALUES ('a', 'p', 'k-bob', 'h', 'x', 'r1', 1, 1000, 0),
+                    ('b', 'p', 'k-bob', 'h', 'x', 'r2', 1, 3000000, 0),
+                    ('c', 'q', 'k-bob', 'h', 'x', 'r3', 1, 3590000, 0),
+                    ('', 'p', 'k-bob', 'h', 'x', 'r4', 1, 3595000, 1),
+                    ('d', 'p', 'k-eve', 'h', 'x', 'r5', 1, 3595000, 0),
+                    ('e', 'p', 'k-bob', 'h', 'x', NULL, 0, 3595000, 0);",
+        )
+        .unwrap();
+        assert_eq!(recent(&conn, "k-bob", 3_602_000).unwrap(), (1, 2));
+    }
 
     #[test]
     fn the_operator_hears_of_a_device_refused_for_speed_once_an_hour() {

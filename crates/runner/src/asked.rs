@@ -149,6 +149,7 @@ mod tests {
             created_at_ms: 0,
             who: None,
             expires_at_ms: None,
+            origin: None,
         }
     }
 

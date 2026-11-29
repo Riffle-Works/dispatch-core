@@ -68,7 +68,7 @@ fn due(conn: &Connection, now_ms: i64) -> Result<Vec<(String, bool)>, RpcError> 
          JOIN messages m ON m.id = d.message
          WHERE (m.expires_at_ms IS NOT NULL AND m.expires_at_ms <= ?1
                 AND d.state IN ('held', 'notified'))
-            OR (m.expires_at_ms IS NULL AND m.who IS NOT NULL AND d.state = 'held'
+            OR (m.expires_at_ms IS NULL AND m.origin = 'team' AND d.state = 'held'
                 AND m.created_at_ms <= ?1 - ?2)
          ORDER BY d.n",
     )?;
@@ -142,7 +142,7 @@ pub(crate) fn expire(mail: &Mail, w: &mut Write<'_>, now_ms: i64) -> Result<(), 
             continue;
         };
         // A teammate's core expires its own copy and tells its own sender.
-        if message.from == SYSTEM || message.who.is_some() || !mail.is_here(&message.from) {
+        if message.from == SYSTEM || message.origin.is_some() || !mail.is_here(&message.from) {
             continue;
         }
         tell(w, &message, &expired_note(&message, &expired), now_ms)?;
@@ -168,6 +168,7 @@ fn tell(w: &mut Write<'_>, about: &Message, body: &str, now_ms: i64) -> Result<(
         created_at_ms: now_ms,
         who: None,
         expires_at_ms: None,
+        origin: None,
     };
     store::insert_message(w.conn(), &note)?;
     let delivery = Delivery {
@@ -201,12 +202,12 @@ mod tests {
             conn.execute_batch(m.sql).unwrap();
         }
         let day = 24 * 3_600_000;
-        let add = |id: &str, who: Option<&str>, expires: Option<i64>, state: &str| {
+        let add = |id: &str, origin: Option<&str>, expires: Option<i64>, state: &str| {
             conn.execute(
                 "INSERT INTO messages (id, thread, sender, to_list, kind, body, urgent, blocking,
-                     created_at_ms, who, expires_at_ms)
+                     created_at_ms, origin, expires_at_ms)
                  VALUES (?1, ?1, 'a', '[]', 'message', '', 0, 0, 0, ?2, ?3)",
-                (id, who, expires),
+                (id, origin, expires),
             )
             .unwrap();
             conn.execute(
@@ -219,8 +220,8 @@ mod tests {
         add("deadline", None, Some(100), "notified");
         add("read", None, Some(100), "read");
         add("later", None, Some(900), "held");
-        add("teammate-held", Some("bob"), None, "held");
-        add("teammate-unread", Some("bob"), None, "notified");
+        add("teammate-held", Some("team"), None, "held");
+        add("teammate-unread", Some("team"), None, "notified");
         add("local-held", None, None, "held");
         let ids = |now: i64| -> Vec<(String, bool)> { due(&conn, now).unwrap() };
         assert_eq!(ids(99), []);
@@ -254,6 +255,7 @@ mod tests {
             created_at_ms: 0,
             who: None,
             expires_at_ms: Some(5),
+            origin: None,
         };
         let delivery = |recipient: &str| Delivery {
             id: "d-1".into(),

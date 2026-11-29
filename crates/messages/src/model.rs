@@ -38,6 +38,18 @@ pub enum DeliveryState {
     Expired,
 }
 
+/// Where a message was written, when not on this core. Its words are
+/// someone else's: fenced before an agent reads them, never a gate, never
+/// a notice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    /// On a teammate's core, carried here by a shared project's line.
+    Team,
+    /// By someone a gateway on this core speaks for (an `ext:` address).
+    Gateway,
+}
+
 /// How a delivery reached its recipient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -77,6 +89,10 @@ pub struct Message {
     /// becomes `expired`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at_ms: Option<i64>,
+    /// Where it was written, when not on this core; absent for this core's
+    /// own sessions, its operator and the core itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// One recipient's copy of a message.

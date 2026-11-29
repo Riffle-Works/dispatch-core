@@ -8,7 +8,7 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use crate::mail::{Sent, new_id, set_state};
-use crate::store::{self, Delivery, DeliveryState, Kind, Message, Via};
+use crate::store::{self, Delivery, DeliveryState, Kind, Message, Origin, Via};
 use crate::validate::{self, Draft};
 
 /// A teammate's message, ready to deliver.
@@ -71,27 +71,16 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
     };
     let mut kind = incoming.kind;
     let mut choice = incoming.choice;
-    let mut choices = incoming.choices;
-    let mut blocking = incoming.blocking;
+    let choices = incoming.choices;
+    let blocking = incoming.blocking;
     if kind == Kind::Answer && !answers(w, target.as_ref(), choice.as_ref())? {
         kind = Kind::Message;
     }
     if kind != Kind::Answer {
         choice = None;
     }
-    let gate_like = matches!(kind, Kind::Question | Kind::Handoff)
-        && incoming
-            .data
-            .as_ref()
-            .and_then(|d| d.get("type"))
-            .and_then(Value::as_str)
-            .and_then(|t| serde_json::from_value::<crate::gates::GateType>(Value::from(t)).ok())
-            .is_some();
-    if gate_like || kind == Kind::Notice {
-        kind = Kind::Message;
-        choices = None;
-        blocking = false;
-    }
+    let kept = crate::fence::plain(kind, incoming.data.as_ref(), choices, blocking);
+    let (kind, choices, blocking) = (kept.kind, kept.choices, kept.blocking);
     let draft = Draft {
         to: vec![incoming.recipient.clone()],
         body: incoming.body,
@@ -125,6 +114,7 @@ pub fn receive(w: &mut Write<'_>, incoming: Incoming) -> Result<Sent, RpcError> 
         created_at_ms: now,
         who: incoming.who,
         expires_at_ms: incoming.expires_at_ms,
+        origin: Some(Origin::Team),
     };
     store::insert_message(w.conn(), &message)?;
     let delivery = Delivery {
@@ -203,6 +193,7 @@ pub fn notice(
         created_at_ms: now,
         who: None,
         expires_at_ms: None,
+        origin: None,
     };
     store::insert_message(w.conn(), &message)?;
     let delivery = Delivery {

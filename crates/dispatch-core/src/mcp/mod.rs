@@ -205,7 +205,10 @@ impl Server {
                     .map_or_else(|| value.to_string(), str::to_owned);
                 json!({ "content": [{ "type": "text", "text": text }] })
             }
-            Ok(value) => {
+            Ok(mut value) => {
+                // Words written outside this core reach the agent fenced,
+                // whichever tool carried them.
+                messages::fence::fence_json(&mut value, &kernel::random_hex(4));
                 let mut result = json!({
                     "content": [{ "type": "text", "text": value.to_string() }],
                     "structuredContent": value,

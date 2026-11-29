@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use crate::model::{Delivery, DeliveryState, Kind, Message, Via};
+pub use crate::model::{Delivery, DeliveryState, Kind, Message, Origin, Via};
 
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -68,6 +68,14 @@ pub const MIGRATIONS: &[Migration] = &[
               CREATE UNIQUE INDEX messages_key ON messages (sender, send_key)
                   WHERE send_key IS NOT NULL;",
     },
+    Migration {
+        // Where a message was written when not on this core. Mail already
+        // here from a teammate is marked by the name it arrived with; one
+        // that arrived with none stays unmarked.
+        id: "messages/0005-origin",
+        sql: "ALTER TABLE messages ADD COLUMN origin TEXT;
+              UPDATE messages SET origin = 'team' WHERE who IS NOT NULL;",
+    },
 ];
 
 pub fn word<T: for<'de> Deserialize<'de>>(raw: &str) -> rusqlite::Result<T> {
@@ -85,7 +93,7 @@ pub fn text<T: Serialize>(value: &T) -> String {
 
 const MESSAGE_COLUMNS: &str = "id, thread, reply_to, sender, kind, body, data, urgent, blocking, \
                                choices, choice, created_at_ms, to_list, who, \
-                               expires_at_ms";
+                               expires_at_ms, origin";
 
 fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
     let json = |i: usize| -> rusqlite::Result<Option<Value>> {
@@ -112,6 +120,10 @@ fn message_row(row: &Row<'_>) -> rusqlite::Result<Message> {
         created_at_ms: row.get(11)?,
         who: row.get(13)?,
         expires_at_ms: row.get(14)?,
+        origin: row
+            .get::<_, Option<String>>(15)?
+            .map(|o| word(&o))
+            .transpose()?,
     })
 }
 
@@ -160,7 +172,7 @@ pub fn thread_messages(conn: &Connection, thread: &str) -> Result<Vec<Message>, 
 pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
     let json = |v: &Option<Value>| v.as_ref().map(Value::to_string);
     conn.execute(
-        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"),
+        &format!("INSERT INTO messages ({MESSAGE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"),
         rusqlite::params![
             m.id,
             m.thread,
@@ -177,6 +189,7 @@ pub fn insert_message(conn: &Connection, m: &Message) -> Result<(), RpcError> {
             serde_json::to_string(&m.to).unwrap_or_default(),
             m.who,
             m.expires_at_ms,
+            m.origin.as_ref().map(text),
         ],
     )?;
     Ok(())

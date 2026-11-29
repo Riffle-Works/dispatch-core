@@ -337,7 +337,7 @@ fn deliver_mail(
         } = event
             && to_device == me
         {
-            super::mailin::too_fast(w, local, operator, from, id, at_ms)?;
+            super::mailin::refused_here(w, local, operator, from, id, at_ms)?;
         }
     }
     Ok(())

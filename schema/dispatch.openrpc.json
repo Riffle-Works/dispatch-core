@@ -5791,6 +5791,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -6066,6 +6089,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -6298,6 +6344,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -6421,6 +6490,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -12717,6 +12809,29 @@
                           "null"
                         ],
                         "format": "int64"
+                      },
+                      "origin": {
+                        "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself.",
+                        "anyOf": [
+                          {
+                            "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice.",
+                            "oneOf": [
+                              {
+                                "description": "On a teammate's core, carried here by a shared project's line.",
+                                "type": "string",
+                                "const": "team"
+                              },
+                              {
+                                "description": "By someone a gateway on this core speaks for (an `ext:` address).",
+                                "type": "string",
+                                "const": "gateway"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -13007,6 +13122,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -13375,6 +13513,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -13613,6 +13774,29 @@
                       "null"
                     ],
                     "format": "int64"
+                  },
+                  "origin": {
+                    "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself.",
+                    "anyOf": [
+                      {
+                        "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice.",
+                        "oneOf": [
+                          {
+                            "description": "On a teammate's core, carried here by a shared project's line.",
+                            "type": "string",
+                            "const": "team"
+                          },
+                          {
+                            "description": "By someone a gateway on this core speaks for (an `ext:` address).",
+                            "type": "string",
+                            "const": "gateway"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -13859,6 +14043,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -13982,6 +14189,29 @@
                   ],
                   "format": "int64",
                   "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+                },
+                "origin": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "team",
+                          "description": "On a teammate's core, carried here by a shared project's line."
+                        },
+                        {
+                          "type": "string",
+                          "const": "gateway",
+                          "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                        }
+                      ],
+                      "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
                 }
               },
               "required": [
@@ -37526,6 +37756,29 @@
                 ],
                 "format": "int64",
                 "description": "Its deadline, when its sender set one: a delivery still unread then\nbecomes `expired`."
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "team",
+                        "description": "On a teammate's core, carried here by a shared project's line."
+                      },
+                      {
+                        "type": "string",
+                        "const": "gateway",
+                        "description": "By someone a gateway on this core speaks for (an `ext:` address)."
+                      }
+                    ],
+                    "description": "Where a message was written, when not on this core. Its words are\nsomeone else's: fenced before an agent reads them, never a gate, never\na notice."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where it was written, when not on this core; absent for this core's\nown sessions, its operator and the core itself."
               }
             },
             "required": [

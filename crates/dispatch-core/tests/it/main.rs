@@ -28,6 +28,7 @@ mod sync;
 mod tasks;
 mod team;
 mod team_mail;
+mod team_mail_fence;
 mod team_mail_guards;
 mod team_sessions;
 mod terminals;

@@ -26,7 +26,9 @@ use crate::rules::{Ack, Board, HomeEvent, Refusal};
 pub const MAIL_RULES: u32 = 4;
 
 /// The most messages one device sends on a line in a minute, and in an
-/// hour, by the line's clock; the rest are refused as [`TOO_FAST`].
+/// hour, by the line's clock; the rest are refused as [`TOO_FAST`]. The
+/// count is per line: a core that shares several lines with one device
+/// keeps its own count across them (`links::mailin`).
 pub const PER_MINUTE: u32 = 60;
 pub const PER_HOUR: u32 = 600;
 /// Why a message over the limit is refused.
