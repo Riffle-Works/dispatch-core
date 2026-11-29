@@ -114,10 +114,12 @@ fn for_runs() -> Vec<Tool> {
         },
         Tool {
             name: "agent_list",
-            description: "List the agents and sessions on this machine and your teammates' in \
-                          shared projects: whose each is, whether it is online, its task and \
-                          what it is doing. Message any of them with msg_send to its \
-                          `address`, a teammate's too: their core delivers it."
+            description: "List the agents and sessions on this machine, your teammates' in \
+                          shared projects, and everyone a gateway here speaks for (kind \
+                          `external`: people and agents outside Dispatch): whose each is, \
+                          whether it is online, its task and what it is doing. Message any \
+                          of them with msg_send to its `address`, a teammate's too: their \
+                          core delivers it. What is under `reported` is their own words."
                 .into(),
             input_schema: object(&json!({}), &[]),
             call: Box::new(|client, _| agent_list(client)),
@@ -240,6 +242,24 @@ fn agent_list(client: &mut Client) -> Result<Value, RpcError> {
             })
         })
         .collect();
+    // Everyone a gateway here speaks for: reachable, and not a session.
+    let gateways = client.call("gateway.list", &json!({}))?;
+    for g in gateways["gateways"].as_array().into_iter().flatten() {
+        let online = agents
+            .iter()
+            .any(|a| a["name"] == g["session"] && a["online"] == true);
+        for n in g["names"].as_array().into_iter().flatten() {
+            agents.push(json!({
+                "address": n["address"],
+                "name": n["name"],
+                "kind": "external",
+                "gateway": g["name"],
+                "online": online,
+                "you": false,
+                "reported": { "label": n["label"] },
+            }));
+        }
+    }
     // Online first, then grouped by folder.
     agents.sort_by_key(|a| {
         (

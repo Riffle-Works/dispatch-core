@@ -19,7 +19,7 @@ use crate::store::{self, Delivery, DeliveryState, Kind, Message};
 pub const MAX_WAIT_MS: u64 = 50_000;
 
 /// How often a held call looks again with no bell: a guard, not the pace.
-const LOOK_AGAIN: Duration = Duration::from_secs(1);
+pub(crate) const LOOK_AGAIN: Duration = Duration::from_secs(1);
 
 /// Rung whenever mail changes, so held calls look again at once.
 static BELL: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
@@ -36,7 +36,7 @@ pub(crate) fn ring() {
     BELL.1.notify_all();
 }
 
-fn rung() -> u64 {
+pub(crate) fn rung() -> u64 {
     *BELL
         .0
         .lock()
@@ -44,7 +44,7 @@ fn rung() -> u64 {
 }
 
 /// Sleep until the bell rings past `seen`, or `most` passes.
-fn listen(seen: u64, most: Duration) {
+pub(crate) fn listen(seen: u64, most: Duration) {
     let guard = BELL
         .0
         .lock()

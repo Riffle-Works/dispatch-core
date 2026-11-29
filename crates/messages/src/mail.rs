@@ -17,7 +17,7 @@ use sessions::Sessions;
 use sessions::store::{Observed, Session};
 
 use crate::address::{self, Address};
-use crate::store::{self, Delivery, DeliveryState, Kind, Message, Via};
+use crate::store::{self, Delivery, DeliveryState, Kind, Message, Origin, Via};
 use crate::validate::{self, Draft};
 pub use crate::who::{Kin, Remote, Sender};
 
@@ -112,6 +112,22 @@ impl Mail {
                     )))
                 }
             }
+            Address::Ext { gateway, name } => {
+                let holder =
+                    crate::gateway::holder(w.conn(), &gateway, &name)?.ok_or_else(|| {
+                        RpcError::not_found(format!("no gateway speaks for `{raw}`"))
+                            .hint("`gateway.list` shows who can be reached through a gateway.")
+                    })?;
+                // Delivered to the gateway's session; the message's `to`
+                // says who it is for.
+                let s = self.sessions.reader.find(w.conn(), &holder)?;
+                let state = if s.observed == Some(Observed::Ended) {
+                    DeliveryState::Held
+                } else {
+                    DeliveryState::Notified
+                };
+                Ok((s.address, state))
+            }
             Address::Channel { .. } => unreachable!("channels are expanded first"),
         }
     }
@@ -175,6 +191,33 @@ impl Mail {
         Ok(out)
     }
 
+    /// Who a message is from, and where it was written when not here: the
+    /// sender, or, for a gateway's session that says so (`as`), the name
+    /// it speaks as. Only the session holding a gateway speaks as its names.
+    fn speaking(
+        w: &Write<'_>,
+        sender: &Sender,
+        draft: &Draft,
+    ) -> Result<(String, Option<Origin>), RpcError> {
+        let Some(name) = &draft.speaking_as else {
+            return Ok((sender.address.clone(), None));
+        };
+        let Address::Ext { gateway, name: who } = address::parse(name, "as")? else {
+            return Err(RpcError::invalid_params(
+                "as: a gateway speaks as ext:<gateway>/<name>",
+            ));
+        };
+        let holder = crate::gateway::holder(w.conn(), &gateway, &who)?;
+        let mine = sender.session.as_ref().map(|s| s.id.as_str());
+        if holder.is_none() || holder.as_deref() != mine {
+            return Err(sessions::tokens::forbidden(format!(
+                "`{}` does not speak for `{name}`: only the session holding its gateway does",
+                sender.address
+            )));
+        }
+        Ok((name.clone(), Some(Origin::Gateway)))
+    }
+
     /// Check a reply against what it replies to; returns the thread.
     fn reply_thread(
         w: &Write<'_>,
@@ -234,8 +277,16 @@ impl Mail {
         draft: &Draft,
     ) -> Result<Sent, RpcError> {
         let (kind, choices) = validate::check(draft)?;
+        let (from, origin) = Self::speaking(w, sender, draft)?;
+        // What a gateway brings in stays plain: never a gate, never a notice.
+        let (kind, choices, blocking) = if origin.is_some() {
+            let kept = crate::fence::plain(kind, draft.data.as_ref(), choices, draft.blocking);
+            (kept.kind, kept.choices, kept.blocking)
+        } else {
+            (kind, choices, draft.blocking)
+        };
         if let Some(key) = &draft.key
-            && let Some(first) = crate::deadline::sent_under(w.conn(), &sender.address, key)?
+            && let Some(first) = crate::deadline::sent_under(w.conn(), &from, key)?
         {
             // Sent before under this key: the first message, nothing new.
             return Ok(first);
@@ -243,28 +294,33 @@ impl Mail {
         validate::deadline(draft.expires_at_ms, kernel::now_ms())?;
         let target = Self::reply_thread(w, sender, draft, kind)?;
         let recipients = self.resolve(w, &sender.address, &draft.to)?;
+        if origin.is_some() && recipients.iter().any(|r| r.remote) {
+            return Err(RpcError::invalid_params(
+                "to: a gateway's name does not write to a teammate's core yet",
+            ));
+        }
         let id = new_id("m");
         let now = kernel::now_ms();
-        let urgent = draft.urgent && crate::wake::grant_urgent(w.conn(), &sender.address, now)?;
+        let urgent = draft.urgent && crate::wake::grant_urgent(w.conn(), &from, now)?;
         let message = Message {
             thread: target
                 .as_ref()
                 .map_or_else(|| id.clone(), |t| t.thread.clone()),
             id,
             reply_to: draft.reply_to.clone(),
-            from: sender.address.clone(),
+            from,
             to: draft.to.clone(),
             kind,
             body: draft.body.clone(),
             data: draft.data.clone(),
             urgent,
-            blocking: draft.blocking,
+            blocking,
             choices,
             choice: draft.choice.clone(),
             created_at_ms: now,
             who: None,
             expires_at_ms: draft.expires_at_ms,
-            origin: None,
+            origin,
         };
         store::insert_message(w.conn(), &message)?;
         if let Some(key) = &draft.key {

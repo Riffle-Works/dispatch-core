@@ -9,6 +9,7 @@ mod channels;
 mod deadline;
 pub mod fence;
 pub mod gates;
+pub mod gateway;
 pub mod hearing;
 mod incoming;
 mod mail;
@@ -54,6 +55,7 @@ pub fn register(
     read::register(table, &mail);
     wait::register(table, &mail);
     wake_api::register(table, &mail);
+    gateway::register(table, &mail);
     sessions.hook(mail.clone());
     terminals.observe(mail.clone());
     mail

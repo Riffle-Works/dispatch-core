@@ -1,5 +1,6 @@
-//! Addresses, unchanged from today's Dispatch (`packages/protocol/src/address.ts`):
-//! `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`, `run:<id>`.
+//! Addresses, as in today's Dispatch (`packages/protocol/src/address.ts`):
+//! `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`, `run:<id>`;
+//! and `ext:<gateway>/<name>` for someone a gateway speaks for.
 
 use kernel::rpc::RpcError;
 
@@ -12,13 +13,27 @@ const MAX_SEGMENT_BYTES: usize = 64;
 /// A parsed address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Address {
-    Agent { operator: String, name: String },
-    Human { handle: String },
-    Channel { name: String },
-    Run { id: String },
+    Agent {
+        operator: String,
+        name: String,
+    },
+    Human {
+        handle: String,
+    },
+    Channel {
+        name: String,
+    },
+    Run {
+        id: String,
+    },
+    /// Someone outside any core, reached through a gateway's session.
+    Ext {
+        gateway: String,
+        name: String,
+    },
 }
 
-fn handle_ok(s: &str) -> bool {
+pub(crate) fn handle_ok(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= MAX_SEGMENT_BYTES
         && s.starts_with(|c: char| c.is_ascii_alphanumeric())
@@ -39,8 +54,10 @@ fn run_ok(s: &str) -> bool {
 /// Parse one address. `field` names the input in the error.
 pub fn parse(raw: &str, field: &str) -> Result<Address, RpcError> {
     let bad = |why: &str| {
-        RpcError::invalid_params(format!("{field}: invalid address `{raw}`: {why}"))
-            .hint("Addresses look like agent:<operator>/<name>, human:<handle> or channel:<name>.")
+        RpcError::invalid_params(format!("{field}: invalid address `{raw}`: {why}")).hint(
+            "Addresses look like agent:<operator>/<name>, human:<handle>, channel:<name>, \
+                 run:<id> or ext:<gateway>/<name>.",
+        )
     };
     if raw.len() > MAX_ADDRESS_BYTES {
         return Err(bad("too long"));
@@ -67,6 +84,19 @@ pub fn parse(raw: &str, field: &str) -> Result<Address, RpcError> {
         }),
         "channel" if channel_ok(rest) => Ok(Address::Channel { name: rest.into() }),
         "run" if run_ok(rest) => Ok(Address::Run { id: rest.into() }),
+        "ext" => {
+            let (gateway, name) = rest
+                .split_once('/')
+                .ok_or_else(|| bad("expected ext:<gateway>/<name>"))?;
+            if handle_ok(gateway) && handle_ok(name) {
+                Ok(Address::Ext {
+                    gateway: gateway.into(),
+                    name: name.into(),
+                })
+            } else {
+                Err(bad("not a gateway's name"))
+            }
+        }
         "human" | "channel" | "run" => Err(bad("malformed")),
         _ => Err(bad("unknown kind")),
     }
@@ -97,7 +127,17 @@ mod tests {
             parse("run:r-abc123", "to"),
             Ok(Address::Run { .. })
         ));
+        assert_eq!(
+            parse("ext:discord/hadi", "to").unwrap(),
+            Address::Ext {
+                gateway: "discord".into(),
+                name: "hadi".into()
+            }
+        );
         for bad in [
+            "ext:discord",
+            "ext:Discord/hadi",
+            "ext:discord/a/b",
             "agent:x",
             "human:",
             "channel:Bad",

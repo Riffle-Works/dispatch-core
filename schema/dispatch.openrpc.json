@@ -6545,6 +6545,246 @@
       }
     },
     {
+      "name": "gateway.list",
+      "summary": "List the gateways here and everyone each speaks for.",
+      "description": "List the gateways here and everyone each speaks for.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "gateways": {
+              "type": "array",
+              "items": {
+                "description": "A gateway as `gateway.list` shows it.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "The session that holds it: mail for its names is delivered there.",
+                    "type": "string"
+                  },
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "description": "One address a gateway makes reachable.",
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "description": "`ext:<gateway>/<name>`.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "The gateway's own words about who this is: theirs, not checked.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "name"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "session",
+                  "names"
+                ]
+              }
+            }
+          },
+          "required": [
+            "gateways"
+          ],
+          "title": "Gateways"
+        }
+      }
+    },
+    {
+      "name": "gateway.register",
+      "summary": "Register the calling session as a gateway and say who it speaks for.",
+      "description": "Register the calling session as a gateway and say who it speaks for.\n\nA gateway is a program holding a session here that speaks for people or agents elsewhere. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session that registered it; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "gateway",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gateway's own name, as it stands in `ext:<gateway>/<name>`."
+          }
+        },
+        {
+          "name": "names",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One name a gateway speaks for.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "The name, as it stands in `ext:<gateway>/<name>`: lowercase letters,\ndigits, `.`, `_` and `-`.",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "One line on who or what this is, for people and agents choosing\nwhom to write to.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ]
+            },
+            "description": "Everyone it speaks for now: the whole list, replacing the last."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that holds it: mail for its names is delivered there."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "One address a gateway makes reachable.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:<gateway>/<name>`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The gateway's own words about who this is: theirs, not checked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "address",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "name",
+            "session",
+            "names"
+          ],
+          "description": "A gateway as `gateway.list` shows it.",
+          "title": "Gateway"
+        }
+      }
+    },
+    {
+      "name": "gateway.remove",
+      "summary": "Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.",
+      "description": "Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "gateway",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gateway to take away, with its names."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "gateways": {
+              "type": "array",
+              "items": {
+                "description": "A gateway as `gateway.list` shows it.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "The session that holds it: mail for its names is delivered there.",
+                    "type": "string"
+                  },
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "description": "One address a gateway makes reachable.",
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "description": "`ext:<gateway>/<name>`.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "The gateway's own words about who this is: theirs, not checked.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "address",
+                        "name"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "session",
+                  "names"
+                ]
+              }
+            }
+          },
+          "required": [
+            "gateways"
+          ],
+          "title": "Gateways"
+        }
+      }
+    },
+    {
       "name": "integrate.connect",
       "summary": "Connect a project to Linear or GitHub Issues.",
       "description": "Connect a project to Linear or GitHub Issues.\n\nLinear needs no token once you have run `linear signIn`: the connection uses your sign-in at each use. --team takes a key (ENG), name or id, and may be left out when the workspace has one team. Then `linear import` copies existing issues, if you want them.\n\nNothing is sent until a pass runs, and the first pass only links: it copies nothing either way. A synced task is readable by that service.",
@@ -12535,8 +12775,8 @@
     },
     {
       "name": "message.inbox",
-      "summary": "Read an inbox, newest first.",
-      "description": "Read an inbox, newest first.",
+      "summary": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
+      "description": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -12617,6 +12857,19 @@
             "type": "boolean",
             "description": "Mark what is returned as read.",
             "default": false
+          }
+        },
+        {
+          "name": "waitMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "With nothing to return, hold the call up to this long (50000 at\nmost) for mail to come, instead of answering empty at once."
           }
         }
       ],
@@ -13117,6 +13370,17 @@
           "name": "data",
           "required": false,
           "schema": true
+        },
+        {
+          "name": "as",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gateway's session only: the name it speaks as,\n`ext:<gateway>/<name>`."
+          }
         }
       ],
       "result": {
@@ -13365,7 +13629,7 @@
     {
       "name": "message.send",
       "summary": "Send a message to sessions, people or channels.",
-      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nWith `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.\n\nMail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.",
+      "description": "Send a message to sessions, people or channels.\n\nA recipient whose session ended gets it held until the session returns.\n\nWith `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.\n\nMail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions, and someone a gateway speaks for as `ext:<gateway>/<name>` (`gateway.list`); a gateway's session sends with `as` set to the name speaking. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.\n\nA teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -13377,7 +13641,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`;\na teammate's `agent:<device>/<session>` or `human:<device>`."
+            "description": "Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`,\n`run:<id>` for a run's agent, `ext:<gateway>/<name>` for someone a\ngateway speaks for; a teammate's `agent:<device>/<session>` or\n`human:<device>`."
           }
         },
         {
@@ -13511,6 +13775,17 @@
               "null"
             ],
             "description": "Your own name for this send, one line. Sending again under the same\nkey returns the first message instead of making a second, so a call\nthat timed out can be repeated safely."
+          }
+        },
+        {
+          "name": "as",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a gateway's session only: the name it speaks as,\n`ext:<gateway>/<name>`. The message is from that address."
           }
         }
       ],

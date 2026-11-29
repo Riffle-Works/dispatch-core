@@ -87,9 +87,9 @@ impl Mail {
         };
         match address::parse(&member, "member")? {
             Address::Agent { .. } | Address::Human { .. } => {}
-            Address::Run { .. } => {
+            Address::Run { .. } | Address::Ext { .. } => {
                 return Err(RpcError::invalid_params(
-                    "member: channels hold sessions and people, not runs",
+                    "member: channels hold sessions and people here, not runs or a gateway's names",
                 ));
             }
             Address::Channel { .. } => {

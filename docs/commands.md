@@ -36,6 +36,9 @@ Commands:
   dispatch-core gate answer             Decide a gate: answer it with one of its choices.
   dispatch-core gate ask                Ask a person to decide something you cannot go on without.
   dispatch-core gate get                Show a gate and its answer, once there is one.
+  dispatch-core gateway list            List the gateways here and everyone each speaks for.
+  dispatch-core gateway register        Register the calling session as a gateway and say who it speaks for.
+  dispatch-core gateway remove          Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.
   dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
@@ -73,7 +76,7 @@ Commands:
   dispatch-core memory proposals        List open memory proposals, which wait for a person.
   dispatch-core memory save             Save a lesson.
   dispatch-core memory search           Find memory by words; every word must appear.
-  dispatch-core message inbox           Read an inbox, newest first.
+  dispatch-core message inbox           Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.
   dispatch-core message markRead        Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
   dispatch-core message policy          Say who may wake this core's sessions, or read the list.
   dispatch-core message reply           Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
@@ -712,6 +715,45 @@ Inputs:
 Calls `gate.get`. Add --json for the raw result.
 ```
 
+## `dispatch-core gateway list`
+
+```text
+Usage: dispatch-core gateway list
+
+List the gateways here and everyone each speaks for.
+
+Calls `gateway.list`. Add --json for the raw result.
+```
+
+## `dispatch-core gateway register`
+
+```text
+Usage: dispatch-core gateway register --gateway <string> --names <array>
+
+Register the calling session as a gateway and say who it speaks for.
+
+A gateway is a program holding a session here that speaks for people or agents elsewhere. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session that registered it; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).
+
+Inputs:
+  --gateway        required. The gateway's own name, as it stands in `ext:<gateway>/<name>`.
+  --names          required. Everyone it speaks for now: the whole list, replacing the last.
+
+Calls `gateway.register`. Add --json for the raw result.
+```
+
+## `dispatch-core gateway remove`
+
+```text
+Usage: dispatch-core gateway remove <gateway>
+
+Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.
+
+Inputs:
+  <gateway>        required. The gateway to take away, with its names.
+
+Calls `gateway.remove`. Add --json for the raw result.
+```
+
 ## `dispatch-core help`
 
 ```text
@@ -1296,15 +1338,16 @@ Calls `memory.search`. Add --json for the raw result.
 ## `dispatch-core message inbox`
 
 ```text
-Usage: dispatch-core message inbox [--recipient <string>] [--state <array>] [--limit <integer>] [--mark-read]
+Usage: dispatch-core message inbox [--recipient <string>] [--state <array>] [--limit <integer>] [--mark-read] [--wait-ms <integer>]
 
-Read an inbox, newest first.
+Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.
 
 Inputs:
   --recipient      optional. Whose inbox. A session reads only its own and leaves this out; the operator's own is `human:<operator>`, the default for the operator.
   --state          optional. Which deliveries (default: `held` and `notified`, the unread ones).
   --limit          optional. At most this many, newest first (default 50).
   --mark-read      optional. Mark what is returned as read.
+  --wait-ms        optional. With nothing to return, hold the call up to this long (50000 at most) for mail to come, instead of answering empty at once.
 
 Calls `message.inbox`. Add --json for the raw result.
 ```
@@ -1342,7 +1385,7 @@ Calls `message.policy`. Add --json for the raw result.
 ## `dispatch-core message reply`
 
 ```text
-Usage: dispatch-core message reply --message <string> --body <string> [--choice <string>] [--data <json>]
+Usage: dispatch-core message reply --message <string> --body <string> [--choice <string>] [--data <json>] [--as <string>]
 
 Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
 
@@ -1351,6 +1394,7 @@ Inputs:
   --body           required. 
   --choice         optional. For a question with choices: the one picked.
   --data           optional. 
+  --as             optional. For a gateway's session only: the name it speaks as, `ext:<gateway>/<name>`.
 
 Calls `message.reply`. Add --json for the raw result.
 ```
@@ -1358,7 +1402,7 @@ Calls `message.reply`. Add --json for the raw result.
 ## `dispatch-core message send`
 
 ```text
-Usage: dispatch-core message send --to <array> --body <string> [--kind <string>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>] [--expires-at-ms <integer>] [--key <string>]
+Usage: dispatch-core message send --to <array> --body <string> [--kind <string>] [--reply-to <string>] [--data <json>] [--urgent] [--blocking] [--choices <array>] [--choice <string>] [--expires-at-ms <integer>] [--key <string>] [--as <string>]
 
 Send a message to sessions, people or channels.
 
@@ -1366,12 +1410,12 @@ A recipient whose session ended gets it held until the session returns.
 
 With `expiresAtMs`, a delivery still unread at that time becomes `expired` and the core tells you with a notice in the message's thread. With `key`, sending again under the same key returns the first message instead of making a second: repeat a call that timed out without fear.
 
-Mail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.
+Mail waits in the recipient's inbox; whether it also starts a turn of an idle agent is the recipient's choice (`message.wake`). `urgent` asks to wake one that takes only blocking questions: a session gets ten an hour, and one past that goes as plain mail (`urgentRefused`). A run's agent is addressed `run:<id>` through all its sessions, and someone a gateway speaks for as `ext:<gateway>/<name>` (`gateway.list`); a gateway's session sends with `as` set to the name speaking. Agents that send twenty messages in a row in one thread, with no person's message between, have the next reply refused, and a person is asked to step in.
 
 A teammate's session in a shared project is addressed as `session.list` shows it, `agent:<device>/<session>`, and a teammate in person as `human:<device>`: the message goes sealed through the project's line to their core, which delivers it from `agent:<your device>/<your session>` (or `human:<your device>`) with `who`, your device's name on the team. A teammate's session that ended gets it held on their core until it returns, like one of your own, for seven days at most; mail to a device that left the team is refused. One device sends a shared project at most 60 messages a minute and 600 an hour: one over that is `failed`, reason `too fast`.
 
 Inputs:
-  --to             required. Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`; a teammate's `agent:<device>/<session>` or `human:<device>`.
+  --to             required. Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`, `run:<id>` for a run's agent, `ext:<gateway>/<name>` for someone a gateway speaks for; a teammate's `agent:<device>/<session>` or `human:<device>`.
   --body           required. 
   --kind           optional. `message` (default), `question`, `answer`, `handoff` or `notice`.
   --reply-to       optional. The message this replies to; it joins that thread.
@@ -1382,6 +1426,7 @@ Inputs:
   --choice         optional. The answer picked, on an answer to a question with choices.
   --expires-at-ms  optional. A deadline, in milliseconds since 1970: a delivery still unread then becomes `expired`, and you are told.
   --key            optional. Your own name for this send, one line. Sending again under the same key returns the first message instead of making a second, so a call that timed out can be repeated safely.
+  --as             optional. For a gateway's session only: the name it speaks as, `ext:<gateway>/<name>`. The message is from that address.
 
 Calls `message.send`. Add --json for the raw result.
 ```

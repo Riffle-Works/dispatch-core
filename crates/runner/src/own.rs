@@ -77,6 +77,7 @@ pub const SEND_KEYS: &[&str] = &[
     "choice",
     "expiresAtMs",
     "key",
+    "as",
 ];
 /// Every key `task.comment` takes.
 pub const COMMENT_KEYS: &[&str] = &["project", "id", "text", "cid"];

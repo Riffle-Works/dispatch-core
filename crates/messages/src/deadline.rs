@@ -98,7 +98,7 @@ impl Mail {
         match address::parse(address, "to") {
             Ok(Address::Agent { operator, .. }) => operator == self.operator(),
             Ok(Address::Human { handle }) => handle == self.operator(),
-            Ok(Address::Run { .. }) => true,
+            Ok(Address::Run { .. } | Address::Ext { .. }) => true,
             _ => false,
         }
     }

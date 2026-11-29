@@ -27,13 +27,14 @@ use crate::homes::Homes;
 use crate::methods::task::board::cid_or_new;
 use crate::team::members::{is_member, members_of, name_on};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    // Each message that crossed to or from a teammate's core: its id here,
-    // the other device, the address here (sender out, recipient in), the
-    // other side's address, and, coming in, its id on the sending core, when
-    // the line carried it, and whether it was dropped for coming too fast.
-    id: "link/0003-team-mail",
-    sql: "CREATE TABLE team_mail (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        // Each message that crossed to or from a teammate's core: its id here,
+        // the other device, the address here (sender out, recipient in), the
+        // other side's address, and, coming in, its id on the sending core, when
+        // the line carried it, and whether it was dropped for coming too fast.
+        id: "link/0003-team-mail",
+        sql: "CREATE TABLE team_mail (
               local TEXT NOT NULL,
               project TEXT NOT NULL,
               device TEXT NOT NULL,
@@ -49,7 +50,15 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               WHERE inbound = 1;
           CREATE INDEX team_mail_local ON team_mail (local);
           CREATE INDEX team_mail_peer ON team_mail (peer, inbound);",
-}];
+    },
+    Migration {
+        // Mail the line delivered before messages recorded where they were
+        // written is a teammate's, named or not: mark it, so it is fenced.
+        id: "link/0004-mail-origin",
+        sql: "UPDATE messages SET origin = 'team' WHERE origin IS NULL AND id IN
+              (SELECT local FROM team_mail WHERE inbound = 1 AND local != '');",
+    },
+];
 
 /// Where a teammate's address leads: the shared project to send through,
 /// the device and the session on it (none for its person).

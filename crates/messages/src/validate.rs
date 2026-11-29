@@ -20,8 +20,10 @@ pub const HANDOFF_CHOICES: [&str; 2] = ["accept", "decline"];
 #[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Draft {
-    /// Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`;
-    /// a teammate's `agent:<device>/<session>` or `human:<device>`.
+    /// Addresses: `agent:<operator>/<name>`, `human:<handle>`, `channel:<name>`,
+    /// `run:<id>` for a run's agent, `ext:<gateway>/<name>` for someone a
+    /// gateway speaks for; a teammate's `agent:<device>/<session>` or
+    /// `human:<device>`.
     pub to: Vec<String>,
     pub body: String,
     /// `message` (default), `question`, `answer`, `handoff` or `notice`.
@@ -46,6 +48,10 @@ pub struct Draft {
     /// key returns the first message instead of making a second, so a call
     /// that timed out can be repeated safely.
     pub key: Option<String>,
+    /// For a gateway's session only: the name it speaks as,
+    /// `ext:<gateway>/<name>`. The message is from that address.
+    #[serde(rename = "as")]
+    pub speaking_as: Option<String>,
 }
 
 fn single_line(s: &str, field: &str) -> Result<(), RpcError> {
