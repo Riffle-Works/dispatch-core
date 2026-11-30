@@ -1,8 +1,9 @@
 # Dispatch core: agent-to-agent messaging — plan
 
-2026-11-29. Status: **steps 1 to 7 and 9 built** on branch
-`claude/agent-messaging-f819e4`, not merged. Steps 8 and 10 are programs
-outside this repository; [what step 7 gives them](#what-step-7-gives-steps-8-and-10)
+2026-11-30. Status: **steps 1 to 7 and 9 built** on branch
+`claude/agent-messaging-f819e4`, not merged. **Step 8 is built** in the
+bot's repository and [not yet tried by hand](#step-8-as-built). Step 10 is a
+program outside this repository; [what step 7 gives it](#what-step-7-gives-steps-8-and-10)
 is below. Not a phase of [the design](../spec.md) yet; it builds on phases 3
 (messages), 6 (keys) and 7 (server).
 
@@ -289,6 +290,39 @@ That replaces the relay's HTTP inbox, long-poll script and reply matching.
 The operator runs `message.policy` once if Discord names should wake runs;
 until then they only leave mail. Step 10, the A2A bridge, is the same shape
 with agents in place of people.
+
+## Step 8, as built
+
+In `wsoule/audio`, branch `claude/dispatch-gateway`, commit `e26c3e35`:
+`apps/discord-bot/src/gateway/`, with its README section "Dispatch gateway".
+It does the four things listed above, with these differences.
+
+- **It goes through the bot's relay, and does not replace it.** The bot runs
+  on Railway and a core listens only on its own machine, so the bot cannot
+  dial a core. The gateway runs beside the core and dials both: the core
+  through `dispatch-core call`, Discord through the relay's three routes
+  (`/agent/messages`, `/agent/replies`, `/agent/directory`). What it retires
+  is the agent's side: `scripts/relay.mjs`, the cursor an agent kept, and
+  the second command that waited. The bot's inbox and its rule for which
+  Discord message answers which post stay, as the gateway's way into Discord.
+- **It marks mail read after the post exists**, not with `markRead` on the
+  read, so a failed post leaves the mail on the core. It remembers what it
+  posted, so mail whose mark was lost is not posted twice.
+- **Words after a question's answer** are refused by `message.reply` ("already
+  answered"); the gateway then sends them with `message.send`, `replyTo` and
+  `as`, so they join the thread as a message.
+- **Names** are the relay's set names (`BOT_FOUNDER_NAMES`), else a plain form
+  of the display name. The list is read again every ten minutes.
+
+Proved by its own tests (a fake core and a fake relay, 18 tests) and by one
+run of its real CLI client against a scratch core built from this branch,
+with a fake relay: a blocking question to `ext:discord/hadi` was posted, the
+answer came back as `answered` from that address with its choice, and a held
+`message.inbox` returned 0.8 s after mail was sent. **Not done:** the step's
+own test, the goal's first sentence by hand against a test server. That
+posts to real people and needs the relay's token; it is the operator's to
+run. The relay script and the `discord-relay` skill are left in place until
+then.
 
 ## Follow-ups noticed, not done
 
