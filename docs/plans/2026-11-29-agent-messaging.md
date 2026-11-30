@@ -304,7 +304,8 @@ with agents in place of people.
 
 ## Step 8, as built
 
-In `wsoule/audio`, branch `claude/dispatch-gateway`, commit `e26c3e35`:
+In `wsoule/audio`, branch `claude/dispatch-gateway` (pull request 93 in
+`Nairrator-Hyat/audio`):
 `apps/discord-bot/src/gateway/`, with its README section "Dispatch gateway".
 It does the four things listed above, with these differences.
 
@@ -316,6 +317,9 @@ It does the four things listed above, with these differences.
   is the agent's side: `scripts/relay.mjs`, the cursor an agent kept, and
   the second command that waited. The bot's inbox and its rule for which
   Discord message answers which post stay, as the gateway's way into Discord.
+- **It gives itself the gateway's name.** It is started by the operator, so
+  on joining it calls `gateway.grant` for `discord` and its own session as
+  the operator, then registers as the session.
 - **It marks mail read after the post exists**, not with `markRead` on the
   read, so a failed post leaves the mail on the core. It remembers what it
   posted, so mail whose mark was lost is not posted twice.
