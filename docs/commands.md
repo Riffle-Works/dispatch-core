@@ -36,9 +36,10 @@ Commands:
   dispatch-core gate answer             Decide a gate: answer it with one of its choices.
   dispatch-core gate ask                Ask a person to decide something you cannot go on without.
   dispatch-core gate get                Show a gate and its answer, once there is one.
+  dispatch-core gateway grant           Give a gateway's name to one session.
   dispatch-core gateway list            List the gateways here and everyone each speaks for.
-  dispatch-core gateway register        Register the calling session as a gateway and say who it speaks for.
-  dispatch-core gateway remove          Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.
+  dispatch-core gateway register        Say who the calling session's gateway speaks for.
+  dispatch-core gateway remove          Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
   dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
@@ -716,6 +717,22 @@ Inputs:
 Calls `gate.get`. Add --json for the raw result.
 ```
 
+## `dispatch-core gateway grant`
+
+```text
+Usage: dispatch-core gateway grant <gateway> <session>
+
+Give a gateway's name to one session.
+
+Only the session given a name may register who it speaks for (`gateway.register`) and send as `ext:<gateway>/<name>`. The gateway starts speaking for nobody. Giving a name to the session that already holds it changes nothing; a name another session holds is refused until it is taken away (`gateway.remove`).
+
+Inputs:
+  <gateway>        required. The gateway's name, as it stands in `ext:<gateway>/<name>`: lowercase letters, digits, `.`, `_` and `-`.
+  <session>        required. The session that will hold it: its id or address.
+
+Calls `gateway.grant`. Add --json for the raw result.
+```
+
 ## `dispatch-core gateway list`
 
 ```text
@@ -731,9 +748,9 @@ Calls `gateway.list`. Add --json for the raw result.
 ```text
 Usage: dispatch-core gateway register --gateway <string> --names <array>
 
-Register the calling session as a gateway and say who it speaks for.
+Say who the calling session's gateway speaks for.
 
-A gateway is a program holding a session here that speaks for people or agents elsewhere. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session that registered it; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).
+A gateway is a program holding a session here that speaks for people or agents elsewhere. The operator gives its session the gateway's name first (`gateway.grant`); a name not given to the calling session is refused. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session it was given to; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).
 
 Inputs:
   --gateway        required. The gateway's own name, as it stands in `ext:<gateway>/<name>`.
@@ -747,7 +764,7 @@ Calls `gateway.register`. Add --json for the raw result.
 ```text
 Usage: dispatch-core gateway remove <gateway>
 
-Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.
+Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
 
 Inputs:
   <gateway>        required. The gateway to take away, with its names.

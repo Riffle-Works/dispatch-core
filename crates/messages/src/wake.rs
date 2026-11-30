@@ -198,6 +198,19 @@ pub(crate) fn set_policy(
     Ok(())
 }
 
+/// Take off the operator's list every entry for an address that starts
+/// with `prefix` (`ext:discord/`): exact addresses and prefixes ending in
+/// `*` alike. The comparison is of plain characters, so `_` and `%` in a
+/// name match only themselves, and `ext:disc/` is no part of
+/// `ext:discord/`.
+pub(crate) fn forget_senders_under(conn: &Connection, prefix: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "DELETE FROM mail_policy WHERE substr(sender, 1, length(?1)) = ?1",
+        [prefix],
+    )?;
+    Ok(())
+}
+
 /// One delivery waiting, with its message.
 #[derive(Debug, Clone)]
 pub struct Mailed {
