@@ -2,7 +2,7 @@
 
 2026-11-30. Status: **steps 1 to 7 and 9 built** on branch
 `claude/agent-messaging-f819e4`, not merged. **Step 8 is built** in the
-bot's repository and [not yet tried by hand](#step-8-as-built). Step 10 is a
+bot's repository and [tried by hand](#step-8-as-built). Step 10 is a
 program outside this repository; [what step 7 gives it](#what-step-7-gives-steps-8-and-10)
 is below. Not a phase of [the design](../spec.md) yet; it builds on phases 3
 (messages), 6 (keys) and 7 (server).
@@ -333,11 +333,20 @@ Proved by its own tests (a fake core and a fake relay, 18 tests) and by one
 run of its real CLI client against a scratch core built from this branch,
 with a fake relay: a blocking question to `ext:discord/hadi` was posted, the
 answer came back as `answered` from that address with its choice, and a held
-`message.inbox` returned 0.8 s after mail was sent. **Not done:** the step's
-own test, the goal's first sentence by hand against a test server. That
-posts to real people and needs the relay's token; it is the operator's to
-run. The relay script and the `discord-relay` skill are left in place until
-then.
+`message.inbox` returned 0.8 s after mail was sent.
+
+**Tried by hand on 2026-11-30**, against the production bot rather than a
+test server: a blocking question with the choices `yes` and `no` from this
+core's person to `ext:discord/wyat` was posted in `#general`, and the reply
+in Discord came back as its answer from `ext:discord/wyat` with the choice
+`yes`, about two minutes later. The question was sent from the CLI, so an
+agent's `msg_ask` returning with it is shown by the tests (`mail_wait.rs`),
+not by this run. The relay script and the `discord-relay` skill are still in
+the bot's repository.
+
+The bot first had to be redeployed: `railway up` uploads the folder the
+Railway project is linked to, which was a stale checkout without the relay.
+A worktree deploys with `railway up . --path-as-root --service discord-bot`.
 
 ## Follow-ups noticed, not done
 
