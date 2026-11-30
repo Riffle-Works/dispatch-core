@@ -190,13 +190,22 @@ Review of the commits found faults in steps 3, 5 and 6 as they first landed;
 each is fixed in the commit after it and named in that commit's message.
 
 New methods: `message.wait`, `message.wake`, `message.policy`,
-`gateway.register`, `gateway.list`, `gateway.remove`, `session.purpose`. New
+`gateway.grant`, `gateway.register`, `gateway.list`, `gateway.remove`,
+`session.purpose`. New
 optional inputs: `expiresAtMs`, `key` and `as` on `message.send`; `as` on
 `message.reply`; `waitMs` on `message.inbox`. New outputs: delivery state
 `expired`; `origin` and `expiresAtMs` on a message; `urgentRefused` on a
 send's answer; `blocking` on `message.unread`; `purpose` and `tags` on a
 session. New MCP tools: `msg_ask`, `msg_wait`, `msg_wake`, `session_purpose`;
 `agent_list` takes `for`. The released schema is untouched: every change adds.
+
+After review, a gateway's name became the operator's to give: `gateway.grant`
+(operator only) gives a name to one session, and `gateway.register` only sets
+the names of a gateway its caller was given, so no session can claim a name
+and speak as `ext:<gateway>/<name>`. `gateway.remove` also takes the gateway's
+`message.policy` entries (`ext:<gateway>/...`) with it, so the next holder of
+the name wakes nobody on the last one's permission. The methods moved to
+`messages/src/gateway_api.rs`.
 
 The shared line's rules are at version 4, and mail needs 4
 (`home::mail::MAIL_RULES`): on a team where one core is older, mail waits and
@@ -277,6 +286,8 @@ names who must update, as it did when mail first arrived.
 Step 8, the Discord gateway, is a program that:
 
 1. Joins once with `session.join` under a fixed key and keeps the token.
+   The operator gives that session the name once:
+   `dispatch-core gateway grant discord <session>`.
 2. Calls `gateway.register` with `gateway: "discord"` and a name and label
    for each person it speaks for, again whenever that list changes.
 3. Loops on `message.inbox` with `waitMs` and `markRead`. Each item's `to`

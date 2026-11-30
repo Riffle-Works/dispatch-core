@@ -11,8 +11,8 @@ use crate::common::Session;
 use crate::mail_deadline::{call, call_as, refused_as, terminal};
 use crate::mcp::Mcp;
 
-/// A fake gateway: a session joined under a key, holding gateway `test`
-/// for the names `a` and `b`. Its token.
+/// A fake gateway: a session joined under a key and given gateway `test`
+/// by the operator, holding it for the names `a` and `b`. Its token.
 pub fn gateway(session: &Session) -> String {
     let joined = call(
         session,
@@ -20,6 +20,14 @@ pub fn gateway(session: &Session) -> String {
         &json!({ "client": "gateway", "key": "test-gateway" }),
     );
     let token = joined["token"].as_str().unwrap().to_owned();
+    // The operator gives the session the gateway's name; only then may it
+    // say who it speaks for.
+    let granted = call(
+        session,
+        "gateway.grant",
+        &json!({ "gateway": "test", "session": joined["session"]["id"] }),
+    );
+    assert_eq!(granted["names"], json!([]), "{granted}");
     let held = call_as(
         session,
         &token,
@@ -210,4 +218,77 @@ fn what_a_gateway_brings_in_is_plain_fenced_and_listed_for_agents() {
     call(&session, "gateway.remove", &json!({ "gateway": "test" }));
     let listed = call(&session, "gateway.list", &json!({}));
     assert_eq!(listed["gateways"], json!([]));
+}
+
+#[test]
+fn a_gateways_name_is_the_operators_to_give_and_removing_it_forgets_what_it_was_allowed() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let (squatter, squatter_address) = terminal(&session);
+    let names = json!({ "gateway": "discord", "names": [{ "name": "hadi" }] });
+
+    // A session cannot take a name nobody holds, nor give itself one.
+    let why = refused_as(&session, &squatter, "gateway.register", &names);
+    assert!(why.contains("has not been given to this session"), "{why}");
+    assert!(why.contains("gateway grant discord"), "the hint: {why}");
+    let grant = |to: &str| json!({ "gateway": "discord", "session": to });
+    refused_as(
+        &session,
+        &squatter,
+        "gateway.grant",
+        &grant(&squatter_address),
+    );
+    assert_eq!(
+        call(&session, "gateway.list", &json!({}))["gateways"],
+        json!([])
+    );
+
+    // The session the operator gave it to can; giving it again changes
+    // nothing, and giving it to another session while held is refused.
+    let (holder, holder_address) = terminal(&session);
+    call(&session, "gateway.grant", &grant(&holder_address));
+    let held = call_as(&session, &holder, "gateway.register", &names);
+    assert_eq!(held["names"][0]["address"], "ext:discord/hadi", "{held}");
+    let again = call(&session, "gateway.grant", &grant(&holder_address));
+    assert_eq!(again["names"][0]["name"], "hadi", "its names stay: {again}");
+    let out = session.run(&[
+        "call",
+        "gateway.grant",
+        &grant(&squatter_address).to_string(),
+    ]);
+    let why = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        !out.status.success() && why.contains("is held by session"),
+        "{why}"
+    );
+    let why = refused_as(&session, &squatter, "gateway.register", &names);
+    assert!(why.contains("held by another session"), "{why}");
+
+    // Removing it takes its entries off the wake list, and leaves those of
+    // a gateway whose name only starts the same.
+    for sender in [
+        "ext:discord/*",
+        "ext:discord/hadi",
+        "ext:disc/*",
+        "ext:discord-2/hadi",
+    ] {
+        call(
+            &session,
+            "message.policy",
+            &json!({ "sender": sender, "may": "wake" }),
+        );
+    }
+    call(&session, "gateway.remove", &json!({ "gateway": "discord" }));
+    let left = call(&session, "message.policy", &json!({}));
+    assert_eq!(
+        left["senders"],
+        json!([{ "sender": "ext:disc/*", "may": "wake" },
+               { "sender": "ext:discord-2/hadi", "may": "wake" }]),
+    );
+
+    // The name is free again, and still only the operator's to give.
+    let why = refused_as(&session, &squatter, "gateway.register", &names);
+    assert!(why.contains("has not been given to this session"), "{why}");
+    call(&session, "gateway.grant", &grant(&squatter_address));
+    call_as(&session, &squatter, "gateway.register", &names);
 }

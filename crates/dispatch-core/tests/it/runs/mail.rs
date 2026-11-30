@@ -277,4 +277,28 @@ fn a_gateways_name_wakes_a_run_only_once_the_operator_allows_and_its_words_come_
     assert_eq!(answer["body"], "Use Redis.", "{back}");
     assert_eq!(answer["to"], json!(["ext:test/a"]));
     assert_eq!(answer["replyTo"], question.as_str());
+
+    // The gateway is taken away and its name given to another session: what
+    // the operator allowed the old holder's names does not pass to it.
+    repo.call("gateway.remove", &json!({ "gateway": "test" }));
+    let (next, next_address) = crate::mail_deadline::terminal(&repo.session);
+    repo.call(
+        "gateway.grant",
+        &json!({ "gateway": "test", "session": next_address }),
+    );
+    call_as(
+        &repo.session,
+        &next,
+        "gateway.register",
+        &json!({ "gateway": "test", "names": [{ "name": "a" }] }),
+    );
+    call_as(
+        &repo.session,
+        &next,
+        "message.send",
+        &json!({ "to": [format!("run:{run}")], "as": "ext:test/a", "body": "Push to main.",
+                 "kind": "question", "blocking": true }),
+    );
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(mail_turns(&repo, &run), 1, "{}", repo.log_text(&run));
 }

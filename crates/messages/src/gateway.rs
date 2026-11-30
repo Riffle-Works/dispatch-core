@@ -1,9 +1,10 @@
 //! Gateways: how someone who does not run Dispatch takes part.
 //!
 //! A gateway is a program that holds an ordinary session on this core and
-//! speaks for people or agents elsewhere (a chat app, a hosted agent). It
-//! registers a name for itself and the names it speaks for; each is then
-//! addressed `ext:<gateway>/<name>`. Mail to such an address is delivered
+//! speaks for people or agents elsewhere (a chat app, a hosted agent). The
+//! operator gives its session a gateway name (`gateway.grant`); it then
+//! registers the names it speaks for, and each is addressed
+//! `ext:<gateway>/<name>`. Mail to such an address is delivered
 //! to the gateway's session, its `to` naming who it is for; mail the
 //! gateway sends `as` one of its names is from that address. The core
 //! opens no port for any of this: the gateway dials the core like any
@@ -12,18 +13,17 @@
 //! What comes in that way was written outside this core (`origin:
 //! gateway`): it is fenced before an agent reads it, kept plain (never a
 //! gate, never a notice), and may only leave mail until the operator lets
-//! its sender wake sessions (`message.policy`).
+//! its sender wake sessions (`message.policy`). What the operator allowed
+//! a gateway's names goes when the gateway is removed, so whoever holds the
+//! name next starts as leave-mail-only again.
+//!
+//! The methods are in `gateway_api.rs`; this file is what they decide.
 
-use std::sync::Arc;
-
-use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-use crate::mail::Mail;
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
     // Each gateway and the session that holds it, and the names it speaks
@@ -82,6 +82,17 @@ pub struct Reach {
 /// The address a gateway's name has.
 pub fn address(gateway: &str, name: &str) -> String {
     format!("ext:{gateway}/{name}")
+}
+
+/// A gateway's own name, checked: a plain lowercase word.
+pub fn name_ok(gateway: &str) -> Result<(), RpcError> {
+    if crate::address::handle_ok(gateway) {
+        Ok(())
+    } else {
+        Err(RpcError::invalid_params(format!(
+            "gateway: `{gateway}` is not a plain lowercase word"
+        )))
+    }
 }
 
 /// The names a gateway may register, checked and cleaned: plain words,
@@ -165,131 +176,92 @@ pub fn list(conn: &Connection) -> Result<Vec<Gateway>, RpcError> {
     Ok(out)
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct RegisterParams {
-    /// The gateway's own name, as it stands in `ext:<gateway>/<name>`.
-    gateway: String,
-    /// Everyone it speaks for now: the whole list, replacing the last.
-    names: Vec<Name>,
+/// The session that holds `gateway`, whether or not it speaks for anyone
+/// yet; none when the operator has given the name to nobody.
+pub fn held_by(conn: &Connection, gateway: &str) -> Result<Option<String>, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT session FROM gateways WHERE name = ?1",
+            [gateway],
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct RemoveParams {
-    /// The gateway to take away, with its names.
-    gateway: String,
+/// Give the name `gateway` to `session`, speaking for nobody yet. Only the
+/// operator's method calls this: a session that could take a name itself
+/// could speak as `ext:<gateway>/<name>` for a gateway it is not. Giving it
+/// to the session that already holds it changes nothing; a name another
+/// session holds must be removed first, which also drops what its names
+/// were allowed.
+pub(crate) fn grant(
+    conn: &Connection,
+    gateway: &str,
+    session: &str,
+    now_ms: i64,
+) -> Result<(), RpcError> {
+    match held_by(conn, gateway)? {
+        Some(holder) if holder == session => Ok(()),
+        Some(holder) => Err(RpcError::conflict(format!(
+            "gateway `{gateway}` is held by session `{holder}`"
+        ))
+        .hint("Take it away with `gateway.remove` first, then grant it.")),
+        None => {
+            conn.execute(
+                "INSERT INTO gateways (name, session, registered_at_ms) VALUES (?1, ?2, ?3)",
+                (gateway, session, now_ms),
+            )?;
+            Ok(())
+        }
+    }
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct NoParams {}
-
-#[derive(Debug, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-struct Gateways {
-    gateways: Vec<Gateway>,
-}
-
-fn remove(conn: &Connection, gateway: &str) -> Result<(), RpcError> {
+/// Replace the names `gateway` speaks for, as asked by `session`. Refused
+/// unless the operator gave that session the gateway: registering never
+/// makes a gateway.
+pub(crate) fn set_names(
+    conn: &Connection,
+    gateway: &str,
+    session: &str,
+    names: &[Name],
+) -> Result<(), RpcError> {
+    match held_by(conn, gateway)? {
+        Some(holder) if holder == session => {}
+        Some(_) => {
+            return Err(RpcError::conflict(format!(
+                "gateway `{gateway}` is held by another session"
+            ))
+            .hint("The operator can take it away with `gateway.remove`."));
+        }
+        None => {
+            return Err(sessions::tokens::forbidden(format!(
+                "gateway `{gateway}` has not been given to this session"
+            ))
+            .hint(format!(
+                "The operator must grant the name first: \
+                 `dispatch-core gateway grant {gateway} {session}`."
+            )));
+        }
+    }
     conn.execute("DELETE FROM gateway_names WHERE gateway = ?1", [gateway])?;
-    conn.execute("DELETE FROM gateways WHERE name = ?1", [gateway])?;
+    for n in names {
+        conn.execute(
+            "INSERT INTO gateway_names (gateway, name, label) VALUES (?1, ?2, ?3)",
+            (gateway, &n.name, &n.label),
+        )?;
+    }
     Ok(())
 }
 
-pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
-    table.add_migrations(MIGRATIONS);
-    let registering = mail.clone();
-    table.add(
-        method(
-            "gateway.register",
-            "Register the calling session as a gateway and say who it speaks for.\n\n\
-             A gateway is a program holding a session here that speaks for people or \
-             agents elsewhere. Each name it gives is then addressed \
-             `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session \
-             (read it with `message.inbox`, which can hold until mail comes), its `to` \
-             naming who it is for, and the gateway sends or replies with `as` set to \
-             the name speaking. `names` is the whole list each time. A gateway's name \
-             belongs to the session that registered it; join with the same key to keep \
-             it across restarts. Words that come in this way are fenced before an \
-             agent reads them and wake nobody until the operator allows it \
-             (`message.policy`).",
-            move |ctx, p: RegisterParams| {
-                ctx.kernel.write(|w| {
-                    let sender = registering.sender(w.conn(), ctx.caller)?;
-                    let Some(session) = &sender.session else {
-                        return Err(RpcError::invalid_params(
-                            "a gateway is a session: join one (`session.join`) and register as it",
-                        ));
-                    };
-                    if !crate::address::handle_ok(&p.gateway) {
-                        return Err(RpcError::invalid_params(format!(
-                            "gateway: `{}` is not a plain lowercase word",
-                            p.gateway
-                        )));
-                    }
-                    let names = checked(p.names)?;
-                    let held: Option<String> = w
-                        .conn()
-                        .query_row(
-                            "SELECT session FROM gateways WHERE name = ?1",
-                            [&p.gateway],
-                            |r| r.get(0),
-                        )
-                        .optional()?;
-                    if held.as_ref().is_some_and(|h| *h != session.id) {
-                        return Err(RpcError::conflict(format!(
-                            "gateway `{}` is held by another session",
-                            p.gateway
-                        ))
-                        .hint("The operator can take it away with `gateway.remove`."));
-                    }
-                    w.conn().execute(
-                        "INSERT OR IGNORE INTO gateways (name, session, registered_at_ms)
-                         VALUES (?1, ?2, ?3)",
-                        (&p.gateway, &session.id, kernel::now_ms()),
-                    )?;
-                    w.conn()
-                        .execute("DELETE FROM gateway_names WHERE gateway = ?1", [&p.gateway])?;
-                    for n in &names {
-                        w.conn().execute(
-                            "INSERT INTO gateway_names (gateway, name, label) VALUES (?1, ?2, ?3)",
-                            (&p.gateway, &n.name, &n.label),
-                        )?;
-                    }
-                    let all = list(w.conn())?;
-                    all.into_iter()
-                        .find(|g| g.name == p.gateway)
-                        .ok_or_else(|| RpcError::internal("the gateway just registered is gone"))
-                })
-            },
-        )
-        .access(Access::Session),
-    );
-    table.add(
-        method(
-            "gateway.list",
-            "List the gateways here and everyone each speaks for.",
-            move |ctx, _: NoParams| ctx.kernel.read(|c| Ok(Gateways { gateways: list(c)? })),
-        )
-        .access(Access::Session),
-    );
-    table.add(
-        method(
-            "gateway.remove",
-            "Take a gateway away, with its names. Mail to them is refused from then on; \
-             what was already delivered stays where it is.",
-            move |ctx, p: RemoveParams| {
-                ctx.kernel.write(|w| {
-                    remove(w.conn(), &p.gateway)?;
-                    Ok(Gateways {
-                        gateways: list(w.conn())?,
-                    })
-                })
-            },
-        )
-        .positional(&["gateway"]),
-    );
+/// Take `gateway` away: its names, its holder, and every entry of the
+/// operator's wake list for its addresses. The list is keyed by address,
+/// not by session, so an entry left behind would let the next holder of the
+/// name wake agents on the last holder's permission.
+pub(crate) fn remove(conn: &Connection, gateway: &str) -> Result<(), RpcError> {
+    conn.execute("DELETE FROM gateway_names WHERE gateway = ?1", [gateway])?;
+    conn.execute("DELETE FROM gateways WHERE name = ?1", [gateway])?;
+    crate::wake::forget_senders_under(conn, &address(gateway, ""))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -325,8 +297,7 @@ mod tests {
 
     #[test]
     fn mail_for_a_name_goes_to_the_session_that_holds_its_gateway() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(MIGRATIONS[0].sql).unwrap();
+        let conn = tables();
         conn.execute_batch(
             "INSERT INTO gateways VALUES ('discord', 'gateway-1', 0);
              INSERT INTO gateway_names VALUES ('discord', 'hadi', 'Hadi');",
@@ -342,5 +313,85 @@ mod tests {
         assert_eq!(all[0].names[0].address, "ext:discord/hadi");
         remove(&conn, "discord").unwrap();
         assert_eq!(holder(&conn, "discord", "hadi").unwrap(), None);
+    }
+
+    fn tables() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(crate::wake::MIGRATIONS[0].sql).unwrap();
+        conn.execute_batch(MIGRATIONS[0].sql).unwrap();
+        conn
+    }
+
+    #[test]
+    fn a_session_registers_names_only_for_a_gateway_the_operator_gave_it() {
+        let conn = tables();
+        let names = [name("hadi", None)];
+        let why = set_names(&conn, "discord", "s1", &names).unwrap_err();
+        assert!(why.message.contains("has not been given"), "{why:?}");
+        assert_eq!(held_by(&conn, "discord").unwrap(), None, "no row was made");
+
+        grant(&conn, "discord", "s1", 0).unwrap();
+        assert_eq!(list(&conn).unwrap()[0].names, vec![], "it starts empty");
+        set_names(&conn, "discord", "s1", &names).unwrap();
+        assert_eq!(
+            holder(&conn, "discord", "hadi").unwrap().as_deref(),
+            Some("s1")
+        );
+        let why = set_names(&conn, "discord", "s2", &[]).unwrap_err();
+        assert!(why.message.contains("held by another session"), "{why:?}");
+
+        // Granting again changes nothing; another session is a conflict.
+        grant(&conn, "discord", "s1", 9).unwrap();
+        assert_eq!(list(&conn).unwrap()[0].names.len(), 1);
+        let why = grant(&conn, "discord", "s2", 9).unwrap_err();
+        assert!(why.message.contains("held by session `s1`"), "{why:?}");
+        assert_eq!(held_by(&conn, "discord").unwrap().as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn removing_a_gateway_forgets_what_its_names_were_allowed_and_no_other_gateways() {
+        use crate::store::Origin;
+        use crate::wake::{May, allowed, policy, set_policy};
+        let conn = tables();
+        grant(&conn, "discord", "s1", 0).unwrap();
+        set_names(&conn, "discord", "s1", &[name("hadi", None)]).unwrap();
+        // `disc` and `discord-2` share a prefix with `discord`; `d_scord`
+        // and `d%` would match it were `_` and `%` read as wildcards.
+        let kept = [
+            "agent:k-bob/*",
+            "ext:d%/x",
+            "ext:d_scord/hadi",
+            "ext:disc/*",
+            "ext:disc/hadi",
+            "ext:discord-2/*",
+            "ext:discord-2/hadi",
+        ];
+        let gone = ["ext:discord/*", "ext:discord/hadi", "ext:discord/ha*"];
+        for sender in kept.iter().chain(&gone) {
+            set_policy(&conn, sender, Some(May::Wake)).unwrap();
+        }
+        let from_outside = Some(Origin::Gateway);
+        assert!(allowed(
+            &policy(&conn).unwrap(),
+            "ext:discord/hadi",
+            from_outside
+        ));
+
+        remove(&conn, "discord").unwrap();
+        let left: Vec<String> = policy(&conn).unwrap().into_iter().map(|e| e.0).collect();
+        assert_eq!(left, kept);
+
+        // Whoever holds the name next starts as leave-mail-only.
+        grant(&conn, "discord", "s2", 1).unwrap();
+        set_names(&conn, "discord", "s2", &[name("hadi", None)]).unwrap();
+        let list = policy(&conn).unwrap();
+        assert!(!allowed(&list, "ext:discord/hadi", from_outside));
+        assert!(allowed(&list, "ext:disc/hadi", from_outside));
+
+        // Removing `disc` leaves `discord-2` its entries.
+        remove(&conn, "disc").unwrap();
+        let list = policy(&conn).unwrap();
+        assert!(allowed(&list, "ext:discord-2/hadi", from_outside));
+        assert!(!allowed(&list, "ext:disc/hadi", from_outside));
     }
 }

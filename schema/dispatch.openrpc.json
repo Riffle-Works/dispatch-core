@@ -6559,6 +6559,80 @@
       }
     },
     {
+      "name": "gateway.grant",
+      "summary": "Give a gateway's name to one session.",
+      "description": "Give a gateway's name to one session.\n\nOnly the session given a name may register who it speaks for (`gateway.register`) and send as `ext:<gateway>/<name>`. The gateway starts speaking for nobody. Giving a name to the session that already holds it changes nothing; a name another session holds is refused until it is taken away (`gateway.remove`).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "gateway",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gateway's name, as it stands in `ext:<gateway>/<name>`: lowercase\nletters, digits, `.`, `_` and `-`."
+          }
+        },
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The session that will hold it: its id or address."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that holds it: mail for its names is delivered there."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "One address a gateway makes reachable.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:<gateway>/<name>`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The gateway's own words about who this is: theirs, not checked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "address",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "name",
+            "session",
+            "names"
+          ],
+          "description": "A gateway as `gateway.list` shows it.",
+          "title": "Gateway"
+        }
+      }
+    },
+    {
       "name": "gateway.list",
       "summary": "List the gateways here and everyone each speaks for.",
       "description": "List the gateways here and everyone each speaks for.",
@@ -6628,8 +6702,8 @@
     },
     {
       "name": "gateway.register",
-      "summary": "Register the calling session as a gateway and say who it speaks for.",
-      "description": "Register the calling session as a gateway and say who it speaks for.\n\nA gateway is a program holding a session here that speaks for people or agents elsewhere. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session that registered it; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).",
+      "summary": "Say who the calling session's gateway speaks for.",
+      "description": "Say who the calling session's gateway speaks for.\n\nA gateway is a program holding a session here that speaks for people or agents elsewhere. The operator gives its session the gateway's name first (`gateway.grant`); a name not given to the calling session is refused. Each name it gives is then addressed `ext:<gateway>/<name>`: mail to it is delivered to the gateway's session (read it with `message.inbox`, which can hold until mail comes), its `to` naming who it is for, and the gateway sends or replies with `as` set to the name speaking. `names` is the whole list each time. A gateway's name belongs to the session it was given to; join with the same key to keep it across restarts. Words that come in this way are fenced before an agent reads them and wake nobody until the operator allows it (`message.policy`).",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -6723,8 +6797,8 @@
     },
     {
       "name": "gateway.remove",
-      "summary": "Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.",
-      "description": "Take a gateway away, with its names. Mail to them is refused from then on; what was already delivered stays where it is.",
+      "summary": "Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.",
+      "description": "Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -13251,7 +13325,7 @@
     {
       "name": "message.policy",
       "summary": "Say who may wake this core's sessions, or read the list.",
-      "description": "Say who may wake this core's sessions, or read the list.\n\nA sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it.",
+      "description": "Say who may wake this core's sessions, or read the list.\n\nA sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it. A prefix for gateway senders names one gateway (`ext:<gateway>/*`); its entries go when the gateway is removed.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
