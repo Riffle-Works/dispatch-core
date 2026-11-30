@@ -1390,7 +1390,7 @@ Usage: dispatch-core message policy [--sender <string>] [--may <string>] [--remo
 
 Say who may wake this core's sessions, or read the list.
 
-A sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it.
+A sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it. A prefix for gateway senders names one gateway (`ext:<gateway>/*`); its entries go when the gateway is removed.
 
 Inputs:
   --sender         optional. A sender's address, or a prefix ending in `*` (`ext:discord/*`, `agent:<device>/*`). Leave out to read the list.

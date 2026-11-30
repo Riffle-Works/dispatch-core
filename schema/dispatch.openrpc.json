@@ -13325,7 +13325,7 @@
     {
       "name": "message.policy",
       "summary": "Say who may wake this core's sessions, or read the list.",
-      "description": "Say who may wake this core's sessions, or read the list.\n\nA sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it.",
+      "description": "Say who may wake this core's sessions, or read the list.\n\nA sender on the list as `wake` may start a turn of a session whose own setting agrees (`message.wake`); one listed as `mail` may only leave mail. A sender no entry names may wake when it is one of this core's own sessions or a teammate's, and may only leave mail when a gateway speaks for it. A prefix for gateway senders names one gateway (`ext:<gateway>/*`); its entries go when the gateway is removed.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [

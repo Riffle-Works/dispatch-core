@@ -83,6 +83,30 @@ fn entry_ok(sender: &str) -> Result<(), RpcError> {
     }
 }
 
+/// Refuse a prefix that takes in more than one gateway (`ext:*`,
+/// `ext:disc*`). Removing a gateway takes its entries off the list, which
+/// only works when every `ext:` prefix names one whole gateway
+/// (`ext:discord/*`): a wider one would outlive the gateway and let the
+/// next holder of a matching name wake agents on old permission. Only
+/// adding is refused, so a wide entry already on the list can be removed.
+fn one_gateway(sender: &str) -> Result<(), RpcError> {
+    let Some(prefix) = sender.strip_suffix('*') else {
+        return Ok(());
+    };
+    let names_gateway = prefix.strip_prefix("ext:").is_none_or(|rest| {
+        rest.split_once('/')
+            .is_some_and(|(gateway, _)| !gateway.is_empty())
+    });
+    if names_gateway {
+        Ok(())
+    } else {
+        Err(
+            RpcError::invalid_params(format!("sender: `{sender}` takes in more than one gateway"))
+                .hint("Name one gateway: `ext:<gateway>/*`."),
+        )
+    }
+}
+
 pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
     let wake_of = mail.clone();
     table.add(
@@ -133,14 +157,19 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
          A sender on the list as `wake` may start a turn of a session whose own \
          setting agrees (`message.wake`); one listed as `mail` may only leave mail. \
          A sender no entry names may wake when it is one of this core's own sessions \
-         or a teammate's, and may only leave mail when a gateway speaks for it.",
+         or a teammate's, and may only leave mail when a gateway speaks for it. \
+         A prefix for gateway senders names one gateway (`ext:<gateway>/*`); its \
+         entries go when the gateway is removed.",
         move |ctx, p: PolicyParams| {
             ctx.kernel.write(|w| {
                 if let Some(sender) = &p.sender {
                     entry_ok(sender)?;
                     match (p.may, p.remove) {
                         (_, true) => wake::set_policy(w.conn(), sender, None)?,
-                        (Some(may), false) => wake::set_policy(w.conn(), sender, Some(may))?,
+                        (Some(may), false) => {
+                            one_gateway(sender)?;
+                            wake::set_policy(w.conn(), sender, Some(may))?;
+                        }
                         (None, false) => {
                             return Err(RpcError::invalid_params(
                                 "may: say `wake` or `mail` for the sender, or `remove` it",
@@ -175,6 +204,22 @@ mod tests {
         }
         for bad in ["", "*", "hadi", "ext:dis cord/*", "ext:discord/\n"] {
             assert!(entry_ok(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_gateway_prefix_names_one_whole_gateway() {
+        for ok in [
+            "ext:discord/*",
+            "ext:discord/ha*",
+            "ext:discord/hadi",
+            "agent:*",
+            "agent:Ab-c_9/*",
+        ] {
+            assert!(one_gateway(ok).is_ok(), "{ok}");
+        }
+        for wide in ["ext:*", "ext:disc*", "ext:discord*", "ext:/*"] {
+            assert!(one_gateway(wide).is_err(), "{wide}");
         }
     }
 }
