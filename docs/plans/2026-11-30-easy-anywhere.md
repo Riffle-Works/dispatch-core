@@ -66,6 +66,49 @@ as built".
 | 6   | Windows           | `platform/windows.rs`, terminals on ConPTY, CI on `windows-latest`           | CI's Windows job runs the workspace tests                                               |
 | 7   | Hosted bots       | Not built; see below                                                         |                                                                                         |
 
+## Steps 5 and 6, as built
+
+Branch `claude/easy-anywhere-platform`.
+
+- **`dispatch-core update [--check]`** is a CLI command beside `server login`,
+  not an API method: it replaces the file the core runs from. It reads the
+  GitHub release list (or `DISPATCH_UPDATE_URL`), takes the newest finished
+  `v*` release, downloads `dispatch-core-<tag>-<target>.tar.gz` (`.zip` on
+  Windows; the target is recorded at build time by `build.rs`), checks it
+  against `<archive>.sha256`, unpacks it with `tar` beside the program and
+  renames it into place (`platform::replace_executable`; on Windows the
+  running file is first renamed to `.old`). If a core ran, the new program
+  runs `core restart`. A program inside an `.app` bundle refuses. The
+  deciding code is `update/decide.rs`; `tests/it/update.rs` runs it against a
+  `file://` release built on disk, including a restart whose terminals live.
+- **`install.sh` and `install.ps1`** at the repository root, with
+  `DISPATCH_INSTALL_TARBALL` and `DISPATCH_INSTALL_BIN` for tests;
+  `tests/it/install.rs` runs whichever fits the build's target. Only
+  `cargo test` runs them, so CI runs them where it runs `it`.
+- **Windows** is `platform/windows.rs` in `dispatch-core` and a `platform/`
+  folder in `terminals`, which is now public: the crates below
+  `dispatch-core` (runner, the integration tests) use its local transport,
+  `symlink`, `is_private`, `alive` and `kill_now` instead of naming an OS.
+  Every local listener is still reached by a path: on Windows a marker file
+  at the path, and a named pipe whose name is the SHA-256 of the path, with
+  a DACL for the owner and SYSTEM only. Blocking pipe streams are tokio's
+  pipes driven by one background runtime. The core detaches with
+  `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`; Hup, Term and Kill are
+  `taskkill /T /F`; Int is typed into the terminal as Ctrl-C. Private files
+  are plain files in the user's profile, private by its inherited ACL.
+  `attach` puts the console in raw VT mode.
+- **What is proven where.** On macOS: everything, by `just check`. For
+  Windows: `cargo clippy --workspace --all-targets` for
+  `x86_64-pc-windows-msvc` passes on macOS, with the C parts of `ring` and
+  SQLite stubbed (type-checked, never linked or run). CI's new
+  `windows-latest` job is the first to build, link and run it: the unit
+  tests and the `lifecycle`, `install` and `update` integration tests. Most
+  other integration tests start `/bin/sh`, `sleep` or `kill`, and stay
+  Unix-only until they are rewritten.
+- **Releases** build `x86_64-pc-windows-msvc` as a `.zip`.
+  `aarch64-pc-windows-msvc` is in the matrix on `windows-11-arm` but allowed
+  to fail, since whether `ring` builds there is unknown.
+
 ## Step 7, not built
 
 A bot hosted elsewhere reaching a core through the team server would carry
