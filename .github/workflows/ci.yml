@@ -89,10 +89,15 @@ jobs:
 
   # Windows builds everything and runs the unit tests, plus the integration
   # tests that do not lean on a Unix shell (most start `/bin/sh`, `sleep` or
-  # `kill` in terminals, and are Unix-only for now).
+  # `kill` in terminals, and are Unix-only for now). Windows minutes bill at
+  # twice Linux, so it runs when macOS does: after Linux passes, and only for
+  # a change that can behave differently on another system.
   windows:
     name: build and test (windows-latest)
+    needs: check-linux
+    if: needs.check-linux.outputs.macos == 'true'
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup show active-toolchain || rustup toolchain install
