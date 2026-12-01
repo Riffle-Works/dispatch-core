@@ -135,6 +135,9 @@ impl Mail {
                 let sender = self.sender(w.conn(), ctx.caller)?;
                 let recipient = Mail::recipient(&sender, p.recipient.as_deref())?;
                 let states = p.state.clone().unwrap_or_else(|| UNREAD.to_vec());
+                if let Some(session) = &sender.session {
+                    crate::gateway_health::read_by(w.conn(), &session.id, kernel::now_ms())?;
+                }
                 let found = store::inbox(w.conn(), &recipient, &states, p.limit.unwrap_or(50))?;
                 if p.mark_read {
                     for d in &found {

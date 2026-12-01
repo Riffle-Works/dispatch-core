@@ -66,6 +66,9 @@ pub struct Gateway {
     /// The session that holds it: mail for its names is delivered there.
     pub session: String,
     pub names: Vec<Reach>,
+    /// Its health as the core saw it.
+    #[serde(flatten)]
+    pub seen: crate::gateway_health::Seen,
 }
 
 /// One address a gateway makes reachable.
@@ -171,6 +174,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Gateway>, RpcError> {
             name,
             session,
             names,
+            seen: crate::gateway_health::Seen::default(),
         });
     }
     Ok(out)

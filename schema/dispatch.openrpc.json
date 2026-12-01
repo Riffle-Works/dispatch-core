@@ -6620,12 +6620,117 @@
                   "name"
                 ]
               }
+            },
+            "health": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "ok",
+                  "description": "Its session is there and reads its mail."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "Given and registered, but it has not read its mail yet."
+                },
+                {
+                  "type": "string",
+                  "const": "connecting",
+                  "description": "It said it is connecting to the far side."
+                },
+                {
+                  "type": "string",
+                  "const": "trouble",
+                  "description": "It said the far side refused it or cannot be reached."
+                },
+                {
+                  "type": "string",
+                  "const": "quiet",
+                  "description": "It has not read its mail for a while, or the core stopped hearing\nfrom its session."
+                },
+                {
+                  "type": "string",
+                  "const": "away",
+                  "description": "Its session ended: mail for its names waits until it joins again."
+                }
+              ],
+              "description": "One word for a gateway's health."
+            },
+            "holderState": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "Where the session holding it is, when it has said or the core saw."
+            },
+            "lastReadMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When it last read its mail."
+            },
+            "report": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "connected",
+                      "description": "Connected and carrying mail."
+                    },
+                    {
+                      "type": "string",
+                      "const": "connecting",
+                      "description": "Trying to connect, or connecting again."
+                    },
+                    {
+                      "type": "string",
+                      "const": "trouble",
+                      "description": "The far side refused it or cannot be reached."
+                    }
+                  ],
+                  "description": "What a gateway says of the far side it connects to."
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its own words: theirs, not checked."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "state",
+                "atMs"
+              ],
+              "description": "What it last said of the far side (`gateway.report`)."
             }
           },
           "required": [
             "name",
             "session",
-            "names"
+            "names",
+            "health"
           ],
           "description": "A gateway as `gateway.list` shows it.",
           "title": "Gateway"
@@ -6683,12 +6788,117 @@
                         "name"
                       ]
                     }
+                  },
+                  "health": {
+                    "description": "One word for a gateway's health.",
+                    "oneOf": [
+                      {
+                        "description": "Its session is there and reads its mail.",
+                        "type": "string",
+                        "const": "ok"
+                      },
+                      {
+                        "description": "Given and registered, but it has not read its mail yet.",
+                        "type": "string",
+                        "const": "waiting"
+                      },
+                      {
+                        "description": "It said it is connecting to the far side.",
+                        "type": "string",
+                        "const": "connecting"
+                      },
+                      {
+                        "description": "It said the far side refused it or cannot be reached.",
+                        "type": "string",
+                        "const": "trouble"
+                      },
+                      {
+                        "description": "It has not read its mail for a while, or the core stopped hearing\nfrom its session.",
+                        "type": "string",
+                        "const": "quiet"
+                      },
+                      {
+                        "description": "Its session ended: mail for its names waits until it joins again.",
+                        "type": "string",
+                        "const": "away"
+                      }
+                    ]
+                  },
+                  "holderState": {
+                    "description": "Where the session holding it is, when it has said or the core saw.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "working",
+                      "blocked",
+                      "done",
+                      "idle",
+                      "error",
+                      "stalled",
+                      "ended",
+                      null
+                    ]
+                  },
+                  "lastReadMs": {
+                    "description": "When it last read its mail.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "report": {
+                    "description": "What it last said of the far side (`gateway.report`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "What a gateway says of the far side it connects to.",
+                        "oneOf": [
+                          {
+                            "description": "Connected and carrying mail.",
+                            "type": "string",
+                            "const": "connected"
+                          },
+                          {
+                            "description": "Trying to connect, or connecting again.",
+                            "type": "string",
+                            "const": "connecting"
+                          },
+                          {
+                            "description": "The far side refused it or cannot be reached.",
+                            "type": "string",
+                            "const": "trouble"
+                          }
+                        ]
+                      },
+                      "detail": {
+                        "description": "Its own words: theirs, not checked.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "atMs"
+                    ]
                   }
                 },
                 "required": [
                   "name",
                   "session",
-                  "names"
+                  "names",
+                  "health"
                 ]
               }
             }
@@ -6783,12 +6993,117 @@
                   "name"
                 ]
               }
+            },
+            "health": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "ok",
+                  "description": "Its session is there and reads its mail."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "Given and registered, but it has not read its mail yet."
+                },
+                {
+                  "type": "string",
+                  "const": "connecting",
+                  "description": "It said it is connecting to the far side."
+                },
+                {
+                  "type": "string",
+                  "const": "trouble",
+                  "description": "It said the far side refused it or cannot be reached."
+                },
+                {
+                  "type": "string",
+                  "const": "quiet",
+                  "description": "It has not read its mail for a while, or the core stopped hearing\nfrom its session."
+                },
+                {
+                  "type": "string",
+                  "const": "away",
+                  "description": "Its session ended: mail for its names waits until it joins again."
+                }
+              ],
+              "description": "One word for a gateway's health."
+            },
+            "holderState": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "Where the session holding it is, when it has said or the core saw."
+            },
+            "lastReadMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When it last read its mail."
+            },
+            "report": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "connected",
+                      "description": "Connected and carrying mail."
+                    },
+                    {
+                      "type": "string",
+                      "const": "connecting",
+                      "description": "Trying to connect, or connecting again."
+                    },
+                    {
+                      "type": "string",
+                      "const": "trouble",
+                      "description": "The far side refused it or cannot be reached."
+                    }
+                  ],
+                  "description": "What a gateway says of the far side it connects to."
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its own words: theirs, not checked."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "state",
+                "atMs"
+              ],
+              "description": "What it last said of the far side (`gateway.report`)."
             }
           },
           "required": [
             "name",
             "session",
-            "names"
+            "names",
+            "health"
           ],
           "description": "A gateway as `gateway.list` shows it.",
           "title": "Gateway"
@@ -6855,12 +7170,117 @@
                         "name"
                       ]
                     }
+                  },
+                  "health": {
+                    "description": "One word for a gateway's health.",
+                    "oneOf": [
+                      {
+                        "description": "Its session is there and reads its mail.",
+                        "type": "string",
+                        "const": "ok"
+                      },
+                      {
+                        "description": "Given and registered, but it has not read its mail yet.",
+                        "type": "string",
+                        "const": "waiting"
+                      },
+                      {
+                        "description": "It said it is connecting to the far side.",
+                        "type": "string",
+                        "const": "connecting"
+                      },
+                      {
+                        "description": "It said the far side refused it or cannot be reached.",
+                        "type": "string",
+                        "const": "trouble"
+                      },
+                      {
+                        "description": "It has not read its mail for a while, or the core stopped hearing\nfrom its session.",
+                        "type": "string",
+                        "const": "quiet"
+                      },
+                      {
+                        "description": "Its session ended: mail for its names waits until it joins again.",
+                        "type": "string",
+                        "const": "away"
+                      }
+                    ]
+                  },
+                  "holderState": {
+                    "description": "Where the session holding it is, when it has said or the core saw.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "working",
+                      "blocked",
+                      "done",
+                      "idle",
+                      "error",
+                      "stalled",
+                      "ended",
+                      null
+                    ]
+                  },
+                  "lastReadMs": {
+                    "description": "When it last read its mail.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "report": {
+                    "description": "What it last said of the far side (`gateway.report`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "state": {
+                        "description": "What a gateway says of the far side it connects to.",
+                        "oneOf": [
+                          {
+                            "description": "Connected and carrying mail.",
+                            "type": "string",
+                            "const": "connected"
+                          },
+                          {
+                            "description": "Trying to connect, or connecting again.",
+                            "type": "string",
+                            "const": "connecting"
+                          },
+                          {
+                            "description": "The far side refused it or cannot be reached.",
+                            "type": "string",
+                            "const": "trouble"
+                          }
+                        ]
+                      },
+                      "detail": {
+                        "description": "Its own words: theirs, not checked.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "atMs"
+                    ]
                   }
                 },
                 "required": [
                   "name",
                   "session",
-                  "names"
+                  "names",
+                  "health"
                 ]
               }
             }
@@ -6869,6 +7289,212 @@
             "gateways"
           ],
           "title": "Gateways"
+        }
+      }
+    },
+    {
+      "name": "gateway.report",
+      "summary": "Say how a gateway you hold stands with the far side it connects to.",
+      "description": "Say how a gateway you hold stands with the far side it connects to.\n\n`connected`, `connecting` or `trouble`, with one line on why. `gateway.list` shows it, with when the gateway last read its mail, so a gateway that lost its connection is seen where people look.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "gateway",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The gateway it holds."
+          }
+        },
+        {
+          "name": "state",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "connected",
+                "description": "Connected and carrying mail."
+              },
+              {
+                "type": "string",
+                "const": "connecting",
+                "description": "Trying to connect, or connecting again."
+              },
+              {
+                "type": "string",
+                "const": "trouble",
+                "description": "The far side refused it or cannot be reached."
+              }
+            ],
+            "description": "Where it stands with the far side it connects to."
+          }
+        },
+        {
+          "name": "detail",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line on why, in the gateway's words."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "session": {
+              "type": "string",
+              "description": "The session that holds it: mail for its names is delivered there."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "One address a gateway makes reachable.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:<gateway>/<name>`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "The gateway's own words about who this is: theirs, not checked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "address",
+                  "name"
+                ]
+              }
+            },
+            "health": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "ok",
+                  "description": "Its session is there and reads its mail."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "Given and registered, but it has not read its mail yet."
+                },
+                {
+                  "type": "string",
+                  "const": "connecting",
+                  "description": "It said it is connecting to the far side."
+                },
+                {
+                  "type": "string",
+                  "const": "trouble",
+                  "description": "It said the far side refused it or cannot be reached."
+                },
+                {
+                  "type": "string",
+                  "const": "quiet",
+                  "description": "It has not read its mail for a while, or the core stopped hearing\nfrom its session."
+                },
+                {
+                  "type": "string",
+                  "const": "away",
+                  "description": "Its session ended: mail for its names waits until it joins again."
+                }
+              ],
+              "description": "One word for a gateway's health."
+            },
+            "holderState": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "working",
+                "blocked",
+                "done",
+                "idle",
+                "error",
+                "stalled",
+                "ended",
+                null
+              ],
+              "description": "Where the session holding it is, when it has said or the core saw."
+            },
+            "lastReadMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When it last read its mail."
+            },
+            "report": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "connected",
+                      "description": "Connected and carrying mail."
+                    },
+                    {
+                      "type": "string",
+                      "const": "connecting",
+                      "description": "Trying to connect, or connecting again."
+                    },
+                    {
+                      "type": "string",
+                      "const": "trouble",
+                      "description": "The far side refused it or cannot be reached."
+                    }
+                  ],
+                  "description": "What a gateway says of the far side it connects to."
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its own words: theirs, not checked."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "state",
+                "atMs"
+              ],
+              "description": "What it last said of the far side (`gateway.report`)."
+            }
+          },
+          "required": [
+            "name",
+            "session",
+            "names",
+            "health"
+          ],
+          "description": "A gateway as `gateway.list` shows it.",
+          "title": "Gateway"
         }
       }
     },

@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::gateway::{self, Gateway, Name};
+use crate::gateway_health::{self, ReportState};
 use crate::mail::Mail;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -48,9 +49,32 @@ struct Gateways {
     gateways: Vec<Gateway>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReportParams {
+    /// The gateway it holds.
+    gateway: String,
+    /// Where it stands with the far side it connects to.
+    state: ReportState,
+    /// One line on why, in the gateway's words.
+    detail: Option<String>,
+}
+
+/// Every gateway with its health as the core sees it now.
+fn listed(mail: &Mail, conn: &rusqlite::Connection) -> Result<Vec<Gateway>, RpcError> {
+    let now = kernel::now_ms();
+    let mut all = gateway::list(conn)?;
+    for g in &mut all {
+        let holder = mail.sessions.reader.get(conn, &g.session)?;
+        let state = holder.as_ref().and_then(|s| s.state);
+        g.seen = gateway_health::judge(conn, &g.name, holder.is_some(), state, now)?;
+    }
+    Ok(all)
+}
+
 /// One gateway as the list has it now.
-fn shown(conn: &rusqlite::Connection, name: &str) -> Result<Gateway, RpcError> {
-    gateway::list(conn)?
+fn shown(mail: &Mail, conn: &rusqlite::Connection, name: &str) -> Result<Gateway, RpcError> {
+    listed(mail, conn)?
         .into_iter()
         .find(|g| g.name == name)
         .ok_or_else(|| RpcError::internal("the gateway just written is gone"))
@@ -58,6 +82,7 @@ fn shown(conn: &rusqlite::Connection, name: &str) -> Result<Gateway, RpcError> {
 
 pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
     table.add_migrations(gateway::MIGRATIONS);
+    table.add_migrations(gateway_health::MIGRATIONS);
     let granting = mail.clone();
     table.add(
         method(
@@ -73,7 +98,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     gateway::name_ok(&p.gateway)?;
                     let session = granting.sessions.reader.find(w.conn(), &p.session)?;
                     gateway::grant(w.conn(), &p.gateway, &session.id, kernel::now_ms())?;
-                    shown(w.conn(), &p.gateway)
+                    shown(&granting, w.conn(), &p.gateway)
                 })
             },
         )
@@ -107,12 +132,14 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                     gateway::name_ok(&p.gateway)?;
                     let names = gateway::checked(p.names)?;
                     gateway::set_names(w.conn(), &p.gateway, &session.id, &names)?;
-                    shown(w.conn(), &p.gateway)
+                    shown(&registering, w.conn(), &p.gateway)
                 })
             },
         )
         .access(Access::Session),
     );
+    register_report(table, mail);
+    let (listing, removing) = (mail.clone(), mail.clone());
     table.add(
         method(
             "gateway.list",
@@ -120,7 +147,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
             move |ctx, _: NoParams| {
                 ctx.kernel.read(|c| {
                     Ok(Gateways {
-                        gateways: gateway::list(c)?,
+                        gateways: listed(&listing, c)?,
                     })
                 })
             },
@@ -139,11 +166,47 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 ctx.kernel.write(|w| {
                     gateway::remove(w.conn(), &p.gateway)?;
                     Ok(Gateways {
-                        gateways: gateway::list(w.conn())?,
+                        gateways: listed(&removing, w.conn())?,
                     })
                 })
             },
         )
         .positional(&["gateway"]),
+    );
+}
+
+/// `gateway.report`: a gateway's word about the far side it connects to.
+fn register_report(table: &mut MethodTable, mail: &Arc<Mail>) {
+    let reporting = mail.clone();
+    table.add(
+        method(
+            "gateway.report",
+            "Say how a gateway you hold stands with the far side it connects to.\n\n\
+             `connected`, `connecting` or `trouble`, with one line on why. \
+             `gateway.list` shows it, with when the gateway last read its mail, so a \
+             gateway that lost its connection is seen where people look.",
+            move |ctx, p: ReportParams| {
+                ctx.kernel.write(|w| {
+                    let sender = reporting.sender(w.conn(), ctx.caller)?;
+                    let holder = gateway::held_by(w.conn(), &p.gateway)?;
+                    let mine = sender.session.as_ref().map(|s| s.id.as_str());
+                    if holder.is_none() || holder.as_deref() != mine {
+                        return Err(RpcError::invalid_params(format!(
+                            "gateway `{}` is not held by the calling session",
+                            p.gateway
+                        )));
+                    }
+                    gateway_health::report(
+                        w.conn(),
+                        &p.gateway,
+                        p.state,
+                        p.detail.as_deref(),
+                        kernel::now_ms(),
+                    )?;
+                    shown(&reporting, w.conn(), &p.gateway)
+                })
+            },
+        )
+        .access(Access::Session),
     );
 }

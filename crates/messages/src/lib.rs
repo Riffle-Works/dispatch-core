@@ -11,6 +11,7 @@ pub mod fence;
 pub mod gates;
 pub mod gateway;
 mod gateway_api;
+pub mod gateway_health;
 pub mod hearing;
 mod incoming;
 mod mail;

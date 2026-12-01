@@ -7,6 +7,7 @@ mod docs;
 mod fake_github;
 mod fake_server;
 mod gates;
+mod gateway_health;
 mod lead;
 mod lifecycle;
 mod link;

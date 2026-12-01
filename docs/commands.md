@@ -40,6 +40,7 @@ Commands:
   dispatch-core gateway list            List the gateways here and everyone each speaks for.
   dispatch-core gateway register        Say who the calling session's gateway speaks for.
   dispatch-core gateway remove          Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
+  dispatch-core gateway report          Say how a gateway you hold stands with the far side it connects to.
   dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
@@ -770,6 +771,23 @@ Inputs:
   <gateway>        required. The gateway to take away, with its names.
 
 Calls `gateway.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core gateway report`
+
+```text
+Usage: dispatch-core gateway report --gateway <string> --state <string> [--detail <string>]
+
+Say how a gateway you hold stands with the far side it connects to.
+
+`connected`, `connecting` or `trouble`, with one line on why. `gateway.list` shows it, with when the gateway last read its mail, so a gateway that lost its connection is seen where people look.
+
+Inputs:
+  --gateway        required. The gateway it holds.
+  --state          required. Where it stands with the far side it connects to.
+  --detail         optional. One line on why, in the gateway's words.
+
+Calls `gateway.report`. Add --json for the raw result.
 ```
 
 ## `dispatch-core help`
