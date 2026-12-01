@@ -13,10 +13,15 @@ mod unix;
 #[cfg(unix)]
 pub use unix::*;
 
+pub mod acl;
+#[cfg(windows)]
+mod file_acl;
 #[cfg(windows)]
 mod pipe_owner;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub use file_acl::{is_private, make_private, make_readable_by_all};
 #[cfg(windows)]
 pub use pipe_owner::{open_client, pipe_server};
 #[cfg(windows)]

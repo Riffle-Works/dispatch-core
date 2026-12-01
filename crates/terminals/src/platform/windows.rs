@@ -1,5 +1,6 @@
-//! Windows: named pipes for the local transport, processes ended with
-//! `taskkill`, and files kept private by the user's profile.
+//! Windows: named pipes for the local transport and processes ended with
+//! `taskkill`. Who may use a pipe is `pipe_owner`; private files are
+//! `file_acl`.
 //!
 //! The pipes are tokio's, driven by one small background runtime, and
 //! offered here as blocking streams like `std`'s Unix sockets, so the code
@@ -345,22 +346,4 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
     } else {
         std::os::windows::fs::symlink_file(target, link)
     }
-}
-
-/// Whether only this user may read `path`. Private files on Windows are
-/// plain files in the user's profile, whose inherited ACL already shuts
-/// other users out; no file gets an ACL of its own, so each one is as
-/// private as the folder it is in.
-pub fn is_private(path: &Path) -> io::Result<bool> {
-    std::fs::metadata(path).map(|_| true)
-}
-
-/// Nothing to close: see [`is_private`].
-pub fn make_private(path: &Path) -> io::Result<()> {
-    std::fs::metadata(path).map(drop)
-}
-
-/// Nothing to loosen: see [`is_private`].
-pub fn make_readable_by_all(path: &Path) -> io::Result<()> {
-    std::fs::metadata(path).map(drop)
 }

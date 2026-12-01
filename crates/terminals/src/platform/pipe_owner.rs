@@ -43,8 +43,9 @@ use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken}
 pub fn pipe_server(name: &str, first: bool) -> io::Result<NamedPipeServer> {
     let me = sid_string(&this_user()?)?;
     // Owner: this user. Protected DACL: full access for this user and SYSTEM.
-    let sddl: Vec<u16> = format!("O:{me}D:P(A;;GA;;;{me})(A;;GA;;;SY)\0")
+    let sddl: Vec<u16> = super::acl::private_sddl(&me, false)
         .encode_utf16()
+        .chain(Some(0))
         .collect();
     let mut descriptor = std::ptr::null_mut();
     // SAFETY: `sddl` is NUL-terminated UTF-16 that outlives the call, and
@@ -112,7 +113,7 @@ impl Drop for Owned {
 }
 
 /// Frees a buffer Windows allocated with `LocalAlloc` when dropped.
-struct Local(*mut core::ffi::c_void);
+pub(super) struct Local(pub(super) *mut core::ffi::c_void);
 
 impl Drop for Local {
     fn drop(&mut self) {
@@ -126,7 +127,7 @@ impl Drop for Local {
 ///
 /// # Safety
 /// `sid` must point at a valid SID that stays alive during the call.
-unsafe fn copy_sid(sid: PSID) -> io::Result<Vec<u8>> {
+pub(super) unsafe fn copy_sid(sid: PSID) -> io::Result<Vec<u8>> {
     // SAFETY: the caller promises `sid` is readable; IsValidSid checks it.
     if sid.is_null() || unsafe { IsValidSid(sid) } == 0 {
         return Err(io::Error::other("not a valid SID"));
@@ -169,7 +170,7 @@ fn pipe_owner(client: &NamedPipeClient) -> io::Result<Vec<u8>> {
 }
 
 /// The SID of the user this process runs as.
-fn this_user() -> io::Result<Vec<u8>> {
+pub(super) fn this_user() -> io::Result<Vec<u8>> {
     let mut token: HANDLE = std::ptr::null_mut();
     // SAFETY: GetCurrentProcess returns a pseudo handle needing no closing;
     // `token` receives a handle closed by `Owned`.
@@ -204,7 +205,7 @@ fn this_user() -> io::Result<Vec<u8>> {
 const MAX_SID_UNITS: usize = 256;
 
 /// A SID in its `S-1-5-...` form, for a security descriptor string.
-fn sid_string(sid: &[u8]) -> io::Result<String> {
+pub(super) fn sid_string(sid: &[u8]) -> io::Result<String> {
     let mut text = std::ptr::null_mut();
     // SAFETY: `sid` holds a SID copied by `copy_sid`; `text` receives a
     // LocalAlloc'd string freed by `Local`.
