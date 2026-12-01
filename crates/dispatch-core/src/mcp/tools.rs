@@ -124,6 +124,8 @@ fn for_runs() -> Vec<Tool> {
         method_tool("gate_ask", "gate.ask"),
         method_tool("gate_get", "gate.get"),
         method_tool("channel_join", "channel.join"),
+        method_tool("channel_leave", "channel.leave"),
+        method_tool("channel_list", "channel.list"),
         method_tool("doc_list", "doc.list"),
         method_tool("doc_read", "doc.get"),
         method_tool("doc_search", "doc.search"),
@@ -194,7 +196,11 @@ mod tests {
             "mcp__dispatch__msg_ask",
             "mcp__dispatch__msg_wake",
             "mcp__dispatch__channel_join",
+            "mcp__dispatch__channel_leave",
             "mcp__dispatch__doc_link",
+            "mcp__dispatch__task_set",
+            "mcp__dispatch__task_claim",
+            "mcp__dispatch__task_release",
             runner::claude::PROMPT_TOOL,
         ];
         let given: BTreeSet<String> = super::for_runs()
@@ -241,6 +247,37 @@ mod tests {
             .find(|t| t.name == "linear_issue")
             .unwrap();
         let required = issue.input_schema["required"].as_array().unwrap();
+        assert!(
+            !required.iter().any(|r| r == "project"),
+            "a run fills in its project"
+        );
+    }
+
+    /// The queue and board tools a session gets name methods a session may
+    /// call; operator-only methods (`task.create`, `memory.forget`) stay
+    /// out of the MCP.
+    #[test]
+    fn the_queue_tools_are_listed_and_session_tier() {
+        let given: BTreeSet<&str> = super::for_runs().iter().map(|t| t.name).collect();
+        for (name, method) in [
+            ("task_next", "task.next"),
+            ("task_set", "task.set"),
+            ("task_claim", "task.claim"),
+            ("task_release", "task.release"),
+            ("channel_leave", "channel.leave"),
+            ("channel_list", "channel.list"),
+        ] {
+            assert!(super::session_may(method), "{method} is session tier");
+            assert!(given.contains(name), "{name} is listed");
+        }
+        for method in ["task.create", "memory.forget"] {
+            assert!(!super::session_may(method), "{method} is the operator's");
+        }
+        let next = super::for_runs()
+            .into_iter()
+            .find(|t| t.name == "task_next")
+            .unwrap();
+        let required = next.input_schema["required"].as_array().unwrap();
         assert!(
             !required.iter().any(|r| r == "project"),
             "a run fills in its project"
