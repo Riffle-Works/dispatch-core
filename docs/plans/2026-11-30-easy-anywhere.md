@@ -73,3 +73,29 @@ mail the server can read, which decision 18 of the design forbids, and Discord,
 the one such bot today, no longer needs it once step 3 exists. It needs its
 own plan: sealed mail through the server to a gateway key, the way teammates'
 mail goes.
+
+## Steps 1 to 4, as built
+
+| #   | Commit    | Where                                                                    | Its tests                                                     |
+| --- | --------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| 1   | `4e0fa1a` | `messages/src/gateway_health.rs`; `gateway.report`; reads seen in `api.rs` | `gateway_health.rs` unit tests; `tests/it/gateway_health.rs`  |
+| 2-4 | `49c65c6` | `dispatch-core/src/discord/` (`bridge`, `protocol`, `rest`, `connection`, `run`, `config`, `methods`, `connect`) | unit tests in each; `tests/it/discord.rs` with `fake_discord.rs` |
+
+Narrowed, and why:
+
+- **The token is read from `DISCORD_BOT_TOKEN` or stdin.** Typed at a
+  terminal it shows as it is typed: hiding it needs OS-specific code in
+  `platform`, which step 6 is changing at the same time. The README leads
+  with the environment variable.
+- **Only replies to its own posts are carried**, by Reply or in the post's
+  thread. A direct message to the bot, or a new message in the channel, is
+  not mail yet: whom it would be for is not said.
+- **One channel per core.** A sender may not pick another yet; the
+  TypeScript gateway's `data.discordChannel` was not carried over.
+- **People are named by Discord user id on the command line.** Reading the
+  server's members needs the privileged members intent; asking for it would
+  make every setup harder for a list a person types once.
+- **The TypeScript gateway in the bot's repository is now redundant.** When
+  the built-in one starts it takes the name `discord` from whichever session
+  held it. It needs its own Discord application (decision 4), which only
+  the person can make.
