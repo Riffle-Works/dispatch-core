@@ -157,3 +157,82 @@ fn one_command_connects_discord_and_a_reply_there_answers_the_question() {
     assert_eq!(gone["configured"], false, "{gone}");
     assert!(gone["gateway"].is_null());
 }
+
+#[test]
+fn only_whom_a_question_was_written_to_answers_it_and_only_where_it_was_posted() {
+    let fake = FakeDiscord::start();
+    let session = discord_session(&fake);
+    let _core = session.start_foreground();
+    let args = [
+        "--channel",
+        "4242",
+        "--person",
+        "hadi=111",
+        "--person",
+        "wyat=222",
+    ];
+    let out = connect(&session, "tok-secret", &args);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    wait_healthy(&session);
+    let (asker, _) = terminal(&session);
+    let sent = call_as(
+        &session,
+        &asker,
+        "message.send",
+        &json!({ "to": ["ext:discord/hadi"], "body": "Ship?", "kind": "question",
+                 "blocking": true, "choices": ["yes", "no"] }),
+    );
+    let question = sent["message"]["id"].as_str().unwrap().to_owned();
+    fake.wait_for(15, |t| t.method == "POST")
+        .expect("the question was never posted");
+    let thread = || {
+        call_as(
+            &session,
+            &asker,
+            "message.thread",
+            &json!({ "message": question }),
+        )["messages"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+
+    // Someone else it speaks for: their words join the thread, not as the answer.
+    fake.say("4242", "222", "yes", "1001");
+    let until = Instant::now() + Duration::from_secs(10);
+    while thread().len() < 2 {
+        assert!(Instant::now() < until, "wyat's words never arrived");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let aside = &thread()[1];
+    assert_eq!(aside["from"], "ext:discord/wyat");
+    assert_eq!(aside["kind"], "message", "{aside}");
+    let waiting = call_as(
+        &session,
+        &asker,
+        "message.wait",
+        &json!({ "message": question, "timeoutMs": 300 }),
+    );
+    assert_eq!(waiting["state"], "waiting", "{waiting}");
+
+    // A reply in a channel it does not post in is not carried.
+    fake.say("999", "111", "no", "1001");
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(thread().len(), 2);
+
+    // The person it was written to answers it.
+    fake.say("4242", "111", "No.", "1001");
+    let waited = call_as(
+        &session,
+        &asker,
+        "message.wait",
+        &json!({ "message": question, "timeoutMs": 15000 }),
+    );
+    assert_eq!(waited["state"], "answered", "{waited}");
+    assert_eq!(waited["answer"]["from"], "ext:discord/hadi");
+    assert_eq!(waited["answer"]["choice"], "no");
+}

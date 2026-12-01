@@ -120,6 +120,7 @@ mod tests {
             message: "m-1".into(),
             from: "agent:me/s".into(),
             choices: vec![],
+            for_ids: vec![],
         };
         Posts::open(file.clone()).track(&["d1".into(), "d2".into()], &t);
         let again = Posts::open(file);

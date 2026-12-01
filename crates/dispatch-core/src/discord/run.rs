@@ -15,7 +15,7 @@ use kernel::methods::{Caller, Transport};
 use kernel::rpc::{ErrorKind, RpcError};
 use serde_json::{Value, json};
 
-use super::bridge::{self, GATEWAY, Mail, Said, Tracked};
+use super::bridge::{self, Carry, GATEWAY, Mail, Said, Tracked};
 use super::config::{self, Config, Posts};
 use super::connection::{self, Up};
 use super::protocol::{self, Posted};
@@ -256,6 +256,7 @@ fn carry_out(parts: &Parts, rest: &Rest<Network>, mail: &Mail) -> Result<(), Str
             message: mail.id.clone(),
             from: mail.from.clone(),
             choices: mail.choices.clone().unwrap_or_default(),
+            for_ids: post.mention.clone(),
         },
     );
     Ok(())
@@ -271,6 +272,12 @@ fn inbound(parts: &Parts, rx: &mpsc::Receiver<Posted>) {
         if posted.bot || posted.author == parts.config.bot {
             continue;
         }
+        // Only in its own channel, or in a thread started on one of its posts.
+        let here = posted.channel == parts.config.channel
+            || parts.posts.tracked(&posted.channel).is_some();
+        if !here {
+            continue;
+        }
         let Some(post) = protocol::answers(&posted, |id| parts.posts.tracked(id).is_some()) else {
             continue;
         };
@@ -281,16 +288,17 @@ fn inbound(parts: &Parts, rx: &mpsc::Receiver<Posted>) {
             author: posted.author.clone(),
             text: posted.text.clone(),
         };
-        let Some(reply) = bridge::reply(&said, &tracked, &parts.config.people) else {
-            continue;
-        };
-        let carried = match parts.call("message.reply", reply.clone()) {
-            Ok(_) => true,
-            // A question takes one answer: later words join its thread.
-            Err(e) if matches!(e.kind, ErrorKind::InvalidParams | ErrorKind::Conflict) => parts
-                .call("message.send", bridge::follow_up(&reply, &tracked))
-                .is_ok(),
-            Err(_) => false,
+        let carried = match bridge::reply(&said, &tracked, &parts.config.people) {
+            None => continue,
+            Some(Carry::Aside(aside)) => parts.call("message.send", aside).is_ok(),
+            Some(Carry::Answer(reply)) => match parts.call("message.reply", reply.clone()) {
+                Ok(_) => true,
+                // A question takes one answer: later words join its thread.
+                Err(e) if matches!(e.kind, ErrorKind::InvalidParams | ErrorKind::Conflict) => parts
+                    .call("message.send", bridge::follow_up(&reply, &tracked))
+                    .is_ok(),
+                Err(_) => false,
+            },
         };
         if carried {
             let _ = rest.react(&posted.channel, &posted.id, CARRIED);

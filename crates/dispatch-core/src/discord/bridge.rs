@@ -47,6 +47,19 @@ pub struct Tracked {
     /// Who sent it: where words after its answer go.
     pub from: String,
     pub choices: Vec<String>,
+    /// The Discord ids of those it was written to: only they answer it.
+    #[serde(default)]
+    pub for_ids: Vec<String>,
+}
+
+/// What a person's words in Discord become on the core.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Carry {
+    /// The answer to the mail, from someone it was written to.
+    Answer(Value),
+    /// A message in its thread, from someone else the gateway speaks for:
+    /// their words reach the sender, but they cannot answer for another.
+    Aside(Value),
 }
 
 /// One post to make: its texts in order, and whom to mention.
@@ -151,10 +164,10 @@ pub fn pick(text: &str, choices: &[String]) -> Option<String> {
     choices.iter().find(|c| bare(c) == bare(text)).cloned()
 }
 
-/// The `message.reply` a person's answer becomes: to the mail its post
-/// carried, as them. None from someone the gateway does not speak for, or
-/// with no words.
-pub fn reply(said: &Said, tracked: &Tracked, people: &[Person]) -> Option<Value> {
+/// What a person's reply becomes: the answer to the mail its post carried
+/// when it was written to them, else a message in its thread. None from
+/// someone the gateway does not speak for, or with no words.
+pub fn reply(said: &Said, tracked: &Tracked, people: &[Person]) -> Option<Carry> {
     let person = people.iter().find(|p| p.id == said.author)?;
     let body = said.text.trim();
     if body.is_empty() {
@@ -165,10 +178,13 @@ pub fn reply(said: &Said, tracked: &Tracked, people: &[Person]) -> Option<Value>
         "body": body,
         "as": address(&person.name),
     });
+    if !tracked.for_ids.contains(&person.id) {
+        return Some(Carry::Aside(follow_up(&out, tracked)));
+    }
     if let Some(choice) = pick(body, &tracked.choices) {
         out["choice"] = Value::from(choice);
     }
-    Some(out)
+    Some(Carry::Answer(out))
 }
 
 /// Words after a question's answer (the core takes one answer): a plain
@@ -256,6 +272,7 @@ mod tests {
             message: "m-1".into(),
             from: "agent:me/s1".into(),
             choices: vec!["home".into(), "office".into()],
+            for_ids: vec!["111".into(), "222".into()],
         };
         let said = |author: &str, text: &str| Said {
             author: author.into(),
@@ -263,16 +280,35 @@ mod tests {
         };
         assert_eq!(
             reply(&said("111", "Office!"), &tracked, &people()).unwrap(),
-            json!({ "message": "m-1", "body": "Office!", "as": "ext:discord/hadi",
+            Carry::Answer(
+                json!({ "message": "m-1", "body": "Office!", "as": "ext:discord/hadi",
                     "choice": "office" })
+            )
         );
         assert_eq!(
             reply(&said("222", "not sure"), &tracked, &people()).unwrap(),
-            json!({ "message": "m-1", "body": "not sure", "as": "ext:discord/wyat" })
+            Carry::Answer(json!({ "message": "m-1", "body": "not sure",
+                                  "as": "ext:discord/wyat" }))
+        );
+        // Someone else it speaks for, but not whom it was written to: their
+        // words join the thread, and do not answer for another.
+        let only_hadi = Tracked {
+            for_ids: vec!["111".into()],
+            ..tracked.clone()
+        };
+        assert_eq!(
+            reply(&said("222", "Office"), &only_hadi, &people()).unwrap(),
+            Carry::Aside(
+                json!({ "to": ["agent:me/s1"], "body": "Office", "replyTo": "m-1",
+                                 "as": "ext:discord/wyat" })
+            )
         );
         assert!(reply(&said("999", "hi"), &tracked, &people()).is_none());
         assert!(reply(&said("111", "  "), &tracked, &people()).is_none());
-        let answer = reply(&said("111", "also"), &tracked, &people()).unwrap();
+        let Carry::Answer(answer) = reply(&said("111", "also"), &tracked, &people()).unwrap()
+        else {
+            panic!("an answer");
+        };
         assert_eq!(
             follow_up(&answer, &tracked),
             json!({ "to": ["agent:me/s1"], "body": "also", "replyTo": "m-1",
