@@ -1,25 +1,83 @@
 name: CI
 
+# Linux runs `just check` on every push to main and every pull request.
+# macOS minutes bill at about ten times Linux on this private repository,
+# and the macOS job was most of the account's Actions minutes. So macOS
+# runs only when a change can behave differently there: a Rust file with
+# platform cfg code, a manifest or the lockfile, the toolchain, a build
+# script, the justfile or a workflow. It also runs weekly on main, and on
+# any branch from "Run workflow". Changes to docs alone run nothing.
+
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  schedule:
+    - cron: '17 13 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: just check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  check-linux:
+    name: just check (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      macos: ${{ steps.macos.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Anything this cannot tell (a new branch, a force push, a diff too
+      # big for the compare API) runs macOS.
+      - name: Does macOS need to run?
+        id: macos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          run=true
+          if { [ "$EVENT" = push ] || [ "$EVENT" = pull_request ]; } \
+            && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] \
+            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') \
+            && [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ]; then
+            run=false
+            while IFS= read -r f; do
+              case "$f" in
+                '') ;;
+                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.github/*)
+                  run=true ;;
+                *.rs)
+                  if [ ! -f "$f" ] || grep -qE 'target_os|target_family|target_vendor|cfg\(.*\b(unix|windows)\b' "$f"; then
+                    run=true
+                  fi ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macOS check needed: $run"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just
+      - run: just check
+
+  # Waits for Linux, so a change that fails there spends no macOS minutes.
+  check-macos:
+    name: just check (macos-latest)
+    needs: check-linux
+    if: needs.check-linux.outputs.macos == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup show active-toolchain || rustup toolchain install
