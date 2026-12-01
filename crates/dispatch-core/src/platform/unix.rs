@@ -188,6 +188,14 @@ pub fn window_size() -> Option<(u16, u16)> {
     (size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
 }
 
+/// Put the program at `new` in place of the one at `exe` in one step (a
+/// rename: `new` must be on the same disk). Processes already running the
+/// old file keep it; the next start runs the new one.
+pub fn replace_executable(new: &Path, exe: &Path) -> io::Result<()> {
+    fs::set_permissions(new, fs::Permissions::from_mode(0o755))?;
+    fs::rename(new, exe)
+}
+
 /// Write `contents` to `path` so only this user can read it, replacing the
 /// file in one step.
 pub fn write_private(path: &Path, contents: &str) -> io::Result<()> {

@@ -224,6 +224,7 @@ Also:
   dispatch-core core logs [--lines <n>]               Show the end of the background core's log (default 50 lines).
   dispatch-core connect [--no-start]                  Carry the API over stdin and stdout, starting the core if needed.
   dispatch-core server login <url> [--client <name>]  Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
+  dispatch-core update [--check]                      Move this program to the newest release, then restart the core if it runs.
   dispatch-core call <method> [<params-json>]         Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                   Serve MCP over stdin and stdout, for an agent.
   dispatch-core mcp hook <client> <event>             Print what an agent's hook should show about waiting mail.
@@ -3499,4 +3500,14 @@ Inputs:
   --enter          optional. Press Enter after it.
 
 Calls `terminal.send`. Add --json for the raw result.
+```
+
+## `dispatch-core update`
+
+```text
+Usage: dispatch-core update [--check]
+
+Move this program to the newest release, then restart the core if it runs.
+
+Downloads this system's build from the GitHub release, checks its SHA-256 against the release's checksum file, and replaces this program in one step. Terminals outlive the core, so running agents keep running. With --check, only say whether a newer release is out. A program inside the Dispatch app refuses: update the app instead. `DISPATCH_UPDATE_URL` replaces the release list's address.
 ```

@@ -52,6 +52,17 @@ pub const BUILTINS: &[Builtin] = &[
               names this device on the website.",
     },
     Builtin {
+        words: &["update"],
+        usage: "update [--check]",
+        doc: "Move this program to the newest release, then restart the core if it runs.\n\n\
+              Downloads this system's build from the GitHub release, checks its SHA-256 \
+              against the release's checksum file, and replaces this program in one \
+              step. Terminals outlive the core, so running agents keep running. With \
+              --check, only say whether a newer release is out. A program inside the \
+              Dispatch app refuses: update the app instead. `DISPATCH_UPDATE_URL` \
+              replaces the release list's address.",
+    },
+    Builtin {
         words: &["call"],
         usage: "call <method> [<params-json>]",
         doc: "Call any method by name with JSON params, and print the raw result.",
