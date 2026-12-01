@@ -415,6 +415,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "ureq",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
@@ -1775,9 +1776,11 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "vt100",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -89,8 +89,8 @@ mod tests {
         std::fs::create_dir_all(&sibling).unwrap();
         std::fs::write(project.join("src/main.rs"), "fn main() {}").unwrap();
         std::fs::write(sibling.join("key"), "secret").unwrap();
-        std::os::unix::fs::symlink(sibling.join("key"), project.join("src/link")).unwrap();
-        std::os::unix::fs::symlink(&sibling, project.join("out")).unwrap();
+        crate::platform::symlink(sibling.join("key"), project.join("src/link")).unwrap();
+        crate::platform::symlink(&sibling, project.join("out")).unwrap();
         Tree {
             _dir: dir,
             project,

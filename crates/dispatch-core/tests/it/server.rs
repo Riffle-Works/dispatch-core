@@ -3,7 +3,6 @@
 //! does. The server here is `fake_server`: a relay to a hosting core's blind
 //! home that adds what only a server answers.
 
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -50,11 +49,11 @@ impl Device {
     pub fn plant_token(&self, server: &FakeServer, token: &str) {
         let keys = self.session.dir().join("keys");
         std::fs::create_dir_all(&keys).unwrap();
-        std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700)).unwrap();
+        terminals::platform::make_private(&keys).unwrap();
         let host = server.url.trim_start_matches("http://").replace(':', "_");
         let file = keys.join(format!("server-{host}.token"));
         std::fs::write(&file, token).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        terminals::platform::make_private(&file).unwrap();
     }
 
     pub fn add_server(&self, server: &FakeServer) {

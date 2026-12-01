@@ -1,0 +1,243 @@
+//! Windows: the core's socket is a named pipe, files are kept private by
+//! the user's profile, and the console is put in raw mode for `attach`.
+//!
+//! The pipe's name is derived from the socket path (`core.sock` in the
+//! session's folder), exactly as each holder's is from its own, so a session
+//! still picks its core by `DISPATCH_SESSION` and `DISPATCH_CORE_HOME`. A
+//! marker file stays at the socket path while the core serves.
+
+#![allow(unsafe_code)] // Only the console calls in `RawMode` and `window_size`.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use kernel::rpc::{ErrorKind, RpcError};
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer};
+
+pub use terminals::platform::{Stream, detach};
+
+/// The two halves of a connection the core serves.
+pub type ReadHalf = tokio::io::ReadHalf<NamedPipeServer>;
+pub type WriteHalf = tokio::io::WriteHalf<NamedPipeServer>;
+/// The two halves of a connection to a core.
+pub type ClientRead = tokio::io::ReadHalf<NamedPipeClient>;
+pub type ClientWrite = tokio::io::WriteHalf<NamedPipeClient>;
+
+const ERROR_PIPE_BUSY: i32 = 231;
+
+/// The core's pipe, one instance waiting for the next connection.
+#[derive(Debug)]
+pub struct Listener {
+    name: String,
+    next: NamedPipeServer,
+}
+
+/// Create `dir` and its parents. Folders under the user's profile are
+/// already closed to other users by its inherited ACL; no ACL of its own.
+pub fn make_private_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)
+}
+
+/// Write a file only this user can read, replacing it whole: a fresh
+/// temporary file (`create_new`, so a planted one is never reused), renamed
+/// over `path`. It is a plain file in the user's profile, private by that
+/// folder's inherited ACL, not by an ACL of its own.
+pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    use std::io::Write as _;
+    let tmp = path.with_extension("tmp");
+    match fs::remove_file(&tmp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    file.write_all(contents)?;
+    file.sync_all()?;
+    fs::rename(&tmp, path)
+}
+
+/// Write `contents` to `path` so only this user can read it.
+pub fn write_private(path: &Path, contents: &str) -> io::Result<()> {
+    write_private_file(path, contents.as_bytes())
+}
+
+fn unavailable(path: &Path, err: &io::Error) -> RpcError {
+    RpcError::new(
+        ErrorKind::Unavailable,
+        format!("no core at {}: {err}", path.display()),
+    )
+}
+
+/// Serve the pipe for `path`. Only the holder of the core lock calls this,
+/// so a pipe already served means another program took the name.
+pub fn listen(path: &Path) -> Result<Listener, RpcError> {
+    let name = terminals::platform::pipe_name(path);
+    let next = terminals::platform::pipe_server(&name, true)
+        .map_err(|err| RpcError::internal(format!("listen on {name}: {err}")))?;
+    fs::write(path, &name)
+        .map_err(|err| RpcError::internal(format!("write {}: {err}", path.display())))?;
+    Ok(Listener { name, next })
+}
+
+/// The next connection to the core, as its two halves.
+pub async fn accept(listener: &mut Listener) -> io::Result<(ReadHalf, WriteHalf)> {
+    listener.next.connect().await?;
+    let fresh = terminals::platform::pipe_server(&listener.name, false)?;
+    let connected = std::mem::replace(&mut listener.next, fresh);
+    Ok(tokio::io::split(connected))
+}
+
+/// Connect to a core. `unavailable` when no core is serving.
+pub fn connect(path: &Path) -> Result<Stream, RpcError> {
+    terminals::platform::connect(path).map_err(|err| unavailable(path, &err))
+}
+
+/// The same, for async callers, as its two halves.
+pub async fn connect_async(path: &Path) -> Result<(ClientRead, ClientWrite), RpcError> {
+    let name = terminals::platform::pipe_name(path);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match ClientOptions::new().open(&name) {
+            Ok(client) => return Ok(tokio::io::split(client)),
+            Err(err)
+                if err.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            Err(err) => return Err(unavailable(path, &err)),
+        }
+    }
+}
+
+/// Resolve once the process is asked to stop: Ctrl-C or Ctrl-Break when it
+/// has a console. A background core has none and stops by `core.stop`.
+pub async fn stop_requested() {
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Open `url` in the person's browser. Whether the opener started.
+pub fn open_in_browser(url: &str) -> bool {
+    Command::new("rundll32")
+        .arg("url.dll,FileProtocolHandler")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+}
+
+/// Nothing to do: Windows passes a child only the handles marked to be
+/// inherited, and the standard library marks none but stdio.
+pub fn close_inherited_fds() {}
+
+/// Unpack a release archive into `into` with the `tar` Windows ships
+/// (bsdtar, which reads `.zip`), named by its full path so another `tar`
+/// earlier on PATH (Git's GNU tar reads no zip) is never picked.
+pub fn unpack(archive: &Path, into: &Path) -> io::Result<std::process::ExitStatus> {
+    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    Command::new(Path::new(&root).join(r"System32\tar.exe"))
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(into)
+        .status()
+}
+
+/// Put the program at `new` in place of the one at `exe`. A running
+/// program's file cannot be replaced or removed on Windows, but it can be
+/// renamed: the old one moves aside to `<exe>.old` (removed by the next
+/// update, once nothing runs it), and `new` takes its name.
+pub fn replace_executable(new: &Path, exe: &Path) -> io::Result<()> {
+    let old = exe.with_extension("old");
+    let _ = fs::remove_file(&old);
+    fs::rename(exe, &old)?;
+    if let Err(err) = fs::rename(new, exe) {
+        let _ = fs::rename(&old, exe);
+        return Err(err);
+    }
+    Ok(())
+}
+
+mod console {
+    pub use windows_sys::Win32::System::Console::{
+        CONSOLE_MODE, CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_LINE_INPUT,
+        ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        GetConsoleMode, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE,
+        STD_OUTPUT_HANDLE, SetConsoleMode,
+    };
+}
+
+fn console_mode(which: u32) -> Option<(windows_sys::Win32::Foundation::HANDLE, u32)> {
+    // SAFETY: GetStdHandle takes a constant and returns a handle or null.
+    let handle = unsafe { console::GetStdHandle(which) };
+    let mut mode: console::CONSOLE_MODE = 0;
+    // SAFETY: `mode` is a valid place to write; a non-console handle fails.
+    let ok = unsafe { console::GetConsoleMode(handle, &raw mut mode) };
+    (ok != 0).then_some((handle, mode))
+}
+
+/// Puts this process's console in raw mode, with keys as terminal escape
+/// sequences and output read as them, until dropped.
+#[derive(Debug)]
+pub struct RawMode {
+    input: (usize, u32),
+    output: Option<(usize, u32)>,
+}
+
+impl RawMode {
+    /// Raw mode on the console, or `None` when stdin is not a console.
+    pub fn enter() -> Option<RawMode> {
+        let (input, in_mode) = console_mode(console::STD_INPUT_HANDLE)?;
+        let raw = (in_mode
+            & !(console::ENABLE_LINE_INPUT
+                | console::ENABLE_ECHO_INPUT
+                | console::ENABLE_PROCESSED_INPUT))
+            | console::ENABLE_VIRTUAL_TERMINAL_INPUT;
+        // SAFETY: `input` is this process's console input handle.
+        if unsafe { console::SetConsoleMode(input, raw) } == 0 {
+            return None;
+        }
+        let output = console_mode(console::STD_OUTPUT_HANDLE).map(|(out, mode)| {
+            // SAFETY: `out` is this process's console output handle.
+            unsafe {
+                console::SetConsoleMode(out, mode | console::ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            };
+            (out as usize, mode)
+        });
+        Some(RawMode {
+            input: (input as usize, in_mode),
+            output,
+        })
+    }
+}
+
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        for (handle, mode) in std::iter::once(self.input).chain(self.output) {
+            // SAFETY: restores the mode read from the same handle at entry.
+            unsafe {
+                console::SetConsoleMode(handle as windows_sys::Win32::Foundation::HANDLE, mode)
+            };
+        }
+    }
+}
+
+/// The size of the console window on stdout, as columns and rows.
+pub fn window_size() -> Option<(u16, u16)> {
+    let (out, _) = console_mode(console::STD_OUTPUT_HANDLE)?;
+    // SAFETY: an all-zero CONSOLE_SCREEN_BUFFER_INFO is a valid value.
+    let mut info: console::CONSOLE_SCREEN_BUFFER_INFO = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a valid place to write for this console handle.
+    if unsafe { console::GetConsoleScreenBufferInfo(out, &raw mut info) } == 0 {
+        return None;
+    }
+    let cols = info.srWindow.Right - info.srWindow.Left + 1;
+    let rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+    Some((u16::try_from(cols).ok()?, u16::try_from(rows).ok()?)).filter(|(c, r)| *c > 0 && *r > 0)
+}

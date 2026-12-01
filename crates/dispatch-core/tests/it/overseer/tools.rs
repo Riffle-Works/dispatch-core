@@ -59,7 +59,7 @@ fn commands_edits_and_searches_are_refused_at_once_and_reads_stay_in_projects() 
     let near = home.join("project-other");
     std::fs::create_dir_all(&near).unwrap();
     std::fs::write(near.join("key"), "secret").unwrap();
-    std::os::unix::fs::symlink(near.join("key"), project.join("link")).unwrap();
+    terminals::platform::symlink(near.join("key"), project.join("link")).unwrap();
     let bashed = project.join("bashed.txt");
     let written = project.join("written.txt");
     let searched = json!({ "path": project, "pattern": "*" });

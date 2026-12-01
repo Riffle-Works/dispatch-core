@@ -15,8 +15,7 @@ pub fn run(paths: &Paths) -> Result<(), RpcError> {
         .build()
         .map_err(|err| RpcError::internal(format!("start the runtime: {err}")))?;
     runtime.block_on(async {
-        let stream = platform::connect_async(&paths.socket).await?;
-        let (from_core, mut to_core) = stream.into_split();
+        let (from_core, mut to_core) = platform::connect_async(&paths.socket).await?;
         let mut from_core = BufReader::new(from_core);
         // Prove who we are first, and keep that answer to ourselves.
         if let Some((method, token)) = crate::client::credentials(paths) {

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
+use terminals::platform::Stream;
 
 use serde_json::{Value, json};
 
@@ -138,7 +138,7 @@ fn a_status_the_project_does_not_define_is_refused_with_the_valid_ones() {
 }
 
 /// A client that keeps a board from `events.subscribe` by applying events.
-fn read(reader: &mut BufReader<UnixStream>) -> Value {
+fn read(reader: &mut BufReader<Stream>) -> Value {
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
     serde_json::from_str(&line).unwrap()

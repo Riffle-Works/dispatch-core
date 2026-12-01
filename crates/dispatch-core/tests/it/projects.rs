@@ -1,20 +1,20 @@
 //! Step 9: a subscriber sees a project appear and disappear, in order.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use terminals::platform::Stream;
 
 use serde_json::{Value, json};
 
 use crate::common::Session;
 
-fn read(reader: &mut BufReader<UnixStream>) -> Value {
+fn read(reader: &mut BufReader<Stream>) -> Value {
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
     serde_json::from_str(&line).unwrap()
 }
 
 /// The next `event` notification, skipping heartbeats.
-fn next_event(reader: &mut BufReader<UnixStream>) -> Value {
+fn next_event(reader: &mut BufReader<Stream>) -> Value {
     loop {
         let message = read(reader);
         if message["method"] == "event" {

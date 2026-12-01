@@ -335,7 +335,7 @@ fn a_run_claimed_by_two_devices_is_read_from_neither() {
 
 /// Read `reader`'s lines until `pick` takes one, for at most 25 seconds.
 pub fn read_until(
-    reader: &mut std::io::BufReader<std::os::unix::net::UnixStream>,
+    reader: &mut std::io::BufReader<terminals::platform::Stream>,
     what: &str,
     mut pick: impl FnMut(&Value) -> bool,
 ) -> Value {

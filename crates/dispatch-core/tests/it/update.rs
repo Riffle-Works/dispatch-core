@@ -55,15 +55,24 @@ impl Fixture {
         std::fs::write(stage.join(format!("dispatch-core{EXE}")), new).unwrap();
         let archive_name = format!("{name}.{ext}");
         let archive = rel.join(&archive_name);
-        let packed = Command::new("tar")
-            .arg("-a")
-            .arg("-cf")
-            .arg(&archive)
-            .arg("-C")
-            .arg(rel.join("stage"))
-            .arg(&name)
-            .status()
-            .unwrap();
+        // Packed as release.yml packs: `tar` for `.tar.gz`, a zip tool for `.zip`.
+        let packed = if ext == "zip" {
+            Command::new("powershell")
+                .args(["-NoProfile", "-Command", "Compress-Archive", "-Path"])
+                .arg(&stage)
+                .arg("-DestinationPath")
+                .arg(&archive)
+                .status()
+        } else {
+            Command::new("tar")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(rel.join("stage"))
+                .arg(&name)
+                .status()
+        }
+        .unwrap();
         assert!(packed.success());
         let digest = format!(
             "{:x}",
@@ -115,10 +124,15 @@ impl Fixture {
         std::fs::read(&self.program).unwrap()
     }
 
-    /// Nothing but the program is left beside it.
+    /// Nothing but the program is left beside it (and, on Windows, the
+    /// old program moved aside, since a running file cannot be removed).
     fn folder_is_clean(&self) -> bool {
         std::fs::read_dir(self.program.parent().unwrap())
             .unwrap()
+            .filter(|e| {
+                let path = e.as_ref().unwrap().path();
+                path.extension().is_none_or(|x| x != "old")
+            })
             .count()
             == 1
     }

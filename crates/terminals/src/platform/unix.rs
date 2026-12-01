@@ -1,0 +1,95 @@
+//! Linux and macOS: Unix sockets, process groups and signals, file modes.
+
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::Command;
+
+use nix::sys::signal::{Signal as NixSignal, kill, killpg};
+use nix::unistd::Pid;
+
+use crate::frame::Signal;
+
+pub type Stream = std::os::unix::net::UnixStream;
+pub type Listener = std::os::unix::net::UnixListener;
+
+pub fn listen(path: &Path) -> io::Result<Listener> {
+    match std::fs::remove_file(path) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+        _ => {}
+    }
+    Listener::bind(path)
+}
+
+pub fn connect(path: &Path) -> io::Result<Stream> {
+    Stream::connect(path)
+}
+
+/// Start `cmd` in its own process group, so signals meant for the core
+/// never reach a holder.
+pub fn detach(cmd: &mut Command) -> &mut Command {
+    cmd.process_group(0)
+}
+
+fn pid(raw: u32) -> Option<Pid> {
+    i32::try_from(raw)
+        .ok()
+        .filter(|p| *p > 0)
+        .map(Pid::from_raw)
+}
+
+/// Signal a program's whole process group (it leads its own session on
+/// the PTY), falling back to the process alone. Whether a signal was sent:
+/// always, here, as every signal exists.
+pub fn signal_group(raw: u32, signal: Signal) -> bool {
+    let Some(pid) = pid(raw) else { return true };
+    let sig = match signal {
+        Signal::Hup => NixSignal::SIGHUP,
+        Signal::Int => NixSignal::SIGINT,
+        Signal::Term => NixSignal::SIGTERM,
+        Signal::Kill => NixSignal::SIGKILL,
+    };
+    if killpg(pid, sig).is_err() {
+        let _ = kill(pid, sig);
+    }
+    true
+}
+
+/// Whether a process with this pid exists.
+pub fn alive(raw: u32) -> bool {
+    pid(raw).is_some_and(|pid| kill(pid, None).is_ok())
+}
+
+/// End one process at once (SIGKILL).
+pub fn kill_now(raw: u32) {
+    if let Some(pid) = pid(raw) {
+        let _ = kill(pid, NixSignal::SIGKILL);
+    }
+}
+
+/// Make a symbolic link at `link` to `target`, a file or a folder.
+pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+/// Whether only this user may read and write `path`: mode `0600` (or
+/// `0700` for a folder) and nothing for group or others.
+pub fn is_private(path: &Path) -> io::Result<bool> {
+    let mode = std::fs::metadata(path)?.permissions().mode();
+    let group_and_others = mode & 0o077;
+    Ok(group_and_others == 0)
+}
+
+/// Close `path` to everyone but this user: `0700` for a folder, `0600`
+/// for a file.
+pub fn make_private(path: &Path) -> io::Result<()> {
+    let mode = if path.is_dir() { 0o700 } else { 0o600 };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
+/// Let everyone read `path` (`0644`): for tests that a private write never
+/// reuses such a file.
+pub fn make_readable_by_all(path: &Path) -> io::Result<()> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
+}

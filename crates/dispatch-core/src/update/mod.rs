@@ -142,14 +142,7 @@ fn unpack_and_replace(
     std::fs::create_dir_all(scratch).map_err(|e| io("create", scratch, e))?;
     let file = scratch.join(archive_name);
     std::fs::write(&file, archive).map_err(|e| io("write", &file, e))?;
-    // `tar` unpacks both kinds: GNU and BSD tar read `.tar.gz`, and the
-    // `tar` that ships with Windows (bsdtar) reads `.zip`.
-    let status = Command::new("tar")
-        .arg("-xf")
-        .arg(&file)
-        .arg("-C")
-        .arg(scratch)
-        .status()
+    let status = platform::unpack(&file, scratch)
         .map_err(|err| RpcError::internal(format!("run tar: {err}")))?;
     if !status.success() {
         return Err(RpcError::internal(format!(

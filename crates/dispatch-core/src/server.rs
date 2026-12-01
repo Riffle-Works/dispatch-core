@@ -51,7 +51,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         EventConfig::default(),
     )?);
     modules.start(&kernel, paths)?;
-    let listener = platform::listen(&paths.socket)?;
+    let mut listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",
         paths.socket.display(),
@@ -68,9 +68,8 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     tokio::pin!(stop);
     loop {
         tokio::select! {
-            accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => {
-                    let (read, write) = stream.into_split();
+            accepted = platform::accept(&mut listener) => match accepted {
+                Ok((read, write)) => {
                     let kernel = kernel.clone();
                     // Nobody is trusted for reaching the socket: each connection proves who it is.
                     tokio::spawn(serve_lines(kernel, Caller::anonymous(Transport::Socket), read, write));

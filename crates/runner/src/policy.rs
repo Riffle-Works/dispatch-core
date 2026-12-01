@@ -280,7 +280,8 @@ mod tests {
     fn a_codex_file_change_in_a_worktree_behind_a_symlink_is_inside() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join("private/tmp/worktrees/r-1")).unwrap();
-        std::os::unix::fs::symlink(tmp.path().join("private/tmp"), tmp.path().join("tmp")).unwrap();
+        terminals::platform::symlink(tmp.path().join("private/tmp"), tmp.path().join("tmp"))
+            .unwrap();
         let root = tmp.path().join("private/tmp/worktrees/r-1");
         let named = tmp.path().join("tmp/worktrees/r-1/HELLO2.md");
         let input = json!({ "paths": [named.to_str().unwrap()] });

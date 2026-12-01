@@ -195,8 +195,6 @@ impl Secrets {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
 
     #[test]
@@ -208,11 +206,7 @@ mod tests {
             Secrets::new(dir.path().join("keys")).device().unwrap().id(),
             first
         );
-        let mode = std::fs::metadata(dir.path().join("keys/device.key"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert!(platform::is_private(&dir.path().join("keys/device.key")).unwrap());
         let key = TeamKey::generate();
         secrets.put_team_key("tm-abc", 2, &key).unwrap();
         assert_eq!(secrets.team_key("tm-abc", 2).unwrap(), Some(key));
@@ -221,11 +215,7 @@ mod tests {
             secrets.team_key("../../etc/x", 0).is_err(),
             "a crafted id never reaches a path"
         );
-        let mode = std::fs::metadata(dir.path().join("keys/team-tm-abc.json"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert!(platform::is_private(&dir.path().join("keys/team-tm-abc.json")).unwrap());
     }
 
     #[test]
@@ -245,16 +235,11 @@ mod tests {
             Some("tok-1")
         );
         assert!(secrets.server_token("https://b.example").unwrap().is_none());
-        let mode = std::fs::metadata(dir.path().join("keys/server-a.example.token"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert!(platform::is_private(&dir.path().join("keys/server-a.example.token")).unwrap());
     }
 
     #[test]
     fn a_leftover_or_planted_temp_file_is_never_reused() {
-        use std::os::unix::fs::symlink;
         let dir = tempfile::tempdir().unwrap();
         let keys = dir.path().join("keys");
         std::fs::create_dir(&keys).unwrap();
@@ -262,9 +247,9 @@ mod tests {
         // write's temporary file goes.
         let leftover = keys.join("team-tm-a.tmp");
         std::fs::write(&leftover, "old").unwrap();
-        std::fs::set_permissions(&leftover, std::fs::Permissions::from_mode(0o644)).unwrap();
+        platform::make_readable_by_all(&leftover).unwrap();
         let elsewhere = dir.path().join("elsewhere");
-        symlink(&elsewhere, keys.join("team-tm-b.tmp")).unwrap();
+        platform::symlink(&elsewhere, keys.join("team-tm-b.tmp")).unwrap();
 
         let secrets = Secrets::new(keys.clone());
         secrets
@@ -274,11 +259,10 @@ mod tests {
             .put_team_key("tm-b", 0, &TeamKey::generate())
             .unwrap();
         for team in ["tm-a", "tm-b"] {
-            let mode = std::fs::metadata(keys.join(format!("team-{team}.json")))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o600, "{team}");
+            assert!(
+                platform::is_private(&keys.join(format!("team-{team}.json"))).unwrap(),
+                "{team}"
+            );
         }
         assert!(!elsewhere.exists(), "a key never follows a planted link");
     }
