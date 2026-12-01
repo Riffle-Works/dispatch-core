@@ -15,7 +15,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use kernel::rpc::{ErrorKind, RpcError};
-use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer};
+use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer};
 
 pub use terminals::platform::{Stream, detach};
 
@@ -67,6 +67,13 @@ pub fn write_private(path: &Path, contents: &str) -> io::Result<()> {
 }
 
 fn unavailable(path: &Path, err: &io::Error) -> RpcError {
+    if err.kind() == io::ErrorKind::PermissionDenied {
+        return RpcError::new(
+            ErrorKind::Forbidden,
+            format!("refused the core pipe for {}: {err}", path.display()),
+        )
+        .hint("Another user's program serves that pipe. Stop it, then run the command again.");
+    }
     RpcError::new(
         ErrorKind::Unavailable,
         format!("no core at {}: {err}", path.display()),
@@ -78,7 +85,7 @@ fn unavailable(path: &Path, err: &io::Error) -> RpcError {
 pub fn listen(path: &Path) -> Result<Listener, RpcError> {
     let name = terminals::platform::pipe_name(path);
     let next = terminals::platform::pipe_server(&name, true)
-        .map_err(|err| RpcError::internal(format!("listen on {name}: {err}")))?;
+        .map_err(|err| RpcError::internal(terminals::platform::taken(&name, &err).to_string()))?;
     fs::write(path, &name)
         .map_err(|err| RpcError::internal(format!("write {}: {err}", path.display())))?;
     Ok(Listener { name, next })
@@ -102,7 +109,7 @@ pub async fn connect_async(path: &Path) -> Result<(ClientRead, ClientWrite), Rpc
     let name = terminals::platform::pipe_name(path);
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
-        match ClientOptions::new().open(&name) {
+        match terminals::platform::open_client(&name) {
             Ok(client) => return Ok(tokio::io::split(client)),
             Err(err)
                 if err.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline =>

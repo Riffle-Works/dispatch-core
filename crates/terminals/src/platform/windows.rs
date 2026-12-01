@@ -19,9 +19,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
 use tokio::io::Interest;
-use tokio::net::windows::named_pipe::{
-    ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions,
-};
+use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer, ServerOptions};
 
 use crate::frame::Signal;
 
@@ -289,12 +287,24 @@ impl Listener {
     }
 }
 
+/// A first instance that could not be made: most likely the name is
+/// already served, by a leftover of ours or by someone else waiting to
+/// read what clients send. Never joined; said plainly.
+pub fn taken(name: &str, err: &io::Error) -> io::Error {
+    io::Error::new(
+        err.kind(),
+        format!(
+            "cannot serve {name} as its first instance (is another program serving it?): {err}"
+        ),
+    )
+}
+
 /// Serve the pipe that stands for `path`, and write `path` as its marker.
 pub fn listen(path: &Path) -> io::Result<Listener> {
     let name = pipe_name(path);
     let first = {
         let _context = runtime().enter();
-        pipe_server(&name, true)?
+        pipe_server(&name, true).map_err(|err| taken(&name, &err))?
     };
     std::fs::write(path, &name)?;
     Ok(Listener {
@@ -304,13 +314,14 @@ pub fn listen(path: &Path) -> io::Result<Listener> {
 }
 
 /// Open the pipe that stands for `path`, waiting briefly while every
-/// instance is busy. `NotFound` when nobody serves it.
+/// instance is busy. `NotFound` when nobody serves it; `PermissionDenied`
+/// when another user's process does (see `pipe_owner`).
 pub fn connect(path: &Path) -> io::Result<Stream> {
     let name = pipe_name(path);
     let _context = runtime().enter();
     let deadline = Instant::now() + BUSY_WAIT;
     loop {
-        match ClientOptions::new().open(&name) {
+        match super::open_client(&name) {
             Ok(client) => return Ok(Stream::new(Pipe::Client(client))),
             Err(err)
                 if err.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline =>
