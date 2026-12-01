@@ -9,14 +9,16 @@ use sha2::Digest as _;
 
 use crate::common::{BIN, Session, alive};
 
-const TARGET: &str = env!("DISPATCH_TARGET");
+pub const TARGET: &str = env!("DISPATCH_TARGET");
 const EXE: &str = std::env::consts::EXE_SUFFIX;
 
 /// A copy of this build to update, and a release to update it from.
-struct Fixture {
-    root: tempfile::TempDir,
+pub struct Fixture {
+    pub root: tempfile::TempDir,
     program: PathBuf,
     list: PathBuf,
+    /// The release archive; its checksum file is beside it.
+    pub archive: PathBuf,
 }
 
 fn file_url(path: &Path) -> String {
@@ -31,7 +33,7 @@ fn file_url(path: &Path) -> String {
 impl Fixture {
     /// A release `tag` whose build for this target is `new` (bytes of the
     /// new program). `checksum` replaces the archive's true digest.
-    fn new(tag: &str, new: &[u8], checksum: Option<&str>) -> Fixture {
+    pub fn new(tag: &str, new: &[u8], checksum: Option<&str>) -> Fixture {
         Fixture::at("bin", tag, new, checksum)
     }
 
@@ -83,6 +85,7 @@ impl Fixture {
             root,
             program,
             list,
+            archive,
         }
     }
 

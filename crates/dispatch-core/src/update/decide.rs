@@ -138,7 +138,10 @@ pub fn file_url_path(url: &str) -> Option<PathBuf> {
 /// Whether `exe` sits inside a macOS app bundle (`X.app/Contents/...`). Such
 /// a program is the app's to update: replacing it breaks the app's signature.
 pub fn in_app_bundle(exe: &Path) -> bool {
-    let parts: Vec<_> = exe.components().map(std::path::Component::as_os_str).collect();
+    let parts: Vec<_> = exe
+        .components()
+        .map(std::path::Component::as_os_str)
+        .collect();
     parts.windows(2).any(|pair| {
         let name = pair[0].to_string_lossy();
         name.len() > 4 && name.to_ascii_lowercase().ends_with(".app") && pair[1] == "Contents"
