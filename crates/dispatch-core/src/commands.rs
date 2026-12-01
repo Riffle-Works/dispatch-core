@@ -52,6 +52,11 @@ pub const BUILTINS: &[Builtin] = &[
               names this device on the website.",
     },
     Builtin {
+        words: &["discord", "connect"],
+        usage: crate::discord::connect::USAGE,
+        doc: crate::discord::connect::DOC,
+    },
+    Builtin {
         words: &["call"],
         usage: "call <method> [<params-json>]",
         doc: "Call any method by name with JSON params, and print the raw result.",

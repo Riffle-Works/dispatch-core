@@ -14,6 +14,9 @@ Commands:
   dispatch-core core auth               Act as the operator from now on, on this connection.
   dispatch-core core status             Show what is running and since when.
   dispatch-core core stop               Stop the core.
+  dispatch-core discord disconnect      Stop the built-in Discord gateway and forget its token and settings.
+  dispatch-core discord reload          Start the built-in Discord gateway again from its settings.
+  dispatch-core discord status          Where the built-in Discord gateway stands.
   dispatch-core doc attach              Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
   dispatch-core doc create              Create a doc. Team docs travel with the project; personal ones stay here.
   dispatch-core doc decide              Approve or reject a proposed edit. Approving merges it over the current head.
@@ -220,16 +223,17 @@ Commands:
   dispatch-core terminal send           Type text into a running terminal.
 
 Also:
-  dispatch-core core run                              Run the core in this terminal instead of the background.
-  dispatch-core core restart                          Stop the core if it runs, start a new one, and show its status.
-  dispatch-core core logs [--lines <n>]               Show the end of the background core's log (default 50 lines).
-  dispatch-core connect [--no-start]                  Carry the API over stdin and stdout, starting the core if needed.
-  dispatch-core server login <url> [--client <name>]  Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
-  dispatch-core call <method> [<params-json>]         Call any method by name with JSON params, and print the raw result.
-  dispatch-core mcp                                   Serve MCP over stdin and stdout, for an agent.
-  dispatch-core mcp hook <client> <event>             Print what an agent's hook should show about waiting mail.
-  dispatch-core schema                                Print the API as an OpenRPC document.
-  dispatch-core help [<command>...]                   List every command, or show one command's help.
+  dispatch-core core run                                                                      Run the core in this terminal instead of the background.
+  dispatch-core core restart                                                                  Stop the core if it runs, start a new one, and show its status.
+  dispatch-core core logs [--lines <n>]                                                       Show the end of the background core's log (default 50 lines).
+  dispatch-core connect [--no-start]                                                          Carry the API over stdin and stdout, starting the core if needed.
+  dispatch-core server login <url> [--client <name>]                                          Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
+  dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]  Reach people in Discord from this core: one command, nothing else to run.
+  dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
+  dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
+  dispatch-core mcp hook <client> <event>                                                     Print what an agent's hook should show about waiting mail.
+  dispatch-core schema                                                                        Print the API as an OpenRPC document.
+  dispatch-core help [<command>...]                                                           List every command, or show one command's help.
 
 Options for every command:
   --json     Print the raw JSON result (and errors as JSON).
@@ -358,6 +362,52 @@ Stop the core.
 It answers first, then closes every connection and exits. The next command starts it again.
 
 Calls `core.stop`. Add --json for the raw result.
+```
+
+## `dispatch-core discord connect`
+
+```text
+Usage: dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]
+
+Reach people in Discord from this core: one command, nothing else to run.
+
+Make a bot for Dispatch at https://discord.com/developers/applications (Bot: Reset Token, and turn on Message Content Intent), invite it to your server, then run this with the token on stdin or in DISCORD_BOT_TOKEN. `--channel` is where mail is posted. Each `--person hadi=<user id>` makes `ext:discord/hadi` an address agents can write to (Developer Mode, then right-click the person: Copy User ID). Their replies to a post come back as answers. With `--wake`, their mail may start an agent's turn (`message.policy`). The token is kept in a private file in this core's state and never goes through the API.
+```
+
+## `dispatch-core discord disconnect`
+
+```text
+Usage: dispatch-core discord disconnect
+
+Stop the built-in Discord gateway and forget its token and settings.
+
+Its names are taken away (`gateway.remove`), so mail to them is refused from then on.
+
+Calls `discord.disconnect`. Add --json for the raw result.
+```
+
+## `dispatch-core discord reload`
+
+```text
+Usage: dispatch-core discord reload
+
+Start the built-in Discord gateway again from its settings.
+
+`dispatch-core discord connect` calls this after it saves them.
+
+Calls `discord.reload`. Add --json for the raw result.
+```
+
+## `dispatch-core discord status`
+
+```text
+Usage: dispatch-core discord status
+
+Where the built-in Discord gateway stands.
+
+Whether it is set up, the channel it posts in, everyone it speaks for (`ext:discord/<name>`), and its health as `gateway.list` shows it. Set it up with `dispatch-core discord connect`.
+
+Calls `discord.status`. Add --json for the raw result.
 ```
 
 ## `dispatch-core doc attach`

@@ -46,6 +46,8 @@ pub struct Modules {
     pub runner: Arc<runner::Runner>,
     /// The Overseer's conversations, each turn in a held terminal.
     pub overseer: Arc<overseer::live::Live>,
+    /// The built-in Discord gateway.
+    pub discord: Arc<crate::discord::Discord>,
 }
 
 impl Modules {
@@ -71,6 +73,12 @@ impl Modules {
             dir: paths.dir.join("overseer"),
             homes: homes.clone(),
         });
+        let links = Links::new(&paths.dir);
+        let discord = Arc::new(crate::discord::Discord::new(
+            links.secrets(),
+            paths.dir.join("discord-posts.json"),
+            sessions.clone(),
+        ));
         Ok(Modules {
             overseer,
             terminals,
@@ -78,7 +86,8 @@ impl Modules {
             runner,
             operator: Arc::default(),
             homes,
-            links: Links::new(&paths.dir),
+            discord,
+            links,
             blind: BlindLogs::new(paths.dir.join("sealed")),
         })
     }
@@ -102,6 +111,12 @@ impl Modules {
             dir: scratch.join("overseer"),
             homes: homes.clone(),
         });
+        let links = Links::new(Path::new(&scratch));
+        let discord = Arc::new(crate::discord::Discord::new(
+            links.secrets(),
+            scratch.join("discord-posts.json"),
+            sessions.clone(),
+        ));
         Modules {
             overseer,
             terminals,
@@ -109,7 +124,8 @@ impl Modules {
             runner,
             operator: Arc::default(),
             homes,
-            links: Links::new(Path::new(&scratch)),
+            discord,
+            links,
             blind: BlindLogs::new(scratch.join("sealed")),
         }
     }
@@ -140,6 +156,9 @@ impl Modules {
         self.runner.set_remote(shared);
         self.runner
             .set_forge(std::sync::Arc::new(sync::GithubForge));
+        if let Err(e) = self.discord.start(kernel) {
+            eprintln!("discord gateway did not start: {}", e.message);
+        }
         Ok(())
     }
 }
@@ -206,6 +225,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     sync::register(&mut table, &board);
     planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
+    crate::discord::methods::register(&mut table, &modules.discord);
     open_to_runs(&mut table);
     table
 }

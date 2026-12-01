@@ -45,6 +45,24 @@ it when due, and keeps no token of its own; after `linear signOut`,
 `integrate status` says `signed out of Linear`. A personal API key still
 works: `linear signIn --key <key>`, or `integrate connect --token <key>`.
 
+## Reach people in Discord
+
+Agents can ask a person in Discord and get the answer back, with nothing else
+to run. Make a bot for Dispatch at
+<https://discord.com/developers/applications> (Bot: Reset Token, and turn on
+Message Content Intent), invite it to your server, then:
+
+```bash
+DISCORD_BOT_TOKEN=... dispatch-core discord connect --channel general --person hadi=<discord user id>
+```
+
+`ext:discord/hadi` is then an address like any other: an agent's question is
+posted in `#general` mentioning them, and their reply to it comes back as the
+answer. `--wake` lets their mail start an agent's turn. `dispatch-core discord
+status` shows whether it is connected and why not; `dispatch-core gateway list`
+shows every gateway's health. The token stays in a private file in the core's
+state.
+
 ## Talk to it directly
 
 The core speaks JSON-RPC 2.0, one message per line, so any language can use it:

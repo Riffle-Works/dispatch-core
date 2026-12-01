@@ -264,6 +264,198 @@
       }
     },
     {
+      "name": "discord.disconnect",
+      "summary": "Stop the built-in Discord gateway and forget its token and settings.",
+      "description": "Stop the built-in Discord gateway and forget its token and settings.\n\nIts names are taken away (`gateway.remove`), so mail to them is refused from then on.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "configured": {
+              "type": "boolean",
+              "description": "Whether `dispatch-core discord connect` set it up here."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel mail is posted in, by id."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "Someone the Discord gateway speaks for.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:discord/<name>`: write to them here.",
+                    "type": "string"
+                  },
+                  "discordId": {
+                    "description": "Their Discord user id.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "discordId"
+                ]
+              }
+            },
+            "gateway": {
+              "description": "The gateway as `gateway.list` shows it, with its health."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when something is missing."
+            }
+          },
+          "required": [
+            "configured",
+            "people"
+          ],
+          "description": "Where the built-in Discord gateway stands.",
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "discord.reload",
+      "summary": "Start the built-in Discord gateway again from its settings.",
+      "description": "Start the built-in Discord gateway again from its settings.\n\n`dispatch-core discord connect` calls this after it saves them.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "configured": {
+              "type": "boolean",
+              "description": "Whether `dispatch-core discord connect` set it up here."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel mail is posted in, by id."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "Someone the Discord gateway speaks for.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:discord/<name>`: write to them here.",
+                    "type": "string"
+                  },
+                  "discordId": {
+                    "description": "Their Discord user id.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "discordId"
+                ]
+              }
+            },
+            "gateway": {
+              "description": "The gateway as `gateway.list` shows it, with its health."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when something is missing."
+            }
+          },
+          "required": [
+            "configured",
+            "people"
+          ],
+          "description": "Where the built-in Discord gateway stands.",
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "discord.status",
+      "summary": "Where the built-in Discord gateway stands.",
+      "description": "Where the built-in Discord gateway stands.\n\nWhether it is set up, the channel it posts in, everyone it speaks for (`ext:discord/<name>`), and its health as `gateway.list` shows it. Set it up with `dispatch-core discord connect`.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "configured": {
+              "type": "boolean",
+              "description": "Whether `dispatch-core discord connect` set it up here."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel mail is posted in, by id."
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "Someone the Discord gateway speaks for.",
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "description": "`ext:discord/<name>`: write to them here.",
+                    "type": "string"
+                  },
+                  "discordId": {
+                    "description": "Their Discord user id.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "address",
+                  "discordId"
+                ]
+              }
+            },
+            "gateway": {
+              "description": "The gateway as `gateway.list` shows it, with its health."
+            },
+            "next": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What to do next, when something is missing."
+            }
+          },
+          "required": [
+            "configured",
+            "people"
+          ],
+          "description": "Where the built-in Discord gateway stands.",
+          "title": "Status"
+        }
+      }
+    },
+    {
       "name": "doc.attach",
       "summary": "Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.",
       "description": "Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.",

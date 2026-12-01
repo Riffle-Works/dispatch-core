@@ -7,6 +7,7 @@ mod attach;
 mod client;
 mod commands;
 mod connect;
+mod discord;
 #[cfg(test)]
 mod generated;
 mod homes;
@@ -299,6 +300,7 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             login::run(url, client, out)
         }
         (["connect"], ["--no-start"]) => connect::run(&Paths::from_env()?),
+        (["discord", "connect"], rest) => discord::connect::run(rest, out),
         (["call"], [method, rest @ ..]) => {
             let params: Value = match rest {
                 [] => Value::Object(Map::new()),

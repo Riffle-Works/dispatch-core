@@ -3,7 +3,9 @@
 mod attach;
 mod cli;
 mod common;
+mod discord;
 mod docs;
+mod fake_discord;
 mod fake_github;
 mod fake_server;
 mod gates;
