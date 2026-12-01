@@ -14,6 +14,33 @@ mod unix;
 pub use unix::*;
 
 #[cfg(windows)]
+mod pipe_owner;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
+pub use pipe_owner::{open_client, pipe_server};
+#[cfg(windows)]
 pub use windows::*;
+
+/// Whether a pipe's owner is this user: the owner SID is exactly this
+/// process's user SID, byte for byte (as `EqualSid` compares). A SID that
+/// could not be read (empty) never matches.
+pub fn same_user(server_sid: &[u8], own_sid: &[u8]) -> bool {
+    !own_sid.is_empty() && server_sid == own_sid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_user;
+
+    #[test]
+    fn only_the_same_user_sid_is_this_user() {
+        let me = [1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 7, 0, 0, 0];
+        let mut other = me;
+        other[15] = 8;
+        assert!(same_user(&me, &me));
+        assert!(!same_user(&other, &me), "another user");
+        assert!(!same_user(&me[..8], &me), "a prefix is not the user");
+        assert!(!same_user(&[], &[]), "nothing read is nobody");
+    }
+}
