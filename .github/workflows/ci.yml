@@ -28,3 +28,17 @@ jobs:
         with:
           tool: just
       - run: just check
+
+  # Windows builds everything and runs the unit tests, plus the integration
+  # tests that do not lean on a Unix shell (most start `/bin/sh`, `sleep` or
+  # `kill` in terminals, and are Unix-only for now).
+  windows:
+    name: build and test (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --workspace --all-targets --locked
+      - run: cargo test --workspace --locked --lib --bins
+      - run: cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core
