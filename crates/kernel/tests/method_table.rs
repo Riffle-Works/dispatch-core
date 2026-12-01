@@ -244,3 +244,42 @@ fn an_overseer_method_reaches_only_the_session_the_role_check_names() {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Empty {}
+
+#[test]
+fn a_phone_reaches_only_methods_opened_to_phones() {
+    let mut table = MethodTable::new();
+    table.add(method("echo.open", "Opened to phones.", |_ctx, _p: Empty| {
+        Ok(json!({}))
+    }));
+    table.add(method("echo.shut", "Not opened.", |_ctx, _p: Empty| {
+        Ok(json!({}))
+    }));
+    table.open_to_phone("echo.open");
+    let info = CoreInfo {
+        name: "test".into(),
+        version: "0".into(),
+        session: "t".into(),
+    };
+    let k = Kernel::in_memory(info, table, EventConfig::default()).unwrap();
+    let phone = Caller::phone(Transport::Relay, 1);
+    assert!(k.call(phone, "echo.open", json!({})).is_ok());
+    let err = k.call(phone, "echo.shut", json!({})).unwrap_err();
+    assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
+    assert!(err.message.contains("echo.shut"), "{}", err.message);
+    assert!(
+        k.call(phone, "core.status", json!({})).is_err(),
+        "nothing the table did not open"
+    );
+    let doc = schema::openrpc("t", k.table());
+    let by = |name: &str| {
+        doc["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(by("echo.open")["x-phone"], true);
+    assert!(by("echo.shut").get("x-phone").is_none());
+}

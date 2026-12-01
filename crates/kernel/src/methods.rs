@@ -25,6 +25,8 @@ pub enum Transport {
     Stdio,
     WebSocket,
     InProcess,
+    /// A paired phone's sealed session, carried by the remote relay.
+    Relay,
 }
 
 /// Who a caller is. A connection to the core starts anonymous and proves
@@ -40,6 +42,10 @@ pub enum Tier {
     /// One session, by its row number in the session registry: only what
     /// a session may do, and only to its own things.
     Session(i64),
+    /// A paired phone, by its row number: its person, deciding from a
+    /// pocket. Only the methods the table opens to phones, whatever their
+    /// access; inside one it is the operator.
+    Phone(i64),
 }
 
 /// The tier a method needs.
@@ -93,18 +99,28 @@ impl Caller {
         }
     }
 
+    /// A paired phone with row number `n`.
+    pub fn phone(transport: Transport, n: i64) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Phone(n),
+        }
+    }
+
     /// The session's row number, when the caller is one.
     pub fn session_row(self) -> Option<i64> {
         match self.tier {
             Tier::Session(n) => Some(n),
-            Tier::Operator | Tier::Anonymous => None,
+            Tier::Operator | Tier::Anonymous | Tier::Phone(_) => None,
         }
     }
 
-    /// Whether this caller may call a method that needs `access`.
+    /// Whether this caller may call a method that needs `access`. A phone
+    /// is decided by the method, not its access: see [`MethodTable::call`].
     pub fn may(self, access: Access) -> bool {
         match self.tier {
             Tier::Operator => true,
+            Tier::Phone(_) => access == Access::Public,
             Tier::Session(_) => {
                 matches!(access, Access::Public | Access::Session | Access::Overseer)
             }
@@ -153,6 +169,8 @@ pub struct MethodDef {
     pub cli_fills: &'static [&'static str],
     /// The tier a caller needs. The operator's, unless declared otherwise.
     pub access: Access,
+    /// Whether a paired phone may call it (`MethodTable::open_to_phone`).
+    pub phone: bool,
     handler: Handler,
 }
 
@@ -248,6 +266,7 @@ where
         paths: &[],
         cli_fills: &[],
         access: Access::Operator,
+        phone: false,
         handler,
     }
 }
@@ -396,6 +415,16 @@ impl MethodTable {
         def.access = access;
     }
 
+    /// Let a paired phone call `name`. Panics on an unknown name, like
+    /// [`MethodTable::set_access`].
+    pub fn open_to_phone(&mut self, name: &str) {
+        let def = self
+            .methods
+            .get_mut(name)
+            .unwrap_or_else(|| panic!("no method `{name}`"));
+        def.phone = true;
+    }
+
     pub fn get(&self, name: &str) -> Option<&MethodDef> {
         self.methods.get(name)
     }
@@ -440,7 +469,15 @@ impl MethodTable {
         let def = self.methods.get(method).ok_or_else(|| {
             RpcError::new(ErrorKind::MethodNotFound, format!("no method `{method}`"))
         })?;
-        if !ctx.caller.may(def.access) {
+        if let Tier::Phone(_) = ctx.caller.tier {
+            if !def.phone && def.access != Access::Public {
+                return Err(RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("`{method}` is not open to a phone"),
+                )
+                .hint("Do it on the machine the core runs on."));
+            }
+        } else if !ctx.caller.may(def.access) {
             return Err(match ctx.caller.tier {
                 Tier::Anonymous => RpcError::new(
                     ErrorKind::Forbidden,
