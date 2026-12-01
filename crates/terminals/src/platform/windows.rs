@@ -7,8 +7,6 @@
 //! every system. Each pipe is created with a DACL that lets only its owner
 //! and SYSTEM open it: the default one lets every local user read.
 
-#![allow(unsafe_code)] // Only `pipe_server`: a security descriptor for a pipe.
-
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -19,7 +17,9 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
 use tokio::io::Interest;
-use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer, ServerOptions};
+use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer};
+
+use super::pipe_owner::pipe_server;
 
 use crate::frame::Signal;
 
@@ -38,50 +38,6 @@ pub fn pipe_name(path: &Path) -> String {
     use sha2::Digest as _;
     let digest = sha2::Sha256::digest(path.to_string_lossy().as_bytes());
     format!(r"\\.\pipe\dispatch-{digest:x}")
-}
-
-/// Create one instance of the pipe `name`, open only to its owner and
-/// SYSTEM. `first` refuses to join a pipe someone else already serves.
-/// Registered with the tokio runtime of the caller's context.
-pub fn pipe_server(name: &str, first: bool) -> io::Result<NamedPipeServer> {
-    use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Authorization::{
-        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-    };
-    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-
-    // Protected DACL: full access for the owner (OW) and SYSTEM (SY) only.
-    let sddl: Vec<u16> = "D:P(A;;GA;;;OW)(A;;GA;;;SY)\0".encode_utf16().collect();
-    let mut descriptor = std::ptr::null_mut();
-    // SAFETY: `sddl` is NUL-terminated UTF-16 that outlives the call, and
-    // `descriptor` receives a buffer this function frees below.
-    let made = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl.as_ptr(),
-            SDDL_REVISION_1,
-            &raw mut descriptor,
-            std::ptr::null_mut(),
-        )
-    };
-    if made == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut attributes = SECURITY_ATTRIBUTES {
-        nLength: u32::try_from(std::mem::size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
-        lpSecurityDescriptor: descriptor,
-        bInheritHandle: 0,
-    };
-    let mut options = ServerOptions::new();
-    options
-        .first_pipe_instance(first)
-        .reject_remote_clients(true);
-    // SAFETY: `attributes` points at a valid descriptor for the whole call;
-    // the pipe copies what it needs.
-    let server =
-        unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) };
-    // SAFETY: `descriptor` came from the conversion above and is freed once.
-    unsafe { LocalFree(descriptor) };
-    server
 }
 
 /// The runtime whose one worker drives every blocking pipe's I/O.

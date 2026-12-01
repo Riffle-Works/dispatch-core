@@ -18,13 +18,13 @@ mod pipe_owner;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use pipe_owner::open_client;
+pub use pipe_owner::{open_client, pipe_server};
 #[cfg(windows)]
 pub use windows::*;
 
-/// Whether the process serving a pipe runs as this user: its user SID is
-/// exactly this process's, byte for byte (as `EqualSid` compares). A SID
-/// that could not be read (empty) never matches.
+/// Whether a pipe's owner is this user: the owner SID is exactly this
+/// process's user SID, byte for byte (as `EqualSid` compares). A SID that
+/// could not be read (empty) never matches.
 pub fn same_user(server_sid: &[u8], own_sid: &[u8]) -> bool {
     !own_sid.is_empty() && server_sid == own_sid
 }
