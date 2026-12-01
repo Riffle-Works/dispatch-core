@@ -1,7 +1,7 @@
 //! Step 4: attaching to a terminal, with flow control per viewer.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use terminals::platform::Stream;
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -10,8 +10,8 @@ use crate::common::Session;
 
 /// One raw connection to the core.
 struct Conn {
-    reader: BufReader<UnixStream>,
-    writer: UnixStream,
+    reader: BufReader<Stream>,
+    writer: Stream,
     next_id: i64,
 }
 

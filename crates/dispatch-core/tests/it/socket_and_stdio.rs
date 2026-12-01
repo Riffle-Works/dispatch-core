@@ -1,8 +1,6 @@
 //! Step 6: the same request gives the same answer over the socket and
 //! through `dispatch-core connect`.
 
-use std::os::unix::fs::PermissionsExt;
-
 use crate::common::{Session, json_lines};
 use serde_json::json;
 
@@ -66,11 +64,7 @@ fn plain_line_mode_takes_a_method_and_optional_params() {
 fn the_state_directory_is_private() {
     let session = Session::new();
     let _core = session.start_foreground();
-    let mode = std::fs::metadata(session.dir())
-        .unwrap()
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o700);
+    assert!(terminals::platform::is_private(&session.dir()).unwrap());
 }
 
 #[test]

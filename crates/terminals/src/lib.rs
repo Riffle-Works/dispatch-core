@@ -15,7 +15,7 @@ pub mod frame;
 pub mod holder;
 pub mod link;
 pub mod observe;
-mod platform;
+pub mod platform;
 mod runtime;
 mod screen;
 mod spawn;

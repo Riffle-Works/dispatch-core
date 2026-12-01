@@ -4,10 +4,10 @@
 //! socket path fits) and never touches a real core.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
+use terminals::platform::Stream;
 
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ impl Session {
     pub fn new() -> Session {
         let home = tempfile::Builder::new()
             .prefix("dc-")
-            .tempdir_in("/tmp")
+            .tempdir_in(short_temp_dir())
             .unwrap();
         Session {
             home,
@@ -119,7 +119,7 @@ impl Session {
             .spawn()
             .unwrap();
         let fg = Foreground(child);
-        wait_for(|| UnixStream::connect(self.socket()).is_ok());
+        wait_for(|| terminals::platform::connect(&self.socket()).is_ok());
         fg
     }
 
@@ -134,8 +134,8 @@ impl Session {
 
     /// A socket connection that has proved it is the operator, as the CLI
     /// and the app do.
-    pub fn operator_socket(&self) -> (BufReader<UnixStream>, UnixStream) {
-        let stream = UnixStream::connect(self.socket()).unwrap();
+    pub fn operator_socket(&self) -> (BufReader<Stream>, Stream) {
+        let stream = terminals::platform::connect(&self.socket()).unwrap();
         let mut writer = stream.try_clone().unwrap();
         let mut reader = BufReader::new(stream);
         let token = std::fs::read_to_string(self.dir().join("operator.token")).unwrap();
@@ -206,18 +206,25 @@ impl Session {
     }
 }
 
-/// Whether a process with this pid exists.
-pub fn alive(pid: u32) -> bool {
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+/// Where sessions are made: `/tmp` where there is one, short enough for
+/// a socket path, else the system's temporary folder.
+fn short_temp_dir() -> PathBuf {
+    let tmp = std::path::Path::new("/tmp");
+    if tmp.is_dir() {
+        tmp.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    }
 }
 
-/// SIGKILL one exact pid this test started.
+/// Whether a process with this pid exists.
+pub fn alive(pid: u32) -> bool {
+    terminals::platform::alive(pid)
+}
+
+/// End one exact pid this test started, at once.
 pub fn kill(pid: u32) {
-    signal(pid, "KILL");
+    terminals::platform::kill_now(pid);
 }
 
 /// Send a signal by name to one exact pid this test started.

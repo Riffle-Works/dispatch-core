@@ -52,7 +52,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let base = tmp.path();
         std::fs::create_dir_all(base.join("private/tmp/wt/src")).unwrap();
-        std::os::unix::fs::symlink(base.join("private/tmp"), base.join("tmp")).unwrap();
+        terminals::platform::symlink(base.join("private/tmp"), base.join("tmp")).unwrap();
         let via_link = base.join("tmp/wt");
         let real_root = base.join("private/tmp/wt");
         let at = |p: &Path| p.to_str().unwrap().to_owned();
@@ -81,8 +81,8 @@ mod tests {
 
         // A symlink inside the worktree that leads out is out, dangling or not.
         std::fs::create_dir_all(base.join("outside")).unwrap();
-        std::os::unix::fs::symlink(base.join("outside"), real_root.join("out")).unwrap();
-        std::os::unix::fs::symlink(base.join("gone/file"), real_root.join("dangle")).unwrap();
+        terminals::platform::symlink(base.join("outside"), real_root.join("out")).unwrap();
+        terminals::platform::symlink(base.join("gone/file"), real_root.join("dangle")).unwrap();
         assert_eq!(inside(&via_link, "out/x.md"), None);
         assert_eq!(inside(&via_link, "out/new/deeper.md"), None);
         assert_eq!(
@@ -94,7 +94,7 @@ mod tests {
         assert_eq!(inside(&via_link, "out/.."), None);
 
         // A link inside that stays inside counts as the file it reaches.
-        std::os::unix::fs::symlink(real_root.join("src"), real_root.join("alias")).unwrap();
+        terminals::platform::symlink(real_root.join("src"), real_root.join("alias")).unwrap();
         assert_eq!(
             inside(&via_link, "alias/new.rs").as_deref(),
             Some("src/new.rs")

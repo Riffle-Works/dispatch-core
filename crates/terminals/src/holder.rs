@@ -179,7 +179,8 @@ fn start(spec: &Spec) -> Result<Started, String> {
 
 /// Tell the first core that connects why nothing started.
 fn fail_once(listener: &platform::Listener, error: &str) {
-    if let Ok((mut stream, _)) = listener.accept() {
+    if let Ok(accepted) = listener.accept() {
+        let mut stream = accepted.0;
         let failed = Failed {
             error: error.to_owned(),
         };
@@ -216,6 +217,15 @@ impl Holder {
         }
     }
 
+    /// Queue bytes for the program's terminal input.
+    fn type_input(&self, bytes: Vec<u8>) {
+        let input = self
+            .input
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = input.send(bytes);
+    }
+
     fn serve(self: &Arc<Self>, stream: Stream) -> io::Result<()> {
         let (frames, queued) = sync_channel::<Vec<u8>>(CORE_QUEUE);
         {
@@ -248,13 +258,7 @@ impl Holder {
     fn commands(&self, mut stream: Stream) -> io::Result<()> {
         while let Some((kind, payload)) = frame::read(&mut stream)? {
             match kind {
-                frame::INPUT => {
-                    let input = self
-                        .input
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    let _ = input.send(payload);
-                }
+                frame::INPUT => self.type_input(payload),
                 frame::RESIZE => {
                     let size: Size = frame::parse(&payload)?;
                     self.lock().size = size;
@@ -272,8 +276,11 @@ impl Holder {
                 frame::SIGNAL => {
                     let signal: Signal = frame::parse(&payload)?;
                     // Never signal after reaping: the pid may be someone else's now.
-                    if self.lock().exit.is_none() {
-                        platform::signal_group(self.pid, signal);
+                    if self.lock().exit.is_none() && !platform::signal_group(self.pid, signal) {
+                        // No such signal here: type it, as a person would.
+                        if signal == Signal::Int {
+                            self.type_input(vec![0x03]);
+                        }
                     }
                 }
                 frame::RELEASE => self.release(),
@@ -286,7 +293,7 @@ impl Holder {
     /// End the program if it still runs, and exit.
     fn release(&self) -> ! {
         if self.lock().exit.is_none() {
-            platform::signal_group(self.pid, Signal::Hup);
+            let _ = platform::signal_group(self.pid, Signal::Hup);
         }
         let _ = std::fs::remove_file(&self.socket);
         std::process::exit(0);

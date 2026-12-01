@@ -10,10 +10,12 @@ use std::process::Command;
 
 use kernel::rpc::{ErrorKind, RpcError};
 
-/// The local listener and connection types.
+/// The local listener and the blocking connection type.
 pub type Listener = tokio::net::UnixListener;
-pub type AsyncStream = tokio::net::UnixStream;
 pub type Stream = std::os::unix::net::UnixStream;
+/// The two halves of an async connection.
+pub type ReadHalf = tokio::net::unix::OwnedReadHalf;
+pub type WriteHalf = tokio::net::unix::OwnedWriteHalf;
 
 /// `sun_path` holds 104 bytes on macOS and 108 on Linux, with the trailing
 /// NUL. Stay under both.
@@ -88,15 +90,22 @@ pub fn connect(path: &Path) -> Result<Stream, RpcError> {
     })
 }
 
-/// The same, for async callers.
-pub async fn connect_async(path: &Path) -> Result<AsyncStream, RpcError> {
+/// The same, for async callers, as its two halves.
+pub async fn connect_async(path: &Path) -> Result<(ReadHalf, WriteHalf), RpcError> {
     check_socket_path(path)?;
-    AsyncStream::connect(path).await.map_err(|err| {
+    let stream = tokio::net::UnixStream::connect(path).await.map_err(|err| {
         RpcError::new(
             ErrorKind::Unavailable,
             format!("no core at {}: {err}", path.display()),
         )
-    })
+    })?;
+    Ok(stream.into_split())
+}
+
+/// The next connection to the core, as its two halves.
+pub async fn accept(listener: &mut Listener) -> io::Result<(ReadHalf, WriteHalf)> {
+    let (stream, _) = listener.accept().await?;
+    Ok(stream.into_split())
 }
 
 /// Resolve once the process is asked to stop (SIGTERM or SIGINT).
@@ -186,6 +195,25 @@ impl Drop for RawMode {
 pub fn window_size() -> Option<(u16, u16)> {
     let size = rustix::termios::tcgetwinsize(std::io::stdout()).ok()?;
     (size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
+}
+
+/// Unpack a release archive into `into` with the system's `tar`, which
+/// reads `.tar.gz` (GNU and BSD alike).
+pub fn unpack(archive: &Path, into: &Path) -> io::Result<std::process::ExitStatus> {
+    Command::new("tar")
+        .arg("-xf")
+        .arg(archive)
+        .arg("-C")
+        .arg(into)
+        .status()
+}
+
+/// Put the program at `new` in place of the one at `exe` in one step (a
+/// rename: `new` must be on the same disk). Processes already running the
+/// old file keep it; the next start runs the new one.
+pub fn replace_executable(new: &Path, exe: &Path) -> io::Result<()> {
+    fs::set_permissions(new, fs::Permissions::from_mode(0o755))?;
+    fs::rename(new, exe)
 }
 
 /// Write `contents` to `path` so only this user can read it, replacing the

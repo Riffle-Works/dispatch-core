@@ -54,7 +54,7 @@ fn a_session_process_that_skips_auth_cannot_act_as_the_operator() {
     let (id, _) = session.token_terminal();
 
     // A program in a terminal opens the socket itself and presents nothing.
-    let stream = std::os::unix::net::UnixStream::connect(session.socket()).unwrap();
+    let stream = terminals::platform::connect(&session.socket()).unwrap();
     let mut writer = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream);
     let mut ask = |line: &str| {

@@ -23,6 +23,7 @@ mod platform;
 mod run;
 mod server;
 mod team;
+mod update;
 
 use std::process::ExitCode;
 
@@ -301,6 +302,8 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
         }
         (["connect"], ["--no-start"]) => connect::run(&Paths::from_env()?),
         (["discord", "connect"], rest) => discord::connect::run(rest, out),
+        (["update"], []) => update::run(false, out),
+        (["update"], ["--check"]) => update::run(true, out),
         (["call"], [method, rest @ ..]) => {
             let params: Value = match rest {
                 [] => Value::Object(Map::new()),

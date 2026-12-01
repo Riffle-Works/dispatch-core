@@ -3,7 +3,6 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -103,8 +102,7 @@ fn login_keeps_the_device_token_in_a_private_file_and_never_prints_it() {
     let host = url.trim_start_matches("http://").replace(':', "_");
     let file = session.dir().join(format!("keys/server-{host}.token"));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "tok-secret-1");
-    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    assert!(terminals::platform::is_private(&file).unwrap());
 
     let seen = seen.lock().unwrap().clone();
     assert_eq!(

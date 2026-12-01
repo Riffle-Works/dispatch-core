@@ -9,6 +9,31 @@ table over a local socket, stdio and a WebSocket, keeps an ordered event log,
 and fails a test on any change that would break a client. There are no tasks,
 sessions or agents yet; the first real methods are the project registry.
 
+## Install
+
+macOS and Linux (x86_64 and arm64), into `~/.local/bin` without sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wsoule/dispatch-core/main/install.sh | sh
+```
+
+Windows (x86_64), into `%LOCALAPPDATA%\Programs\dispatch-core`, added to
+your user PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/wsoule/dispatch-core/main/install.ps1 | iex
+```
+
+Both download the latest release and check its SHA-256 before installing
+anything; `DISPATCH_VERSION=v0.2.0` picks another release. Afterwards:
+
+```bash
+dispatch-core update --check   # is a newer release out?
+dispatch-core update           # install it and restart the core; agents keep running
+```
+
+A core inside the Dispatch app is updated with the app, not with `update`.
+
 ## Use it
 
 ```bash
