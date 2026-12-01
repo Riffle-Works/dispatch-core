@@ -104,4 +104,4 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked --lib --bins
-      - run: cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core
+      - run: 'cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core'
