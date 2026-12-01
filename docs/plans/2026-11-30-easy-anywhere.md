@@ -95,7 +95,8 @@ Branch `claude/easy-anywhere-platform`.
   pipes driven by one background runtime. The core detaches with
   `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`; Hup, Term and Kill are
   `taskkill /T /F`; Int is typed into the terminal as Ctrl-C. Private files
-  are plain files in the user's profile, private by its inherited ACL.
+  and folders get a protected DACL for this user and SYSTEM only (folders
+  pass it on), and `is_private` reads that DACL back.
   `attach` puts the console in raw VT mode.
 - **What is proven where.** On macOS: everything, by `just check`. For
   Windows: `cargo clippy --workspace --all-targets` for

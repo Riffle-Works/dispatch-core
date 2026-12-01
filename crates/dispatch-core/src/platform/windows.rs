@@ -1,5 +1,6 @@
-//! Windows: the core's socket is a named pipe, files are kept private by
-//! the user's profile, and the console is put in raw mode for `attach`.
+//! Windows: the core's socket is a named pipe, private files and folders
+//! get an access list for this user and SYSTEM only, and the console is put
+//! in raw mode for `attach`.
 //!
 //! The pipe's name is derived from the socket path (`core.sock` in the
 //! session's folder), exactly as each holder's is from its own, so a session
@@ -35,16 +36,17 @@ pub struct Listener {
     next: NamedPipeServer,
 }
 
-/// Create `dir` and its parents. Folders under the user's profile are
-/// already closed to other users by its inherited ACL; no ACL of its own.
+/// Create `dir` and its parents, and give `dir` a protected access list
+/// for this user and SYSTEM only, which what is made in it inherits.
 pub fn make_private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)
+    fs::create_dir_all(dir)?;
+    terminals::platform::make_private(dir)
 }
 
 /// Write a file only this user can read, replacing it whole: a fresh
-/// temporary file (`create_new`, so a planted one is never reused), renamed
-/// over `path`. It is a plain file in the user's profile, private by that
-/// folder's inherited ACL, not by an ACL of its own.
+/// temporary file (`create_new`, so a planted one is never reused) given a
+/// protected access list for this user and SYSTEM before a byte is
+/// written, then renamed over `path`, which keeps that list.
 pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     use std::io::Write as _;
     let tmp = path.with_extension("tmp");
@@ -56,8 +58,10 @@ pub fn write_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
         .write(true)
         .create_new(true)
         .open(&tmp)?;
+    terminals::platform::make_private(&tmp)?;
     file.write_all(contents)?;
     file.sync_all()?;
+    drop(file);
     fs::rename(&tmp, path)
 }
 
