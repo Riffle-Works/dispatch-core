@@ -412,8 +412,13 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
             (resumed, Action::Resume)
         }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
-        (S::Working | S::Fixing | S::Reviewing, Step::AgentDone { ok: false, .. }) => {
-            (S::Failed, Action::Nothing)
+        // Failed is over: its task is given back, so a new run can take it.
+        (S::Working | S::Fixing | S::Reviewing, Step::AgentDone { ok: false, reason }) => {
+            let why = match reason {
+                Some(r) => format!("the agent failed: {r}"),
+                None => "the agent failed".to_owned(),
+            };
+            (S::Failed, Action::Release { why })
         }
         (S::Checking, Step::Checked { ok: false, .. }) => (S::ChecksFailed, Action::Nothing),
         (

@@ -122,6 +122,37 @@ fn a_review_runs_only_when_wanted_and_never_blocks() {
 }
 
 #[test]
+fn an_agent_that_fails_frees_its_task_and_says_why() {
+    // Failed is over, and an over run holds nothing: "start a new run on
+    // the task" must work.
+    for state in [RunState::Working, RunState::Fixing] {
+        let failed = Step::AgentDone {
+            ok: false,
+            reason: Some("boom".into()),
+        };
+        assert_eq!(
+            advance(&run(state, 0), &failed),
+            (
+                RunState::Failed,
+                Action::Release {
+                    why: "the agent failed: boom".into()
+                }
+            )
+        );
+    }
+    let silent = Step::AgentDone {
+        ok: false,
+        reason: None,
+    };
+    assert_eq!(
+        advance(&run(RunState::Working, 0), &silent).1,
+        Action::Release {
+            why: "the agent failed".into()
+        }
+    );
+}
+
+#[test]
 fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
     let fail = Step::Checked {
         ok: false,

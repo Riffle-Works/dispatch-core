@@ -111,4 +111,28 @@ fn an_ended_run_refuses_a_message_and_says_to_start_a_new_one() {
         "{refused}"
     );
     assert_eq!(person_lines(&repo, &run), Vec::<String>::new());
+    // And starting one works: the failed run gave its task back.
+    assert_task_given_back(&repo, &task);
+}
+
+/// A new run can start on `task`: no ended run still holds it.
+pub fn assert_task_given_back(repo: &Repo, task: &str) {
+    let mut last = String::new();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while std::time::Instant::now() < deadline {
+        let out = repo.session.run(&[
+            "call",
+            "run.start",
+            &json!({ "project": "p", "task": task, "agent": "claude",
+                     "program": "/usr/bin/true" })
+            .to_string(),
+        ]);
+        if out.status.success() {
+            return;
+        }
+        last = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the task stayed held: {last}");
 }
