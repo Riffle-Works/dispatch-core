@@ -269,7 +269,10 @@ fn hello(kernel: &Kernel, phones: &Phones, keys: &LinkKeys, sid: &str, payload: 
         &store::random_key(),
     );
     Opened {
-        send: vec![wire::with_sid(sid, &wire::json_payload(tag::WELCOME, &welcome))],
+        send: vec![wire::with_sid(
+            sid,
+            &wire::json_payload(tag::WELCOME, &welcome),
+        )],
         session: Some(Start {
             keys: session_keys,
             who,
@@ -373,7 +376,10 @@ async fn serve(
     (header, body): (Value, Vec<u8>),
 ) -> bool {
     match header["t"].as_str() {
-        Some("ping") => frames.send((json!({ "t": "pong" }), Vec::new())).await.is_ok(),
+        Some("ping") => frames
+            .send((json!({ "t": "pong" }), Vec::new()))
+            .await
+            .is_ok(),
         Some("rpc") => match std::str::from_utf8(&body) {
             Ok(text) => conn.receive(text).await,
             Err(_) => conn.refuse_unreadable().await,
@@ -393,7 +399,13 @@ async fn serve(
 /// waits on the person, the Overseer). Terminals, sessions, docs, memory and
 /// team events stay on this machine.
 const PHONE_EVENTS: &[&str] = &[
-    "run.", "task.", "claim.", "project.", "overseer.", "message.sent", "delivery.changed",
+    "run.",
+    "task.",
+    "claim.",
+    "project.",
+    "overseer.",
+    "message.sent",
+    "delivery.changed",
 ];
 
 /// Whether a message for a phone may go out: anything but an event the
@@ -409,14 +421,22 @@ fn for_phone(text: &str) -> bool {
         return true;
     }
     let kind = message["params"]["type"].as_str().unwrap_or("");
-    PHONE_EVENTS
-        .iter()
-        .any(|p| if p.ends_with('.') { kind.starts_with(p) } else { kind == *p })
+    PHONE_EVENTS.iter().any(|p| {
+        if p.ends_with('.') {
+            kind.starts_with(p)
+        } else {
+            kind == *p
+        }
+    })
 }
 
 /// A kernel connection for phone `row`, its answers and events sent back
 /// as `rpc` frames.
-fn rpc_connection(kernel: &Arc<Kernel>, row: i64, frames: &mpsc::Sender<(Value, Vec<u8>)>) -> Connection {
+fn rpc_connection(
+    kernel: &Arc<Kernel>,
+    row: i64,
+    frames: &mpsc::Sender<(Value, Vec<u8>)>,
+) -> Connection {
     let (out, mut answers) = mpsc::channel::<String>(OUTBOX);
     let frames = frames.clone();
     tokio::spawn(async move {
@@ -424,7 +444,11 @@ fn rpc_connection(kernel: &Arc<Kernel>, row: i64, frames: &mpsc::Sender<(Value, 
             if !for_phone(&text) {
                 continue;
             }
-            if frames.send((json!({ "t": "rpc" }), text.into_bytes())).await.is_err() {
+            if frames
+                .send((json!({ "t": "rpc" }), text.into_bytes()))
+                .await
+                .is_err()
+            {
                 return;
             }
         }
@@ -443,7 +467,11 @@ async fn seal_out(
     let mut seal = Direction::new(&key);
     while let Some((header, body)) = frames.recv().await {
         let sealed = wire::sealed_payload(&seal.seal(&wire::encode_frame(&header, &body)));
-        if out.send(Message::binary(wire::with_sid(&sid, &sealed))).await.is_err() {
+        if out
+            .send(Message::binary(wire::with_sid(&sid, &sealed)))
+            .await
+            .is_err()
+        {
             return;
         }
     }
@@ -465,6 +493,8 @@ mod tests {
         assert!(!for_phone(&event("memory.changed")));
         assert!(!for_phone(&event("session.changed")));
         assert!(for_phone(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#));
-        assert!(for_phone(r#"{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":1}}"#));
+        assert!(for_phone(
+            r#"{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":1}}"#
+        ));
     }
 }

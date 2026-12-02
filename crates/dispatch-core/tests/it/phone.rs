@@ -196,10 +196,20 @@ impl Phone {
     }
 
     /// One JSON-RPC call; its answer (skipping any notification).
-    async fn call_with(&mut self, socket: &mut Socket, id: u64, method: &str, params: Value) -> Value {
+    async fn call_with(
+        &mut self,
+        socket: &mut Socket,
+        id: u64,
+        method: &str,
+        params: Value,
+    ) -> Value {
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        self.send(socket, json!({ "t": "rpc" }), request.to_string().as_bytes())
-            .await;
+        self.send(
+            socket,
+            json!({ "t": "rpc" }),
+            request.to_string().as_bytes(),
+        )
+        .await;
         loop {
             let (header, body) = self.receive(socket).await;
             assert_eq!(header["t"], "rpc");
@@ -248,7 +258,9 @@ async fn a_paired_phone_reaches_only_what_phones_may_and_revoking_cuts_it_off() 
     assert_eq!(auth["t"], "auth");
     let relay_id = param(link, "d");
     socket
-        .send(Message::text(json!({ "t": "ready", "id": relay_id }).to_string()))
+        .send(Message::text(
+            json!({ "t": "ready", "id": relay_id }).to_string(),
+        ))
         .await
         .unwrap();
 

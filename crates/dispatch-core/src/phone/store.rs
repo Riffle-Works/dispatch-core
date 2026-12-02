@@ -111,7 +111,10 @@ pub fn remove(conn: &rusqlite::Connection, id: &str) -> Result<Option<i64>, RpcE
 }
 
 pub fn seen(conn: &rusqlite::Connection, row: i64, now_ms: i64) -> Result<(), RpcError> {
-    conn.execute("UPDATE phones SET seen_ms = ?2 WHERE row = ?1", params![row, now_ms])?;
+    conn.execute(
+        "UPDATE phones SET seen_ms = ?2 WHERE row = ?1",
+        params![row, now_ms],
+    )?;
     Ok(())
 }
 

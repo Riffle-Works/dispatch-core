@@ -110,9 +110,7 @@ impl Phones {
 
     /// What phones list this machine as.
     fn name(&self) -> String {
-        self.name
-            .get_or_init(crate::platform::machine_name)
-            .clone()
+        self.name.get_or_init(crate::platform::machine_name).clone()
     }
 
     fn keys(&self) -> Result<LinkKeys, RpcError> {

@@ -174,7 +174,10 @@ fn render_list(v: &Value) -> String {
             .map(|e| format!(" ({e})"))
             .unwrap_or_default()
     );
-    let phones = v["phones"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let phones = v["phones"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     if phones.is_empty() {
         out.push_str("No phones paired. Pair one with `dispatch-core phone pair`.");
     }
@@ -183,7 +186,11 @@ fn render_list(v: &Value) -> String {
             "{}  {}{}\n",
             p["id"].as_str().unwrap_or(""),
             p["name"].as_str().unwrap_or(""),
-            if p["connected"] == true { "  (connected)" } else { "" }
+            if p["connected"] == true {
+                "  (connected)"
+            } else {
+                ""
+            }
         ));
     }
     out.trim_end().to_owned()
@@ -231,7 +238,10 @@ mod tests {
         let code = qr("dispatch-remote://pair?v=2");
         let rows: Vec<&str> = code.lines().collect();
         assert!(rows.len() > 10);
-        assert!(rows.iter().all(|r| r.starts_with("\x1b[30;47m") && r.ends_with("\x1b[0m")));
+        assert!(
+            rows.iter()
+                .all(|r| r.starts_with("\x1b[30;47m") && r.ends_with("\x1b[0m"))
+        );
         assert!(code.contains('█'));
     }
 }

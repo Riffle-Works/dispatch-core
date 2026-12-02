@@ -99,7 +99,12 @@ fn dh(secret: &Key, public: &Key) -> Key {
 
 /// Answers a hello: the welcome to send in the clear and this session's
 /// keys. `psk` is the pairing code while pairing; `ephemeral` a fresh secret.
-pub fn answer(core: &Key, hello: &Hello, psk: Option<&Key>, ephemeral: &Key) -> (Value, SessionKeys) {
+pub fn answer(
+    core: &Key,
+    hello: &Hello,
+    psk: Option<&Key>,
+    ephemeral: &Key,
+) -> (Value, SessionKeys) {
     let core_public = public_of(core);
     let ephemeral_public = public_of(ephemeral);
     let transcript = Sha256::new()
@@ -175,7 +180,9 @@ impl Direction {
 
     pub fn open(&mut self, ciphertext: &[u8]) -> Result<Vec<u8>, Unopenable> {
         let nonce = self.next_nonce();
-        self.cipher.decrypt(&nonce, ciphertext).map_err(|_| Unopenable)
+        self.cipher
+            .decrypt(&nonce, ciphertext)
+            .map_err(|_| Unopenable)
     }
 }
 
@@ -249,7 +256,10 @@ mod tests {
     fn a_phone_name_keeps_no_control_characters() {
         let mut v: Value = serde_json::from_str(HELLO).unwrap();
         v["name"] = json!("Evil\u{1b}[2J\u{7}Phone");
-        assert_eq!(parse_hello(&v).unwrap().name.as_deref(), Some("Evil[2JPhone"));
+        assert_eq!(
+            parse_hello(&v).unwrap().name.as_deref(),
+            Some("Evil[2JPhone")
+        );
     }
 
     #[test]
