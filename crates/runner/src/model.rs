@@ -249,12 +249,17 @@ pub struct Usage {
     pub tokens: u64,
 }
 
-/// Usage by agent session. The work and fix rounds are one resumed
-/// conversation, whose totals each report repeats; every review is its own.
+/// Usage by agent session. The work, fix and answer rounds are one resumed
+/// conversation, but each round is a new process that reports only its own
+/// spend: a round that ends is folded into `worked`. Every review is its own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Usages {
+    /// The round running now (or the last one).
     pub work: Usage,
+    /// Rounds before it. `tokens` is not summed: it is a context's size.
+    #[serde(default)]
+    pub worked: Usage,
     /// Reviews that ended.
     pub reviews: Usage,
     /// The review running now.
@@ -264,10 +269,24 @@ pub struct Usages {
 impl Usages {
     pub fn total(&self) -> Usage {
         Usage {
-            cost_usd: self.work.cost_usd + self.reviews.cost_usd + self.review.cost_usd,
-            turns: self.work.turns + self.reviews.turns + self.review.turns,
+            cost_usd: self.worked.cost_usd
+                + self.work.cost_usd
+                + self.reviews.cost_usd
+                + self.review.cost_usd,
+            turns: self.worked.turns + self.work.turns + self.reviews.turns + self.review.turns,
             tokens: self.work.tokens + self.reviews.tokens + self.review.tokens,
         }
+    }
+
+    /// A new work, fix or answer round starts: fold the last into `worked`.
+    pub fn begin_round(&mut self) {
+        self.worked.cost_usd += self.work.cost_usd;
+        self.worked.turns += self.work.turns;
+        self.work = Usage {
+            cost_usd: 0.0,
+            turns: 0,
+            tokens: self.work.tokens,
+        };
     }
 
     /// The running review ended: fold it into the finished ones.

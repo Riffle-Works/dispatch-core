@@ -350,3 +350,27 @@ fn caps_say_which_were_reached_each_under_its_own_key() {
     assert_eq!(keys, ["cap-usd", "cap-turns"]);
     assert_eq!(reached(used, Caps::default()), Vec::new());
 }
+
+#[test]
+fn each_resumed_round_adds_to_what_the_run_spent() {
+    // Claude Code's `--resume` reports what its own process spent, not the
+    // conversation's total: a fix round's report replaced the work's, and
+    // the run read $0.03 after spending $0.20.
+    use runner::model::Usages;
+    let mut u = Usages::default();
+    u.work = Usage {
+        cost_usd: 0.17,
+        turns: 15,
+        tokens: 50_000,
+    };
+    u.begin_round();
+    u.work = Usage {
+        cost_usd: 0.03,
+        turns: 4,
+        tokens: 53_000,
+    };
+    let total = u.total();
+    assert!((total.cost_usd - 0.20).abs() < 1e-9, "{total:?}");
+    assert_eq!(total.turns, 19);
+    assert_eq!(total.tokens, 53_000, "the context's size now, not a sum");
+}

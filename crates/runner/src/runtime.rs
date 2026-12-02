@@ -251,6 +251,9 @@ impl Runner {
         let (run, ()) = self.update(kernel, id, |r| {
             r.session = Some(t.id.clone());
             r.phase = Some(phase);
+            if phase != Phase::Review {
+                r.usage.begin_round();
+            }
             Ok(())
         })?;
         kernel.write(|w| store::bind_session(w.conn(), &t.id, id, phase))?;
