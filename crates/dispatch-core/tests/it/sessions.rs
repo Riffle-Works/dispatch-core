@@ -99,7 +99,10 @@ fn a_stalled_session_that_calls_again_lifts_its_stall_without_freezing_the_core(
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    assert!(answered, "the session's call never came back: the core froze");
+    assert!(
+        answered,
+        "the session's call never came back: the core froze"
+    );
     // The core still answers everyone else. (The quiet program stalls
     // again within the lease, so whether the lift shows is a race.)
     assert_eq!(session_of(&session, &id)["id"], id.as_str());

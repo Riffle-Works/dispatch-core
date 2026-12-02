@@ -433,7 +433,10 @@ mod tests {
             server["env_vars"],
             json!(["DISPATCH_CORE_HOME", "DISPATCH_SESSION_TOKEN"])
         );
-        assert!(server.get("env").is_none(), "names only: no token in the config");
+        assert!(
+            server.get("env").is_none(),
+            "names only: no token in the config"
+        );
     }
 
     #[test]

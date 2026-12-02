@@ -337,7 +337,10 @@ mod tests {
         );
         let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
         assert!(settings.contains("'/bin/dc' run-hook"), "{settings}");
-        assert!(!has("--strict-mcp-config"), "a run keeps the person's servers");
+        assert!(
+            !has("--strict-mcp-config"),
+            "a run keeps the person's servers"
+        );
     }
 
     #[test]
