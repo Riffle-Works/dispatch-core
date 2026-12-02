@@ -161,3 +161,27 @@ fn a_tool_error_is_a_result_the_agent_can_read() {
     let missing = mcp.tool("no_such_tool", &json!({}));
     assert_eq!(missing["isError"], true);
 }
+
+#[test]
+fn an_agents_tools_keep_working_after_the_core_restarts() {
+    // The MCP held the one connection it opened at `initialize`; once the
+    // core restarted (an update, a crash) every tool answered "lost the
+    // core: Broken pipe" for the rest of the agent's life.
+    let session = Session::new();
+    let repo = tempfile::Builder::new().prefix("repo-").tempdir().unwrap();
+    let mut mcp = Mcp::start(
+        &session,
+        repo.path(),
+        &[("DISPATCH_SESSION_ID", "restarts")],
+        "Claude Code",
+    );
+    let before = mcp.tool("whoami", &json!({}));
+    assert_ne!(before["isError"], true, "{before}");
+    assert!(session.run(&["core", "stop"]).status.success());
+    let after = mcp.tool("whoami", &json!({}));
+    assert_ne!(after["isError"], true, "{after}");
+    assert_eq!(
+        after["structuredContent"]["address"], before["structuredContent"]["address"],
+        "the same session, reached again"
+    );
+}
