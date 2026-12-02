@@ -264,21 +264,24 @@ fn open_to_phones(table: &mut MethodTable) {
         // Deciding.
         "overseer.answer",
         "gate.answer",
-        "message.reply",
         "team.depart",
         "run.merge",
         "run.sendBack",
         "run.review",
         "run.stop",
-        "run.start",
         "task.create",
         // Talking to the Overseer.
-        "overseer.open",
         "overseer.say",
         "overseer.end",
     ] {
         table.open_to_phone(name);
     }
+    // Starting work, but only with the core's own agent settings: a program,
+    // its environment or a permission mode from a phone would make a lost
+    // phone a way to run anything here.
+    table.open_to_phone_without("run.start", &["program", "env", "mode"]);
+    // Replying as the person, never as someone else.
+    table.open_to_phone_without("message.reply", &["as"]);
 }
 
 /// What a run's session may call besides the session-tier methods its own

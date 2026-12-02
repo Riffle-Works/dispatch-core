@@ -382,7 +382,10 @@ fn add_subscribe(table: &mut MethodTable) {
             })?;
             let sub = ctx.kernel.subscribe()?;
             let mut snapshot = sub.snapshot.clone();
-            if p.snapshot == Some(false)
+            // A phone never gets the snapshot: it reads what it shows with
+            // calls opened to it, and the snapshot holds everything else too.
+            let phone = matches!(ctx.caller.tier, crate::methods::Tier::Phone(_));
+            if (p.snapshot == Some(false) || phone)
                 && let Some(parts) = snapshot.as_object_mut()
             {
                 for part in parts.values_mut().filter(|p| p.is_array()) {

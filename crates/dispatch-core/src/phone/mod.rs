@@ -167,9 +167,12 @@ impl Phones {
             offer.as_ref()?.code_for(&p.offer, now)?;
             *offer = None;
         }
-        let phone = kernel
+        let (phone, replaced) = kernel
             .write(|w| store::add(w.conn(), &p.device, &p.name, &p.key, now))
             .ok()?;
+        if let Some(old) = replaced {
+            self.revoke(old);
+        }
         self.changed.notify_one();
         Some(phone)
     }

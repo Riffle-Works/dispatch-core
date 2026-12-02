@@ -64,24 +64,27 @@ pub fn find(conn: &rusqlite::Connection, key: &Key) -> Result<Option<Phone>, Rpc
         .optional()?)
 }
 
-/// Records a phone. Pairing a key again replaces the old record.
+/// Records a phone. Pairing a key again replaces the old record, whose row
+/// comes back with it so its sessions can be ended.
 pub fn add(
     conn: &rusqlite::Connection,
     id: &str,
     name: &str,
     key: &Key,
     now_ms: i64,
-) -> Result<Phone, RpcError> {
+) -> Result<(Phone, Option<i64>), RpcError> {
+    let replaced = find(conn, key)?.map(|p| p.row);
     conn.execute("DELETE FROM phones WHERE public_key = ?1", [&key[..]])?;
     conn.execute(
         "INSERT INTO phones (id, name, public_key, paired_ms, seen_ms) VALUES (?1, ?2, ?3, ?4, ?4)",
         params![id, name, &key[..], now_ms],
     )?;
-    Ok(conn.query_row(
+    let added = conn.query_row(
         &format!("SELECT {COLUMNS} FROM phones WHERE id = ?1"),
         [id],
         phone,
-    )?)
+    )?;
+    Ok((added, replaced))
 }
 
 pub fn list(conn: &rusqlite::Connection) -> Result<Vec<Phone>, RpcError> {
@@ -204,7 +207,8 @@ mod tests {
     #[test]
     fn a_phone_is_found_by_its_key_and_forgotten_by_id() {
         let conn = db();
-        let added = add(&conn, "p1", "iPhone", &[1; 32], 10).unwrap();
+        let (added, replaced) = add(&conn, "p1", "iPhone", &[1; 32], 10).unwrap();
+        assert_eq!(replaced, None);
         assert_eq!(find(&conn, &[1; 32]).unwrap(), Some(added.clone()));
         assert!(find(&conn, &[2; 32]).unwrap().is_none());
         assert!(is_paired(&conn, added.row).unwrap());
@@ -217,8 +221,9 @@ mod tests {
     #[test]
     fn pairing_a_key_again_replaces_it() {
         let conn = db();
-        add(&conn, "p1", "old", &[1; 32], 10).unwrap();
-        add(&conn, "p2", "new", &[1; 32], 20).unwrap();
+        let (old, _) = add(&conn, "p1", "old", &[1; 32], 10).unwrap();
+        let (_, replaced) = add(&conn, "p2", "new", &[1; 32], 20).unwrap();
+        assert_eq!(replaced, Some(old.row));
         let all = list(&conn).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].id, "p2");

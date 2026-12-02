@@ -190,9 +190,14 @@ impl Phone {
         unframe(&self.receive.open(&payload[1..]))
     }
 
-    /// One JSON-RPC call; its answer (skipping any notification).
+    /// One JSON-RPC call with no params; its answer.
     async fn call(&mut self, socket: &mut Socket, id: u64, method: &str) -> Value {
-        let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": {} });
+        self.call_with(socket, id, method, json!({})).await
+    }
+
+    /// One JSON-RPC call; its answer (skipping any notification).
+    async fn call_with(&mut self, socket: &mut Socket, id: u64, method: &str, params: Value) -> Value {
+        let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         self.send(socket, json!({ "t": "rpc" }), request.to_string().as_bytes())
             .await;
         loop {
@@ -274,6 +279,25 @@ async fn a_paired_phone_reaches_only_what_phones_may_and_revoking_cuts_it_off() 
     );
     let pair_again = phone.call(&mut socket, 3, "phone.pair").await;
     assert_eq!(pair_again["error"]["data"]["kind"], "forbidden");
+    // Starting work, but never a program of the phone's choosing.
+    let program = phone
+        .call_with(
+            &mut socket,
+            4,
+            "run.start",
+            json!({ "project": "p", "task": "t", "program": "/bin/sh" }),
+        )
+        .await;
+    assert_eq!(program["error"]["data"]["kind"], "forbidden");
+    assert!(
+        program["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("may not set `program`")
+    );
+    // No snapshot for a phone, whatever it asks for.
+    let subscribed = phone.call(&mut socket, 5, "events.subscribe").await;
+    assert_eq!(subscribed["result"]["runs"], json!([]));
 
     // The code is burnt: a second phone cannot use it.
     let late = Phone::hello(&mut socket, LATE, &core_key, Some((&offer, code)), [6; 32]).await;

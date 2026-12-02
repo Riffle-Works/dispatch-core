@@ -303,6 +303,12 @@ async fn session(
     let who = start.who;
     let mut conn: Option<(i64, Connection)> = None;
     if let Who::Paired(p) = &who {
+        // Revoked between the hello and subscribing above: it never starts.
+        if !kernel.read(|c| store::is_paired(c, p.row)).unwrap_or(false) {
+            drop(frames);
+            let _ = ended.send(sid);
+            return;
+        }
         conn = Some((p.row, rpc_connection(&kernel, p.row, &frames)));
         phones.session_started(&sid, p.row);
     }
@@ -383,6 +389,31 @@ async fn serve(
     }
 }
 
+/// Events a phone hears: what its screens show (runs, tasks, projects, what
+/// waits on the person, the Overseer). Terminals, sessions, docs, memory and
+/// team events stay on this machine.
+const PHONE_EVENTS: &[&str] = &[
+    "run.", "task.", "claim.", "project.", "overseer.", "message.sent", "delivery.changed",
+];
+
+/// Whether a message for a phone may go out: anything but an event the
+/// phone has no screen for.
+fn for_phone(text: &str) -> bool {
+    if !text.contains(r#""method":"event""#) {
+        return true;
+    }
+    let Ok(message) = serde_json::from_str::<Value>(text) else {
+        return false;
+    };
+    if message["method"] != "event" {
+        return true;
+    }
+    let kind = message["params"]["type"].as_str().unwrap_or("");
+    PHONE_EVENTS
+        .iter()
+        .any(|p| if p.ends_with('.') { kind.starts_with(p) } else { kind == *p })
+}
+
 /// A kernel connection for phone `row`, its answers and events sent back
 /// as `rpc` frames.
 fn rpc_connection(kernel: &Arc<Kernel>, row: i64, frames: &mpsc::Sender<(Value, Vec<u8>)>) -> Connection {
@@ -390,6 +421,9 @@ fn rpc_connection(kernel: &Arc<Kernel>, row: i64, frames: &mpsc::Sender<(Value, 
     let frames = frames.clone();
     tokio::spawn(async move {
         while let Some(text) = answers.recv().await {
+            if !for_phone(&text) {
+                continue;
+            }
             if frames.send((json!({ "t": "rpc" }), text.into_bytes())).await.is_err() {
                 return;
             }
@@ -412,5 +446,25 @@ async fn seal_out(
         if out.send(Message::binary(wire::with_sid(&sid, &sealed))).await.is_err() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::for_phone;
+
+    #[test]
+    fn a_phone_hears_only_the_events_its_screens_show() {
+        let event = |kind: &str| {
+            format!(r#"{{"jsonrpc":"2.0","method":"event","params":{{"seq":1,"type":"{kind}"}}}}"#)
+        };
+        assert!(for_phone(&event("run.changed")));
+        assert!(for_phone(&event("overseer.line")));
+        assert!(for_phone(&event("delivery.changed")));
+        assert!(!for_phone(&event("terminal.started")));
+        assert!(!for_phone(&event("memory.changed")));
+        assert!(!for_phone(&event("session.changed")));
+        assert!(for_phone(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#));
+        assert!(for_phone(r#"{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":1}}"#));
     }
 }

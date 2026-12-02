@@ -254,7 +254,11 @@ fn a_phone_reaches_only_methods_opened_to_phones() {
     table.add(method("echo.shut", "Not opened.", |_ctx, _p: Empty| {
         Ok(json!({}))
     }));
+    table.add(method("echo.run", "Opened, but not with a program.", |_ctx, _p: Value| {
+        Ok(json!({}))
+    }));
     table.open_to_phone("echo.open");
+    table.open_to_phone_without("echo.run", &["program"]);
     let info = CoreInfo {
         name: "test".into(),
         version: "0".into(),
@@ -266,6 +270,12 @@ fn a_phone_reaches_only_methods_opened_to_phones() {
     let err = k.call(phone, "echo.shut", json!({})).unwrap_err();
     assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
     assert!(err.message.contains("echo.shut"), "{}", err.message);
+    assert!(k.call(phone, "echo.run", json!({ "task": "t" })).is_ok());
+    assert!(k.call(phone, "echo.run", json!({ "program": null })).is_ok());
+    let err = k
+        .call(phone, "echo.run", json!({ "program": "/bin/sh" }))
+        .unwrap_err();
+    assert!(err.message.contains("may not set `program`"), "{}", err.message);
     assert!(
         k.call(phone, "core.stop", json!({})).is_err(),
         "nothing the table did not open"

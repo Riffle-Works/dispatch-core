@@ -59,28 +59,40 @@ shows it and `phone revoke` cuts it off at once.
    is its person (`principal` says `human:<user>`), so what it does is
    recorded as the person's doing. An allowlist rather than a tier per method
    because `Session`-access methods include `terminal.run`, which must never
-   reach a phone; the schema marks each opened method `x-phone: true`.
-5. **Pairing is operator-only and short-lived.** `phone.pair` makes an offer
+   reach a phone; the schema marks each opened method `x-phone: true`. Some
+   opened methods take params that would make a phone more than a person
+   deciding; `open_to_phone_without` refuses them: `run.start` never with a
+   `program`, `env` or `mode` (a lost phone must not run anything here), and
+   `message.reply` never `as` someone else. `overseer.open` (which takes a
+   program) is not opened; `overseer.say` opens a conversation with the
+   core's defaults.
+5. **A phone hears only what its screens show.** `events.subscribe` never
+   gives a phone the snapshot (terminals, sessions, docs and memory are in
+   it), and the link forwards only run, task, claim, project, Overseer and
+   mail-delivery events; the phone reads what it shows with its own calls.
+6. **Pairing is operator-only and short-lived.** `phone.pair` makes an offer
    (an id and a 32-byte code) that lives ten minutes in memory and is burnt
    by the first phone that proves it holds the code; a new offer replaces the
    old one. The phone is recorded only after its first sealed frame opens, as
    the old daemon did, so a phone that drops mid-pairing is never half paired.
    `phone.list` shows each phone and when it was last seen; `phone.revoke`
-   deletes it and ends its live sessions at once.
-6. **Keys live in the core's private state.** The relay secret and the
+   deletes it and ends its live sessions at once (a session also checks its
+   phone is still paired once it starts, so a revoke racing a hello loses
+   nothing). The name a phone gives itself keeps no control characters.
+7. **Keys live in the core's private state.** The relay secret and the
    core's X25519 static key are one `0600` file, `phones/link.key`, under the
    session's directory; paired phones are rows in `machine.db`. Losing the
    key file unpairs every phone (the phones then see `wrong-daemon`).
-7. **The core dials only while a phone could use it.** The link to the relay
+8. **The core dials only while a phone could use it.** The link to the relay
    runs while at least one phone is paired or an offer is live, reconnecting
    with a capped backoff (one minute after another core took the relay id
    over, as before). `DISPATCH_REMOTE=off` stops it and makes pairing refuse;
    `DISPATCH_REMOTE_RELAY` points it at another relay (a local one for
    tests). The default is `wss://remote.dispatch.foo`.
-8. **The phone app stays in the monorepo for now.** It moves to
+9. **The phone app stays in the monorepo for now.** It moves to
    `dispatch-app` with the rest of the clients, as the spec says, once the
    monorepo is retired; nothing here depends on where it lives.
-9. **The app's Settings mod is a follow-up.** `dispatch-core phone pair`
+10. **The app's Settings mod is a follow-up.** `dispatch-core phone pair`
    prints the QR code in the terminal (and the link, to paste). A Devices
    pane in `dispatch-app`'s settings mod calls the same `phone.pair` and is
    left for later.

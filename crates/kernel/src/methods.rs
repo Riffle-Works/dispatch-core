@@ -171,6 +171,8 @@ pub struct MethodDef {
     pub access: Access,
     /// Whether a paired phone may call it (`MethodTable::open_to_phone`).
     pub phone: bool,
+    /// Params a phone may not set on it, such as a program to run.
+    pub phone_denied: &'static [&'static str],
     handler: Handler,
 }
 
@@ -267,6 +269,7 @@ where
         cli_fills: &[],
         access: Access::Operator,
         phone: false,
+        phone_denied: &[],
         handler,
     }
 }
@@ -418,11 +421,19 @@ impl MethodTable {
     /// Let a paired phone call `name`. Panics on an unknown name, like
     /// [`MethodTable::set_access`].
     pub fn open_to_phone(&mut self, name: &str) {
+        self.open_to_phone_without(name, &[]);
+    }
+
+    /// Let a paired phone call `name`, but never with any of `denied` set:
+    /// params that would make it more than a person deciding, such as a
+    /// program to run or the environment to run it in.
+    pub fn open_to_phone_without(&mut self, name: &str, denied: &'static [&'static str]) {
         let def = self
             .methods
             .get_mut(name)
             .unwrap_or_else(|| panic!("no method `{name}`"));
         def.phone = true;
+        def.phone_denied = denied;
     }
 
     pub fn get(&self, name: &str) -> Option<&MethodDef> {
@@ -476,6 +487,17 @@ impl MethodTable {
                     format!("`{method}` is not open to a phone"),
                 )
                 .hint("Do it on the machine the core runs on."));
+            }
+            if let Some(set) = def
+                .phone_denied
+                .iter()
+                .find(|p| params.get(**p).is_some_and(|v| !v.is_null()))
+            {
+                return Err(RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("a phone may not set `{set}` on `{method}`"),
+                )
+                .hint("Leave it out; the core uses its own default."));
             }
         } else if !ctx.caller.may(def.access) {
             return Err(match ctx.caller.tier {

@@ -62,9 +62,18 @@ pub fn parse_hello(value: &Value) -> Option<Hello> {
         .as_str()
         .filter(|p| !p.is_empty())
         .map(str::to_owned);
+    // The phone picks its name, so control characters (a terminal escape in
+    // `phone list`) never get in.
     let name = value["name"]
         .as_str()
-        .map(|n| n.chars().take(64).collect::<String>().trim().to_owned())
+        .map(|n| {
+            n.chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
         .filter(|n| !n.is_empty());
     Some(Hello {
         phone_static: key("s")?,
@@ -234,6 +243,13 @@ mod tests {
         let mut inbound = Direction::new(&keys.receive);
         assert!(inbound.open(&unhex(SEALED_PING)).is_ok());
         assert_eq!(inbound.open(&unhex(SEALED_PING)), Err(Unopenable));
+    }
+
+    #[test]
+    fn a_phone_name_keeps_no_control_characters() {
+        let mut v: Value = serde_json::from_str(HELLO).unwrap();
+        v["name"] = json!("Evil\u{1b}[2J\u{7}Phone");
+        assert_eq!(parse_hello(&v).unwrap().name.as_deref(), Some("Evil[2JPhone"));
     }
 
     #[test]

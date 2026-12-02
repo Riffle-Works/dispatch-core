@@ -380,8 +380,9 @@ Each is owed before parity holds.
     extras: sign-in, export, import, containers, labels, tools, share), a
     real SSH host
     (P5), the outside review of `keys` (P6 step 13).
-16. **Phone app on the new API**, and its relay: the spec keeps both; no plan
-    step builds the binding.
+16. **Phone app on the new API**, and its relay: the spec keeps both. Built
+    by [phone-link](plans/2026-12-01-phone-link.md) (`phone pair`, the relay
+    link, the phone tier); the app's Settings pane for pairing is still to do.
 17. **MCP setup for clients other than Claude Code** (Codex, Cursor, Gemini,
     Claude Desktop, Windsurf) and `.mcp.json` registration on `project add`.
 18. **Installers, updates, rename, plugin**: P11 steps 2–4, 6, 7.
