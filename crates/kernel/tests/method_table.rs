@@ -276,6 +276,10 @@ fn a_phone_reaches_only_methods_opened_to_phones() {
         .call(phone, "echo.run", json!({ "program": "/bin/sh" }))
         .unwrap_err();
     assert!(err.message.contains("may not set `program`"), "{}", err.message);
+    let err = k
+        .call(phone, "echo.run", json!(["t", "/bin/sh"]))
+        .unwrap_err();
+    assert!(err.message.contains("by name"), "{}", err.message);
     assert!(
         k.call(phone, "core.stop", json!({})).is_err(),
         "nothing the table did not open"

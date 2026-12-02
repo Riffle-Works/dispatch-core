@@ -488,6 +488,14 @@ impl MethodTable {
                 )
                 .hint("Do it on the machine the core runs on."));
             }
+            // By name only: serde would read a positional array into the
+            // same params, past the names checked below.
+            if !(params.is_object() || params.is_null()) {
+                return Err(RpcError::new(
+                    ErrorKind::Forbidden,
+                    format!("a phone sends `{method}` its params by name"),
+                ));
+            }
             if let Some(set) = def
                 .phone_denied
                 .iter()
