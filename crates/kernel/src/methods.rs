@@ -120,11 +120,10 @@ impl Caller {
     pub fn may(self, access: Access) -> bool {
         match self.tier {
             Tier::Operator => true,
-            Tier::Phone(_) => access == Access::Public,
             Tier::Session(_) => {
                 matches!(access, Access::Public | Access::Session | Access::Overseer)
             }
-            Tier::Anonymous => access == Access::Public,
+            Tier::Anonymous | Tier::Phone(_) => access == Access::Public,
         }
     }
 }

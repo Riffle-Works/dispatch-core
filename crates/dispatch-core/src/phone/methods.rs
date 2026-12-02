@@ -156,9 +156,11 @@ fn render_pairing(v: &Value) -> String {
     let url = v["url"].as_str().unwrap_or("");
     format!(
         "{}\nScan this with the Dispatch app on your iPhone (Pair a Mac), or paste the link:\n\n{url}\n\n\
-         It works once, for ten minutes, and pairs \"{}\" through {}.",
+         It works once, for ten minutes, and pairs \"{}\" (id {}) through {}. \
+         The app shows the same id before you tap Pair.",
         qr(url),
         v["name"].as_str().unwrap_or(""),
+        v["relayId"].as_str().unwrap_or("").get(..8).unwrap_or(""),
         v["relay"].as_str().unwrap_or(""),
     )
 }
