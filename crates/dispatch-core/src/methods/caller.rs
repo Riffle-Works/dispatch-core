@@ -129,7 +129,7 @@ mod tests {
         let kernel = crate::methods::api();
         let ctx = Ctx {
             caller: Caller::new(Transport::InProcess),
-            kernel: &kernel,
+            kernel,
             stream: None,
         };
         f(&ctx)
@@ -153,7 +153,7 @@ mod tests {
                 transport: Transport::Socket,
                 tier: Tier::Session(7),
             },
-            kernel: &kernel,
+            kernel,
             stream: None,
         };
         assert_eq!(principal(&ctx), "session:7");

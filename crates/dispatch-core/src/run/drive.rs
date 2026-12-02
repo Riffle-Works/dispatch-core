@@ -110,6 +110,8 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         resume: resume.as_deref(),
         model: model.as_deref(),
         review: is_review(&spec),
+        // The Overseer's turn spec names its conversation; a run's never does.
+        overseer: spec.get("conversation").is_some(),
     });
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
     let opening = runner::claude::opening(spec["prompt"].as_str().unwrap_or_default());
@@ -131,6 +133,11 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
         resume: spec["resume"].as_str().map(str::to_owned),
         model: model(&spec),
         review: is_review(&spec),
+        forward: runner::codex::MCP_ENV
+            .iter()
+            .filter(|name| std::env::var_os(name).is_some())
+            .map(|name| (*name).to_owned())
+            .collect(),
     });
     let (child, stdin, tx, rx) = spawn(&runner::codex::argv(&program), &spec["env"])?;
     for out in codex.begin() {
