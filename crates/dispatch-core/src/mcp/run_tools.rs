@@ -99,6 +99,7 @@ pub fn all() -> Vec<Tool> {
         task_tool("task_list", "task.list", false),
         task_tool("task_comment", "task.comment", true),
         method_tool("run_list", "run.list"),
+        task_tool("task_request", "overseer.requestTask", false),
         record(
             "record_evidence",
             "evidence",

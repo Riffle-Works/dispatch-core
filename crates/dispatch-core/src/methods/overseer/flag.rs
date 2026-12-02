@@ -32,7 +32,8 @@ const ASKED_CHARS: usize = 300;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
-    /// Always [`ASKED_SOURCE`].
+    /// Whose words they are, and that they are data: [`ASKED_SOURCE`],
+    /// or a task request's own label.
     pub source: String,
     /// For a tool approval: the tool the agent asks to use.
     pub tool: Option<String>,
@@ -73,13 +74,14 @@ pub fn asked(body: &str, data: Option<&Value>) -> Asked {
 #[serde(rename_all = "camelCase")]
 pub struct Waiting {
     /// What `overseer.answer` takes: a gate's or question's message id, a
-    /// run's id, or `departure:<team>:<device>`.
+    /// run's id, or `departure:<team>:<device>`; for a task request, its
+    /// id, which `overseer.answerRequest` takes.
     pub item: String,
     /// `gate`, `question`, `checks-failed`, `pr` (a pull request opened),
     /// `pr-feedback` (it has review comments), `pr-moved` (it changed under
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
-    /// `review` (ready to merge, with no pull request), `failed` or
-    /// `departure`.
+    /// `review` (ready to merge, with no pull request), `failed`,
+    /// `departure`, or `request` (an agent asks the Overseer for a task).
     pub kind: String,
     pub project: Option<String>,
     pub task: Option<String>,

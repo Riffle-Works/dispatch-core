@@ -207,7 +207,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | Rollover past 150,000 tokens | `overseer.ts` | **kept** | P12 step 1 |
 | Autonomy cautious / balanced / trusting; "allow for this conversation" | `overseerGrants.ts`, `AutonomySlider.tsx` | **changed** | Grants per kind of action with an end time; an action outside them asks (P12 step 6) |
 | Read tools: ready/blocked tasks, runs, approvals, questions, merge queue, ledger | `overseerTools.ts` | **changed** | `overseer_stuck`, `_collisions`, `_attention`, `_status`, `_reports` plus task/doc/memory reads |
-| Action tools: create/update task, dispatch, approve/deny run, queue/dequeue merge, create plan, message run, send as you, show page, cancel/discard run | `overseerTools.ts` | **changed** | `overseer_create_task`, `_create_plan`, `_dispatch`, `_answer` (approve/deny a gate, merge or retry a run, decide a departure), and `overseer_act` (requeue, reassign, split). Update task, dequeue, message run, send as you, show page, cancel/discard are not back. See decisions |
+| Action tools: create/update task, dispatch, approve/deny run, queue/dequeue merge, create plan, message run, send as you, show page, cancel/discard run | `overseerTools.ts` | **changed** | `overseer_create_task`, `_create_plan`, `_dispatch`, `_answer` (approve/deny a gate, merge or retry a run, decide a departure), and `overseer_act` (requeue, reassign, split), `overseer_answer_request` (an agent's task request: create it, point to the task that covers it, or decline). Update task, dequeue, message run, send as you, show page, cancel/discard are not back. See decisions |
 | Overseer tells you what needs you without being asked | `overseer.ts` (proactive posts) | **changed** | Gates, runs ready or failed and departures reach the conversation as fixed-wording reports; the Overseer wakes for a short turn of its own (one per batch, at most 12 an hour, never while off) |
 | Receipt in chat for an action taken without asking | `OverseerChat.tsx`, ledger | **changed** | `overseer.actions` lists them; the conversation gets a notice |
 | Away digest, "for you" posts | `chat/AwayDigest.tsx`, `ForYouPosts.tsx` | **changed** | `overseer.attention` and own-machine care reports (P12 steps 3–4) |
@@ -286,7 +286,7 @@ The new CLI is generated from the method table: one command per method,
 | `task_get`, `task_list`, `task_comment`, `run_list`, `record_evidence`, `record_mutation` | `packages/mcp/src/tools.ts` | **kept** | `crates/dispatch-core/src/mcp/run_tools.rs` |
 | `task_comments` | `tools.ts` | **changed** | Comments come back with `task_get` |
 | `task_next` | `tools.ts` | **kept** | Not built as a tool; `task.next` exists, a one-line `method_tool` |
-| `task_save` (create and edit) | `tools.ts` | **kept** | Not built as a tool; see gaps |
+| `task_save` (create and edit) | `tools.ts` | **changed** | Creating is the Overseer's: an agent asks with `task_request` (`run_tools.rs`) and the Overseer answers it. Editing is not built as a tool; see gaps |
 | `dispatch_note` | `tools.ts` | **dropped on purpose** † | With notes |
 | `whoami`, `session_label`, `agent_list`, `msg_send`, `msg_reply`, `inbox_read`, `channel_join` | `packages/mcp/src/messaging.ts` | **kept** | `mcp/tools.rs` |
 | `thread_read` | `messaging.ts` | **changed** | `msg_thread` |
@@ -370,6 +370,13 @@ Each is owed before parity holds.
 11. **MCP tools for methods that exist**: `task_create`/`task_set` (old
     `task_save`), `task_next`, `memory_forget`, `channel_leave`,
     `channel_list`. One `method_tool` line each in `mcp/tools.rs`.
+    `task_create` stays operator-only. Decided (Wyat, 2026-12-01) and built
+    the same day: an agent asks with `task_request` (`overseer.requestTask`);
+    the request wakes the Overseer, which looks through the tasks and creates
+    it (`overseer.answerRequest`, its grants deciding whether that asks the
+    person), points to the task that already covers it, or declines with why.
+    The answer is a reply in the request's thread, so the agent's `msg_wait`
+    returns it.
 12. **`overseer.attention` without refusals waiting on a person** (P12 "Not
     built"). Turns that start on their own were built 2026-11-12.
 13. **Docs**: image bytes sealed and sent to teammates (P10); diff, revert,

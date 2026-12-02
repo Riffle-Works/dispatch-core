@@ -15990,6 +15990,16 @@
                   "type": "string"
                 },
                 "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+              },
+              "blockedBy": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tasks it waits on: `task.next` holds it back until they are done."
               }
             },
             "required": [
@@ -16524,6 +16534,310 @@
       }
     },
     {
+      "name": "overseer.answerRequest",
+      "summary": "Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.",
+      "description": "Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.\n\nCreating is taken at once when its person granted `create-task` (and `dispatch`, to start a run) or asked for it in their own words this turn; otherwise it waits on them through a gate, the request is `queued`, and the agent is answered once they decide.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The request's id (`rq-…`)."
+          }
+        },
+        {
+          "name": "outcome",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`create` (make the task), `existing` (a task already covers it) or\n`decline` (it is not made)."
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `existing`: the task that covers it."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `decline`: why, told to the agent that asked. For `create`: why,\nfor your person when it asks them."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: a title in place of the one asked for."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: a description in place of the one asked for."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: `urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: the milestone or task it belongs under."
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`: tasks it waits on."
+          }
+        },
+        {
+          "name": "writes",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`: paths the work is expected to change."
+          }
+        },
+        {
+          "name": "dispatch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`claude` (the default) or `codex`."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model, for agents that take one."
+              },
+              "tasks": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "description": "For a plan: which of its tasks, by their place in `tasks`. Left\nout, every task that waits on nothing."
+              }
+            },
+            "description": "For `create`: start a run on it at once, `{agent, model}`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string",
+              "description": "The project, by id."
+            },
+            "from": {
+              "type": "string",
+              "description": "The requester's address, as its session has it."
+            },
+            "message": {
+              "type": "string",
+              "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+            },
+            "source": {
+              "type": "string",
+              "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+            },
+            "wanted": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The description, in Markdown."
+                },
+                "why": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it is needed."
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The milestone or task it would belong under."
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                },
+                "labels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blockedBy": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Tasks it would wait on."
+                }
+              },
+              "required": [
+                "title",
+                "body"
+              ],
+              "description": "The task an agent asks for, in its own words."
+            },
+            "state": {
+              "type": "string",
+              "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task made for it, or the one that covers it."
+            },
+            "action": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer's action that creates it, once asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the requester was told."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "from",
+            "message",
+            "source",
+            "wanted",
+            "state",
+            "atMs",
+            "updatedAtMs"
+          ],
+          "description": "A request as stored and shown.",
+          "title": "Request"
+        }
+      }
+    },
+    {
       "name": "overseer.attention",
       "summary": "What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.",
       "description": "What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.",
@@ -16575,11 +16889,11 @@
                 "type": "object",
                 "properties": {
                   "item": {
-                    "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`.",
+                    "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`; for a task request, its\nid, which `overseer.answerRequest` takes.",
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed` or\n`departure`.",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task).",
                     "type": "string"
                   },
                   "project": {
@@ -16630,7 +16944,7 @@
                     ],
                     "properties": {
                       "source": {
-                        "description": "Always [`ASKED_SOURCE`].",
+                        "description": "Whose words they are, and that they are data: [`ASKED_SOURCE`],\nor a task request's own label.",
                         "type": "string"
                       },
                       "tool": {
@@ -16664,7 +16978,7 @@
                   "atMs"
                 ]
               },
-              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures.\n`overseer.answer` takes each `item`."
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures; and agents' task requests, which are the\nOverseer's to answer (`overseer.answerRequest`).\n`overseer.answer` takes each `item`."
             }
           },
           "required": [
@@ -17546,6 +17860,20 @@
               "type": "string"
             },
             "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tasks it waits on: `task.next` holds it back until they are done."
           }
         },
         {
@@ -19388,6 +19716,391 @@
             "reports"
           ],
           "title": "Reports"
+        }
+      }
+    },
+    {
+      "name": "overseer.requestTask",
+      "summary": "Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.",
+      "description": "Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.\n\nAnswers at once with the request's `id` and its `message`; the Overseer's answer is a reply to that message, so `message.wait` on it (the MCP's `msg_wait`) returns it, with the task's id in `answer.data.task`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What the task is, in Markdown: enough for an agent to do it."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is needed, for the Overseer and its person."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The milestone or task it would belong under."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tasks it would wait on."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string",
+              "description": "The project, by id."
+            },
+            "from": {
+              "type": "string",
+              "description": "The requester's address, as its session has it."
+            },
+            "message": {
+              "type": "string",
+              "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+            },
+            "source": {
+              "type": "string",
+              "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+            },
+            "wanted": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The description, in Markdown."
+                },
+                "why": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it is needed."
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The milestone or task it would belong under."
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                },
+                "labels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blockedBy": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Tasks it would wait on."
+                }
+              },
+              "required": [
+                "title",
+                "body"
+              ],
+              "description": "The task an agent asks for, in its own words."
+            },
+            "state": {
+              "type": "string",
+              "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task made for it, or the one that covers it."
+            },
+            "action": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer's action that creates it, once asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the requester was told."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "from",
+            "message",
+            "source",
+            "wanted",
+            "state",
+            "atMs",
+            "updatedAtMs"
+          ],
+          "description": "A request as stored and shown.",
+          "title": "Request"
+        }
+      }
+    },
+    {
+      "name": "overseer.requests",
+      "summary": "The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.",
+      "description": "The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "state",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only requests in this state: `pending`, `queued`, `created`,\n`existing` or `declined`. Left out, all of them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "array",
+              "items": {
+                "description": "A request as stored and shown.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "The project, by id.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The requester's address, as its session has it.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words.",
+                    "type": "string"
+                  },
+                  "wanted": {
+                    "description": "The task an agent asks for, in its own words.",
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "description": "The description, in Markdown.",
+                        "type": "string"
+                      },
+                      "why": {
+                        "description": "Why it is needed.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "parent": {
+                        "description": "The milestone or task it would belong under.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "priority": {
+                        "description": "`urgent`, `high`, `medium`, `low` or `none`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "labels": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "blockedBy": {
+                        "description": "Tasks it would wait on.",
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "title",
+                      "body"
+                    ]
+                  },
+                  "state": {
+                    "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`.",
+                    "type": "string"
+                  },
+                  "task": {
+                    "description": "The task made for it, or the one that covers it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "action": {
+                    "description": "The Overseer's action that creates it, once asked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "What the requester was told.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "from",
+                  "message",
+                  "source",
+                  "wanted",
+                  "state",
+                  "atMs",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "requests"
+          ],
+          "title": "Requests"
         }
       }
     },
@@ -39901,11 +40614,11 @@
             "properties": {
               "item": {
                 "type": "string",
-                "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`."
+                "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`; for a task request, its\nid, which `overseer.answerRequest` takes."
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed` or\n`departure`."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task)."
               },
               "project": {
                 "type": [
@@ -39955,7 +40668,7 @@
                 "properties": {
                   "source": {
                     "type": "string",
-                    "description": "Always [`ASKED_SOURCE`]."
+                    "description": "Whose words they are, and that they are data: [`ASKED_SOURCE`],\nor a task request's own label."
                   },
                   "tool": {
                     "type": [
@@ -40102,6 +40815,149 @@
         ],
         "description": "What `overseer.reported` carries.",
         "title": "ReportedEvent"
+      }
+    },
+    {
+      "name": "overseer.request",
+      "summary": "A task request was made, or the Overseer answered it.",
+      "description": "A task request was made, or the Overseer answered it.",
+      "apply": "Replace the request you hold with `request`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string",
+                "description": "The project, by id."
+              },
+              "from": {
+                "type": "string",
+                "description": "The requester's address, as its session has it."
+              },
+              "message": {
+                "type": "string",
+                "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+              },
+              "source": {
+                "type": "string",
+                "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+              },
+              "wanted": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "The description, in Markdown."
+                  },
+                  "why": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why it is needed."
+                  },
+                  "parent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The milestone or task it would belong under."
+                  },
+                  "priority": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                  },
+                  "labels": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "blockedBy": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Tasks it would wait on."
+                  }
+                },
+                "required": [
+                  "title",
+                  "body"
+                ],
+                "description": "The task an agent asks for, in its own words."
+              },
+              "state": {
+                "type": "string",
+                "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The task made for it, or the one that covers it."
+              },
+              "action": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Overseer's action that creates it, once asked."
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the requester was told."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "project",
+              "from",
+              "message",
+              "source",
+              "wanted",
+              "state",
+              "atMs",
+              "updatedAtMs"
+            ],
+            "description": "A request as stored and shown."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "description": "What `overseer.request` carries.",
+        "title": "RequestEvent"
       }
     },
     {

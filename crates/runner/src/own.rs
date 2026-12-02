@@ -20,7 +20,8 @@ use crate::policy::{Call, Decision, Stage, decide};
 /// reads (Linear's included, and waiting on a question it asked), its own
 /// label, its gates to its person, its
 /// evidence, doc and memory saves (project-scoped, and turned into
-/// proposals), and watching a Linear issue (a notice to its own inbox).
+/// proposals), watching a Linear issue (a notice to its own inbox), and
+/// asking the Overseer for a task (only a request: the Overseer decides).
 /// Moving or commenting on a Linear issue asks.
 pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__whoami",
@@ -43,6 +44,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__task_get",
     "mcp__dispatch__task_list",
     "mcp__dispatch__run_list",
+    "mcp__dispatch__task_request",
     "mcp__dispatch__record_evidence",
     "mcp__dispatch__record_mutation",
     "mcp__dispatch__linear_issue",

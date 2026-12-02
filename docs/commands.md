@@ -95,6 +95,7 @@ Commands:
   dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
   dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
   dispatch-core overseer answer         Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
+  dispatch-core overseer answerRequest  Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
   dispatch-core overseer attention      What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
@@ -120,6 +121,8 @@ Commands:
   dispatch-core overseer projects       This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
   dispatch-core overseer report         Report what the Overseer's agent said and spent.
   dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
+  dispatch-core overseer requestTask    Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
+  dispatch-core overseer requests       The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
   dispatch-core overseer revoke         Withdraw a grant: that action asks again.
   dispatch-core overseer say            Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson   Send mail or a channel message as its person.
@@ -1662,6 +1665,32 @@ Inputs:
 Calls `overseer.answer`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer answerRequest`
+
+```text
+Usage: dispatch-core overseer answerRequest --request <string> --outcome <string> [--task <string>] [--why <string>] [--title <string>] [--body <string>] [--priority <string>] [--labels <array>] [--parent <string>] [--blocked-by <array>] [--writes <array>] [--dispatch <object>]
+
+Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
+
+Creating is taken at once when its person granted `create-task` (and `dispatch`, to start a run) or asked for it in their own words this turn; otherwise it waits on them through a gate, the request is `queued`, and the agent is answered once they decide.
+
+Inputs:
+  --request        required. The request's id (`rq-…`).
+  --outcome        required. `create` (make the task), `existing` (a task already covers it) or `decline` (it is not made).
+  --task           optional. For `existing`: the task that covers it.
+  --why            optional. For `decline`: why, told to the agent that asked. For `create`: why, for your person when it asks them.
+  --title          optional. For `create`: a title in place of the one asked for.
+  --body           optional. For `create`: a description in place of the one asked for.
+  --priority       optional. For `create`: `urgent`, `high`, `medium`, `low` or `none`.
+  --labels         optional. For `create`.
+  --parent         optional. For `create`: the milestone or task it belongs under.
+  --blocked-by     optional. For `create`: tasks it waits on.
+  --writes         optional. For `create`: paths the work is expected to change.
+  --dispatch       optional. For `create`: start a run on it at once, `{agent, model}`.
+
+Calls `overseer.answerRequest`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer attention`
 
 ```text
@@ -1760,7 +1789,7 @@ Calls `overseer.createPlan`. Add --json for the raw result.
 ## `dispatch-core overseer createTask`
 
 ```text
-Usage: dispatch-core overseer createTask --project <string> --title <string> [--body <string>] [--priority <string>] [--labels <array>] [--parent <string>] [--writes <array>] [--dispatch <object>] [--why <string>]
+Usage: dispatch-core overseer createTask --project <string> --title <string> [--body <string>] [--priority <string>] [--labels <array>] [--parent <string>] [--writes <array>] [--blocked-by <array>] [--dispatch <object>] [--why <string>]
 
 Create a task, ready to work, and optionally dispatch a run on it.
 
@@ -1774,6 +1803,7 @@ Inputs:
   --labels         optional. 
   --parent         optional. The milestone or task it belongs under.
   --writes         optional. Paths the work is expected to change; `dir/**` covers a folder. Advisory: they never stop or gate a run.
+  --blocked-by     optional. Tasks it waits on: `task.next` holds it back until they are done.
   --dispatch       optional. Start a run on it at once: `{agent, model}`.
   --why            optional. Why, for the person deciding when it asks them.
 
@@ -2016,6 +2046,41 @@ Usage: dispatch-core overseer reports
 What the Overseer has reported about this machine's sessions, the latest 100.
 
 Calls `overseer.reports`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer requestTask`
+
+```text
+Usage: dispatch-core overseer requestTask --project <string> --title <string> --body <string> [--why <string>] [--parent <string>] [--priority <string>] [--labels <array>] [--blocked-by <array>]
+
+Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
+
+Answers at once with the request's `id` and its `message`; the Overseer's answer is a reply to that message, so `message.wait` on it (the MCP's `msg_wait`) returns it, with the task's id in `answer.data.task`.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --title          required. 
+  --body           required. What the task is, in Markdown: enough for an agent to do it.
+  --why            optional. Why it is needed, for the Overseer and its person.
+  --parent         optional. The milestone or task it would belong under.
+  --priority       optional. `urgent`, `high`, `medium`, `low` or `none`.
+  --labels         optional. 
+  --blocked-by     optional. Tasks it would wait on.
+
+Calls `overseer.requestTask`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer requests`
+
+```text
+Usage: dispatch-core overseer requests [--state <string>]
+
+The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
+
+Inputs:
+  --state          optional. Only requests in this state: `pending`, `queued`, `created`, `existing` or `declined`. Left out, all of them.
+
+Calls `overseer.requests`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer revoke`
