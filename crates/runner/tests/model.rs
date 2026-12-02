@@ -357,11 +357,13 @@ fn each_resumed_round_adds_to_what_the_run_spent() {
     // conversation's total: a fix round's report replaced the work's, and
     // the run read $0.03 after spending $0.20.
     use runner::model::Usages;
-    let mut u = Usages::default();
-    u.work = Usage {
-        cost_usd: 0.17,
-        turns: 15,
-        tokens: 50_000,
+    let mut u = Usages {
+        work: Usage {
+            cost_usd: 0.17,
+            turns: 15,
+            tokens: 50_000,
+        },
+        ..Usages::default()
     };
     u.begin_round();
     u.work = Usage {

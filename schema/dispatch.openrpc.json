@@ -5327,7 +5327,7 @@
                     "type": "object",
                     "properties": {
                       "work": {
-                        "description": "What one agent session reported using, in total.",
+                        "description": "The round running now (or the last one).",
                         "type": "object",
                         "properties": {
                           "costUsd": {
@@ -5351,6 +5351,37 @@
                           "turns",
                           "tokens"
                         ]
+                      },
+                      "worked": {
+                        "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                        "type": "object",
+                        "properties": {
+                          "costUsd": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "turns": {
+                            "type": "integer",
+                            "format": "uint32",
+                            "minimum": 0
+                          },
+                          "tokens": {
+                            "description": "The context's size at the session's latest model call.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "costUsd",
+                          "turns",
+                          "tokens"
+                        ],
+                        "default": {
+                          "costUsd": 0.0,
+                          "turns": 0,
+                          "tokens": 0
+                        }
                       },
                       "reviews": {
                         "description": "Reviews that ended.",
@@ -25100,7 +25131,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -25825,7 +25887,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -26569,7 +26662,38 @@
                         "turns",
                         "tokens"
                       ],
-                      "description": "What one agent session reported using, in total."
+                      "description": "The round running now (or the last one)."
+                    },
+                    "worked": {
+                      "type": "object",
+                      "properties": {
+                        "costUsd": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "turns": {
+                          "type": "integer",
+                          "format": "uint32",
+                          "minimum": 0
+                        },
+                        "tokens": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
+                        }
+                      },
+                      "required": [
+                        "costUsd",
+                        "turns",
+                        "tokens"
+                      ],
+                      "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                      "default": {
+                        "costUsd": 0.0,
+                        "turns": 0,
+                        "tokens": 0
+                      }
                     },
                     "reviews": {
                       "type": "object",
@@ -27405,7 +27529,7 @@
                     "type": "object",
                     "properties": {
                       "work": {
-                        "description": "What one agent session reported using, in total.",
+                        "description": "The round running now (or the last one).",
                         "type": "object",
                         "properties": {
                           "costUsd": {
@@ -27429,6 +27553,37 @@
                           "turns",
                           "tokens"
                         ]
+                      },
+                      "worked": {
+                        "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                        "type": "object",
+                        "properties": {
+                          "costUsd": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "turns": {
+                            "type": "integer",
+                            "format": "uint32",
+                            "minimum": 0
+                          },
+                          "tokens": {
+                            "description": "The context's size at the session's latest model call.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "costUsd",
+                          "turns",
+                          "tokens"
+                        ],
+                        "default": {
+                          "costUsd": 0.0,
+                          "turns": 0,
+                          "tokens": 0
+                        }
                       },
                       "reviews": {
                         "description": "Reviews that ended.",
@@ -28265,7 +28420,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -29173,7 +29359,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -29906,7 +30123,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -30743,7 +30991,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -31468,7 +31747,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -40800,7 +41110,38 @@
                       "turns",
                       "tokens"
                     ],
-                    "description": "What one agent session reported using, in total."
+                    "description": "The round running now (or the last one)."
+                  },
+                  "worked": {
+                    "type": "object",
+                    "properties": {
+                      "costUsd": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "turns": {
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
+                      }
+                    },
+                    "required": [
+                      "costUsd",
+                      "turns",
+                      "tokens"
+                    ],
+                    "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                    "default": {
+                      "costUsd": 0.0,
+                      "turns": 0,
+                      "tokens": 0
+                    }
                   },
                   "reviews": {
                     "type": "object",
@@ -41602,7 +41943,38 @@
                       "turns",
                       "tokens"
                     ],
-                    "description": "What one agent session reported using, in total."
+                    "description": "The round running now (or the last one)."
+                  },
+                  "worked": {
+                    "type": "object",
+                    "properties": {
+                      "costUsd": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "turns": {
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
+                      }
+                    },
+                    "required": [
+                      "costUsd",
+                      "turns",
+                      "tokens"
+                    ],
+                    "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                    "default": {
+                      "costUsd": 0.0,
+                      "turns": 0,
+                      "tokens": 0
+                    }
                   },
                   "reviews": {
                     "type": "object",
