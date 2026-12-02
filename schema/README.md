@@ -11,7 +11,7 @@ message per line, with params by name.
 
 | Binding   | How                                                                                   |
 | --------- | ------------------------------------------------------------------------------------- |
-| Socket    | `~/.dispatch/core/<session>/core.sock`, in a directory only your user can read        |
+| Socket    | `~/.local/share/dispatch/core/<session>/core.sock`, in a directory only your user can read |
 | stdio     | `dispatch-core connect` (starts the core if needed); `ssh box dispatch-core connect`   |
 | WebSocket | One message per text frame. A library for the server; the core does not open one yet |
 

@@ -63,6 +63,9 @@ fn exited(child: &mut Child) -> bool {
 /// Spawn `dispatch-core core run` in the background, its output appended
 /// to `core.log`.
 fn start(paths: &Paths) -> Result<Child, RpcError> {
+    if let Some(line) = crate::paths::moved_notice(paths) {
+        eprintln!("{line}");
+    }
     platform::make_private_dir(&paths.dir)
         .map_err(|err| RpcError::internal(format!("create {}: {err}", paths.dir.display())))?;
     let log = OpenOptions::new()

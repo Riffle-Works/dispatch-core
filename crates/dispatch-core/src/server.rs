@@ -34,6 +34,9 @@ pub fn run(paths: &Paths) -> Result<(), RpcError> {
 const STOP_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
 
 async fn serve(paths: &Paths) -> Result<(), RpcError> {
+    if let Some(line) = crate::paths::moved_notice(paths) {
+        log(&line);
+    }
     platform::make_private_dir(&paths.dir)
         .map_err(|err| RpcError::internal(format!("create {}: {err}", paths.dir.display())))?;
     // The lock is held until this function returns and `_lock` drops.
