@@ -78,7 +78,12 @@ impl Write<'_> {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SubscribeParams {}
+struct SubscribeParams {
+    /// `false` to skip the snapshot: every part comes back empty and only
+    /// `seq` is real. For a client that reads what it shows with its own
+    /// calls and wants only to hear what changed (a phone on a slow link).
+    snapshot: Option<bool>,
+}
 
 impl Kernel {
     /// Open the kernel over the database at `path`, applying the table's
@@ -303,6 +308,8 @@ fn add_core_methods(table: &mut MethodTable) {
         )
         .render(render_status),
     );
+    // Reading what runs is a phone's too; stopping the core never is.
+    table.open_to_phone("core.status");
     table.add(
         method(
             "core.stop",
@@ -365,7 +372,7 @@ fn add_subscribe(table: &mut MethodTable) {
          Answers with the snapshot and its `seq`. Then sends `event` notifications in \
          `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far \
          behind; after `missed`, subscribe again for a fresh snapshot.",
-        |ctx, _: SubscribeParams| {
+        |ctx, p: SubscribeParams| {
             let slot = ctx.stream.ok_or_else(|| {
                 RpcError::new(
                     ErrorKind::Unavailable,
@@ -374,7 +381,14 @@ fn add_subscribe(table: &mut MethodTable) {
                 .hint("Subscribe over the socket, `dispatch-core connect`, or a WebSocket.")
             })?;
             let sub = ctx.kernel.subscribe()?;
-            let snapshot = sub.snapshot.clone();
+            let mut snapshot = sub.snapshot.clone();
+            if p.snapshot == Some(false)
+                && let Some(parts) = snapshot.as_object_mut()
+            {
+                for part in parts.values_mut().filter(|p| p.is_array()) {
+                    *part = Value::Array(Vec::new());
+                }
+            }
             slot.put(sub);
             Ok(snapshot)
         },
@@ -385,4 +399,6 @@ fn add_subscribe(table: &mut MethodTable) {
         "required": required,
     });
     table.add(def);
+    // A phone hears what changed, like any client.
+    table.open_to_phone("events.subscribe");
 }

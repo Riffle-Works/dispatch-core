@@ -23,6 +23,7 @@ mod mail_wait;
 mod mcp;
 mod memory;
 mod overseer;
+mod phone;
 mod parents;
 mod planning;
 mod projects;

@@ -267,8 +267,12 @@ fn a_phone_reaches_only_methods_opened_to_phones() {
     assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
     assert!(err.message.contains("echo.shut"), "{}", err.message);
     assert!(
-        k.call(phone, "core.status", json!({})).is_err(),
+        k.call(phone, "core.stop", json!({})).is_err(),
         "nothing the table did not open"
+    );
+    assert!(
+        k.call(phone, "core.status", json!({})).is_ok(),
+        "the kernel opens reading what runs"
     );
     let doc = schema::openrpc("t", k.table());
     let by = |name: &str| {

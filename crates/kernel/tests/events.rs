@@ -240,3 +240,24 @@ fn events_and_the_snapshot_are_in_the_schema() {
     assert_eq!(result["required"], json!(["seq", "notes"]));
     assert_eq!(result["properties"]["notes"]["type"], "array");
 }
+
+#[tokio::test]
+async fn a_subscriber_may_skip_the_snapshot_and_still_hear_every_event() {
+    let k = kernel(EventConfig::default());
+    add(&k, "before");
+    let slot = StreamSlot::default();
+    let out = k
+        .handle(
+            Caller::new(Transport::Socket),
+            r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{"snapshot":false}}"#,
+            Some(&slot),
+        )
+        .unwrap();
+    assert_eq!(out["result"]["seq"], 1);
+    assert_eq!(out["result"]["notes"], json!([]));
+    let (tx, mut rx) = mpsc::channel(64);
+    tokio::spawn(forward(slot.take().unwrap(), tx, Duration::from_secs(60)));
+    add(&k, "after");
+    let event = parse(&rx.recv().await.unwrap());
+    assert_eq!(event["params"]["seq"], 2);
+}

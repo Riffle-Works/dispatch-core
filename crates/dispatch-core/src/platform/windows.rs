@@ -248,3 +248,8 @@ pub fn window_size() -> Option<(u16, u16)> {
     let rows = info.srWindow.Bottom - info.srWindow.Top + 1;
     Some((u16::try_from(cols).ok()?, u16::try_from(rows).ok()?)).filter(|(c, r)| *c > 0 && *r > 0)
 }
+
+/// What a person calls this machine. Shown on a phone that pairs with it.
+pub fn machine_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This computer".into())
+}
