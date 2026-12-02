@@ -1,6 +1,7 @@
 //! `phone.pair`, `phone.list` and `phone.revoke`: operator only, so no
 //! phone can pair another or unpair one.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 use kernel::methods::{MethodTable, method};
@@ -28,6 +29,9 @@ struct Pairing {
     url: String,
     relay: String,
     relay_id: String,
+    /// The core's key, as a person compares it with the phone before
+    /// tapping Pair.
+    fingerprint: String,
     expires_at_ms: i64,
     name: String,
 }
@@ -95,6 +99,7 @@ pub fn register(table: &mut MethodTable, phones: &Arc<Phones>) {
                     url,
                     relay: p.relay.clone(),
                     relay_id,
+                    fingerprint: wire::fingerprint(&seal::public_of(&keys.core_secret)),
                     expires_at_ms: offer.expires_ms,
                     name,
                 })
@@ -156,12 +161,12 @@ fn render_pairing(v: &Value) -> String {
     let url = v["url"].as_str().unwrap_or("");
     format!(
         "{}\nScan this with the Dispatch app on your iPhone (Pair a Mac), or paste the link:\n\n{url}\n\n\
-         It works once, for ten minutes, and pairs \"{}\" (id {}) through {}. \
-         The app shows the same id before you tap Pair.",
+         It works once, for ten minutes, and pairs \"{}\" through {}.\n\
+         Before you tap Pair, check the app shows this Mac's key: {}",
         qr(url),
         v["name"].as_str().unwrap_or(""),
-        v["relayId"].as_str().unwrap_or("").get(..8).unwrap_or(""),
         v["relay"].as_str().unwrap_or(""),
+        v["fingerprint"].as_str().unwrap_or(""),
     )
 }
 
@@ -184,8 +189,9 @@ fn render_list(v: &Value) -> String {
         out.push_str("No phones paired. Pair one with `dispatch-core phone pair`.");
     }
     for p in phones {
-        out.push_str(&format!(
-            "{}  {}{}\n",
+        let _ = writeln!(
+            out,
+            "{}  {}{}",
             p["id"].as_str().unwrap_or(""),
             p["name"].as_str().unwrap_or(""),
             if p["connected"] == true {
@@ -193,7 +199,7 @@ fn render_list(v: &Value) -> String {
             } else {
                 ""
             }
-        ));
+        );
     }
     out.trim_end().to_owned()
 }

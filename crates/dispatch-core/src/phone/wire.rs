@@ -4,6 +4,8 @@
 //! handshake message or ciphertext), and inside the ciphertext a tunnel
 //! frame (a 4-byte length, a JSON header, a raw body).
 
+use std::fmt::Write as _;
+
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -38,7 +40,21 @@ pub fn relay_id(secret: &[u8; 32]) -> String {
 }
 
 pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
+/// What a person compares on the Mac and the phone before pairing: 64 bits
+/// of a hash of the core's public key, in four groups.
+pub fn fingerprint(core_key: &[u8; 32]) -> String {
+    let digest = Sha256::new()
+        .chain_update(b"dispatch-remote/fingerprint\0")
+        .chain_update(core_key)
+        .finalize();
+    let hex = hex(&digest[..8]);
+    [&hex[0..4], &hex[4..8], &hex[8..12], &hex[12..16]].join(" ")
 }
 
 /// A relayed binary frame split into its session id (hex) and payload.
@@ -97,7 +113,7 @@ fn encode(value: &str) -> String {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
             out.push(char::from(b));
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out
@@ -139,6 +155,17 @@ pub fn pairing_url(offer: &Offer) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_fingerprint_is_four_groups_of_the_phones_digits() {
+        assert_eq!(
+            fingerprint(&super::super::seal::public_of(&[2; 32])),
+            FINGERPRINT
+        );
+    }
+
+    /// From `fingerprintOf` in the app's `src/relay/pairing.ts`.
+    const FINGERPRINT: &str = "b998 e2bb cd44 85a3";
 
     #[test]
     fn the_relay_id_is_the_phones() {

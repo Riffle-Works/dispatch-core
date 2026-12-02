@@ -202,7 +202,7 @@ mod tests {
     const SEALED_READY: &str = "35f551cb24e054d94c7acb0a68fe77bd243ea4725876fcffdcb6fa700d798215fcf08393cfe9a5f1712c72af4ca3e0b9ff9c13d6c04daed3afb7bce727b6";
 
     pub(crate) fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
+        super::super::wire::hex(bytes)
     }
 
     pub(crate) fn unhex(text: &str) -> Vec<u8> {
@@ -239,7 +239,7 @@ mod tests {
         assert_eq!(hex(&ping), "0000000c7b2274223a2270696e67227d");
         let mut outbound = Direction::new(&keys.send);
         let ready = br#"{"t":"ready","name":"Mac","device":"abcd"}"#;
-        let mut frame = (ready.len() as u32).to_be_bytes().to_vec();
+        let mut frame = u32::try_from(ready.len()).unwrap().to_be_bytes().to_vec();
         frame.extend_from_slice(ready);
         assert_eq!(hex(&outbound.seal(&frame)), SEALED_READY);
     }

@@ -91,7 +91,7 @@ fn sid_bytes(sid: &str, payload: &[u8]) -> Vec<u8> {
 
 fn frame(header: &Value, body: &[u8]) -> Vec<u8> {
     let head = header.to_string();
-    let mut out = (head.len() as u32).to_be_bytes().to_vec();
+    let mut out = u32::try_from(head.len()).unwrap().to_be_bytes().to_vec();
     out.extend_from_slice(head.as_bytes());
     out.extend_from_slice(body);
     out

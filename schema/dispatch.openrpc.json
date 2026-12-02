@@ -20050,6 +20050,10 @@
             "relayId": {
               "type": "string"
             },
+            "fingerprint": {
+              "type": "string",
+              "description": "The core's key, as a person compares it with the phone before\ntapping Pair."
+            },
             "expiresAtMs": {
               "type": "integer",
               "format": "int64"
@@ -20062,6 +20066,7 @@
             "url",
             "relay",
             "relayId",
+            "fingerprint",
             "expiresAtMs",
             "name"
           ],

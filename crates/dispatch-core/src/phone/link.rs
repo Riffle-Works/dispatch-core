@@ -150,18 +150,29 @@ async fn connected(kernel: &Arc<Kernel>, phones: &Arc<Phones>, keys: &LinkKeys) 
             }
             _ = recheck.tick() => {
                 if !phones.wanted(kernel) {
-                    let _ = sink.send(Message::Close(None)).await;
+                    close_all(&mut sink, &mut sessions).await;
                     return Ended::Unwanted;
                 }
             }
             () = phones.changed.notified() => {
                 if !phones.wanted(kernel) {
-                    let _ = sink.send(Message::Close(None)).await;
+                    close_all(&mut sink, &mut sessions).await;
                     return Ended::Unwanted;
                 }
             }
         }
     }
+}
+
+/// Leaves the relay: tells it each session is over, then closes the link.
+async fn close_all<S>(sink: &mut S, sessions: &mut HashMap<String, mpsc::Sender<Vec<u8>>>)
+where
+    S: futures_util::Sink<Message> + Unpin,
+{
+    for (sid, _) in sessions.drain() {
+        let _ = sink.send(close_control(&sid)).await;
+    }
+    let _ = sink.send(Message::Close(None)).await;
 }
 
 fn lost_words(code: Option<u16>) -> String {
@@ -241,26 +252,23 @@ fn hello(kernel: &Kernel, phones: &Phones, keys: &LinkKeys, sid: &str, payload: 
         .read(|c| store::find(c, &hello.phone_static))
         .ok()
         .flatten();
-    let (who, psk) = match known {
-        Some(phone) => {
-            let _ = kernel.write(|w| store::seen(w.conn(), phone.row, kernel::now_ms()));
-            (Who::Paired(phone), None)
-        }
-        None => {
-            let Some(offer) = hello.pair.clone() else {
-                return reject(sid, "unknown-device");
-            };
-            let Some(code) = phones.offer_code(&offer, kernel::now_ms()) else {
-                return reject(sid, "pairing-expired");
-            };
-            let pending = Pending {
-                offer,
-                key: hello.phone_static,
-                name: hello.name.clone().unwrap_or_else(|| "iPhone".into()),
-                device: kernel::random_hex(8),
-            };
-            (Who::Pairing(pending), Some(code))
-        }
+    let (who, psk) = if let Some(phone) = known {
+        let _ = kernel.write(|w| store::seen(w.conn(), phone.row, kernel::now_ms()));
+        (Who::Paired(phone), None)
+    } else {
+        let Some(offer) = hello.pair.clone() else {
+            return reject(sid, "unknown-device");
+        };
+        let Some(code) = phones.offer_code(&offer, kernel::now_ms()) else {
+            return reject(sid, "pairing-expired");
+        };
+        let pending = Pending {
+            offer,
+            key: hello.phone_static,
+            name: hello.name.clone().unwrap_or_else(|| "iPhone".into()),
+            device: kernel::random_hex(8),
+        };
+        (Who::Pairing(pending), Some(code))
     };
     let (welcome, session_keys) = seal::answer(
         &keys.core_secret,
