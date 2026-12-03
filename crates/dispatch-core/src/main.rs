@@ -25,6 +25,7 @@ mod run;
 mod server;
 mod team;
 mod update;
+mod watchdog;
 
 use std::process::ExitCode;
 

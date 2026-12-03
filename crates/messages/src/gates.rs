@@ -171,6 +171,39 @@ impl Mail {
         Ok(sent)
     }
 
+    /// The session `session` ended: the tool calls it held open on a
+    /// person can never go on, so its open tool-approval and scope gates are
+    /// answered `deny` by the core, saying why. A gate about something
+    /// that outlives the asker (an Overseer action, a wake) stays.
+    pub(crate) fn withdraw(
+        &self,
+        w: &mut kernel::Write<'_>,
+        session: &sessions::store::Session,
+    ) -> Result<(), RpcError> {
+        let gates = store::open_questions_from(w.conn(), &session.address)?;
+        for gate in gates {
+            if !matches!(
+                gate_type(&gate),
+                Some(GateType::ToolApproval | GateType::Scope)
+            ) {
+                continue;
+            }
+            let draft = Draft {
+                to: vec![gate.from.clone()],
+                body: format!(
+                    "Withdrawn: session {} ended before a person answered.",
+                    session.id
+                ),
+                kind: Some(Kind::Answer),
+                reply_to: Some(gate.id.clone()),
+                choice: Some("deny".into()),
+                ..Draft::default()
+            };
+            self.send(w, &crate::mail::Sender::system(), &draft)?;
+        }
+        Ok(())
+    }
+
     fn answer(
         &self,
         w: &mut kernel::Write<'_>,

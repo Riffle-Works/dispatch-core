@@ -4,6 +4,7 @@ pub mod cli;
 pub mod compat;
 pub mod conn;
 pub mod events;
+mod held;
 mod kernel;
 pub mod methods;
 pub mod rpc;
@@ -11,6 +12,7 @@ pub mod schema;
 pub mod store;
 pub mod ws;
 
+pub use held::Holder;
 pub use kernel::{CoreInfo, Kernel, Write};
 
 /// The kernel's version, which is the workspace version.
