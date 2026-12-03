@@ -53,10 +53,10 @@ jobs:
             while IFS= read -r f; do
               case "$f" in
                 '') ;;
-                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.github/*)
+                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.gitattributes|.github/*)
                   run=true ;;
                 *.rs)
-                  if [ ! -f "$f" ] || grep -qE 'target_os|target_family|target_vendor|cfg\(.*\b(unix|windows)\b' "$f"; then
+                  if [ ! -f "$f" ] || grep -qE 'target_os|target_family|target_vendor|cfg!?\(.*\b(unix|windows)\b|env::consts' "$f"; then
                     run=true
                   fi ;;
               esac
