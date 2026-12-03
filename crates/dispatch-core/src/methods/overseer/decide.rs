@@ -48,11 +48,14 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_message_run",
     "mcp__dispatch__overseer_send_as_person",
     "mcp__dispatch__overseer_send_back",
+    "mcp__dispatch__overseer_requests",
+    "mcp__dispatch__overseer_answer_request",
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
     "mcp__dispatch__task_get",
     "mcp__dispatch__task_list",
+    "mcp__dispatch__task_next",
     "mcp__dispatch__run_list",
     "mcp__dispatch__run_diff",
     "mcp__dispatch__doc_list",
@@ -247,5 +250,16 @@ mod tests {
         ] {
             assert!(!allowed_outright(tool), "{tool}");
         }
+    }
+
+    /// Every Overseer tool is a read or an action whose consent the core
+    /// decides inside; one left off stalls its turn behind a gate.
+    #[test]
+    fn every_overseer_tool_is_allowed_outright() {
+        for tool in crate::mcp::overseer_tools::list() {
+            let name = format!("mcp__dispatch__{}", tool.name);
+            assert!(allowed_outright(&name), "{name} would ask its person");
+        }
+        assert!(allowed_outright("mcp__dispatch__task_next"));
     }
 }
