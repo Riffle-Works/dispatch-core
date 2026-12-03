@@ -54,6 +54,25 @@ fn a_parked_claude_call_survives_a_core_restart_and_is_still_answerable() {
 }
 
 #[test]
+fn a_run_whose_terminal_ends_mid_turn_fails_and_gives_its_task_back() {
+    // Its host died (a core killed hard took it down) while the agent
+    // waited on a person: the run said it failed but kept the task, and a
+    // new run on it was refused.
+    let repo = Repo::new("");
+    let task = repo.task("Run a command", &["made.txt"]);
+    let id = repo.start(&task, "claude", &asks_for_bash(), &json!({}));
+    repo.wait_gate(&id);
+    let terminal = repo.run(&id)["session"].as_str().unwrap().to_owned();
+    repo.call("terminal.kill", &json!({ "terminal": terminal }));
+    let run = repo.wait_state(&id, "failed");
+    assert!(
+        run["reason"].as_str().unwrap().contains("terminal ended"),
+        "{run}"
+    );
+    super::talk::assert_task_given_back(&repo, &task);
+}
+
+#[test]
 fn a_codex_approval_is_a_gate_and_a_denial_reaches_the_agent() {
     let repo = Repo::new("");
     let task = repo.task("Run a command", &["made.txt"]);

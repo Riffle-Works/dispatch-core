@@ -225,6 +225,8 @@ pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     cx.runner.update(cx.kernel, &run.id, |r| {
         r.landed = Some(sha.clone());
         r.landed_base = Some(before.clone());
+        // It said why there was no pull request; it landed without one.
+        r.reason = None;
         Ok(())
     })?;
     cx.log(

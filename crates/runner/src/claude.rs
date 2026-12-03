@@ -25,6 +25,10 @@ pub struct Start<'a> {
     pub model: Option<&'a str>,
     /// A review phase: read-only, nothing that would prompt is allowed.
     pub review: bool,
+    /// The Overseer: it works only through Dispatch, so it gets Dispatch's
+    /// server alone (the person's own fill the context) and every tool up
+    /// front (a deferred one is never loaded by a smaller model).
+    pub overseer: bool,
 }
 
 fn quote(word: &str) -> String {
@@ -34,7 +38,7 @@ fn quote(word: &str) -> String {
 /// The argv that starts Claude Code for one phase.
 pub fn argv(s: &Start<'_>) -> Vec<String> {
     let mcp = json!({ "mcpServers": { "dispatch": { "command": s.exe, "args": ["mcp"] } } });
-    let settings = json!({
+    let mut settings = json!({
         "hooks": { "PreToolUse": [{
             "matcher": "*",
             "hooks": [{
@@ -67,6 +71,10 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     .iter()
     .map(|w| (*w).to_owned())
     .collect();
+    if s.overseer {
+        settings["env"]["ENABLE_TOOL_SEARCH"] = Value::from("false");
+        argv.push("--strict-mcp-config".into());
+    }
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
     argv.extend(["--settings".into(), settings.to_string()]);
     if let Some(id) = s.resume {
@@ -319,6 +327,7 @@ mod tests {
             resume: Some("s-1"),
             model: None,
             review: false,
+            overseer: false,
         });
         let has = |w: &str| a.iter().any(|x| x == w);
         assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1"));
@@ -328,5 +337,30 @@ mod tests {
         );
         let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
         assert!(settings.contains("'/bin/dc' run-hook"), "{settings}");
+        assert!(
+            !has("--strict-mcp-config"),
+            "a run keeps the person's servers"
+        );
+    }
+
+    #[test]
+    fn the_overseer_has_only_dispatch_and_its_tools_from_the_start() {
+        // The person's own MCP servers filled the context past its limit,
+        // and deferred tools a smaller model never loads left the Overseer
+        // with none of its own.
+        let a = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Manual,
+            resume: None,
+            model: Some("claude-haiku-4-5"),
+            review: false,
+            overseer: true,
+        });
+        assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
+        let settings: Value =
+            serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
+                .unwrap();
+        assert_eq!(settings["env"]["ENABLE_TOOL_SEARCH"], "false");
     }
 }

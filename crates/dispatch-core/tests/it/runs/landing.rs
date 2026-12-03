@@ -463,6 +463,9 @@ fn with_no_github_a_run_stops_at_ready_and_merges_here_only_when_allowed() {
     local.call("run.merge", &json!({ "run": id }));
     let landed = local.wait_state(&id, "landed");
     let sha = landed["landed"].as_str().unwrap();
+    // Why it had no pull request is over once it landed; `run list` shows
+    // the reason beside the state.
+    assert_eq!(landed["reason"], Value::Null, "{landed}");
     assert_eq!(git(&local.dir, &["rev-parse", "main"]), sha);
     assert_eq!(git(&local.dir, &["show", "main:src/a.txt"]), "a");
     let parents = git(&local.dir, &["log", "-1", "--format=%P", "main"]);

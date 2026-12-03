@@ -259,16 +259,32 @@ fn open_to_runs(table: &mut MethodTable) {
 /// The whole API (the core's methods plus the kernel's own) over a scratch
 /// in-memory store, for printing the schema and the command reference
 /// without touching any session's state.
-pub fn api() -> Kernel {
-    let info = kernel::CoreInfo {
-        name: "dispatch-core".into(),
-        version: kernel::VERSION.into(),
-        session: "none".into(),
-    };
-    Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+///
+/// Built once per process and shared: building it is the whole method
+/// table and a store, seconds of CPU in a debug build, and the MCP server
+/// reads it once per tool while an agent waits on its `initialize`.
+pub fn api() -> &'static Kernel {
+    static API: std::sync::OnceLock<Kernel> = std::sync::OnceLock::new();
+    API.get_or_init(|| {
+        let info = kernel::CoreInfo {
+            name: "dispatch-core".into(),
+            version: kernel::VERSION.into(),
+            session: "none".into(),
+        };
+        Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+    })
 }
 
 /// The OpenRPC document for the whole API.
 pub fn openrpc() -> serde_json::Value {
     kernel::schema::openrpc("Dispatch core", api().table())
+}
+
+#[cfg(test)]
+mod api_tests {
+    #[test]
+    fn the_api_is_built_once_and_shared() {
+        // The MCP server's tools each read it; one build serves them all.
+        assert!(std::ptr::eq(super::api(), super::api()));
+    }
 }

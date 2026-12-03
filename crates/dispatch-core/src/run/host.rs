@@ -146,7 +146,7 @@ impl Host {
                 "[approval] {tool}: {}",
                 if allow { "allowed" } else { "denied" }
             );
-            let _ = writer.send(Msg::Write(runner::codex::Codex::answer(&id, allow)));
+            let _ = writer.send(Msg::Write(runner::codex::Codex::answer(&id, &tool, allow)));
         });
     }
 }
