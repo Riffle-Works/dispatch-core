@@ -137,6 +137,7 @@ fn this_platform() -> String {
     let os = match std::env::consts::OS {
         "macos" => "Darwin",
         "linux" => "Linux",
+        "windows" => "Windows",
         other => other,
     };
     let arch = match std::env::consts::ARCH {
@@ -415,6 +416,11 @@ mod tests {
     #[test]
     fn this_platform_reads_like_uname() {
         let p = this_platform();
-        assert!(p.starts_with("Darwin ") || p.starts_with("Linux "), "{p}");
+        assert!(
+            ["Darwin ", "Linux ", "Windows "]
+                .iter()
+                .any(|os| p.starts_with(os)),
+            "{p}"
+        );
     }
 }

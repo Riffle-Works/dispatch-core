@@ -1,0 +1,3 @@
+# Check out every text file with LF endings, on Windows too: the
+# generated schema and command reference are compared byte for byte.
+* text=auto eol=lf
