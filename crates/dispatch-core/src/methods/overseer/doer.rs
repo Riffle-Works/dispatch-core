@@ -151,6 +151,7 @@ impl Doer<'_> {
             ("labels", t.labels.as_ref().map(|l| json!(l))),
             ("parent", t.parent.as_ref().map(|p| json!(p))),
             ("writes", t.writes.as_ref().map(|w| json!(w))),
+            ("blockedBy", t.blocked_by.as_ref().map(|b| json!(b))),
         ];
         for (k, v) in optional {
             if let Some(v) = v {

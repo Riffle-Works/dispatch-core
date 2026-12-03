@@ -31,6 +31,9 @@ mod make_api;
 mod make_run;
 mod projects;
 mod reads;
+mod request;
+mod request_api;
+mod request_store;
 pub mod role;
 mod speak;
 mod store;
@@ -135,7 +138,8 @@ struct Attention {
     /// answer it: gates and questions from every session (the Overseer's
     /// own tool calls included; its queued actions are in
     /// `overseer.actions`), runs ready to merge, runs that failed,
-    /// teammates' departures.
+    /// teammates' departures; and agents' task requests, which are the
+    /// Overseer's to answer (`overseer.answerRequest`).
     /// `overseer.answer` takes each `item`.
     items: Vec<flag::Waiting>,
 }
@@ -299,6 +303,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             };
             let _ = care_api::sweep(&kernel);
             let _ = act_api::settle(&board, &kernel);
+            let _ = request_api::settle(&kernel);
             let _ = flag_api::sweep(&kernel);
             let _ = wake::tick(&kernel, &live);
         }
@@ -331,6 +336,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     care_api::register(table);
     act_api::register(table, board);
     make_api::register(table, board);
+    request_api::register(table, board);
     edit_api::register(table, board);
     answer::register(table);
     table.add_migrations(flag_api::MIGRATIONS);

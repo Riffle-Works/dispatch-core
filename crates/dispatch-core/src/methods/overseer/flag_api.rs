@@ -158,6 +158,7 @@ pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
     for d in departures {
         out.push(d?);
     }
+    out.extend(super::request_store::waiting(conn)?);
     Ok(out)
 }
 

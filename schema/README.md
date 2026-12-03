@@ -94,6 +94,7 @@ phases add rows, never a second mechanism.
 | `overseer.flagged` | `item` | Show `item.todo` to the person; `overseer.answer` takes `item.item`. |
 | `overseer.line` | `conversation`, `line` | Append `line` to the conversation's lines. |
 | `overseer.reported` | `report` | Show `report` to the person; each is sent once. |
+| `overseer.request` | `request` | Replace the request you hold with `request`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `run.changed` | `run` | Replace the run whose `id` matches with `run`. |
