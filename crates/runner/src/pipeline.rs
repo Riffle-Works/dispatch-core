@@ -41,7 +41,9 @@ pub fn work(runner: &Weak<Runner>) {
                 let why = format!("the runner could not go on: {}", err.message);
                 let _ = r.update(&kernel, &id, |run| {
                     run.state = RunState::Failed;
-                    run.pending = None;
+                    // Over, so its task goes back (releasing never fails,
+                    // so this does not come round again).
+                    run.pending = Some(Action::Release { why: why.clone() });
                     run.reason = Some(why.clone());
                     Ok(())
                 });

@@ -30,6 +30,8 @@ pub fn all() -> Vec<Tool> {
         method_tool("overseer_create_plan", "overseer.createPlan"),
         method_tool("overseer_dispatch", "overseer.dispatch"),
         method_tool("overseer_answer", "overseer.answer"),
+        method_tool("overseer_requests", "overseer.requests"),
+        method_tool("overseer_answer_request", "overseer.answerRequest"),
         method_tool("overseer_edit_task", "overseer.editTask"),
         method_tool("overseer_message_run", "overseer.messageRun"),
         method_tool("overseer_send_as_person", "overseer.sendAsPerson"),

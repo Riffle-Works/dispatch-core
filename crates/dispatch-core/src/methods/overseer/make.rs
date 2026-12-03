@@ -33,6 +33,9 @@ pub struct NewTask {
     /// Paths the work is expected to change; `dir/**` covers a folder.
     /// Advisory: they never stop or gate a run.
     pub writes: Option<Vec<String>>,
+    /// Tasks it waits on: `task.next` holds it back until they are done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_by: Option<Vec<String>>,
 }
 
 /// A plan's milestone.
@@ -117,6 +120,11 @@ fn check_new_task(t: &NewTask) -> Result<(), String> {
     if let Some(parent) = &t.parent {
         plain("parent", parent)?;
     }
+    let blockers = t.blocked_by.as_deref().unwrap_or_default();
+    if blockers.len() > 20 {
+        return Err("at most 20 tasks in `blockedBy`".into());
+    }
+    blockers.iter().try_for_each(|b| plain("blockedBy", b))?;
     paths(t.writes.as_ref())
 }
 

@@ -56,6 +56,8 @@ struct Server {
     client: Option<Client>,
     /// The token of the session this MCP joined, if it joined one.
     joined_token: Option<String>,
+    /// The client's name from `initialize`, to join again under it.
+    client_name: String,
     tools: Vec<tools::Tool>,
 }
 
@@ -65,6 +67,7 @@ pub fn run(paths: Paths) {
         paths,
         client: None,
         joined_token: None,
+        client_name: "agent".into(),
         tools: tools::all(),
     };
     let stdin = std::io::stdin().lock();
@@ -116,6 +119,7 @@ impl Server {
 
     fn initialize(&mut self, params: &Value) -> Result<Value, (i64, String)> {
         let client_name = params["clientInfo"]["name"].as_str().unwrap_or("agent");
+        client_name.clone_into(&mut self.client_name);
         let (client, joined) = self
             .connect(client_name)
             .map_err(|err| (-32000, err.message))?;
@@ -149,6 +153,19 @@ impl Server {
             token = joined["token"].as_str().map(str::to_owned);
         }
         Ok((client, token))
+    }
+
+    /// A new connection in place of a lost one, as `initialize` made it.
+    fn reconnect(&mut self) -> bool {
+        let Ok((client, joined)) = self.connect(&self.client_name.clone()) else {
+            return false;
+        };
+        self.client = Some(client);
+        if joined.is_some() && joined != self.joined_token {
+            self.joined_token = joined;
+            self.spawn_heartbeat();
+        }
+        true
     }
 
     /// Renew the session's lease while this process lives, on a connection
@@ -193,13 +210,26 @@ impl Server {
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let Some(tool) = self.tools.iter().find(|t| t.name == name) else {
+        let Some(at) = self.tools.iter().position(|t| t.name == name) else {
             return error_result(&format!("no tool `{name}`"));
         };
         let Some(client) = self.client.as_mut() else {
             return error_result("call initialize first");
         };
-        match (tool.call)(client, input) {
+        let mut outcome = (self.tools[at].call)(client, input.clone());
+        // The core went away (a restart, an update): reach it again, as the
+        // same session, and try once more rather than lose every tool.
+        if matches!(&outcome, Err(err) if err.kind == kernel::rpc::ErrorKind::Unavailable)
+            && self.reconnect()
+            && let Some(client) = self.client.as_mut()
+        {
+            outcome = (self.tools[at].call)(client, input);
+        }
+        let tool = &self.tools[at];
+        let Some(client) = self.client.as_mut() else {
+            return error_result("call initialize first");
+        };
+        match outcome {
             Ok(value) if tool.plain => {
                 let text = value
                     .as_str()

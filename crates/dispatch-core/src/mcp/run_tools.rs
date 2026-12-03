@@ -97,8 +97,13 @@ pub fn all() -> Vec<Tool> {
     vec![
         task_tool("task_get", "task.get", true),
         task_tool("task_list", "task.list", false),
+        task_tool("task_next", "task.next", false),
         task_tool("task_comment", "task.comment", true),
+        task_tool("task_set", "task.set", true),
+        task_tool("task_claim", "task.claim", true),
+        task_tool("task_release", "task.release", true),
         method_tool("run_list", "run.list"),
+        task_tool("task_request", "overseer.requestTask", false),
         record(
             "record_evidence",
             "evidence",

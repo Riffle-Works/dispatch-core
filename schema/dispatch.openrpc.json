@@ -237,7 +237,8 @@
           "description": "What `core.status` reports.",
           "title": "CoreStatus"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "core.stop",
@@ -4060,7 +4061,19 @@
       "description": "Follow every change: a snapshot now, then each event in order.\n\nAnswers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.",
       "paramStructure": "by-name",
       "x-access": "operator",
-      "params": [],
+      "params": [
+        {
+          "name": "snapshot",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` to skip the snapshot: every part comes back empty and only\n`seq` is real. For a client that reads what it shows with its own\ncalls and wants only to hear what changed (a phone on a slow link)."
+          }
+        }
+      ],
       "result": {
         "name": "result",
         "schema": {
@@ -5327,7 +5340,7 @@
                     "type": "object",
                     "properties": {
                       "work": {
-                        "description": "What one agent session reported using, in total.",
+                        "description": "The round running now (or the last one).",
                         "type": "object",
                         "properties": {
                           "costUsd": {
@@ -5351,6 +5364,37 @@
                           "turns",
                           "tokens"
                         ]
+                      },
+                      "worked": {
+                        "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                        "type": "object",
+                        "properties": {
+                          "costUsd": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "turns": {
+                            "type": "integer",
+                            "format": "uint32",
+                            "minimum": 0
+                          },
+                          "tokens": {
+                            "description": "The context's size at the session's latest model call.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "costUsd",
+                          "turns",
+                          "tokens"
+                        ],
+                        "default": {
+                          "costUsd": 0.0,
+                          "turns": 0,
+                          "tokens": 0
+                        }
                       },
                       "reviews": {
                         "description": "Reviews that ended.",
@@ -5771,7 +5815,8 @@
             "memory"
           ]
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "file.read",
@@ -6128,7 +6173,8 @@
           "description": "What `message.send` answers and `message.sent` carries.",
           "title": "Sent"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "gate.ask",
@@ -6748,7 +6794,8 @@
           ],
           "title": "Gate"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "gateway.grant",
@@ -14530,7 +14577,8 @@
           "description": "What `message.send` answers and `message.sent` carries.",
           "title": "Sent"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "message.send",
@@ -15115,7 +15163,8 @@
           ],
           "title": "Thread"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "message.unread",
@@ -15990,6 +16039,16 @@
                   "type": "string"
                 },
                 "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+              },
+              "blockedBy": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tasks it waits on: `task.next` holds it back until they are done."
               }
             },
             "required": [
@@ -16449,7 +16508,8 @@
           ],
           "title": "Actions"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.answer",
@@ -16521,6 +16581,311 @@
           ],
           "title": "Answered"
         }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "overseer.answerRequest",
+      "summary": "Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.",
+      "description": "Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.\n\nCreating is taken at once when its person granted `create-task` (and `dispatch`, to start a run) or asked for it in their own words this turn; otherwise it waits on them through a gate, the request is `queued`, and the agent is answered once they decide.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "request",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The request's id (`rq-…`)."
+          }
+        },
+        {
+          "name": "outcome",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`create` (make the task), `existing` (a task already covers it) or\n`decline` (it is not made)."
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `existing`: the task that covers it."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `decline`: why, told to the agent that asked. For `create`: why,\nfor your person when it asks them."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: a title in place of the one asked for."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: a description in place of the one asked for."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: `urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `create`: the milestone or task it belongs under."
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`: tasks it waits on."
+          }
+        },
+        {
+          "name": "writes",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `create`: paths the work is expected to change."
+          }
+        },
+        {
+          "name": "dispatch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`claude` (the default) or `codex`."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model, for agents that take one."
+              },
+              "tasks": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "description": "For a plan: which of its tasks, by their place in `tasks`. Left\nout, every task that waits on nothing."
+              }
+            },
+            "description": "For `create`: start a run on it at once, `{agent, model}`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string",
+              "description": "The project, by id."
+            },
+            "from": {
+              "type": "string",
+              "description": "The requester's address, as its session has it."
+            },
+            "message": {
+              "type": "string",
+              "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+            },
+            "source": {
+              "type": "string",
+              "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+            },
+            "wanted": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The description, in Markdown."
+                },
+                "why": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it is needed."
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The milestone or task it would belong under."
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                },
+                "labels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blockedBy": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Tasks it would wait on."
+                }
+              },
+              "required": [
+                "title",
+                "body"
+              ],
+              "description": "The task an agent asks for, in its own words."
+            },
+            "state": {
+              "type": "string",
+              "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task made for it, or the one that covers it."
+            },
+            "action": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer's action that creates it, once asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the requester was told."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "from",
+            "message",
+            "source",
+            "wanted",
+            "state",
+            "atMs",
+            "updatedAtMs"
+          ],
+          "description": "A request as stored and shown.",
+          "title": "Request"
+        }
       }
     },
     {
@@ -16575,11 +16940,11 @@
                 "type": "object",
                 "properties": {
                   "item": {
-                    "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`.",
+                    "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`; for a task request, its\nid, which `overseer.answerRequest` takes.",
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed` or\n`departure`.",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task).",
                     "type": "string"
                   },
                   "project": {
@@ -16630,7 +16995,7 @@
                     ],
                     "properties": {
                       "source": {
-                        "description": "Always [`ASKED_SOURCE`].",
+                        "description": "Whose words they are, and that they are data: [`ASKED_SOURCE`],\nor a task request's own label.",
                         "type": "string"
                       },
                       "tool": {
@@ -16664,7 +17029,7 @@
                   "atMs"
                 ]
               },
-              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures.\n`overseer.answer` takes each `item`."
+              "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures; and agents' task requests, which are the\nOverseer's to answer (`overseer.answerRequest`).\n`overseer.answer` takes each `item`."
             }
           },
           "required": [
@@ -16674,7 +17039,8 @@
           ],
           "title": "Attention"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.cap",
@@ -17035,7 +17401,8 @@
           ],
           "title": "Transcript"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.conversations",
@@ -17165,7 +17532,8 @@
           ],
           "title": "Conversations"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.cost",
@@ -17546,6 +17914,20 @@
               "type": "string"
             },
             "description": "Paths the work is expected to change; `dir/**` covers a folder.\nAdvisory: they never stop or gate a run."
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tasks it waits on: `task.next` holds it back until they are done."
           }
         },
         {
@@ -18214,7 +18596,8 @@
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.files",
@@ -19392,6 +19775,391 @@
       }
     },
     {
+      "name": "overseer.requestTask",
+      "summary": "Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.",
+      "description": "Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.\n\nAnswers at once with the request's `id` and its `message`; the Overseer's answer is a reply to that message, so `message.wait` on it (the MCP's `msg_wait`) returns it, with the task's id in `answer.data.task`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What the task is, in Markdown: enough for an agent to do it."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is needed, for the Overseer and its person."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The milestone or task it would belong under."
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urgent`, `high`, `medium`, `low` or `none`."
+          }
+        },
+        {
+          "name": "labels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "blockedBy",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Tasks it would wait on."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string",
+              "description": "The project, by id."
+            },
+            "from": {
+              "type": "string",
+              "description": "The requester's address, as its session has it."
+            },
+            "message": {
+              "type": "string",
+              "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+            },
+            "source": {
+              "type": "string",
+              "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+            },
+            "wanted": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The description, in Markdown."
+                },
+                "why": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it is needed."
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The milestone or task it would belong under."
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                },
+                "labels": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blockedBy": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Tasks it would wait on."
+                }
+              },
+              "required": [
+                "title",
+                "body"
+              ],
+              "description": "The task an agent asks for, in its own words."
+            },
+            "state": {
+              "type": "string",
+              "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task made for it, or the one that covers it."
+            },
+            "action": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer's action that creates it, once asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the requester was told."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "from",
+            "message",
+            "source",
+            "wanted",
+            "state",
+            "atMs",
+            "updatedAtMs"
+          ],
+          "description": "A request as stored and shown.",
+          "title": "Request"
+        }
+      }
+    },
+    {
+      "name": "overseer.requests",
+      "summary": "The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.",
+      "description": "The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "state",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only requests in this state: `pending`, `queued`, `created`,\n`existing` or `declined`. Left out, all of them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "array",
+              "items": {
+                "description": "A request as stored and shown.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "The project, by id.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "description": "The requester's address, as its session has it.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words.",
+                    "type": "string"
+                  },
+                  "wanted": {
+                    "description": "The task an agent asks for, in its own words.",
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "description": "The description, in Markdown.",
+                        "type": "string"
+                      },
+                      "why": {
+                        "description": "Why it is needed.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "parent": {
+                        "description": "The milestone or task it would belong under.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "priority": {
+                        "description": "`urgent`, `high`, `medium`, `low` or `none`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "labels": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "blockedBy": {
+                        "description": "Tasks it would wait on.",
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "title",
+                      "body"
+                    ]
+                  },
+                  "state": {
+                    "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`.",
+                    "type": "string"
+                  },
+                  "task": {
+                    "description": "The task made for it, or the one that covers it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "action": {
+                    "description": "The Overseer's action that creates it, once asked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "outcome": {
+                    "description": "What the requester was told.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "from",
+                  "message",
+                  "source",
+                  "wanted",
+                  "state",
+                  "atMs",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "requests"
+          ],
+          "title": "Requests"
+        }
+      }
+    },
+    {
       "name": "overseer.revoke",
       "summary": "Withdraw a grant: that action asks again.",
       "description": "Withdraw a grant: that action asks again.",
@@ -19564,7 +20332,8 @@
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.sendAsPerson",
@@ -19819,7 +20588,8 @@
           ],
           "title": "Willing"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.stuck",
@@ -19897,6 +20667,186 @@
             "willing"
           ],
           "title": "Willing"
+        }
+      }
+    },
+    {
+      "name": "phone.list",
+      "summary": "List paired phones and the link to the relay.",
+      "description": "List paired phones and the link to the relay.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "phones": {
+              "type": "array",
+              "items": {
+                "description": "A paired phone. Its public key is its credential and is not shown.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What the phone called itself when it paired.",
+                    "type": "string"
+                  },
+                  "pairedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "seenAtMs": {
+                    "description": "When a session of it last opened.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "connected": {
+                    "description": "Whether a session of it is open now.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "pairedAtMs",
+                  "connected"
+                ]
+              }
+            },
+            "relay": {
+              "type": "string"
+            },
+            "link": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "description": "`off` (`DISPATCH_REMOTE=off`), `idle` (no phone paired and no code\nlive, so nothing dials), `connecting`, `connected` or `error`."
+                },
+                "relayId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the relay knows this core as, once it said so."
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The last failure, while `error`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "Where the link to the relay stands."
+            }
+          },
+          "required": [
+            "phones",
+            "relay",
+            "link"
+          ],
+          "title": "PhoneList"
+        }
+      }
+    },
+    {
+      "name": "phone.pair",
+      "summary": "Pair a phone: a QR code for the Dispatch app, good for ten minutes.",
+      "description": "Pair a phone: a QR code for the Dispatch app, good for ten minutes.\n\nThe phone reaches this core through the remote relay, end to end encrypted; the relay never reads what they say. A new code replaces the last one, and the first phone to use it burns it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the phone lists this machine as. This machine's name when left\nout."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "The `dispatch-remote://pair?…` link the QR code shows. It holds a\none-time code: show it only to the phone being paired."
+            },
+            "relay": {
+              "type": "string"
+            },
+            "relayId": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string",
+              "description": "The core's key, as a person compares it with the phone before\ntapping Pair."
+            },
+            "expiresAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "url",
+            "relay",
+            "relayId",
+            "fingerprint",
+            "expiresAtMs",
+            "name"
+          ],
+          "title": "Pairing"
+        }
+      }
+    },
+    {
+      "name": "phone.revoke",
+      "summary": "Unpair a phone. Its open sessions end at once; it must pair again.",
+      "description": "Unpair a phone. Its open sessions end at once; it must pair again.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "phone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The phone's id, from `phone list`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "revoked": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "revoked"
+          ],
+          "title": "Revoked"
         }
       }
     },
@@ -24105,7 +25055,8 @@
           ],
           "title": "ProjectList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "project.remove",
@@ -24455,7 +25406,8 @@
           "description": "A run's changes.",
           "title": "RunDiff"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.finish",
@@ -25100,7 +26052,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -25825,7 +26808,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -25926,7 +26940,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.heard",
@@ -26569,7 +27584,38 @@
                         "turns",
                         "tokens"
                       ],
-                      "description": "What one agent session reported using, in total."
+                      "description": "The round running now (or the last one)."
+                    },
+                    "worked": {
+                      "type": "object",
+                      "properties": {
+                        "costUsd": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "turns": {
+                          "type": "integer",
+                          "format": "uint32",
+                          "minimum": 0
+                        },
+                        "tokens": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0,
+                          "description": "The context's size at the session's latest model call."
+                        }
+                      },
+                      "required": [
+                        "costUsd",
+                        "turns",
+                        "tokens"
+                      ],
+                      "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                      "default": {
+                        "costUsd": 0.0,
+                        "turns": 0,
+                        "tokens": 0
+                      }
                     },
                     "reviews": {
                       "type": "object",
@@ -27405,7 +28451,7 @@
                     "type": "object",
                     "properties": {
                       "work": {
-                        "description": "What one agent session reported using, in total.",
+                        "description": "The round running now (or the last one).",
                         "type": "object",
                         "properties": {
                           "costUsd": {
@@ -27429,6 +28475,37 @@
                           "turns",
                           "tokens"
                         ]
+                      },
+                      "worked": {
+                        "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                        "type": "object",
+                        "properties": {
+                          "costUsd": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "turns": {
+                            "type": "integer",
+                            "format": "uint32",
+                            "minimum": 0
+                          },
+                          "tokens": {
+                            "description": "The context's size at the session's latest model call.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "costUsd",
+                          "turns",
+                          "tokens"
+                        ],
+                        "default": {
+                          "costUsd": 0.0,
+                          "turns": 0,
+                          "tokens": 0
+                        }
                       },
                       "reviews": {
                         "description": "Reviews that ended.",
@@ -27533,7 +28610,8 @@
           ],
           "title": "RunList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.log",
@@ -27641,7 +28719,8 @@
           ],
           "title": "Log"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.merge",
@@ -28265,7 +29344,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -28366,7 +29476,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.message",
@@ -29173,7 +30284,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -29274,7 +30416,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.sendBack",
@@ -29906,7 +31049,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -30007,7 +31181,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.start",
@@ -30743,7 +31918,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -30844,7 +32050,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.stop",
@@ -31468,7 +32675,38 @@
                     "turns",
                     "tokens"
                   ],
-                  "description": "What one agent session reported using, in total."
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
                 },
                 "reviews": {
                   "type": "object",
@@ -31569,7 +32807,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "sealed.create",
@@ -34761,7 +36000,8 @@
           ],
           "title": "Created"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.get",
@@ -34859,7 +36099,8 @@
           "description": "A task as the API shows it.",
           "title": "TaskView"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.list",
@@ -35030,7 +36271,8 @@
           ],
           "title": "TaskList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.next",
@@ -35132,7 +36374,8 @@
           ],
           "title": "NextList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.release",
@@ -35567,7 +36810,8 @@
           "description": "A device a server says has left a team, waiting on the operator.",
           "title": "Departure"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "team.departures",
@@ -39901,11 +41145,11 @@
             "properties": {
               "item": {
                 "type": "string",
-                "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`."
+                "description": "What `overseer.answer` takes: a gate's or question's message id, a\nrun's id, or `departure:<team>:<device>`; for a task request, its\nid, which `overseer.answerRequest` takes."
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed` or\n`departure`."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task)."
               },
               "project": {
                 "type": [
@@ -39955,7 +41199,7 @@
                 "properties": {
                   "source": {
                     "type": "string",
-                    "description": "Always [`ASKED_SOURCE`]."
+                    "description": "Whose words they are, and that they are data: [`ASKED_SOURCE`],\nor a task request's own label."
                   },
                   "tool": {
                     "type": [
@@ -40102,6 +41346,149 @@
         ],
         "description": "What `overseer.reported` carries.",
         "title": "ReportedEvent"
+      }
+    },
+    {
+      "name": "overseer.request",
+      "summary": "A task request was made, or the Overseer answered it.",
+      "description": "A task request was made, or the Overseer answered it.",
+      "apply": "Replace the request you hold with `request`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string",
+                "description": "The project, by id."
+              },
+              "from": {
+                "type": "string",
+                "description": "The requester's address, as its session has it."
+              },
+              "message": {
+                "type": "string",
+                "description": "The request's message: the requester waits on it (`message.wait`),\nand the answer is a reply to it."
+              },
+              "source": {
+                "type": "string",
+                "description": "Always [`REQUEST_SOURCE`]: `wanted` is the requester's words."
+              },
+              "wanted": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "The description, in Markdown."
+                  },
+                  "why": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why it is needed."
+                  },
+                  "parent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The milestone or task it would belong under."
+                  },
+                  "priority": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "`urgent`, `high`, `medium`, `low` or `none`."
+                  },
+                  "labels": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "blockedBy": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Tasks it would wait on."
+                  }
+                },
+                "required": [
+                  "title",
+                  "body"
+                ],
+                "description": "The task an agent asks for, in its own words."
+              },
+              "state": {
+                "type": "string",
+                "description": "`pending` (waiting on the Overseer), `queued` (creating it waits on\nits person), `created`, `existing` or `declined`."
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The task made for it, or the one that covers it."
+              },
+              "action": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The Overseer's action that creates it, once asked."
+              },
+              "outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the requester was told."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "project",
+              "from",
+              "message",
+              "source",
+              "wanted",
+              "state",
+              "atMs",
+              "updatedAtMs"
+            ],
+            "description": "A request as stored and shown."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "description": "What `overseer.request` carries.",
+        "title": "RequestEvent"
       }
     },
     {
@@ -40800,7 +42187,38 @@
                       "turns",
                       "tokens"
                     ],
-                    "description": "What one agent session reported using, in total."
+                    "description": "The round running now (or the last one)."
+                  },
+                  "worked": {
+                    "type": "object",
+                    "properties": {
+                      "costUsd": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "turns": {
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
+                      }
+                    },
+                    "required": [
+                      "costUsd",
+                      "turns",
+                      "tokens"
+                    ],
+                    "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                    "default": {
+                      "costUsd": 0.0,
+                      "turns": 0,
+                      "tokens": 0
+                    }
                   },
                   "reviews": {
                     "type": "object",
@@ -41602,7 +43020,38 @@
                       "turns",
                       "tokens"
                     ],
-                    "description": "What one agent session reported using, in total."
+                    "description": "The round running now (or the last one)."
+                  },
+                  "worked": {
+                    "type": "object",
+                    "properties": {
+                      "costUsd": {
+                        "type": "number",
+                        "format": "double"
+                      },
+                      "turns": {
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "tokens": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "The context's size at the session's latest model call."
+                      }
+                    },
+                    "required": [
+                      "costUsd",
+                      "turns",
+                      "tokens"
+                    ],
+                    "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                    "default": {
+                      "costUsd": 0.0,
+                      "turns": 0,
+                      "tokens": 0
+                    }
                   },
                   "reviews": {
                     "type": "object",

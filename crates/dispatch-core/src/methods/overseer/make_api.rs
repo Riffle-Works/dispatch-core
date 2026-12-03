@@ -28,6 +28,8 @@ struct CreateTaskParams {
     /// Paths the work is expected to change; `dir/**` covers a folder.
     /// Advisory: they never stop or gate a run.
     writes: Option<Vec<String>>,
+    /// Tasks it waits on: `task.next` holds it back until they are done.
+    blocked_by: Option<Vec<String>>,
     /// Start a run on it at once: `{agent, model}`.
     dispatch: Option<DispatchSpec>,
     /// Why, for the person deciding when it asks them.
@@ -89,6 +91,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     labels: p.labels,
                     parent: p.parent,
                     writes: p.writes,
+                    blocked_by: p.blocked_by,
                 };
                 let asked = ActParams {
                     new_task: Some(new_task),

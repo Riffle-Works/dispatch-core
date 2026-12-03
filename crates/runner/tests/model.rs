@@ -122,6 +122,37 @@ fn a_review_runs_only_when_wanted_and_never_blocks() {
 }
 
 #[test]
+fn an_agent_that_fails_frees_its_task_and_says_why() {
+    // Failed is over, and an over run holds nothing: "start a new run on
+    // the task" must work.
+    for state in [RunState::Working, RunState::Fixing] {
+        let failed = Step::AgentDone {
+            ok: false,
+            reason: Some("boom".into()),
+        };
+        assert_eq!(
+            advance(&run(state, 0), &failed),
+            (
+                RunState::Failed,
+                Action::Release {
+                    why: "the agent failed: boom".into()
+                }
+            )
+        );
+    }
+    let silent = Step::AgentDone {
+        ok: false,
+        reason: None,
+    };
+    assert_eq!(
+        advance(&run(RunState::Working, 0), &silent).1,
+        Action::Release {
+            why: "the agent failed".into()
+        }
+    );
+}
+
+#[test]
 fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
     let fail = Step::Checked {
         ok: false,
@@ -318,4 +349,30 @@ fn caps_say_which_were_reached_each_under_its_own_key() {
     let keys: Vec<&str> = reached(used, both).iter().map(|(k, _)| *k).collect();
     assert_eq!(keys, ["cap-usd", "cap-turns"]);
     assert_eq!(reached(used, Caps::default()), Vec::new());
+}
+
+#[test]
+fn each_resumed_round_adds_to_what_the_run_spent() {
+    // Claude Code's `--resume` reports what its own process spent, not the
+    // conversation's total: a fix round's report replaced the work's, and
+    // the run read $0.03 after spending $0.20.
+    use runner::model::Usages;
+    let mut u = Usages {
+        work: Usage {
+            cost_usd: 0.17,
+            turns: 15,
+            tokens: 50_000,
+        },
+        ..Usages::default()
+    };
+    u.begin_round();
+    u.work = Usage {
+        cost_usd: 0.03,
+        turns: 4,
+        tokens: 53_000,
+    };
+    let total = u.total();
+    assert!((total.cost_usd - 0.20).abs() < 1e-9, "{total:?}");
+    assert_eq!(total.turns, 19);
+    assert_eq!(total.tokens, 53_000, "the context's size now, not a sum");
 }

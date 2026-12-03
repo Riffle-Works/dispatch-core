@@ -44,7 +44,7 @@ fn method_doc(def: &MethodDef) -> Value {
             json!({ "name": name, "required": required.contains(&name.as_str()), "schema": schema })
         })
         .collect();
-    json!({
+    let mut doc = json!({
         "name": def.name,
         "summary": def.summary(),
         "description": def.doc,
@@ -52,7 +52,11 @@ fn method_doc(def: &MethodDef) -> Value {
         "x-access": def.access,
         "params": params,
         "result": { "name": "result", "schema": def.result },
-    })
+    });
+    if def.phone {
+        doc["x-phone"] = Value::Bool(true);
+    }
+    doc
 }
 
 /// The `properties` of an object schema, in declaration order.

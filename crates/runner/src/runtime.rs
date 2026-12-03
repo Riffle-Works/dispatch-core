@@ -251,6 +251,9 @@ impl Runner {
         let (run, ()) = self.update(kernel, id, |r| {
             r.session = Some(t.id.clone());
             r.phase = Some(phase);
+            if phase != Phase::Review {
+                r.usage.begin_round();
+            }
             Ok(())
         })?;
         kernel.write(|w| store::bind_session(w.conn(), &t.id, id, phase))?;
@@ -303,9 +306,16 @@ impl terminals::observe::Observer for Runner {
         run.state = RunState::Failed;
         run.phase = None;
         run.reason = Some(reason.clone());
+        // Over, so it gives its task back (the pipeline does it, outside
+        // this write).
+        run.pending = Some(crate::model::Action::Release {
+            why: reason.clone(),
+        });
         run.updated_at_ms = kernel::now_ms();
         store::save(w.conn(), &run)?;
         w.emit("run.changed", &RunEvent { run: run.clone() })?;
-        self.log_in(w, &id, None, "error", &reason, Some(phase))
+        self.log_in(w, &id, None, "error", &reason, Some(phase))?;
+        self.poke();
+        Ok(())
     }
 }

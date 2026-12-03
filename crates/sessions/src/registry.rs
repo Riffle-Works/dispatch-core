@@ -27,6 +27,10 @@ pub struct Sessions {
     kernel: OnceLock<Weak<Kernel>>,
     /// When each session not yet ended was last heard from.
     seen: Mutex<HashMap<String, Instant>>,
+    /// Sessions heard from after a silence long enough to have stalled
+    /// them: the next sweep lifts `stalled`. Not lifted where they were
+    /// heard, which may be inside a read of the store.
+    revived: Mutex<Vec<String>>,
     /// Token hashes minted for programs about to start, by terminal id.
     pending: Mutex<HashMap<String, String>>,
     hooks: Mutex<Vec<Arc<dyn SessionHook>>>,
@@ -93,6 +97,7 @@ impl Sessions {
             stall_after,
             kernel: OnceLock::new(),
             seen: Mutex::new(HashMap::new()),
+            revived: Mutex::new(Vec::new()),
             pending: Mutex::new(HashMap::new()),
             hooks: Mutex::new(Vec::new()),
             teammates: OnceLock::new(),
@@ -199,23 +204,19 @@ impl Sessions {
         Ok(())
     }
 
-    /// The session was heard from: renew its lease, and lift `stalled`.
+    /// The session was heard from: renew its lease, and lift `stalled` at
+    /// the next sweep (about a second).
     pub fn touch(&self, id: &str) {
         let was = self.seen().insert(id.to_owned(), Instant::now());
         if was.is_none_or(|t| t.elapsed() < self.stall_after) {
             return;
         }
-        let Some(kernel) = self.kernel() else { return };
-        let _ = kernel.write(|w| {
-            let Some(s) = self.reader.get(w.conn(), id)? else {
-                return Ok(());
-            };
-            if s.observed != Some(Observed::Stalled) {
-                return Ok(());
-            }
-            store::set_observed(w.conn(), id, None, kernel::now_ms())?;
-            self.emit_changed(w, id)
-        });
+        // Callers hold the store (a session authenticates inside a read),
+        // and the store's lock is not reentrant: writing here froze the core.
+        self.revived
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(id.to_owned());
     }
 
     /// Mark sessions silent too long as stalled; forget long-ended ones.
@@ -227,8 +228,23 @@ impl Sessions {
             .filter(|(_, t)| t.elapsed() >= self.stall_after)
             .map(|(id, _)| id.clone())
             .collect();
+        let revived = std::mem::take(
+            &mut *self
+                .revived
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
         let keep_ms = i64::try_from(KEEP_ENDED.as_millis()).unwrap_or(i64::MAX);
         let result = kernel.write(|w| {
+            for id in &revived {
+                let Some(s) = self.reader.get(w.conn(), id)? else {
+                    continue;
+                };
+                if s.observed == Some(Observed::Stalled) {
+                    store::set_observed(w.conn(), id, None, kernel::now_ms())?;
+                    self.emit_changed(w, id)?;
+                }
+            }
             for id in &silent {
                 let Some(s) = self.reader.get(w.conn(), id)? else {
                     continue;

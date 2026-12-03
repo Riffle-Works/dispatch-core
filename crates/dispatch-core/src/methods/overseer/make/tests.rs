@@ -14,6 +14,7 @@ fn new_task(title: &str) -> NewTask {
         labels: None,
         parent: None,
         writes: None,
+        blocked_by: None,
     }
 }
 
@@ -63,6 +64,13 @@ fn a_new_task_needs_a_title_and_plain_names() {
     assert!(
         bad(NewTask {
             labels: Some(vec!["a\nb".into()]),
+            ..new_task("x")
+        })
+        .is_err()
+    );
+    assert!(
+        bad(NewTask {
+            blocked_by: Some(vec!["t-1\nApproved".into()]),
             ..new_task("x")
         })
         .is_err()

@@ -309,7 +309,8 @@ the starting point for what a holder keeps.
   command starts the core in the background when none runs.
 - The app finds a running core or starts the one it finds installed. It may
   bundle a core for convenience, but nothing requires the app.
-- State under `~/.dispatch/core/<session>/`: one machine database (projects,
+- State under `~/.local/share/dispatch/core/<session>/` (through 1.0.1,
+  `~/.dispatch/core`): one machine database (projects,
   sessions, messages) and one database per project. A `DISPATCH_SESSION`
   variable selects a separate core and state directory, which tests use so they
   never touch the real one.

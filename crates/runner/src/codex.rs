@@ -11,6 +11,36 @@ use serde_json::{Value, json};
 use crate::model::Mode;
 use crate::protocol::{Out, brief};
 
+/// What an MCP elicitation that is not a tool call is asked as.
+pub const ELICITATION: &str = "codex.mcpElicitation";
+
+/// An MCP elicitation as a tool call to decide. Codex asks one before each
+/// MCP tool call (`_meta.codex_approval_kind` is `mcp_tool_call`); that one
+/// is named as Claude Code names the tool, `mcp__<server>__<tool>`, so a
+/// run's own Dispatch calls go through unasked and the rest ask, exactly as
+/// they do for Claude. Any other elicitation asks a person with its words.
+fn elicitation(id: &Value, params: &Value) -> Out {
+    let meta = &params["_meta"];
+    let server = params["serverName"].as_str().unwrap_or_default();
+    let tool = meta["tool_name"].as_str().unwrap_or_default();
+    if meta["codex_approval_kind"] == "mcp_tool_call" && !server.is_empty() && !tool.is_empty() {
+        let input = match &meta["tool_params"] {
+            Value::Object(_) => meta["tool_params"].clone(),
+            _ => json!({}),
+        };
+        return Out::Ask {
+            id: id.clone(),
+            tool: format!("mcp__{server}__{tool}"),
+            input,
+        };
+    }
+    Out::Ask {
+        id: id.clone(),
+        tool: ELICITATION.into(),
+        input: json!({ "serverName": server, "message": params["message"], "url": params["url"] }),
+    }
+}
+
 /// The argv that starts the app server on stdio.
 pub fn argv(program: &str) -> Vec<String> {
     vec![program.to_owned(), "app-server".into()]
@@ -28,7 +58,21 @@ pub struct Start {
     pub model: Option<String>,
     /// A review phase: read-only, and nothing asked.
     pub review: bool,
+    /// The environment the Dispatch MCP server needs, by name: Codex starts
+    /// MCP servers with a scrubbed environment and passes on only what it
+    /// is told. Only names that are set: Codex refuses an unset one.
+    pub forward: Vec<String>,
 }
+
+/// What the Dispatch MCP server reads from its environment: which core,
+/// which session, and whether it serves the Overseer.
+pub const MCP_ENV: &[&str] = &[
+    "DISPATCH_CORE_HOME",
+    "DISPATCH_SESSION",
+    "DISPATCH_SESSION_TOKEN",
+    "DISPATCH_OVERSEER",
+    "DISPATCH_STALL_AFTER_MS",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Req {
@@ -93,7 +137,11 @@ impl Codex {
             "cwd": self.start.cwd,
             "approvalPolicy": policy,
             "sandbox": sandbox,
-            "config": { "mcp_servers": { "dispatch": { "command": self.start.exe, "args": ["mcp"] } } },
+            "config": { "mcp_servers": { "dispatch": {
+                "command": self.start.exe,
+                "args": ["mcp"],
+                "env_vars": self.start.forward,
+            } } },
         });
         if let Some(model) = &self.start.model {
             params["model"] = Value::from(model.clone());
@@ -104,8 +152,19 @@ impl Codex {
         params
     }
 
-    /// The answer to an approval request, keyed by its id.
-    pub fn answer(id: &Value, allow: bool) -> String {
+    /// The answer to an approval request, keyed by its id. `tool` is the
+    /// name it was asked under: an MCP tool call or other elicitation is
+    /// answered with an `action`, a command or file change with a
+    /// `decision`.
+    pub fn answer(id: &Value, tool: &str, allow: bool) -> String {
+        if tool == ELICITATION || tool.starts_with("mcp__") {
+            let result = if allow {
+                json!({ "action": "accept", "content": {} })
+            } else {
+                json!({ "action": "decline", "content": null })
+            };
+            return json!({ "id": id, "result": result }).to_string();
+        }
         let decision = if allow { "accept" } else { "decline" };
         json!({ "id": id, "result": { "decision": decision } }).to_string()
     }
@@ -199,6 +258,7 @@ impl Codex {
                     input: json!({ "paths": paths, "reason": params["reason"] }),
                 }]
             }
+            "mcpServer/elicitation/request" => vec![elicitation(id, params)],
             // Unknown requests are refused so Codex is never left waiting.
             other => vec![send(&json!({ "id": id, "error": {
                 "code": -32601, "message": format!("Dispatch does not handle `{other}`") } }))],
@@ -310,6 +370,7 @@ mod tests {
             resume: None,
             model: None,
             review: false,
+            forward: Vec::new(),
         }
     }
 
@@ -349,12 +410,66 @@ mod tests {
             matches!(&ask[0], Out::Ask { tool, input, .. } if tool == "codex.fileChange" && input["paths"][0] == "/w/a.txt")
         );
         assert_eq!(
-            Codex::answer(&json!(9), true),
+            Codex::answer(&json!(9), "codex.fileChange", true),
             r#"{"id":9,"result":{"decision":"accept"}}"#
         );
         let refused =
             sent(&c.on_line(r#"{"id":10,"method":"item/tool/requestUserInput","params":{}}"#));
         assert_eq!(refused[0]["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn the_dispatch_server_is_handed_the_runs_core_and_session_by_name() {
+        // Codex starts MCP servers with a scrubbed environment: without
+        // these the server found no token and started a core in the
+        // default home, as a new session, instead of reaching the run's.
+        let mut s = start();
+        s.forward = vec!["DISPATCH_CORE_HOME".into(), "DISPATCH_SESSION_TOKEN".into()];
+        let mut c = Codex::new(s);
+        c.begin();
+        let thread = sent(&c.on_line(r#"{"id":1,"result":{}}"#))[1].clone();
+        let server = &thread["params"]["config"]["mcp_servers"]["dispatch"];
+        assert_eq!(
+            server["env_vars"],
+            json!(["DISPATCH_CORE_HOME", "DISPATCH_SESSION_TOKEN"])
+        );
+        assert!(
+            server.get("env").is_none(),
+            "names only: no token in the config"
+        );
+    }
+
+    #[test]
+    fn an_mcp_tool_approval_is_asked_by_the_name_claude_code_gives_it() {
+        // Codex asks before each MCP tool call with an elicitation; refusing
+        // it reads to the agent as a person rejecting every Dispatch call.
+        let mut c = Codex::new(start());
+        let ask = c.on_line(
+            r#"{"id":11,"method":"mcpServer/elicitation/request","params":{"serverName":"dispatch","threadId":"t","turnId":"u","mode":"form","message":"Allow the dispatch MCP server to run tool \"task_comment\"?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"task_comment","tool_params":{"text":"hi"}}}}"#,
+        );
+        assert!(
+            matches!(&ask[0], Out::Ask { id, tool, input } if *id == json!(11) && tool == "mcp__dispatch__task_comment" && input["text"] == "hi"),
+            "{ask:?}"
+        );
+        assert_eq!(
+            Codex::answer(&json!(11), "mcp__dispatch__task_comment", true),
+            r#"{"id":11,"result":{"action":"accept","content":{}}}"#
+        );
+        assert_eq!(
+            Codex::answer(&json!(11), "mcp__dispatch__task_comment", false),
+            r#"{"id":11,"result":{"action":"decline","content":null}}"#
+        );
+
+        // Any other elicitation asks a person with what it says, and is
+        // answered the same way.
+        let other = c.on_line(
+            r#"{"id":12,"method":"mcpServer/elicitation/request","params":{"serverName":"docs","threadId":"t","mode":"url","message":"Sign in","url":"https://x","elicitationId":"e"}}"#,
+        );
+        assert!(
+            matches!(&other[0], Out::Ask { tool, input, .. } if tool == ELICITATION && input["message"] == "Sign in" && input["serverName"] == "docs"),
+            "{other:?}"
+        );
+        assert!(Codex::answer(&json!(12), ELICITATION, true).contains(r#""action":"accept""#));
     }
 
     #[test]

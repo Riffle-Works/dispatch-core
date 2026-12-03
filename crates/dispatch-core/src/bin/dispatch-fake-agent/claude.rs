@@ -61,21 +61,25 @@ fn approve(mcp: &mut Option<Mcp>, config: &Value, tool: &str, input: &Value) -> 
     )
 }
 
-/// The first message id (`m-` and sixteen hex digits) in `prompt`.
-fn message_in(prompt: &str) -> Option<&str> {
-    prompt.match_indices("m-").find_map(|(at, _)| {
-        let id = prompt.get(at..at + 18)?;
-        id[2..].chars().all(|c| c.is_ascii_hexdigit()).then_some(id)
+/// The first id in `prompt` that is `prefix` and sixteen hex digits: a
+/// message (`m-`) or a task request (`rq-`).
+fn id_in<'p>(prompt: &'p str, prefix: &str) -> Option<&'p str> {
+    prompt.match_indices(prefix).find_map(|(at, _)| {
+        let id = prompt.get(at..at + prefix.len() + 16)?;
+        id[prefix.len()..]
+            .chars()
+            .all(|c| c.is_ascii_hexdigit())
+            .then_some(id)
     })
 }
 
-/// `arguments` with each `"{message}"` replaced by the first message id
-/// the prompt names: how a scripted agent answers mail it was handed.
+/// `arguments` with each `"{message}"` (or `"{request}"`) replaced by the
+/// first message (or task request) id the prompt names: how a scripted
+/// agent answers what it was handed.
 fn fill(arguments: &Value, prompt: &str) -> Value {
     match arguments {
-        Value::String(s) if s == "{message}" => {
-            Value::from(message_in(prompt).unwrap_or("{message}"))
-        }
+        Value::String(s) if s == "{message}" => Value::from(id_in(prompt, "m-").unwrap_or(s)),
+        Value::String(s) if s == "{request}" => Value::from(id_in(prompt, "rq-").unwrap_or(s)),
         Value::Object(map) => Value::Object(
             map.iter()
                 .map(|(k, v)| (k.clone(), fill(v, prompt)))

@@ -134,6 +134,11 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("device {device} on team {team}: {choice}"))
         }
+        ("request", _) => Err(RpcError::invalid_params(format!(
+            "{} is a task request, the Overseer's to answer",
+            w.item
+        ))
+        .hint("`overseer.answerRequest` answers it.")),
         (kind, _) => Err(RpcError::invalid_params(format!(
             "`{kind}` cannot be answered"
         ))),

@@ -48,6 +48,8 @@ pub struct Modules {
     pub overseer: Arc<overseer::live::Live>,
     /// The built-in Discord gateway.
     pub discord: Arc<crate::discord::Discord>,
+    /// Paired phones and the link to the remote relay.
+    pub phones: Arc<crate::phone::Phones>,
 }
 
 impl Modules {
@@ -89,6 +91,7 @@ impl Modules {
             discord,
             links,
             blind: BlindLogs::new(paths.dir.join("sealed")),
+            phones: crate::phone::Phones::new(paths.dir.clone()),
         })
     }
 
@@ -127,6 +130,7 @@ impl Modules {
             discord,
             links,
             blind: BlindLogs::new(scratch.join("sealed")),
+            phones: crate::phone::Phones::new(scratch.join("phones")),
         }
     }
 
@@ -156,6 +160,7 @@ impl Modules {
         self.runner.set_remote(shared);
         self.runner
             .set_forge(std::sync::Arc::new(sync::GithubForge));
+        self.phones.start(kernel);
         if let Err(e) = self.discord.start(kernel) {
             eprintln!("discord gateway did not start: {}", e.message);
         }
@@ -226,8 +231,57 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
     crate::discord::methods::register(&mut table, &modules.discord);
+    crate::phone::methods::register(&mut table, &modules.phones);
     open_to_runs(&mut table);
+    open_to_phones(&mut table);
     table
+}
+
+/// What a paired phone may call: what its person does from a pocket. Read
+/// runs, tasks, what needs them and the Overseer; answer gates and
+/// questions; start, stop, review, merge and send back runs; create tasks;
+/// talk to the Overseer. Never terminals, files, keys, tokens, teams,
+/// machines, pairing or stopping the core: a lost phone must not be a shell
+/// on this machine. Inside these a phone is its person (`caller::principal`).
+fn open_to_phones(table: &mut MethodTable) {
+    for name in [
+        // Reading (the kernel opens `core.status` and `events.subscribe`).
+        "project.list",
+        "task.list",
+        "task.get",
+        "task.next",
+        "run.list",
+        "run.get",
+        "run.log",
+        "run.diff",
+        "gate.get",
+        "message.thread",
+        "overseer.attention",
+        "overseer.actions",
+        "overseer.status",
+        "overseer.conversation",
+        "overseer.conversations",
+        // Deciding.
+        "overseer.answer",
+        "gate.answer",
+        "team.depart",
+        "run.merge",
+        "run.sendBack",
+        "run.review",
+        "run.stop",
+        "task.create",
+        // Talking to the Overseer.
+        "overseer.say",
+        "overseer.end",
+    ] {
+        table.open_to_phone(name);
+    }
+    // Starting work, but only with the core's own agent settings: a program,
+    // its environment or a permission mode from a phone would make a lost
+    // phone a way to run anything here.
+    table.open_to_phone_without("run.start", &["program", "env", "mode"]);
+    // Replying as the person, never as someone else.
+    table.open_to_phone_without("message.reply", &["as"]);
 }
 
 /// What a run's session may call besides the session-tier methods its own
@@ -259,16 +313,32 @@ fn open_to_runs(table: &mut MethodTable) {
 /// The whole API (the core's methods plus the kernel's own) over a scratch
 /// in-memory store, for printing the schema and the command reference
 /// without touching any session's state.
-pub fn api() -> Kernel {
-    let info = kernel::CoreInfo {
-        name: "dispatch-core".into(),
-        version: kernel::VERSION.into(),
-        session: "none".into(),
-    };
-    Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+///
+/// Built once per process and shared: building it is the whole method
+/// table and a store, seconds of CPU in a debug build, and the MCP server
+/// reads it once per tool while an agent waits on its `initialize`.
+pub fn api() -> &'static Kernel {
+    static API: std::sync::OnceLock<Kernel> = std::sync::OnceLock::new();
+    API.get_or_init(|| {
+        let info = kernel::CoreInfo {
+            name: "dispatch-core".into(),
+            version: kernel::VERSION.into(),
+            session: "none".into(),
+        };
+        Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+    })
 }
 
 /// The OpenRPC document for the whole API.
 pub fn openrpc() -> serde_json::Value {
     kernel::schema::openrpc("Dispatch core", api().table())
+}
+
+#[cfg(test)]
+mod api_tests {
+    #[test]
+    fn the_api_is_built_once_and_shared() {
+        // The MCP server's tools each read it; one build serves them all.
+        assert!(std::ptr::eq(super::api(), super::api()));
+    }
 }

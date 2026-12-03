@@ -388,9 +388,11 @@ name = "dispatch-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chacha20poly1305",
  "docs",
  "futures-util",
  "getrandom 0.3.4",
+ "hkdf",
  "home",
  "integrate",
  "kernel",
@@ -400,6 +402,7 @@ dependencies = [
  "messages",
  "nix 0.31.3",
  "planning",
+ "qrcode",
  "runner",
  "rusqlite",
  "rustix",
@@ -416,6 +419,7 @@ dependencies = [
  "tokio-tungstenite",
  "ureq",
  "windows-sys 0.61.2",
+ "x25519-dalek",
  "zeroize",
 ]
 
@@ -1235,6 +1239,12 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quote"

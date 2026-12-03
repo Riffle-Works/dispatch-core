@@ -26,6 +26,8 @@ plans move to their own repositories when those exist.
 A plan outside the phases, also a draft for review:
 [agent-messaging](2026-11-29-agent-messaging.md) (what mail needs so agents,
 teammates and outside participants can reach each other and hear back).
+[phone-link](2026-12-01-phone-link.md) builds parity gap 16: the iPhone app on
+this core's API, through the remote relay.
 
 ## What can run at the same time
 

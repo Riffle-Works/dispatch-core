@@ -221,3 +221,94 @@ pub fn replace_executable(new: &Path, exe: &Path) -> io::Result<()> {
 pub fn write_private(path: &Path, contents: &str) -> io::Result<()> {
     write_private_file(path, contents.as_bytes())
 }
+
+/// Where Dispatch keeps its data when no `DISPATCH_*_HOME` says otherwise:
+/// `$XDG_DATA_HOME/dispatch`, else `~/.local/share/dispatch`, on macOS too.
+/// Short on purpose: sockets live under it (a terminal's is
+/// `core/<session>/terminals/<id>/holder.sock`), and `~/Library/Application
+/// Support/...` would pass `MAX_SOCKET_PATH`. Never `~/.dispatch`, which is
+/// the older Dispatch app's.
+pub fn data_root() -> Option<std::path::PathBuf> {
+    data_root_from(std::env::var_os("XDG_DATA_HOME"), std::env::home_dir())
+}
+
+/// `data_root` from its inputs. The XDG spec says a relative
+/// `XDG_DATA_HOME` is ignored, and so is an empty one.
+pub fn data_root_from(
+    xdg_data_home: Option<std::ffi::OsString>,
+    home: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    let base = xdg_data_home
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join(".local").join("share")))?;
+    Some(base.join("dispatch"))
+}
+
+/// What a person calls this machine: the computer name on macOS, else the
+/// short host name. Shown on a phone that pairs with it.
+pub fn machine_name() -> String {
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+    };
+    let computer = if cfg!(target_os = "macos") {
+        run("scutil", &["--get", "ComputerName"])
+    } else {
+        None
+    };
+    computer
+        .or_else(|| run("hostname", &["-s"]))
+        .unwrap_or_else(|| "This computer".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn the_data_root_is_under_local_share_by_default() {
+        let root = data_root_from(None, Some(PathBuf::from("/Users/ada")));
+        assert_eq!(
+            root,
+            Some(PathBuf::from("/Users/ada/.local/share/dispatch"))
+        );
+    }
+
+    #[test]
+    fn an_absolute_xdg_data_home_wins_and_a_relative_one_is_ignored() {
+        let home = Some(PathBuf::from("/home/ada"));
+        assert_eq!(
+            data_root_from(Some("/data".into()), home.clone()),
+            Some(PathBuf::from("/data/dispatch"))
+        );
+        for ignored in ["", "rel/data"] {
+            assert_eq!(
+                data_root_from(Some(ignored.into()), home.clone()),
+                Some(PathBuf::from("/home/ada/.local/share/dispatch")),
+                "{ignored:?}"
+            );
+        }
+        assert_eq!(data_root_from(None, None), None);
+    }
+
+    #[test]
+    fn a_terminal_socket_fits_under_the_default_root_for_a_long_user_name() {
+        let home = PathBuf::from(format!("/Users/{}", "a".repeat(32)));
+        let root = data_root_from(None, Some(home)).unwrap();
+        let sock = root.join("core/default/terminals/t99999/holder.sock");
+        assert!(
+            sock.as_os_str().len() <= MAX_SOCKET_PATH,
+            "{}",
+            sock.display()
+        );
+    }
+}

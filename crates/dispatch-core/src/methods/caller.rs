@@ -14,7 +14,8 @@ use super::project::Project;
 /// The identity the core gives this call.
 pub fn principal(ctx: &Ctx<'_>) -> String {
     match ctx.caller.tier {
-        Tier::Operator => {
+        // A phone is its person's, deciding from a pocket.
+        Tier::Operator | Tier::Phone(_) => {
             let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
             format!("human:{user}")
         }
@@ -129,7 +130,7 @@ mod tests {
         let kernel = crate::methods::api();
         let ctx = Ctx {
             caller: Caller::new(Transport::InProcess),
-            kernel: &kernel,
+            kernel,
             stream: None,
         };
         f(&ctx)
@@ -153,7 +154,7 @@ mod tests {
                 transport: Transport::Socket,
                 tier: Tier::Session(7),
             },
-            kernel: &kernel,
+            kernel,
             stream: None,
         };
         assert_eq!(principal(&ctx), "session:7");

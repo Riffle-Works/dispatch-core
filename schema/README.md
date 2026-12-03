@@ -11,7 +11,7 @@ message per line, with params by name.
 
 | Binding   | How                                                                                   |
 | --------- | ------------------------------------------------------------------------------------- |
-| Socket    | `~/.dispatch/core/<session>/core.sock`, in a directory only your user can read        |
+| Socket    | `~/.local/share/dispatch/core/<session>/core.sock`, in a directory only your user can read |
 | stdio     | `dispatch-core connect` (starts the core if needed); `ssh box dispatch-core connect`   |
 | WebSocket | One message per text frame. A library for the server; the core does not open one yet |
 
@@ -94,6 +94,7 @@ phases add rows, never a second mechanism.
 | `overseer.flagged` | `item` | Show `item.todo` to the person; `overseer.answer` takes `item.item`. |
 | `overseer.line` | `conversation`, `line` | Append `line` to the conversation's lines. |
 | `overseer.reported` | `report` | Show `report` to the person; each is sent once. |
+| `overseer.request` | `request` | Replace the request you hold with `request`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `run.changed` | `run` | Replace the run whose `id` matches with `run`. |
