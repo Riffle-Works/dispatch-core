@@ -92,10 +92,16 @@ shows it and `phone revoke` cuts it off at once.
 9. **The phone app stays in the monorepo for now.** It moves to
    `dispatch-app` with the rest of the clients, as the spec says, once the
    monorepo is retired; nothing here depends on where it lives.
-10. **The app's Settings mod is a follow-up.** `dispatch-core phone pair`
-   prints the QR code in the terminal (and the link, to paste). A Devices
-   pane in `dispatch-app`'s settings mod calls the same `phone.pair` and is
-   left for later.
+10. **Pairing from the app's Settings.** `dispatch-core phone pair` prints
+   the QR code in the terminal (and the link, to paste). The `dispatch-app`
+   Settings mod calls the same `phone.pair`, `phone.list` and `phone.revoke`;
+   `phone.pair` also returns the code's modules as rows (`qr`), so a window
+   draws the code without a QR library of its own.
+11. **The relay is the one already deployed.** `wss://remote.dispatch.foo`
+   (Railway service `dispatch-remote`, built from the monorepo's
+   `apps/remote-relay`) carries this core's sessions unchanged, since the
+   relay only routes and the handshake is the same. Checked 2026-12-03 by
+   pairing the iOS Simulator with a scratch core over it.
 
 ## Steps
 

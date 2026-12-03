@@ -34,6 +34,10 @@ struct Pairing {
     fingerprint: String,
     expires_at_ms: i64,
     name: String,
+    /// The QR code of `url`, for a window that draws it: one string per
+    /// row, `1` for a dark module and `0` for a light one, without the quiet
+    /// zone around it.
+    qr: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -95,6 +99,7 @@ pub fn register(table: &mut MethodTable, phones: &Arc<Phones>) {
                     code: *offer.code,
                     name: name.clone(),
                 });
+                let qr = qr_rows(&url);
                 Ok(Pairing {
                     url,
                     relay: p.relay.clone(),
@@ -102,6 +107,7 @@ pub fn register(table: &mut MethodTable, phones: &Arc<Phones>) {
                     fingerprint: wire::fingerprint(&seal::public_of(&keys.core_secret)),
                     expires_at_ms: offer.expires_ms,
                     name,
+                    qr,
                 })
             },
         )
@@ -206,6 +212,22 @@ fn render_list(v: &Value) -> String {
 
 /// A QR code for `text` in half-block characters, drawn black on white
 /// whatever the terminal's colours, so phone cameras read it either way.
+/// The QR code of `text` as rows of `1` (dark) and `0` (light).
+pub fn qr_rows(text: &str) -> Vec<String> {
+    let Ok(code) = qrcode::QrCode::new(text.as_bytes()) else {
+        return Vec::new();
+    };
+    let width = code.width();
+    code.to_colors()
+        .chunks(width)
+        .map(|row| {
+            row.iter()
+                .map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' })
+                .collect()
+        })
+        .collect()
+}
+
 pub fn qr(text: &str) -> String {
     const QUIET: usize = 2;
     let Ok(code) = qrcode::QrCode::new(text.as_bytes()) else {
@@ -240,6 +262,16 @@ pub fn qr(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qr_rows_are_a_square_of_modules() {
+        let rows = qr_rows("dispatch-remote://pair?v=2");
+        assert!(rows.len() >= 21);
+        assert!(rows.iter().all(|r| r.len() == rows.len()));
+        assert!(rows.iter().all(|r| r.chars().all(|c| c == '0' || c == '1')));
+        // A finder pattern's dark corner.
+        assert!(rows[0].starts_with("1111111"));
+    }
 
     #[test]
     fn a_qr_code_is_square_rows_of_half_blocks() {
