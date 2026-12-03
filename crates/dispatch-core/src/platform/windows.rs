@@ -248,3 +248,14 @@ pub fn window_size() -> Option<(u16, u16)> {
     let rows = info.srWindow.Bottom - info.srWindow.Top + 1;
     Some((u16::try_from(cols).ok()?, u16::try_from(rows).ok()?)).filter(|(c, r)| *c > 0 && *r > 0)
 }
+
+/// Where Dispatch keeps its data when no `DISPATCH_*_HOME` says otherwise:
+/// `%LOCALAPPDATA%\Dispatch`, else `<home>\AppData\Local\Dispatch`. Never
+/// `~\.dispatch`, which is the older Dispatch app's.
+pub fn data_root() -> Option<std::path::PathBuf> {
+    let local = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::home_dir().map(|h| h.join("AppData").join("Local")))?;
+    Some(local.join("Dispatch"))
+}

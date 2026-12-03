@@ -246,7 +246,7 @@ Options for every command:
 
 Environment:
   DISPATCH_SESSION    Which core to use (default `default`).
-  DISPATCH_CORE_HOME  Where sessions keep state (default ~/.dispatch/core).
+  DISPATCH_CORE_HOME  Where sessions keep state (default ~/.local/share/dispatch/core).
 ```
 
 ## `dispatch-core call`

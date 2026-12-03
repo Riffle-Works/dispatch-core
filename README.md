@@ -103,10 +103,18 @@ the full API, generated from the method table.
 
 ## State
 
-The core keeps its state under `~/.dispatch/core/<session>/`. `DISPATCH_SESSION`
-picks the session (default `default`), so a separate session is a separate core
-with its own socket and database. `DISPATCH_CORE_HOME` moves the whole tree,
-which is what the tests do.
+The core keeps its state under `~/.local/share/dispatch/core/<session>/`
+(`$XDG_DATA_HOME/dispatch/core` when that is set; `%LOCALAPPDATA%\Dispatch\core`
+on Windows). `DISPATCH_SESSION` picks the session (default `default`), so a
+separate session is a separate core with its own socket and database.
+`DISPATCH_CORE_HOME` moves the whole tree and always wins, which is what the
+tests do.
+
+Through 1.0.1 the default was `~/.dispatch/core`, inside the older Dispatch
+app's folder. Nothing is moved from there: a core that starts at the new
+default while its session's database is still at the old one says so in one
+line naming both paths. Set `DISPATCH_CORE_HOME=~/.dispatch/core` to keep
+using it, or move it.
 
 ## License
 

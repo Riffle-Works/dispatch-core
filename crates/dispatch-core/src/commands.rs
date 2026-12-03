@@ -145,7 +145,7 @@ pub fn overview(table: &MethodTable) -> String {
          \x20 --version  Show the version.\n\n\
          Environment:\n\
          \x20 DISPATCH_SESSION    Which core to use (default `default`).\n\
-         \x20 DISPATCH_CORE_HOME  Where sessions keep state (default ~/.dispatch/core).\n",
+         \x20 DISPATCH_CORE_HOME  Where sessions keep state (default ~/.local/share/dispatch/core).\n",
     );
     out
 }
