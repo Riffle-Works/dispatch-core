@@ -1,7 +1,9 @@
 //! The running kernel: the method table plus the state handlers share.
 
+use std::panic::Location;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
+use std::time::Duration;
 
 use rusqlite::{Connection, Transaction};
 use schemars::JsonSchema;
@@ -10,6 +12,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{broadcast, watch};
 
 use crate::events::{self, Event, EventConfig, Subscription};
+use crate::held::{Held, Holder, StoreLock};
 use crate::methods::{Caller, Ctx, MethodTable, method};
 use crate::rpc::{self, ErrorKind, RpcError};
 use crate::store::{Migration, Store};
@@ -30,7 +33,7 @@ pub struct CoreInfo {
 pub struct Kernel {
     info: CoreInfo,
     table: MethodTable,
-    store: Mutex<Store>,
+    store: StoreLock,
     bus: broadcast::Sender<Arc<Event>>,
     config: EventConfig,
     started_at_ms: i64,
@@ -121,7 +124,7 @@ impl Kernel {
         Kernel {
             info,
             table,
-            store: Mutex::new(store),
+            store: StoreLock::new(store),
             bus,
             config,
             started_at_ms: crate::now_ms(),
@@ -152,28 +155,35 @@ impl Kernel {
         let _ = rx.wait_for(|stop| *stop).await;
     }
 
-    fn lock(&self) -> MutexGuard<'_, Store> {
-        self.store
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    #[track_caller]
+    fn lock(&self) -> Result<Held<'_>, RpcError> {
+        self.store.take(Location::caller())
+    }
+
+    /// Who has held the store for at least `long`: a core that stops
+    /// answering logs it, so a freeze names its cause.
+    pub fn store_held_longer_than(&self, long: Duration) -> Option<Holder> {
+        self.store.held_longer_than(long)
     }
 
     /// Read without changing anything.
+    #[track_caller]
     pub fn read<T>(
         &self,
         f: impl FnOnce(&Connection) -> Result<T, RpcError>,
     ) -> Result<T, RpcError> {
-        f(self.lock().conn())
+        f(self.lock()?.conn())
     }
 
     /// Change state and emit the events that describe the change, in one
     /// transaction. Events reach subscribers in `seq` order because they are
     /// sent before the lock that numbered them is released.
+    #[track_caller]
     pub fn write<T>(
         &self,
         f: impl FnOnce(&mut Write<'_>) -> Result<T, RpcError>,
     ) -> Result<T, RpcError> {
-        let mut store = self.lock();
+        let mut store = self.lock()?;
         let tx = store.conn_mut().transaction()?;
         let mut write = Write {
             tx,
@@ -193,7 +203,7 @@ impl Kernel {
     /// The current snapshot and a receiver for every event after it, taken
     /// under one lock so nothing falls between them.
     pub fn subscribe(&self) -> Result<Subscription, RpcError> {
-        let store = self.lock();
+        let store = self.lock()?;
         let conn = store.conn();
         let seq = last_seq(conn)?;
         let mut snapshot = Map::new();

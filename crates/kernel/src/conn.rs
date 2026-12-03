@@ -61,7 +61,10 @@ impl Connection {
             expanded = expand_plain(text, self.plain_ids);
             &expanded
         };
-        let answer = self.kernel.handle(self.caller, text, Some(&self.slot));
+        // Handlers are synchronous and may wait (on the store, a disk, a
+        // person). Off the async worker, a wait holds this connection only:
+        // tasks queued behind it on that worker move to another thread.
+        let answer = crate::blocking(|| self.kernel.handle(self.caller, text, Some(&self.slot)));
         if let Some(answer) = answer
             && self.out.send(answer.to_string()).await.is_err()
         {

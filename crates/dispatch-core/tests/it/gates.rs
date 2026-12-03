@@ -119,3 +119,28 @@ fn a_channel_reaches_its_members_but_not_the_sender() {
         session.run_json(&["terminal", "kill", &t]);
     }
 }
+
+#[test]
+fn a_killed_sessions_tool_gate_is_withdrawn_with_why() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let (t, token) = session.token_terminal();
+    let tool = json!({ "type": "tool-approval", "body": "May I run it?",
+                       "data": { "tool": "Bash", "input": { "command": "ls" } } });
+    let asked = ok(&as_session(&session, &token, "gate.ask", &tool));
+    let gate = asked["message"]["id"].as_str().unwrap().to_owned();
+
+    session.run_json(&["terminal", "kill", &t]);
+
+    let got = session.run_json(&["call", "gate.get", &json!({ "gate": gate }).to_string()]);
+    assert_eq!(got["answer"]["choice"], "deny", "{got}");
+    assert!(
+        got["answer"]["body"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("session {t} ended")),
+        "{got}"
+    );
+    let open = session.run_json(&["call", "overseer.attention"]);
+    assert!(!open["gates"].to_string().contains(&gate), "{open}");
+}

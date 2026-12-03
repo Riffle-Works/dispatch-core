@@ -26,8 +26,14 @@ pub fn run(paths: &Paths) -> Result<(), RpcError> {
         .enable_all()
         .build()
         .map_err(|err| RpcError::internal(format!("start the runtime: {err}")))?;
-    runtime.block_on(serve(paths))
+    let served = runtime.block_on(serve(paths));
+    // Work still blocked (a held wait, a stuck call) never holds the exit.
+    runtime.shutdown_timeout(SHUTDOWN_GRACE);
+    served
 }
+
+/// How long a stopped core waits for calls still running before it exits.
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// How long a stopping core keeps running so the answer to `core.stop`
 /// (and anything else in flight) reaches its client.
@@ -54,6 +60,8 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         EventConfig::default(),
     )?);
     modules.start(&kernel, paths)?;
+    crate::watchdog::hear_stop(&kernel, vec![paths.socket.clone(), paths.pid.clone()]);
+    crate::watchdog::watch_store(&kernel);
     let mut listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",
@@ -67,8 +75,6 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         sessions: modules.sessions.clone(),
     };
     let syncing = tokio::spawn(sync_timer(kernel.clone(), board));
-    let stop = platform::stop_requested();
-    tokio::pin!(stop);
     loop {
         tokio::select! {
             accepted = platform::accept(&mut listener) => match accepted {
@@ -79,7 +85,6 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
                 }
                 Err(err) => log(&format!("accept failed: {err}")),
             },
-            () = &mut stop => break,
             () = kernel.stop_requested() => {
                 tokio::time::sleep(STOP_GRACE).await;
                 break;

@@ -31,6 +31,7 @@ mod runs;
 mod server;
 mod sessions;
 mod socket_and_stdio;
+mod stop;
 mod sync;
 mod tasks;
 mod team;

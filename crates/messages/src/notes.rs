@@ -60,6 +60,11 @@ fn note(mail: &Mail, change: Change, t: &Terminal) -> Option<String> {
 
 impl Observer for Mail {
     fn terminal(&self, w: &mut Write<'_>, change: Change, t: &Terminal) -> Result<(), RpcError> {
+        if change == Change::Ended
+            && let Some(session) = self.sessions.reader.get(w.conn(), &t.id)?
+        {
+            self.withdraw(w, &session)?;
+        }
         let Some(parent) = &t.parent else {
             return Ok(());
         };
