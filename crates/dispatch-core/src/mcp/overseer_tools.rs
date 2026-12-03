@@ -14,6 +14,11 @@ pub fn all() -> Vec<Tool> {
     if !serving_overseer() {
         return Vec::new();
     }
+    list()
+}
+
+/// Every Overseer tool, whoever asks.
+pub(crate) fn list() -> Vec<Tool> {
     vec![
         method_tool("overseer_projects", "overseer.projects"),
         method_tool("overseer_files", "overseer.files"),

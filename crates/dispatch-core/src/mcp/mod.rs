@@ -8,7 +8,7 @@
 
 mod agents;
 mod ask;
-mod overseer_tools;
+pub(crate) mod overseer_tools;
 mod run_tools;
 mod tools;
 mod unread;
