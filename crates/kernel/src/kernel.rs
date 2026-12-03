@@ -1,7 +1,7 @@
 //! The running kernel: the method table plus the state handlers share.
 
-use std::path::Path;
 use std::panic::Location;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 

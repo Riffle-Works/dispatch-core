@@ -39,9 +39,9 @@ fn a_stop_signal_ends_the_core_while_a_call_is_held() {
     };
     std::thread::sleep(Duration::from_secs(1));
 
-    let asked = Instant::now();
+    let signalled = Instant::now();
     signal(core.0.id(), "TERM");
-    let deadline = asked + Duration::from_secs(10);
+    let deadline = signalled + Duration::from_secs(10);
     while core.0.try_wait().unwrap().is_none() {
         assert!(
             Instant::now() < deadline,
