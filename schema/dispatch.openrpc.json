@@ -20804,6 +20804,13 @@
             },
             "name": {
               "type": "string"
+            },
+            "qr": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The QR code of `url`, for a window that draws it: one string per\nrow, `1` for a dark module and `0` for a light one, without the quiet\nzone around it."
             }
           },
           "required": [
@@ -20812,7 +20819,8 @@
             "relayId",
             "fingerprint",
             "expiresAtMs",
-            "name"
+            "name",
+            "qr"
           ],
           "title": "Pairing"
         }
