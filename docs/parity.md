@@ -338,14 +338,12 @@ The new CLI is generated from the method table: one command per method,
 
 Each is owed before parity holds.
 
-1. **Built code contradicts Wyat's rule that declared files and cost only
-   inform.** Fix in the runner before step 5's two weeks:
-   - Scope: P4 step 8 holds a write outside declared files.
-   - Claims: P2 step 7 refuses a claim whose declared paths overlap another;
-     `run.start` claims first, so an overlap stops a run from starting.
-   - Caps: P4 step 9 stops a run at `--max-usd` / `--max-turns`, and passes
-     `--max-budget-usd` / `--max-turns` to Claude, which stops it too.
-   - Overseer cap: P12 step 11 stops the conversation at its cap.
+1. ~~**Built code contradicts Wyat's rule that declared files and cost only
+   inform.**~~ Fixed (checked 2026-12-01): scope is recorded on the task and
+   never held (`runner/src/policy.rs`), an overlapping claim is listed in
+   `overlaps` and not refused, run caps only warn (`runner::model::reached`)
+   and Claude is never passed `--max-turns` / `--max-budget-usd`, and the
+   Overseer's cap warns once and keeps going (`overseer/cost.rs`).
 2. **Spend gate, account failover, usage by billing type**: P4 step 9 (named
    there, not built).
 3. **Run views in the app**: every mod except the spike's sessions list (P9
@@ -367,9 +365,13 @@ Each is owed before parity holds.
    Run view mod (P9 step 14).
 10. **Mail features not ported**: urgent quota, ping-pong breaker, muting, wake
     requests, `run:`/`task:` recipients, pushing mail into a live agent (P3).
-11. **MCP tools for methods that exist**: `task_create`/`task_set` (old
-    `task_save`), `task_next`, `memory_forget`, `channel_leave`,
-    `channel_list`. One `method_tool` line each in `mcp/tools.rs`.
+11. **MCP tools for methods that exist**: `task_next`, `task_set`,
+    `task_claim`, `task_release`, `channel_leave` and `channel_list` are
+    built (2026-12-01). `task_create` and `memory_forget` are not: their
+    methods stay operator-only. Decided (Wyat, 2026-12-01): an agent does
+    not create tasks itself; it sends the Overseer a task request, and the
+    Overseer looks through the existing tasks and creates it, or points to
+    the task that already covers it.
 12. **`overseer.attention` without refusals waiting on a person** (P12 "Not
     built"). Turns that start on their own were built 2026-11-12.
 13. **Docs**: image bytes sealed and sent to teammates (P10); diff, revert,
