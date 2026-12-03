@@ -130,6 +130,9 @@ Commands:
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
+  dispatch-core phone list              List paired phones and the link to the relay.
+  dispatch-core phone pair              Pair a phone: a QR code for the Dispatch app, good for ten minutes.
+  dispatch-core phone revoke            Unpair a phone. Its open sessions end at once; it must pair again.
   dispatch-core plan apply              Create a plan's milestone and tasks.
   dispatch-core planning allocate       Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.
   dispatch-core planning allocation     Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.
@@ -689,11 +692,14 @@ Calls `doc.status`. Add --json for the raw result.
 ## `dispatch-core events subscribe`
 
 ```text
-Usage: dispatch-core events subscribe
+Usage: dispatch-core events subscribe [--snapshot]
 
 Follow every change: a snapshot now, then each event in order.
 
 Answers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.
+
+Inputs:
+  --snapshot       optional. `false` to skip the snapshot: every part comes back empty and only `seq` is real. For a client that reads what it shows with its own calls and wants only to hear what changed (a phone on a slow link).
 
 Calls `events.subscribe`. Add --json for the raw result.
 ```
@@ -2176,6 +2182,44 @@ Inputs:
   --willing        required. Whether this core's Overseer is on and may be named lead.
 
 Calls `overseer.willing`. Add --json for the raw result.
+```
+
+## `dispatch-core phone list`
+
+```text
+Usage: dispatch-core phone list
+
+List paired phones and the link to the relay.
+
+Calls `phone.list`. Add --json for the raw result.
+```
+
+## `dispatch-core phone pair`
+
+```text
+Usage: dispatch-core phone pair [--name <string>]
+
+Pair a phone: a QR code for the Dispatch app, good for ten minutes.
+
+The phone reaches this core through the remote relay, end to end encrypted; the relay never reads what they say. A new code replaces the last one, and the first phone to use it burns it.
+
+Inputs:
+  --name           optional. What the phone lists this machine as. This machine's name when left out.
+
+Calls `phone.pair`. Add --json for the raw result.
+```
+
+## `dispatch-core phone revoke`
+
+```text
+Usage: dispatch-core phone revoke <phone>
+
+Unpair a phone. Its open sessions end at once; it must pair again.
+
+Inputs:
+  <phone>          required. The phone's id, from `phone list`.
+
+Calls `phone.revoke`. Add --json for the raw result.
 ```
 
 ## `dispatch-core plan apply`

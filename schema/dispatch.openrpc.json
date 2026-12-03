@@ -237,7 +237,8 @@
           "description": "What `core.status` reports.",
           "title": "CoreStatus"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "core.stop",
@@ -4060,7 +4061,19 @@
       "description": "Follow every change: a snapshot now, then each event in order.\n\nAnswers with the snapshot and its `seq`. Then sends `event` notifications in `seq` order, `heartbeat` when quiet, and `missed` if this client fell too far behind; after `missed`, subscribe again for a fresh snapshot.",
       "paramStructure": "by-name",
       "x-access": "operator",
-      "params": [],
+      "params": [
+        {
+          "name": "snapshot",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` to skip the snapshot: every part comes back empty and only\n`seq` is real. For a client that reads what it shows with its own\ncalls and wants only to hear what changed (a phone on a slow link)."
+          }
+        }
+      ],
       "result": {
         "name": "result",
         "schema": {
@@ -5802,7 +5815,8 @@
             "memory"
           ]
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "file.read",
@@ -6159,7 +6173,8 @@
           "description": "What `message.send` answers and `message.sent` carries.",
           "title": "Sent"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "gate.ask",
@@ -6779,7 +6794,8 @@
           ],
           "title": "Gate"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "gateway.grant",
@@ -14561,7 +14577,8 @@
           "description": "What `message.send` answers and `message.sent` carries.",
           "title": "Sent"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "message.send",
@@ -15146,7 +15163,8 @@
           ],
           "title": "Thread"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "message.unread",
@@ -16490,7 +16508,8 @@
           ],
           "title": "Actions"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.answer",
@@ -16562,7 +16581,8 @@
           ],
           "title": "Answered"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.answerRequest",
@@ -17019,7 +17039,8 @@
           ],
           "title": "Attention"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.cap",
@@ -17380,7 +17401,8 @@
           ],
           "title": "Transcript"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.conversations",
@@ -17510,7 +17532,8 @@
           ],
           "title": "Conversations"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.cost",
@@ -18573,7 +18596,8 @@
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.files",
@@ -20308,7 +20332,8 @@
           "description": "A conversation with this machine's Overseer.",
           "title": "Conversation"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.sendAsPerson",
@@ -20563,7 +20588,8 @@
           ],
           "title": "Willing"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "overseer.stuck",
@@ -20641,6 +20667,186 @@
             "willing"
           ],
           "title": "Willing"
+        }
+      }
+    },
+    {
+      "name": "phone.list",
+      "summary": "List paired phones and the link to the relay.",
+      "description": "List paired phones and the link to the relay.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "phones": {
+              "type": "array",
+              "items": {
+                "description": "A paired phone. Its public key is its credential and is not shown.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What the phone called itself when it paired.",
+                    "type": "string"
+                  },
+                  "pairedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "seenAtMs": {
+                    "description": "When a session of it last opened.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "connected": {
+                    "description": "Whether a session of it is open now.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "pairedAtMs",
+                  "connected"
+                ]
+              }
+            },
+            "relay": {
+              "type": "string"
+            },
+            "link": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "description": "`off` (`DISPATCH_REMOTE=off`), `idle` (no phone paired and no code\nlive, so nothing dials), `connecting`, `connected` or `error`."
+                },
+                "relayId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the relay knows this core as, once it said so."
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The last failure, while `error`."
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "description": "Where the link to the relay stands."
+            }
+          },
+          "required": [
+            "phones",
+            "relay",
+            "link"
+          ],
+          "title": "PhoneList"
+        }
+      }
+    },
+    {
+      "name": "phone.pair",
+      "summary": "Pair a phone: a QR code for the Dispatch app, good for ten minutes.",
+      "description": "Pair a phone: a QR code for the Dispatch app, good for ten minutes.\n\nThe phone reaches this core through the remote relay, end to end encrypted; the relay never reads what they say. A new code replaces the last one, and the first phone to use it burns it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the phone lists this machine as. This machine's name when left\nout."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "The `dispatch-remote://pair?…` link the QR code shows. It holds a\none-time code: show it only to the phone being paired."
+            },
+            "relay": {
+              "type": "string"
+            },
+            "relayId": {
+              "type": "string"
+            },
+            "fingerprint": {
+              "type": "string",
+              "description": "The core's key, as a person compares it with the phone before\ntapping Pair."
+            },
+            "expiresAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "url",
+            "relay",
+            "relayId",
+            "fingerprint",
+            "expiresAtMs",
+            "name"
+          ],
+          "title": "Pairing"
+        }
+      }
+    },
+    {
+      "name": "phone.revoke",
+      "summary": "Unpair a phone. Its open sessions end at once; it must pair again.",
+      "description": "Unpair a phone. Its open sessions end at once; it must pair again.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "phone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The phone's id, from `phone list`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "revoked": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "revoked"
+          ],
+          "title": "Revoked"
         }
       }
     },
@@ -24849,7 +25055,8 @@
           ],
           "title": "ProjectList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "project.remove",
@@ -25199,7 +25406,8 @@
           "description": "A run's changes.",
           "title": "RunDiff"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.finish",
@@ -26732,7 +26940,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.heard",
@@ -28401,7 +28610,8 @@
           ],
           "title": "RunList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.log",
@@ -28509,7 +28719,8 @@
           ],
           "title": "Log"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.merge",
@@ -29265,7 +29476,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.message",
@@ -30204,7 +30416,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.sendBack",
@@ -30968,7 +31181,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.start",
@@ -31836,7 +32050,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.stop",
@@ -32592,7 +32807,8 @@
           "description": "A run: one task's attempt, from dispatch to landing.",
           "title": "Run"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "sealed.create",
@@ -35784,7 +36000,8 @@
           ],
           "title": "Created"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.get",
@@ -35882,7 +36099,8 @@
           "description": "A task as the API shows it.",
           "title": "TaskView"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.list",
@@ -36053,7 +36271,8 @@
           ],
           "title": "TaskList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.next",
@@ -36155,7 +36374,8 @@
           ],
           "title": "NextList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.release",
@@ -36590,7 +36810,8 @@
           "description": "A device a server says has left a team, waiting on the operator.",
           "title": "Departure"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "team.departures",

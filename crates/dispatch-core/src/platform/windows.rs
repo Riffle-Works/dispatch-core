@@ -259,3 +259,8 @@ pub fn data_root() -> Option<std::path::PathBuf> {
         .or_else(|| std::env::home_dir().map(|h| h.join("AppData").join("Local")))?;
     Some(local.join("Dispatch"))
 }
+
+/// What a person calls this machine. Shown on a phone that pairs with it.
+pub fn machine_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This computer".into())
+}

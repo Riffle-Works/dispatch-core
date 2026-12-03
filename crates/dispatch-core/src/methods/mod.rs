@@ -48,6 +48,8 @@ pub struct Modules {
     pub overseer: Arc<overseer::live::Live>,
     /// The built-in Discord gateway.
     pub discord: Arc<crate::discord::Discord>,
+    /// Paired phones and the link to the remote relay.
+    pub phones: Arc<crate::phone::Phones>,
 }
 
 impl Modules {
@@ -89,6 +91,7 @@ impl Modules {
             discord,
             links,
             blind: BlindLogs::new(paths.dir.join("sealed")),
+            phones: crate::phone::Phones::new(paths.dir.clone()),
         })
     }
 
@@ -127,6 +130,7 @@ impl Modules {
             discord,
             links,
             blind: BlindLogs::new(scratch.join("sealed")),
+            phones: crate::phone::Phones::new(scratch.join("phones")),
         }
     }
 
@@ -156,6 +160,7 @@ impl Modules {
         self.runner.set_remote(shared);
         self.runner
             .set_forge(std::sync::Arc::new(sync::GithubForge));
+        self.phones.start(kernel);
         if let Err(e) = self.discord.start(kernel) {
             eprintln!("discord gateway did not start: {}", e.message);
         }
@@ -226,8 +231,57 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
     crate::discord::methods::register(&mut table, &modules.discord);
+    crate::phone::methods::register(&mut table, &modules.phones);
     open_to_runs(&mut table);
+    open_to_phones(&mut table);
     table
+}
+
+/// What a paired phone may call: what its person does from a pocket. Read
+/// runs, tasks, what needs them and the Overseer; answer gates and
+/// questions; start, stop, review, merge and send back runs; create tasks;
+/// talk to the Overseer. Never terminals, files, keys, tokens, teams,
+/// machines, pairing or stopping the core: a lost phone must not be a shell
+/// on this machine. Inside these a phone is its person (`caller::principal`).
+fn open_to_phones(table: &mut MethodTable) {
+    for name in [
+        // Reading (the kernel opens `core.status` and `events.subscribe`).
+        "project.list",
+        "task.list",
+        "task.get",
+        "task.next",
+        "run.list",
+        "run.get",
+        "run.log",
+        "run.diff",
+        "gate.get",
+        "message.thread",
+        "overseer.attention",
+        "overseer.actions",
+        "overseer.status",
+        "overseer.conversation",
+        "overseer.conversations",
+        // Deciding.
+        "overseer.answer",
+        "gate.answer",
+        "team.depart",
+        "run.merge",
+        "run.sendBack",
+        "run.review",
+        "run.stop",
+        "task.create",
+        // Talking to the Overseer.
+        "overseer.say",
+        "overseer.end",
+    ] {
+        table.open_to_phone(name);
+    }
+    // Starting work, but only with the core's own agent settings: a program,
+    // its environment or a permission mode from a phone would make a lost
+    // phone a way to run anything here.
+    table.open_to_phone_without("run.start", &["program", "env", "mode"]);
+    // Replying as the person, never as someone else.
+    table.open_to_phone_without("message.reply", &["as"]);
 }
 
 /// What a run's session may call besides the session-tier methods its own

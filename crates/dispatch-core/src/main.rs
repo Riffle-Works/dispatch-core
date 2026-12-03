@@ -19,6 +19,7 @@ mod mcp;
 mod methods;
 mod output;
 mod paths;
+mod phone;
 mod platform;
 mod run;
 mod server;

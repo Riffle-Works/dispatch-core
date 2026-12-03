@@ -289,3 +289,26 @@ mod tests {
         );
     }
 }
+
+/// What a person calls this machine: the computer name on macOS, else the
+/// short host name. Shown on a phone that pairs with it.
+pub fn machine_name() -> String {
+    let run = |program: &str, args: &[&str]| {
+        Command::new(program)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+    };
+    let computer = if cfg!(target_os = "macos") {
+        run("scutil", &["--get", "ComputerName"])
+    } else {
+        None
+    };
+    computer
+        .or_else(|| run("hostname", &["-s"]))
+        .unwrap_or_else(|| "This computer".into())
+}

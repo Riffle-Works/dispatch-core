@@ -14,7 +14,8 @@ use super::project::Project;
 /// The identity the core gives this call.
 pub fn principal(ctx: &Ctx<'_>) -> String {
     match ctx.caller.tier {
-        Tier::Operator => {
+        // A phone is its person's, deciding from a pocket.
+        Tier::Operator | Tier::Phone(_) => {
             let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
             format!("human:{user}")
         }
