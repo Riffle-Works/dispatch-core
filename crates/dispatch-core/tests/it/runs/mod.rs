@@ -7,6 +7,7 @@ mod diff;
 mod landing;
 mod mail;
 mod milestones;
+mod scope;
 mod talk;
 
 use std::io::{BufRead, Write};

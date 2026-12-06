@@ -12,6 +12,7 @@ pub mod paths;
 pub mod rules;
 pub mod session;
 mod shared;
+mod status_words;
 
 pub use rules::{
     Ack, Board, Claim, ClaimOverlap, Command, FieldState, HomeAt, HomeEvent, HomeRules, Record,

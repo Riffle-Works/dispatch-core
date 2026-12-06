@@ -40,7 +40,11 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     assert_eq!(snapshot["seq"], 0);
     assert_eq!(snapshot["projects"], json!([]));
 
-    let added = session.run_json(&["call", "project.add", &json!({ "path": path }).to_string()]);
+    let mut added =
+        session.run_json(&["call", "project.add", &json!({ "path": path }).to_string()]);
+    // The answer is the project, and a notice about its missing config.
+    assert!(added["notice"].is_string());
+    added.as_object_mut().unwrap().remove("notice");
     session.run_json(&[
         "call",
         "project.remove",
@@ -77,8 +81,34 @@ fn projects_survive_a_restart() {
     let session = Session::new();
     let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
     let params = json!({ "path": folder.path(), "name": "kept" }).to_string();
-    let added = session.run_json(&["call", "project.add", &params]);
+    let mut added = session.run_json(&["call", "project.add", &params]);
+    added.as_object_mut().unwrap().remove("notice");
     session.run_json(&["core", "restart"]);
     let list = session.run_json(&["call", "project.list"]);
     assert_eq!(list["projects"], json!([added]));
+}
+
+#[test]
+fn adding_a_project_without_a_config_says_how_to_add_one() {
+    let session = Session::new();
+    let bare = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+    let out = session.run(&["project", "add", bare.path().to_str().unwrap()]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("no checks"), "{text}");
+    assert!(text.contains("verifySteps:"), "{text}");
+
+    let configured = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+    std::fs::create_dir(configured.path().join(".dispatch")).unwrap();
+    std::fs::write(configured.path().join(".dispatch/config.yml"), "{}\n").unwrap();
+    let added = session.run_json(&["project", "add", configured.path().to_str().unwrap()]);
+    assert!(added.get("notice").is_none(), "{added:#}");
+    assert!(
+        added["id"].is_string(),
+        "the project's fields stay: {added:#}"
+    );
 }

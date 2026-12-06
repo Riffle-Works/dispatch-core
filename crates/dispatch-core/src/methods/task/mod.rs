@@ -9,6 +9,7 @@
 pub(crate) mod board;
 mod caller;
 mod handlers;
+mod links;
 mod render;
 pub(crate) mod types;
 

@@ -227,3 +227,50 @@ mod tests {
         );
     }
 }
+
+/// A `.dispatch/config.yml` to start from: one check, and landing here.
+pub const STARTER: &str = "\
+verifySteps:
+  - name: test
+    command: make test   # your project's checks
+landing:
+  local: true          # merge here with `run merge`; drop it to land by pull request
+";
+
+/// What to tell someone whose project has no `.dispatch/config.yml`: no
+/// checks run and nothing is set up to land. `None` when the file is there.
+pub fn missing_notice(project: &Path) -> Option<String> {
+    let file = project.join(".dispatch").join("config.yml");
+    if file.exists() {
+        return None;
+    }
+    Some(format!(
+        "No {} yet: runs here have no checks (`verifySteps`) and land only through a \
+         GitHub pull request (`landing`). To set them, start from:\n\n{STARTER}",
+        file.display()
+    ))
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    #[test]
+    fn a_project_without_a_config_is_told_how_to_add_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let notice = missing_notice(dir.path()).unwrap();
+        assert!(notice.contains("no checks"), "{notice}");
+        assert!(notice.contains("verifySteps:"), "{notice}");
+        std::fs::create_dir(dir.path().join(".dispatch")).unwrap();
+        std::fs::write(dir.path().join(".dispatch/config.yml"), STARTER).unwrap();
+        assert_eq!(missing_notice(dir.path()), None);
+    }
+
+    #[test]
+    fn the_starter_is_a_config_the_runner_reads() {
+        let raw: Value = serde_norway::from_str(STARTER).unwrap();
+        let config = RunnerConfig::from_value(&raw).unwrap();
+        assert_eq!(config.verify_steps.len(), 1);
+        assert!(config.land_local);
+    }
+}

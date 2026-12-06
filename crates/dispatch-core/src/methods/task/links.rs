@@ -1,0 +1,104 @@
+//! `parent` and `blockedBy` must name tasks that exist: a link to nothing
+//! (an empty id, a typo) would hold a task back, or file it, forever.
+
+use home::model::Fields;
+use kernel::rpc::RpcError;
+use serde_json::Value;
+
+use crate::commands::BIN;
+
+/// Refuse the first `parent` or `blockedBy` value that names no task, or
+/// names the task itself (`own`, when it exists already). `exists` says
+/// whether an id is a live task of the project.
+pub fn check(
+    fields: &Fields,
+    own: Option<&str>,
+    exists: impl Fn(&str) -> bool,
+) -> Result<(), RpcError> {
+    let mut named: Vec<(&str, &str)> = Vec::new();
+    if let Some(Value::String(parent)) = fields.get("parent") {
+        named.push(("parent", parent));
+    }
+    if let Some(Value::Array(blockers)) = fields.get("blockedBy") {
+        named.extend(
+            blockers
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|id| ("blockedBy", id)),
+        );
+    }
+    for (field, id) in named {
+        if id.trim().is_empty() {
+            return Err(
+                RpcError::invalid_params(format!("`{field}` has an empty task id"))
+                    .hint("Name a task by its id, or leave the field out."),
+            );
+        }
+        if own == Some(id) {
+            return Err(RpcError::invalid_params(format!(
+                "`{field}` names the task itself, `{id}`"
+            )));
+        }
+        if !exists(id) {
+            return Err(
+                RpcError::invalid_params(format!("`{field}` names no task: `{id}`"))
+                    .hint(format!("`{BIN} task list --all` shows the ids.")),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn fields(v: Value) -> Fields {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn known(id: &str) -> bool {
+        matches!(id, "t-1" | "e-1")
+    }
+
+    #[test]
+    fn links_to_tasks_that_exist_pass() {
+        let f = fields(json!({ "parent": "e-1", "blockedBy": ["t-1"] }));
+        assert!(check(&f, None, known).is_ok());
+        assert!(
+            check(
+                &fields(json!({ "parent": null, "blockedBy": [] })),
+                None,
+                known
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_empty_or_unknown_id_is_refused_by_name() {
+        for (f, says) in [
+            (
+                json!({ "blockedBy": [""] }),
+                "`blockedBy` has an empty task id",
+            ),
+            (
+                json!({ "blockedBy": ["t-1", "t-9"] }),
+                "`blockedBy` names no task: `t-9`",
+            ),
+            (json!({ "parent": "" }), "`parent` has an empty task id"),
+            (json!({ "parent": "e-9" }), "`parent` names no task: `e-9`"),
+        ] {
+            let err = check(&fields(f), None, known).unwrap_err();
+            assert_eq!(err.message, says);
+        }
+    }
+
+    #[test]
+    fn a_task_cannot_link_to_itself() {
+        let err = check(&fields(json!({ "blockedBy": ["t-1"] })), Some("t-1"), known).unwrap_err();
+        assert!(err.message.contains("the task itself"), "{}", err.message);
+    }
+}

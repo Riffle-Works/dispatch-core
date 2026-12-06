@@ -24747,6 +24747,13 @@
                 "project"
               ],
               "description": "Set when the project's home is another machine; absent when it is\nthis one."
+            },
+            "notice": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set when the folder has no `.dispatch/config.yml`: what that leaves\nout, and a config to start from."
             }
           },
           "required": [
@@ -24755,8 +24762,8 @@
             "path",
             "addedAtMs"
           ],
-          "description": "A registered project.",
-          "title": "Project"
+          "description": "`project.add`'s answer: the project, and what its folder lacks.",
+          "title": "Added"
         }
       }
     },
@@ -27854,8 +27861,8 @@
     },
     {
       "name": "run.list",
-      "summary": "List runs: live ones unless --all.",
-      "description": "List runs: live ones unless --all.",
+      "summary": "List runs: live ones unless --all, of every project unless --project.",
+      "description": "List runs: live ones unless --all, of every project unless --project.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -27866,6 +27873,17 @@
             "type": "boolean",
             "description": "Include runs that are over (landed, closed, failed, stopped).",
             "default": false
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's runs: its id, name or folder."
           }
         }
       ],
@@ -32033,6 +32051,13 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "notice": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a project's first run when it has no `.dispatch/config.yml`:\nwhat that leaves out, and a config to start from."
             }
           },
           "required": [
@@ -32055,8 +32080,8 @@
             "createdAtMs",
             "updatedAtMs"
           ],
-          "description": "A run: one task's attempt, from dispatch to landing.",
-          "title": "Run"
+          "description": "`run.start`'s answer: the run, and what its project lacks.",
+          "title": "Started"
         }
       },
       "x-phone": true

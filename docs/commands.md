@@ -162,7 +162,7 @@ Commands:
   dispatch-core run get                 Show one run.
   dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
   dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
-  dispatch-core run list                List runs: live ones unless --all.
+  dispatch-core run list                List runs: live ones unless --all, of every project unless --project.
   dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge               Merge a run.
   dispatch-core run message             Say something to a run's agent, as its person.
@@ -2661,12 +2661,13 @@ Calls `run.hello`. Add --json for the raw result.
 ## `dispatch-core run list`
 
 ```text
-Usage: dispatch-core run list [--all]
+Usage: dispatch-core run list [--all] [--project <string>]
 
-List runs: live ones unless --all.
+List runs: live ones unless --all, of every project unless --project.
 
 Inputs:
   --all            optional. Include runs that are over (landed, closed, failed, stopped).
+  --project        optional. Only this project's runs: its id, name or folder.
 
 Calls `run.list`. Add --json for the raw result.
 ```

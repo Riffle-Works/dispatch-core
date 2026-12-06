@@ -146,13 +146,15 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
     match def.name {
         // Asking about the core must not start one.
         "core.status" => {
-            let mut client = client::Client::connect(&paths).map_err(|err| {
+            let client = client::Client::open(&paths).map_err(|err| {
                 RpcError::new(
                     ErrorKind::Unavailable,
                     format!("no core runs for session `{}`", paths.session),
                 )
                 .hint(format!("Any command starts it. ({})", err.message))
             })?;
+            // A core listens: whether it answers is reported as seen.
+            let mut client = client.authenticated()?;
             out.result(&client.call(def.name, &params)?, def.render);
         }
         "core.stop" => {

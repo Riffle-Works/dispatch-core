@@ -19,6 +19,8 @@ struct ListParams {
     /// Include runs that are over (landed, closed, failed, stopped).
     #[serde(default)]
     all: bool,
+    /// Only this project's runs: its id, name or folder.
+    project: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -71,6 +73,43 @@ pub(crate) fn line(r: &Value) -> String {
             .map(|why| format!("  ({why})"))
             .unwrap_or_default()
     )
+}
+
+/// `run.start`'s answer: the run, and what its project lacks.
+#[derive(Debug, Serialize, JsonSchema)]
+struct Started {
+    #[serde(flatten)]
+    run: Run,
+    /// Set on a project's first run when it has no `.dispatch/config.yml`:
+    /// what that leaves out, and a config to start from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notice: Option<String>,
+}
+
+/// The missing-config notice, on the first run of its project only.
+fn first_without_config(
+    runner: &Runner,
+    kernel: &kernel::Kernel,
+    run: &Run,
+) -> Result<Option<String>, RpcError> {
+    let earlier = kernel
+        .read(store::list)?
+        .iter()
+        .any(|other| other.project == run.project && other.id != run.id);
+    if earlier {
+        return Ok(None);
+    }
+    let project = crate::start::project(runner, kernel, &run.project)?;
+    Ok(crate::config::missing_notice(std::path::Path::new(
+        &project.path,
+    )))
+}
+
+fn render_started(v: &Value) -> String {
+    match v["notice"].as_str() {
+        Some(notice) => format!("{}\n\n{notice}", line(v)),
+        None => line(v),
+    }
 }
 
 fn render_list(v: &Value) -> String {
@@ -126,21 +165,36 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
              Claims the task for the run, then carries it through approval and the \
              project's checks to a pull request on GitHub, which lands the task once it \
              merges.",
-            move |ctx, p: StartParams| start(&r, ctx.kernel, p),
+            move |ctx, p: StartParams| {
+                let run = start(&r, ctx.kernel, p)?;
+                let notice = first_without_config(&r, ctx.kernel, &run)?;
+                Ok(Started { run, notice })
+            },
         )
         .positional(&["task"])
         .cli_fills(&["project"])
-        .render(line),
+        .render(render_started),
     );
+    let r = runner.clone();
     table.add(
         method(
             "run.list",
-            "List runs: live ones unless --all.",
-            |ctx, p: ListParams| {
+            "List runs: live ones unless --all, of every project unless --project.",
+            move |ctx, p: ListParams| {
+                let project = match &p.project {
+                    // A folder is matched as registered: absolute, links resolved.
+                    Some(key) => {
+                        let key = std::fs::canonicalize(key)
+                            .map_or_else(|_| key.clone(), |p| p.to_string_lossy().into_owned());
+                        Some(crate::start::project(&r, ctx.kernel, &key)?.id)
+                    }
+                    None => None,
+                };
                 let mut runs = ctx.kernel.read(store::list)?;
-                if !p.all {
-                    runs.retain(|r| !r.state.is_over());
-                }
+                runs.retain(|run| {
+                    (p.all || !run.state.is_over())
+                        && project.as_ref().is_none_or(|id| &run.project == id)
+                });
                 Ok(RunList { runs })
             },
         )
