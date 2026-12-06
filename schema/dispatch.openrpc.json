@@ -4831,6 +4831,43 @@
                       },
                       "baseSha": {
                         "type": "string"
+                      },
+                      "upstream": {
+                        "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "name": {
+                            "description": "Such as `origin/main`.",
+                            "type": "string"
+                          },
+                          "behind": {
+                            "description": "Commits the upstream has that the local base does not.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          },
+                          "ahead": {
+                            "description": "Commits the local base has that the upstream does not.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          },
+                          "fetchError": {
+                            "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "behind",
+                          "ahead"
+                        ]
                       }
                     },
                     "required": [
@@ -17275,6 +17312,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "waiting",
+                      "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                    },
+                    {
+                      "type": "string",
                       "const": "capped",
                       "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                     },
@@ -17305,6 +17347,14 @@
                     "null"
                   ],
                   "description": "The session the running turn's terminal is."
+                },
+                "waitingOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+                  "default": null
                 },
                 "contextTokens": {
                   "type": "integer",
@@ -17444,6 +17494,11 @@
                         "const": "thinking"
                       },
                       {
+                        "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you.",
+                        "type": "string",
+                        "const": "waiting"
+                      },
+                      {
                         "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`.",
                         "type": "string",
                         "const": "capped"
@@ -17474,6 +17529,14 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "waitingOn": {
+                    "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   },
                   "contextTokens": {
                     "description": "How large the agent's context was at its last report.",
@@ -18513,6 +18576,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                },
+                {
+                  "type": "string",
                   "const": "capped",
                   "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
@@ -18543,6 +18611,14 @@
                 "null"
               ],
               "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
             },
             "contextTokens": {
               "type": "integer",
@@ -18707,6 +18783,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                },
+                {
+                  "type": "string",
                   "const": "capped",
                   "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
@@ -18737,6 +18818,14 @@
                 "null"
               ],
               "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
             },
             "contextTokens": {
               "type": "integer",
@@ -18915,6 +19004,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "waiting",
+                      "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                    },
+                    {
+                      "type": "string",
                       "const": "capped",
                       "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                     },
@@ -18945,6 +19039,14 @@
                     "null"
                   ],
                   "description": "The session the running turn's terminal is."
+                },
+                "waitingOn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+                  "default": null
                 },
                 "contextTokens": {
                   "type": "integer",
@@ -19459,6 +19561,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                },
+                {
+                  "type": "string",
                   "const": "capped",
                   "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                 },
@@ -19489,6 +19596,14 @@
                 "null"
               ],
               "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
             },
             "contextTokens": {
               "type": "integer",
@@ -20198,7 +20313,7 @@
     {
       "name": "overseer.say",
       "summary": "Say something to the Overseer. A turn starts at once, or after the one running now.",
-      "description": "Say something to the Overseer. A turn starts at once, or after the one running now.",
+      "description": "Say something to the Overseer. A turn starts at once, or after the one running now.\n\nWith `wait`, the call is held until that turn is over or stops on a gate, and answers with the Overseer's last words (`reply`) or the gate it waits on (`gate`).",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -20219,6 +20334,30 @@
               "null"
             ],
             "description": "The conversation; the latest open one when left out."
+          }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hold the call until the turn that hears this is over or stops on a\ngate, and answer which: with the Overseer's last words (`reply`) or\nthe gate (`gate`). Without it the call answers at once."
+          }
+        },
+        {
+          "name": "timeoutMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "With `wait`: hold at most this long (default 600000, most 3600000).\nWhen it passes, the answer is the conversation as it is, still\n`thinking`."
           }
         }
       ],
@@ -20246,6 +20385,11 @@
                   "type": "string",
                   "const": "thinking",
                   "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
                 },
                 {
                   "type": "string",
@@ -20279,6 +20423,14 @@
                 "null"
               ],
               "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
             },
             "contextTokens": {
               "type": "integer",
@@ -20315,6 +20467,16 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "reply": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "With `wait`, once the turn is over: the Overseer's last words in it."
+            },
+            "gate": {
+              "description": "With `wait`, when the turn stopped on a gate: the gate and its\nquestion, as `gate.get` shows it. A person answers it in Needs you."
             }
           },
           "required": [
@@ -20329,8 +20491,8 @@
             "createdAtMs",
             "updatedAtMs"
           ],
-          "description": "A conversation with this machine's Overseer.",
-          "title": "Conversation"
+          "description": "What `overseer.say` answers: the conversation and, with `wait`, how the\nturn came out.",
+          "title": "Said"
         }
       },
       "x-phone": true
@@ -25528,6 +25690,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -26284,6 +26483,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -27060,6 +27296,43 @@
                     },
                     "baseSha": {
                       "type": "string"
+                    },
+                    "upstream": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Such as `origin/main`."
+                        },
+                        "behind": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0,
+                          "description": "Commits the upstream has that the local base does not."
+                        },
+                        "ahead": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0,
+                          "description": "Commits the local base has that the upstream does not."
+                        },
+                        "fetchError": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "behind",
+                        "ahead"
+                      ],
+                      "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                     }
                   },
                   "required": [
@@ -27950,6 +28223,43 @@
                       },
                       "baseSha": {
                         "type": "string"
+                      },
+                      "upstream": {
+                        "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "name": {
+                            "description": "Such as `origin/main`.",
+                            "type": "string"
+                          },
+                          "behind": {
+                            "description": "Commits the upstream has that the local base does not.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          },
+                          "ahead": {
+                            "description": "Commits the local base has that the upstream does not.",
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          },
+                          "fetchError": {
+                            "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "behind",
+                          "ahead"
+                        ]
                       }
                     },
                     "required": [
@@ -28820,6 +29130,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -29760,6 +30107,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -30525,6 +30909,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -31394,6 +31815,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -32151,6 +32609,43 @@
                 },
                 "baseSha": {
                   "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                 }
               },
               "required": [
@@ -41050,6 +41545,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "waiting",
+                    "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                  },
+                  {
+                    "type": "string",
                     "const": "capped",
                     "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
                   },
@@ -41080,6 +41580,14 @@
                   "null"
                 ],
                 "description": "The session the running turn's terminal is."
+              },
+              "waitingOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+                "default": null
               },
               "contextTokens": {
                 "type": "integer",
@@ -41663,6 +42171,43 @@
                   },
                   "baseSha": {
                     "type": "string"
+                  },
+                  "upstream": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Such as `origin/main`."
+                      },
+                      "behind": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "Commits the upstream has that the local base does not."
+                      },
+                      "ahead": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "Commits the local base has that the upstream does not."
+                      },
+                      "fetchError": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "behind",
+                      "ahead"
+                    ],
+                    "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                   }
                 },
                 "required": [
@@ -42496,6 +43041,43 @@
                   },
                   "baseSha": {
                     "type": "string"
+                  },
+                  "upstream": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Such as `origin/main`."
+                      },
+                      "behind": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "Commits the upstream has that the local base does not."
+                      },
+                      "ahead": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0,
+                        "description": "Commits the local base has that the upstream does not."
+                      },
+                      "fetchError": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "behind",
+                      "ahead"
+                    ],
+                    "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
                   }
                 },
                 "required": [
