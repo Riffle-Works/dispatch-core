@@ -124,13 +124,12 @@ impl Worktrees {
         std::fs::create_dir_all(&self.root)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.root.display())))?;
         check_budget(dir_size(&self.root).0, budget)?;
-        let (base, base_sha, upstream) = match base {
-            Some(b) => (b.to_owned(), git(repo, &["rev-parse", b])?, None),
-            None => {
-                let base = base_branch(repo)?;
-                let upstream = crate::upstream::check(repo, &base);
-                (base, git(repo, &["rev-parse", "HEAD"])?, upstream)
-            }
+        let (base, base_sha, upstream) = if let Some(b) = base {
+            (b.to_owned(), git(repo, &["rev-parse", b])?, None)
+        } else {
+            let base = base_branch(repo)?;
+            let upstream = crate::upstream::check(repo, &base);
+            (base, git(repo, &["rev-parse", "HEAD"])?, upstream)
         };
         let path = self.root.join(run);
         let branch = branch_name(task, run);
