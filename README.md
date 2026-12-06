@@ -50,6 +50,22 @@ command is one API call; `dispatch-core help` lists them and
 for raw results. Errors are JSON whenever stderr is not a terminal, and the
 exit code says which kind of error it was.
 
+## Use Dispatch from your agent
+
+One command gives Claude Code, Codex, Cursor or Claude Desktop the Dispatch
+MCP server:
+
+```bash
+dispatch-core mcp install claude-code   # or codex, cursor, claude-desktop, all
+```
+
+Start a new session of the agent and it works as a Dispatch session: it takes
+the next task (`task_next`), asks the Overseer for new ones (`task_request`),
+messages other sessions (`msg_send`, `inbox_read`), and reads the project's
+docs and memory. The install keeps every other server, backs the file up
+first, and changes nothing when run again; `mcp status` shows where each
+agent stands. [`docs/agents.md`](docs/agents.md) has the details.
+
 ## Connect a project to Linear
 
 No API key needed:

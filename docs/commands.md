@@ -238,6 +238,9 @@ Also:
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
   dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
+  dispatch-core mcp install [<client>...|all] [--project <dir>]                               Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.
+  dispatch-core mcp uninstall <client>...|all [--project <dir>]                               Take Dispatch's MCP server out of an agent's config, and nothing else.
+  dispatch-core mcp status [--project <dir>]                                                  Show, for each agent, whether its config runs Dispatch's MCP server.
   dispatch-core mcp hook <client> <event>                                                     Print what an agent's hook should show about waiting mail.
   dispatch-core schema                                                                        Print the API as an OpenRPC document.
   dispatch-core help [<command>...]                                                           List every command, or show one command's help.
@@ -1264,6 +1267,36 @@ Usage: dispatch-core mcp hook <client> <event>
 Print what an agent's hook should show about waiting mail.
 
 Reads the hook's JSON on stdin (`session_id`, `tool_name`, `stop_hook_active`). Prints nothing without unread mail. On `Stop` (or Gemini's `AfterAgent`) with direct mail it blocks the stop once; on other events it adds the unread line as context. `<client>` is the name the MCP joined with, such as `claude-code`.
+```
+
+## `dispatch-core mcp install`
+
+```text
+Usage: dispatch-core mcp install [<client>...|all] [--project <dir>]
+
+Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.
+
+Writes the agent's own config (`~/.claude.json`, `~/.codex/config.toml`, `~/.cursor/mcp.json`, Claude Desktop's `claude_desktop_config.json`), keeping every other server and setting and backing the file up first. The entry runs this program by its absolute path and carries only `DISPATCH_CORE_HOME` and `DISPATCH_SESSION` when they are not the defaults; never a token. Running it again changes nothing. With no client, list the agents found on this machine; `all` installs into each of them. `--project <dir>` writes the project's config instead (`.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json`).
+```
+
+## `dispatch-core mcp status`
+
+```text
+Usage: dispatch-core mcp status [--project <dir>]
+
+Show, for each agent, whether its config runs Dispatch's MCP server.
+
+Says where each config is, and when an entry runs a program other than this one (an older install, say).
+```
+
+## `dispatch-core mcp uninstall`
+
+```text
+Usage: dispatch-core mcp uninstall <client>...|all [--project <dir>]
+
+Take Dispatch's MCP server out of an agent's config, and nothing else.
+
+The file is backed up first. A config without it is left as it is.
 ```
 
 ## `dispatch-core memory decide`

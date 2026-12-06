@@ -83,6 +83,32 @@ pub const BUILTINS: &[Builtin] = &[
               `{\"command\": \"dispatch-core\", \"args\": [\"mcp\"]}`.",
     },
     Builtin {
+        words: &["mcp", "install"],
+        usage: "mcp install [<client>...|all] [--project <dir>]",
+        doc: "Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.\n\n\
+              Writes the agent's own config (`~/.claude.json`, `~/.codex/config.toml`, \
+              `~/.cursor/mcp.json`, Claude Desktop's `claude_desktop_config.json`), keeping \
+              every other server and setting and backing the file up first. The entry runs \
+              this program by its absolute path and carries only `DISPATCH_CORE_HOME` and \
+              `DISPATCH_SESSION` when they are not the defaults; never a token. Running it \
+              again changes nothing. With no client, list the agents found on this machine; \
+              `all` installs into each of them. `--project <dir>` writes the project's config \
+              instead (`.mcp.json`, `.codex/config.toml`, `.cursor/mcp.json`).",
+    },
+    Builtin {
+        words: &["mcp", "uninstall"],
+        usage: "mcp uninstall <client>...|all [--project <dir>]",
+        doc: "Take Dispatch's MCP server out of an agent's config, and nothing else.\n\n\
+              The file is backed up first. A config without it is left as it is.",
+    },
+    Builtin {
+        words: &["mcp", "status"],
+        usage: "mcp status [--project <dir>]",
+        doc: "Show, for each agent, whether its config runs Dispatch's MCP server.\n\n\
+              Says where each config is, and when an entry runs a program other than this \
+              one (an older install, say).",
+    },
+    Builtin {
         words: &["mcp", "hook"],
         usage: "mcp hook <client> <event>",
         doc: "Print what an agent's hook should show about waiting mail.\n\n\

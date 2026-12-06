@@ -8,6 +8,7 @@
 
 mod agents;
 mod ask;
+pub mod install;
 pub(crate) mod overseer_tools;
 mod run_tools;
 mod tools;

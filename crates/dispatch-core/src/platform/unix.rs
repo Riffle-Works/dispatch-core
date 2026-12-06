@@ -245,6 +245,22 @@ pub fn data_root_from(
     Some(base.join("dispatch"))
 }
 
+/// Claude Desktop's folder: `~/Library/Application Support/Claude` on
+/// macOS, `$XDG_CONFIG_HOME/Claude` (else `~/.config/Claude`) on Linux.
+pub fn claude_desktop_dir(home: &Path) -> std::path::PathBuf {
+    if cfg!(target_os = "macos") {
+        return home
+            .join("Library")
+            .join("Application Support")
+            .join("Claude");
+    }
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join(".config"))
+        .join("Claude")
+}
+
 /// What a person calls this machine: the computer name on macOS, else the
 /// short host name. Shown on a phone that pairs with it.
 pub fn machine_name() -> String {
