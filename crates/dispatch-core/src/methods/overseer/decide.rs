@@ -22,7 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::live::{Live, say};
+use super::live::{Live, say, set_waiting};
 use super::store::{self, Conversation};
 use super::{look, role};
 
@@ -118,6 +118,7 @@ fn answered(ctx: &Ctx<'_>, c: &Conversation, tool: &str, gate: &str) -> Result<D
     };
     let choice = answer["choice"].as_str().unwrap_or("deny");
     note(ctx, c, &format!("{tool}: a person answered {choice}"))?;
+    ctx.kernel.write(|w| set_waiting(w, &c.id, None))?;
     match choice {
         "approve" | "grant" => Ok(decided("allow", None, None)),
         "approve-session" => {
@@ -201,6 +202,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
                 .unwrap_or_default()
                 .to_owned();
             note(ctx, &c, &format!("asked a person ({gate}): {body}"))?;
+            ctx.kernel.write(|w| set_waiting(w, &c.id, Some(&gate)))?;
             Ok(decided("wait", Some(body), Some(gate)))
         }
     }

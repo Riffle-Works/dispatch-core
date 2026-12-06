@@ -1,0 +1,76 @@
+//! How a run starts: from a base fetched from its upstream, and `starting`
+//! until its agent says something, flagged when it says nothing in time.
+
+use serde_json::json;
+
+use super::{Repo, git};
+
+#[test]
+fn a_run_is_starting_until_its_agent_speaks_and_says_so_when_it_does_not() {
+    let repo = Repo::with_env("", &[("DISPATCH_AGENT_START_WAIT_MS", "1000")]);
+    let task = repo.task("Slow to start", &["x.txt"]);
+    let script = json!({ "startDelayMs": 5000, "work": [{ "say": "hello" }] });
+    let id = repo.start(&task, "claude", &script, &json!({}));
+    assert_eq!(repo.run(&id)["state"], "starting");
+
+    let stalled = repo.wait_run(&id, |r| {
+        r["reason"] == "stalled: the agent did not start"
+    });
+    assert_eq!(stalled["state"], "starting", "{stalled:#}");
+    let records = repo.task_view(&task)["records"].to_string();
+    assert!(
+        records.contains("stalled: the agent did not start"),
+        "the task says so too: {records}"
+    );
+
+    let going = repo.wait_run(&id, |r| r["state"] != "starting");
+    assert_ne!(going["reason"], "stalled: the agent did not start");
+    assert!(
+        repo.log_text(&id).contains("the agent started"),
+        "{}",
+        repo.log_text(&id)
+    );
+}
+
+#[test]
+fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
+    let repo = Repo::new("");
+    git(&repo.dir, &["branch", "--set-upstream-to", "origin/main"]);
+    // Someone else pushes to origin; this checkout has not fetched since.
+    let other = repo.session.home.path().join("other");
+    git(
+        repo.session.home.path(),
+        &[
+            "clone",
+            "-q",
+            repo.origin.to_str().unwrap(),
+            other.to_str().unwrap(),
+        ],
+    );
+    std::fs::write(other.join("NEW.md"), "new\n").unwrap();
+    git(&other, &["add", "-A"]);
+    git(&other, &["commit", "-q", "-m", "elsewhere"]);
+    git(&other, &["push", "-q", "origin", "main"]);
+
+    let task = repo.task("Fresh", &["x.txt"]);
+    let id = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
+    let run = repo.run(&id);
+    let up = &run["worktree"]["upstream"];
+    assert_eq!(up["name"], "origin/main", "{run:#}");
+    assert_eq!(up["behind"], 1, "fetched before counting: {run:#}");
+    assert!(up["fetchError"].is_null(), "{run:#}");
+    assert!(
+        repo.log_text(&id)
+            .contains("local main is 1 commit behind origin/main"),
+        "{}",
+        repo.log_text(&id)
+    );
+
+    // Offline, the run still starts, and says the fetch failed.
+    git(&repo.dir, &["remote", "set-url", "origin", "/nowhere/at/all.git"]);
+    let task = repo.task("Offline", &["y.txt"]);
+    let id = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
+    let up = &repo.run(&id)["worktree"]["upstream"];
+    assert!(up["fetchError"].is_string(), "{up:#}");
+    assert_eq!(up["behind"], 1, "{up:#}");
+}

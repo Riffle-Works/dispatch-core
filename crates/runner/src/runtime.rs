@@ -121,6 +121,9 @@ impl Runner {
     /// Start the pipeline worker over `kernel`.
     pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>) {
         let _ = self.kernel.set(Arc::downgrade(kernel));
+        if let Err(err) = crate::recover::orphans(self, kernel) {
+            eprintln!("runner: look for runs whose host is gone: {}", err.message);
+        }
         let runner = Arc::downgrade(self);
         std::thread::spawn(move || crate::pipeline::work(&runner));
         let runner = Arc::downgrade(self);

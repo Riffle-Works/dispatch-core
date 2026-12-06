@@ -57,7 +57,7 @@ pub fn turn(run: &Run) -> Turn {
         {
             Turn::Between
         }
-        RunState::Working | RunState::Fixing => Turn::Mid,
+        RunState::Starting | RunState::Working | RunState::Fixing => Turn::Mid,
         _ => Turn::Busy,
     }
 }

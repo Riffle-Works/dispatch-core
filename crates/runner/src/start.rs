@@ -247,7 +247,12 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
                 p.task, agent.name, worktree.branch
             ),
             None,
-        )
+        )?;
+        let stale = worktree.upstream.as_ref();
+        if let Some(notice) = stale.and_then(|u| u.notice(&worktree.base)) {
+            runner.log_in(w, &id, None, "system", &notice, None)?;
+        }
+        Ok(())
     })?;
     let dispatched = config.statuses.roles.dispatched.clone();
     let _ = runner.op(
@@ -255,10 +260,8 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
         "task.set",
         json!({ "project": project.id, "id": p.task, "status": dispatched }),
     );
-    runner.update(kernel, &id, |r| {
-        r.state = RunState::Working;
-        Ok(())
-    })?;
+    // It stays `starting` until its agent first says something
+    // (`run.report`); one that never does is flagged by `stalled`.
     match runner.start_phase(kernel, &id, Phase::Work) {
         Ok(run) => Ok(run),
         Err(err) => {

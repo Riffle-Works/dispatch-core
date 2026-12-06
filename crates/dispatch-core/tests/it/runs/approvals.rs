@@ -110,7 +110,7 @@ fn a_codex_approval_is_a_gate_and_a_denial_reaches_the_agent() {
         "gate.answer",
         &json!({ "gate": asked["gate"]["id"], "choice": "deny" }),
     );
-    let run = repo.wait_run(&id, |r| r["state"] != "working");
+    let run = repo.wait_run(&id, |r| !matches!(r["state"].as_str(), Some("starting" | "working")));
     let wt = run["worktree"]["path"].as_str().unwrap();
     assert!(
         !Path::new(wt).join("made.txt").exists(),
@@ -271,7 +271,7 @@ fn a_runs_own_dispatch_tools_never_ask_while_bash_and_near_misses_do() {
             .to_owned();
         repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
     }
-    repo.wait_run(&id, |r| r["state"] != "working");
+    repo.wait_run(&id, |r| !matches!(r["state"].as_str(), Some("starting" | "working")));
     let log = repo.log_text(&id);
     for tool in [
         "run_list",
@@ -327,7 +327,7 @@ fn a_malformed_comment_reaches_the_core_unasked_and_is_told_the_right_fields() {
         "{asked}"
     );
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "deny" }));
-    repo.wait_run(&id, |r| r["state"] != "working");
+    repo.wait_run(&id, |r| !matches!(r["state"].as_str(), Some("starting" | "working")));
     let log = repo.log_text(&id);
     assert_eq!(
         log.lines().filter(|l| l.contains("asked a person")).count(),

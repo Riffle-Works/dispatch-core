@@ -26,6 +26,10 @@ pub struct Worktree {
     /// The branch it was cut from, and that branch's commit at the time.
     pub base: String,
     pub base_sha: String,
+    /// The base's upstream at dispatch, fetched first, when it tracks one:
+    /// how far behind it the base was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<crate::upstream::Upstream>,
 }
 
 /// The branch a run works on.
@@ -120,9 +124,13 @@ impl Worktrees {
         std::fs::create_dir_all(&self.root)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.root.display())))?;
         check_budget(dir_size(&self.root).0, budget)?;
-        let (base, base_sha) = match base {
-            Some(b) => (b.to_owned(), git(repo, &["rev-parse", b])?),
-            None => (base_branch(repo)?, git(repo, &["rev-parse", "HEAD"])?),
+        let (base, base_sha, upstream) = match base {
+            Some(b) => (b.to_owned(), git(repo, &["rev-parse", b])?, None),
+            None => {
+                let base = base_branch(repo)?;
+                let upstream = crate::upstream::check(repo, &base);
+                (base, git(repo, &["rev-parse", "HEAD"])?, upstream)
+            }
         };
         let path = self.root.join(run);
         let branch = branch_name(task, run);
@@ -133,6 +141,7 @@ impl Worktrees {
             branch,
             base,
             base_sha,
+            upstream,
         })
     }
 

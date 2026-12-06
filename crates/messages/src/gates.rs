@@ -204,6 +204,33 @@ impl Mail {
         Ok(())
     }
 
+    /// When the core starts: the open tool-approval and scope gates of
+    /// every session that is gone (it ended, or its terminal did) are
+    /// withdrawn, as when a session ends. A core that died with them open
+    /// never withdrew them. Answers how many sessions had some.
+    pub fn withdraw_gone(&self, w: &mut kernel::Write<'_>) -> Result<usize, RpcError> {
+        let open = store::open_questions(w.conn())?;
+        if open.is_empty() {
+            return Ok(0);
+        }
+        let mut withdrawn = 0;
+        for session in self.sessions.reader.list(w.conn())? {
+            if !open.iter().any(|q| q.from == session.address) {
+                continue;
+            }
+            let terminal_ended = match &session.terminal {
+                Some(t) => terminals::store::get(w.conn(), t)?
+                    .is_none_or(|t| t.state == terminals::store::State::Ended),
+                None => false,
+            };
+            if session.ended_at_ms.is_some() || terminal_ended {
+                self.withdraw(w, &session)?;
+                withdrawn += 1;
+            }
+        }
+        Ok(withdrawn)
+    }
+
     fn answer(
         &self,
         w: &mut kernel::Write<'_>,

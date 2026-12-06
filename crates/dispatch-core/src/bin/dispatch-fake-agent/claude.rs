@@ -156,6 +156,9 @@ pub fn run(args: &[String], script: &Value) {
         .unwrap_or_default();
     let session = super::arg_after(args, "--resume")
         .unwrap_or_else(|| format!("fake-session-{}", std::process::id()));
+    if let Some(ms) = script["startDelayMs"].as_u64() {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     emit(&json!({ "type": "system", "subtype": "init", "session_id": session, "model": "fake" }));
     if script["echoPrompt"] == true {
         say(&format!("prompt: {prompt}"));

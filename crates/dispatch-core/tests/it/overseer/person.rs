@@ -191,7 +191,7 @@ fn a_message_from_the_overseer_reaches_the_runs_agent_labelled() {
     // The agent reads both, each labelled as its person's Overseer's.
     let gate = repo.wait_gate(&run);
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
-    repo.wait_run(&run, |r| r["state"] != "working");
+    repo.wait_run(&run, |r| !matches!(r["state"].as_str(), Some("starting" | "working")));
     let log = repo.log_text(&run);
     let said = log
         .lines()

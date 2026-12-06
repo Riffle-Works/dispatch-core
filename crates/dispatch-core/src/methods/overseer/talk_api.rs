@@ -4,12 +4,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use kernel::methods::{Ctx, MethodTable, event, method};
 use kernel::rpc::RpcError;
 use runner::model::Adapter;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::live::{ChangedEvent, LineEvent, Live, end_turn, save, say};
 use super::store::{self, Conversation, Line, Spec, TalkState};
@@ -38,6 +40,28 @@ struct SayParams {
     text: String,
     /// The conversation; the latest open one when left out.
     conversation: Option<String>,
+    /// Hold the call until the turn that hears this is over or stops on a
+    /// gate, and answer which: with the Overseer's last words (`reply`) or
+    /// the gate (`gate`). Without it the call answers at once.
+    wait: Option<bool>,
+    /// With `wait`: hold at most this long (default 600000, most 3600000).
+    /// When it passes, the answer is the conversation as it is, still
+    /// `thinking`.
+    timeout_ms: Option<u64>,
+}
+
+/// What `overseer.say` answers: the conversation and, with `wait`, how the
+/// turn came out.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Said {
+    #[serde(flatten)]
+    conversation: Conversation,
+    /// With `wait`, once the turn is over: the Overseer's last words in it.
+    reply: Option<String>,
+    /// With `wait`, when the turn stopped on a gate: the gate and its
+    /// question, as `gate.get` shows it. A person answers it in Needs you.
+    gate: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -89,6 +113,7 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
         generation: 1,
         agent_session: None,
         session: None,
+        waiting_on: None,
         context_tokens: 0,
         spent_usd: 0.0,
         turn_usd: 0.0,
@@ -109,7 +134,7 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
     Ok(c)
 }
 
-fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Conversation, RpcError> {
+fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
     let text = p.text.trim();
     if text.is_empty() {
         return Err(RpcError::invalid_params("say something"));
@@ -121,9 +146,59 @@ fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Conversation, RpcEr
                 .hint("`dispatch-core overseer open` starts another."),
         );
     }
-    ctx.kernel
-        .write(|w| say(w, &c.id, None, "user", text, false))?;
-    live.start_turn(ctx.kernel, &c.id)
+    let n = ctx.kernel.write(|w| {
+        say(w, &c.id, None, "user", text, false)?;
+        Ok(store::lines(w.conn(), &c.id)?.last().map_or(0, |l| l.n))
+    })?;
+    let conversation = live.start_turn(ctx.kernel, &c.id)?;
+    if p.wait != Some(true) {
+        return Ok(Said {
+            conversation,
+            reply: None,
+            gate: None,
+        });
+    }
+    let most = p.timeout_ms.unwrap_or(DEFAULT_WAIT_MS).min(MAX_WAIT_MS);
+    hold(ctx, &c.id, n, Duration::from_millis(most))
+}
+
+/// How long `overseer.say --wait` holds by default, and at most.
+const DEFAULT_WAIT_MS: u64 = 600_000;
+const MAX_WAIT_MS: u64 = 3_600_000;
+/// How often a held `say` looks at the conversation again.
+const LOOK_AGAIN: Duration = Duration::from_millis(200);
+
+/// Hold until the turn that hears line `n` of conversation `id` is over or
+/// stops on a gate, or `most` passes.
+fn hold(ctx: &Ctx<'_>, id: &str, n: u64, most: Duration) -> Result<Said, RpcError> {
+    let deadline = Instant::now() + most;
+    loop {
+        let (conversation, lines) =
+            ctx.kernel
+                .read(|conn| Ok((store::find(conn, id)?, store::lines(conn, id)?)))?;
+        let outcome = super::talk::outcome(&conversation, &lines, n);
+        let timed_out = Instant::now() >= deadline;
+        if outcome.is_some() || timed_out {
+            let gate = match outcome {
+                Some(super::talk::Outcome::Gate(ref g)) => Some(
+                    ctx.kernel
+                        .call(ctx.caller, "gate.get", json!({ "gate": g }))
+                        .unwrap_or_else(|_| json!({ "gate": { "id": g } })),
+                ),
+                _ => None,
+            };
+            let reply = match outcome {
+                Some(super::talk::Outcome::Over(reply)) => reply,
+                _ => None,
+            };
+            return Ok(Said {
+                conversation,
+                reply,
+                gate,
+            });
+        }
+        std::thread::sleep(LOOK_AGAIN);
+    }
 }
 
 fn end(live: &Live, ctx: &Ctx<'_>, p: &ConversationParams) -> Result<Conversation, RpcError> {
@@ -165,7 +240,9 @@ fn register_person(table: &mut MethodTable, live: &Arc<Live>) {
         method(
             "overseer.say",
             "Say something to the Overseer. A turn starts at once, or after the one \
-             running now.",
+             running now.\n\nWith `wait`, the call is held until that turn is over or \
+             stops on a gate, and answers with the Overseer's last words (`reply`) or the \
+             gate it waits on (`gate`).",
             move |ctx, p: SayParams| talk(&l, ctx, &p),
         )
         .positional(&["text"]),
