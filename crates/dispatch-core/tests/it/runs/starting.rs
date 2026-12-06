@@ -13,9 +13,7 @@ fn a_run_is_starting_until_its_agent_speaks_and_says_so_when_it_does_not() {
     let id = repo.start(&task, "claude", &script, &json!({}));
     assert_eq!(repo.run(&id)["state"], "starting");
 
-    let stalled = repo.wait_run(&id, |r| {
-        r["reason"] == "stalled: the agent did not start"
-    });
+    let stalled = repo.wait_run(&id, |r| r["reason"] == "stalled: the agent did not start");
     assert_eq!(stalled["state"], "starting", "{stalled:#}");
     let records = repo.task_view(&task)["records"].to_string();
     assert!(
@@ -67,7 +65,10 @@ fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
     );
 
     // Offline, the run still starts, and says the fetch failed.
-    git(&repo.dir, &["remote", "set-url", "origin", "/nowhere/at/all.git"]);
+    git(
+        &repo.dir,
+        &["remote", "set-url", "origin", "/nowhere/at/all.git"],
+    );
     let task = repo.task("Offline", &["y.txt"]);
     let id = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
     let up = &repo.run(&id)["worktree"]["upstream"];

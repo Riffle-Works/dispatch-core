@@ -180,7 +180,10 @@ impl Modules {
     /// are withdrawn. Each says why.
     fn recover(&self, kernel: &Kernel) {
         if let Err(err) = overseer::recover::orphans(kernel) {
-            eprintln!("overseer: look for turns whose host is gone: {}", err.message);
+            eprintln!(
+                "overseer: look for turns whose host is gone: {}",
+                err.message
+            );
         }
         if let Some(mail) = self.mail.get()
             && let Err(err) = kernel.write(|w| mail.withdraw_gone(w))

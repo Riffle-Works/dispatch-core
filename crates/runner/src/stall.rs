@@ -75,9 +75,7 @@ pub fn sweep(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
             kernel,
             &run.id,
             "error",
-            &format!(
-                "{STALLED}: it said nothing in {seconds}s; its terminal {terminal} shows why"
-            ),
+            &format!("{STALLED}: it said nothing in {seconds}s; its terminal {terminal} shows why"),
         )?;
         let _ = runner.op(
             kernel,

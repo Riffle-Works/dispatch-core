@@ -12,8 +12,7 @@ use super::live::{end_turn, save, say};
 use super::store::{self, Conversation};
 
 /// What a conversation whose turn was gone says.
-pub const GONE: &str =
-    "The Overseer's turn was stopped: its host was gone when the core started.";
+pub const GONE: &str = "The Overseer's turn was stopped: its host was gone when the core started.";
 
 /// Whether `c`'s turn waits on a host that is gone: a turn runs, and its
 /// terminal (`terminal`, as the store has it) is missing or ended.

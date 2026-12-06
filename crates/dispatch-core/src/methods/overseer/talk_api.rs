@@ -173,9 +173,9 @@ const LOOK_AGAIN: Duration = Duration::from_millis(200);
 fn hold(ctx: &Ctx<'_>, id: &str, n: u64, most: Duration) -> Result<Said, RpcError> {
     let deadline = Instant::now() + most;
     loop {
-        let (conversation, lines) =
-            ctx.kernel
-                .read(|conn| Ok((store::find(conn, id)?, store::lines(conn, id)?)))?;
+        let (conversation, lines) = ctx
+            .kernel
+            .read(|conn| Ok((store::find(conn, id)?, store::lines(conn, id)?)))?;
         let outcome = super::talk::outcome(&conversation, &lines, n);
         let timed_out = Instant::now() >= deadline;
         if outcome.is_some() || timed_out {
