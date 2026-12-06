@@ -264,6 +264,15 @@ pub fn data_root() -> Option<std::path::PathBuf> {
     Some(local.join("Dispatch"))
 }
 
+/// Claude Desktop's folder: `%APPDATA%\Claude`.
+pub fn claude_desktop_dir(home: &std::path::Path) -> std::path::PathBuf {
+    std::env::var_os("APPDATA")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+        .join("Claude")
+}
+
 /// What a person calls this machine. Shown on a phone that pairs with it.
 pub fn machine_name() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This computer".into())

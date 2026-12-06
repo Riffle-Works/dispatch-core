@@ -60,6 +60,7 @@ sha2 = "0.10"
 rustix = { version = "1", features = ["termios"] }
 windows-sys = "0.61"
 regex = "1"
+toml_edit = "0.25"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

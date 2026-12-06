@@ -38,6 +38,7 @@ ureq = { workspace = true }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 chacha20poly1305 = "0.10"
 hkdf = "0.12"
+toml_edit = { workspace = true }
 qrcode = { version = "0.14", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
@@ -51,6 +52,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_
 integrate = { workspace = true, features = ["fake"] }
 rusqlite = { workspace = true }
 tempfile = { workspace = true }
+toml_edit = { workspace = true }
 
 [lints]
 workspace = true
