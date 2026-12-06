@@ -2,7 +2,36 @@
 //! whether the conversation rolls over to a fresh session, the recap it
 //! continues from, and the Overseer's instructions. Values in, values out.
 
-use super::store::Line;
+use super::store::{Conversation, Line, TalkState};
+
+/// How the turn that hears a line came out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// It is over (or the conversation ended): the Overseer's last words
+    /// after the line, if it said any.
+    Over(Option<String>),
+    /// It stopped on this gate, waiting on its person.
+    Gate(String),
+}
+
+/// Whether the turn that hears line `n` has come out yet, and how. Any turn
+/// waiting on a gate counts: the line's own turn starts only after it.
+pub fn outcome(c: &Conversation, lines: &[Line], n: u64) -> Option<Outcome> {
+    if c.state == TalkState::Waiting {
+        return c.waiting_on.clone().map(Outcome::Gate);
+    }
+    let heard = lines.iter().any(|l| l.n == n && l.delivered);
+    if c.state == TalkState::Ended || (heard && !c.state.busy()) {
+        let reply = lines
+            .iter()
+            .rev()
+            .take_while(|l| l.n > n)
+            .find(|l| l.role == "assistant")
+            .map(|l| l.text.clone());
+        return Some(Outcome::Over(reply));
+    }
+    None
+}
 
 /// Past this many tokens of context, the next turn starts a fresh agent
 /// session from a recap (today's Overseer does the same).
@@ -179,6 +208,54 @@ mod tests {
             delivered: true,
             at_ms: 0,
         }
+    }
+
+    fn conversation(state: TalkState, waiting_on: Option<&str>) -> Conversation {
+        Conversation {
+            id: "o-1".into(),
+            agent: "claude".into(),
+            state,
+            generation: 1,
+            agent_session: None,
+            session: None,
+            waiting_on: waiting_on.map(str::to_owned),
+            context_tokens: 0,
+            spent_usd: 0.0,
+            turn_usd: 0.0,
+            turns: 0,
+            model: None,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        }
+    }
+
+    #[test]
+    fn a_said_line_comes_out_on_a_gate_or_with_the_last_words_after_it() {
+        let mut lines = vec![line(1, "assistant", "before"), line(2, "user", "hi")];
+        lines[1].delivered = false;
+        let idle = conversation(TalkState::Idle, None);
+        let thinking = conversation(TalkState::Thinking, None);
+        assert_eq!(outcome(&thinking, &lines, 2), None, "not heard yet");
+        let waiting = conversation(TalkState::Waiting, Some("m-9"));
+        assert_eq!(
+            outcome(&waiting, &lines, 2),
+            Some(Outcome::Gate("m-9".into()))
+        );
+        lines[1].delivered = true;
+        assert_eq!(outcome(&thinking, &lines, 2), None, "still answering");
+        assert_eq!(
+            outcome(&idle, &lines, 2),
+            Some(Outcome::Over(None)),
+            "words before the line are not its reply"
+        );
+        lines.push(line(3, "assistant", "one"));
+        lines.push(line(4, "tool", "overseer.stuck"));
+        lines.push(line(5, "assistant", "two"));
+        lines.push(line(6, "system", "spent"));
+        assert_eq!(
+            outcome(&idle, &lines, 2),
+            Some(Outcome::Over(Some("two".into())))
+        );
     }
 
     #[test]

@@ -86,9 +86,26 @@ pub fn end_turn(c: &mut Conversation) {
     c.spent_usd += c.turn_usd;
     c.turn_usd = 0.0;
     c.session = None;
-    if c.state == TalkState::Thinking {
+    c.waiting_on = None;
+    if c.state.busy() {
         c.state = TalkState::Idle;
     }
+}
+
+/// The running turn of `id` stopped on `gate` (`Some`), or goes on once it
+/// is answered (`None`). A conversation no longer in a turn is left alone.
+pub fn set_waiting(w: &mut Write<'_>, id: &str, gate: Option<&str>) -> Result<(), RpcError> {
+    let mut c = store::find(w.conn(), id)?;
+    if !c.state.busy() {
+        return Ok(());
+    }
+    c.state = if gate.is_some() {
+        TalkState::Waiting
+    } else {
+        TalkState::Thinking
+    };
+    c.waiting_on = gate.map(str::to_owned);
+    save(w, &mut c)
 }
 
 /// Roll a conversation over to a fresh agent session: the grants made in it
@@ -137,7 +154,7 @@ fn prepare(
     woken: bool,
 ) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
-    if matches!(c.state, TalkState::Thinking | TalkState::Ended) {
+    if c.state.busy() || c.state == TalkState::Ended {
         return Ok(false);
     }
     warn_past_cap(w, id, cap)?;

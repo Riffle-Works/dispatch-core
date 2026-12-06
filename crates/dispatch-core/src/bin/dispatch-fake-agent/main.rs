@@ -14,7 +14,8 @@
 //! picks the steps), `cost`, `turns`, `calls` (each model call's context
 //! size, in order: each is reported as that call's own usage, and a
 //! Claude `result` carries their sum, as the real CLIs do), `tokens` (one
-//! call of that size), `echoPrompt` (say the prompt first), `fail`. A step is
+//! call of that size), `echoPrompt` (say the prompt first), `fail`,
+//! `startDelayMs` (Claude Code says nothing at all for that long). A step is
 //! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
 //! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
 //! and say what it answered), `{"core", "params"}` (call a core method

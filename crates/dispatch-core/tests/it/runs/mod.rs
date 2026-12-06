@@ -8,6 +8,7 @@ mod landing;
 mod mail;
 mod milestones;
 mod scope;
+mod starting;
 mod talk;
 
 use std::io::{BufRead, Write};
@@ -50,14 +51,19 @@ pub struct Repo {
 impl Repo {
     /// `config` is written to `.dispatch/config.yml` and committed.
     pub fn new(config: &str) -> Repo {
-        Repo::make(config, None)
+        Repo::make(config, None, &[])
+    }
+
+    /// The same, with `env` for its core.
+    pub fn with_env(config: &str, env: &[(&str, &str)]) -> Repo {
+        Repo::make(config, None, env)
     }
 
     /// The same, connected to a fake GitHub (`acme/app`), whose pull
     /// requests are pushed to the bare `origin`.
     pub fn with_github(config: &str) -> Repo {
         let server = crate::fake_github::GithubServer::start();
-        let repo = Repo::make(config, Some(server));
+        let repo = Repo::make(config, Some(server), &[]);
         repo.call(
             "integrate.connect",
             &json!({ "project": "p", "provider": "github", "token": "ghp_fake", "repo": "acme/app" }),
@@ -70,8 +76,15 @@ impl Repo {
         &self.github.as_ref().expect("a repo with GitHub").fake
     }
 
-    fn make(config: &str, github: Option<crate::fake_github::GithubServer>) -> Repo {
+    fn make(
+        config: &str,
+        github: Option<crate::fake_github::GithubServer>,
+        env: &[(&str, &str)],
+    ) -> Repo {
         let mut session = Session::new();
+        session
+            .env
+            .extend(env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
         if let Some(g) = &github {
             session
                 .env

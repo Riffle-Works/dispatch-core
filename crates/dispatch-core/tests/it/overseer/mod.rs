@@ -9,8 +9,10 @@ mod person;
 mod quiet;
 mod reach;
 mod requests;
+mod restart;
 mod talk;
 mod tools;
+mod waiting;
 
 use crate::common::Session;
 

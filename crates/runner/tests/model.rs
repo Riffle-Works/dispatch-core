@@ -19,6 +19,7 @@ fn run(state: RunState, round: u32) -> Run {
             branch: "b".into(),
             base: "main".into(),
             base_sha: "0".into(),
+            upstream: None,
         },
         state,
         phase: None,

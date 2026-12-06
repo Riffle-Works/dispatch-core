@@ -27,7 +27,10 @@ pub fn wait_quiet(repo: &Repo, id: &str) -> Value {
     let deadline = Instant::now() + Duration::from_mins(1);
     loop {
         let t = repo.call("overseer.conversation", &json!({ "conversation": id }));
-        if t["conversation"]["state"] != "thinking" {
+        if !matches!(
+            t["conversation"]["state"].as_str(),
+            Some("thinking" | "waiting")
+        ) {
             return t;
         }
         assert!(Instant::now() < deadline, "timed out; it is {t:#}");

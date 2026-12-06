@@ -132,6 +132,10 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
             runner.log_in(w, &run.id, Some(&e.key), &e.kind, &e.text, Some(phase))?;
         }
         let mut run = store::find(w.conn(), &run.id)?;
+        if run.state == model::RunState::Starting {
+            crate::stall::started(&mut run);
+            runner.log_in(w, &run.id, None, "system", "the agent started", Some(phase))?;
+        }
         let slot = match phase {
             Phase::Review => &mut run.usage.review,
             Phase::Work | Phase::Fix | Phase::Answer => &mut run.usage.work,
@@ -222,6 +226,8 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             }
             return Ok(());
         }
+        // An agent that finished without a word still started.
+        crate::stall::started(r);
         let step = if asked.is_empty() {
             Step::AgentDone {
                 ok: p.ok,

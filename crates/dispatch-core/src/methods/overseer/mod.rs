@@ -31,6 +31,7 @@ mod make_api;
 mod make_run;
 mod projects;
 mod reads;
+pub mod recover;
 mod request;
 mod request_api;
 mod request_store;

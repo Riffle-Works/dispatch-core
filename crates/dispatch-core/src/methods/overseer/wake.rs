@@ -110,11 +110,12 @@ pub fn tick(kernel: &Kernel, live: &Live) -> Result<Option<String>, RpcError> {
             return Ok(None);
         };
         let state = store::get(w.conn(), &id)?.map(|c| c.state);
-        if state != Some(TalkState::Thinking) {
+        let busy = state.is_some_and(TalkState::busy);
+        if !busy {
             super::flag_api::drop_answered(w.conn(), &id)?;
         }
         match state {
-            Some(TalkState::Thinking) => Ok(None),
+            _ if busy => Ok(None),
             Some(TalkState::Ended) | None => {
                 delivered(w.conn(), &id)?;
                 Ok(None)

@@ -85,7 +85,9 @@ fn what_waits_carries_what_the_agent_asks_as_one_labeled_line() {
         "gate.answer",
         &json!({ "gate": gate["item"], "choice": "deny" }),
     );
-    repo.wait_run(&run, |r| r["state"] != "working");
+    repo.wait_run(&run, |r| {
+        !matches!(r["state"].as_str(), Some("starting" | "working"))
+    });
 }
 
 /// The conversation as it is now.
@@ -160,6 +162,8 @@ fn a_flag_answered_before_its_turn_starts_wakes_nobody() {
     assert_eq!(t["conversation"]["turns"], 0, "{}", text(&t));
     assert_eq!(t["conversation"]["spentUsd"], 0.0);
     repo.call("run.stop", &json!({ "run": run }));
-    repo.wait_run(&run, |r| r["state"] != "working");
+    repo.wait_run(&run, |r| {
+        !matches!(r["state"].as_str(), Some("starting" | "working"))
+    });
     repo.call("overseer.willing", &json!({ "willing": false }));
 }

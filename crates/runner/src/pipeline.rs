@@ -35,6 +35,7 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::asked::resume_answered(&r, &kernel);
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
+        let _ = crate::stall::sweep(&r, &kernel);
         while let Some(run) = next(&kernel) {
             let id = run.id.clone();
             if let Err(err) = carry_out(&r, &kernel, &run) {

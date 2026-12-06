@@ -42,11 +42,21 @@ pub enum TalkState {
     Idle,
     /// A turn is running: the agent is answering.
     Thinking,
+    /// A turn is running but stopped on a gate: the agent waits for its
+    /// person to answer `waitingOn` in Needs you.
+    Waiting,
     /// Retired: an older build held a conversation here at its spend cap.
     /// The cap only warns now; a conversation found here thinks as `idle`.
     Capped,
     /// Over: no more turns.
     Ended,
+}
+
+impl TalkState {
+    /// Whether a turn is running, answering or waiting on a gate.
+    pub fn busy(self) -> bool {
+        matches!(self, TalkState::Thinking | TalkState::Waiting)
+    }
 }
 
 /// A conversation with this machine's Overseer.
@@ -66,6 +76,10 @@ pub struct Conversation {
     pub agent_session: Option<String>,
     /// The session the running turn's terminal is.
     pub session: Option<String>,
+    /// The gate the running turn waits on (state `waiting`): a person
+    /// answers it in Needs you.
+    #[serde(default)]
+    pub waiting_on: Option<String>,
     /// How large the agent's context was at its last report.
     pub context_tokens: u64,
     /// Dollars spent by finished turns.

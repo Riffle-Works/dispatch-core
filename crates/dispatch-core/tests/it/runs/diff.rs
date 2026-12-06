@@ -101,7 +101,9 @@ fn a_huge_diff_is_truncated_but_every_file_is_listed() {
     let other = repo.task("Peek", &[]);
     let peek = json!({ "work": [{ "core": "run.diff", "params": { "run": run } }] });
     let nosy = repo.start(&other, "claude", &peek, &json!({}));
-    repo.wait_run(&nosy, |r| r["state"] != "working");
+    repo.wait_run(&nosy, |r| {
+        !matches!(r["state"].as_str(), Some("starting" | "working"))
+    });
     let log = repo.log_text(&nosy);
     assert!(log.contains("reads only its own run's diff"), "{log}");
 }

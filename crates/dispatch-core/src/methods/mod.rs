@@ -50,6 +50,8 @@ pub struct Modules {
     pub discord: Arc<crate::discord::Discord>,
     /// Paired phones and the link to the remote relay.
     pub phones: Arc<crate::phone::Phones>,
+    /// Mail between sessions, once the method table made it.
+    pub mail: Arc<std::sync::OnceLock<Arc<messages::Mail>>>,
 }
 
 impl Modules {
@@ -92,6 +94,7 @@ impl Modules {
             links,
             blind: BlindLogs::new(paths.dir.join("sealed")),
             phones: crate::phone::Phones::new(paths.dir.clone()),
+            mail: Arc::default(),
         })
     }
 
@@ -131,6 +134,7 @@ impl Modules {
             links,
             blind: BlindLogs::new(scratch.join("sealed")),
             phones: crate::phone::Phones::new(scratch.join("phones")),
+            mail: Arc::default(),
         }
     }
 
@@ -145,6 +149,7 @@ impl Modules {
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
         self.runner.start(kernel);
+        self.recover(kernel);
         let board = task::board::Board {
             homes: self.homes.clone(),
             links: self.links.clone(),
@@ -165,6 +170,26 @@ impl Modules {
             eprintln!("discord gateway did not start: {}", e.message);
         }
         Ok(())
+    }
+}
+
+impl Modules {
+    /// What the last core left hanging, now that terminals are found again:
+    /// Overseer turns whose host is gone end (runs are the runner's, in
+    /// `runner.start`), and the tool gates of every session gone with them
+    /// are withdrawn. Each says why.
+    fn recover(&self, kernel: &Kernel) {
+        if let Err(err) = overseer::recover::orphans(kernel) {
+            eprintln!(
+                "overseer: look for turns whose host is gone: {}",
+                err.message
+            );
+        }
+        if let Some(mail) = self.mail.get()
+            && let Err(err) = kernel.write(|w| mail.withdraw_gone(w))
+        {
+            eprintln!("gates: withdraw those of sessions gone: {}", err.message);
+        }
     }
 }
 
@@ -197,6 +222,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
     let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);
+    let _ = modules.mail.set(mail.clone());
     mail.set_kin(modules.runner.clone());
     mail.set_remote(Arc::new(crate::links::teammail::TeamPost {
         homes: modules.homes.clone(),
