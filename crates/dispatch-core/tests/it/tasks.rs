@@ -124,7 +124,7 @@ fn a_status_the_project_does_not_define_is_refused_with_the_valid_ones() {
     let out = session
         .command()
         .current_dir(folder.path())
-        .args(["task", "create", "x", "--status", "ready"])
+        .args(["task", "create", "x", "--status", "someday"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(64));
@@ -135,6 +135,13 @@ fn a_status_the_project_does_not_define_is_refused_with_the_valid_ones() {
         &["task", "create", "y", "--status", "Todo"],
     );
     assert_eq!(ok["task"]["fields"]["status"], "Todo");
+    // A built-in word resolves through the role its status plays here.
+    let ready = in_folder(
+        &session,
+        folder.path(),
+        &["task", "create", "z", "--status", "ready"],
+    );
+    assert_eq!(ready["task"]["fields"]["status"], "Todo");
 }
 
 /// A client that keeps a board from `events.subscribe` by applying events.

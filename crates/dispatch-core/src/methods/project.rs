@@ -92,6 +92,18 @@ struct ProjectAdded {
     project: Project,
 }
 
+/// `project.add`'s answer: the project, and what its folder lacks.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Added {
+    #[serde(flatten)]
+    project: Project,
+    /// Set when the folder has no `.dispatch/config.yml`: what that leaves
+    /// out, and a config to start from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notice: Option<String>,
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ProjectRemoved {
@@ -125,12 +137,14 @@ pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Hom
                     Some(name) => check_name(&name)?,
                     None => default_name(&path)?,
                 };
-                ctx.kernel.write(|w| add(w, &path, &name))
+                let project = ctx.kernel.write(|w| add(w, &path, &name))?;
+                let notice = runner::config::missing_notice(&path);
+                Ok(Added { project, notice })
             },
         )
         .positional(&["path"])
         .paths(&["path"])
-        .render(render_one),
+        .render(render_added),
     );
     table.add(
         method(
@@ -361,6 +375,13 @@ fn render_one(v: &Value) -> String {
     )
 }
 
+fn render_added(v: &Value) -> String {
+    match v["notice"].as_str() {
+        Some(notice) => format!("{}\n\n{notice}", render_one(v)),
+        None => render_one(v),
+    }
+}
+
 fn render_list(v: &Value) -> String {
     let projects = v["projects"]
         .as_array()
@@ -417,7 +438,10 @@ mod tests {
     fn add_names_the_project_after_its_folder_and_stores_the_real_path() {
         let k = kernel();
         let dir = folder();
-        let added = call(&k, "project.add", json!({ "path": dir.path() })).unwrap();
+        let mut added = call(&k, "project.add", json!({ "path": dir.path() })).unwrap();
+        // A folder with no `.dispatch/config.yml` is told how to add one.
+        assert!(added["notice"].is_string(), "{added:#}");
+        added.as_object_mut().unwrap().remove("notice");
         let real = dir.path().canonicalize().unwrap();
         assert_eq!(added["path"], real.to_str().unwrap());
         assert_eq!(added["name"], real.file_name().unwrap().to_str().unwrap());
@@ -467,7 +491,8 @@ mod tests {
         let k = kernel();
         for key in ["id", "name", "path"] {
             let dir = folder();
-            let added = call(&k, "project.add", json!({ "path": dir.path() })).unwrap();
+            let mut added = call(&k, "project.add", json!({ "path": dir.path() })).unwrap();
+            added.as_object_mut().unwrap().remove("notice");
             let removed = call(&k, "project.remove", json!({ "project": added[key] })).unwrap();
             assert_eq!(removed, added, "by {key}");
         }

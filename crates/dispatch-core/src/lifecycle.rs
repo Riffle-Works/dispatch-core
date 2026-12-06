@@ -25,15 +25,18 @@ const POLL: Duration = Duration::from_millis(20);
 /// and no core holds the lock (it lost a race with a core that was shutting
 /// down). A core still starting up has not taken the lock yet, so a free
 /// lock alone does not mean none is coming.
+///
+/// Only a socket nobody listens on starts a core: a core that listens but
+/// does not answer is reported, not raced.
 pub fn connect_or_start(paths: &Paths) -> Result<Client, RpcError> {
-    match Client::connect(paths) {
+    match Client::open(paths) {
         Err(err) if err.kind == ErrorKind::Unavailable => {}
-        connected => return connected,
+        opened => return opened?.authenticated(),
     }
     let mut started = start(paths)?;
     let deadline = Instant::now() + WAIT;
     loop {
-        match Client::connect(paths) {
+        match Client::open(paths) {
             Err(err) if err.kind == ErrorKind::Unavailable && Instant::now() < deadline => {
                 if exited(&mut started) && try_lock(paths)?.is_some() {
                     started = start(paths)?;
@@ -50,7 +53,7 @@ pub fn connect_or_start(paths: &Paths) -> Result<Client, RpcError> {
                 )
                 .hint(format!("Read {}.", paths.log.display())));
             }
-            connected => return connected,
+            opened => return opened?.authenticated(),
         }
     }
 }
@@ -122,8 +125,8 @@ pub fn wait_until_stopped(paths: &Paths) -> Result<(), RpcError> {
 
 /// Stop the session's core if one runs. Returns whether one did.
 pub fn stop(paths: &Paths) -> Result<bool, RpcError> {
-    let mut client = match Client::connect(paths) {
-        Ok(client) => client,
+    let mut client = match Client::open(paths) {
+        Ok(client) => client.authenticated()?,
         Err(err) if err.kind == ErrorKind::Unavailable => return Ok(false),
         Err(err) => return Err(err),
     };

@@ -106,3 +106,85 @@ fn logs_show_the_core_starting() {
     let out = session.run(&["core", "logs", "--lines", "5"]);
     assert!(String::from_utf8_lossy(&out.stdout).contains("core listening"));
 }
+
+/// A socket that takes connections and never answers, as a hung core does.
+fn silent_core(session: &Session) {
+    std::fs::create_dir_all(session.dir()).unwrap();
+    let listener = terminals::platform::listen(&session.socket()).unwrap();
+    thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            held.push(stream);
+        }
+    });
+}
+
+#[test]
+fn a_core_that_does_not_answer_fails_a_command_in_bounded_time() {
+    let mut session = Session::new();
+    session
+        .env
+        .push(("DISPATCH_CALL_TIMEOUT".into(), "1".into()));
+    silent_core(&session);
+    for args in [
+        &["call", "core.status"][..],
+        &["core", "status"],
+        &["project", "list"],
+    ] {
+        let began = std::time::Instant::now();
+        let out = session.run(args);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(10),
+            "{args:?} took {:?}",
+            began.elapsed()
+        );
+        assert_eq!(out.status.code(), Some(69), "{args:?}: {stderr}");
+        assert!(stderr.contains("is not responding"), "{args:?}: {stderr}");
+        assert!(stderr.contains("core restart"), "{args:?}: {stderr}");
+    }
+}
+
+/// A core that answers `core.status` at once and anything else after `slow`.
+fn slow_core(session: &Session, slow: std::time::Duration) {
+    use std::io::{BufRead, BufReader, Write};
+    std::fs::create_dir_all(session.dir()).unwrap();
+    let listener = terminals::platform::listen(&session.socket()).unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            thread::spawn(move || {
+                let mut writer = stream.try_clone().unwrap();
+                for line in BufReader::new(stream).lines() {
+                    let Ok(line) = line else { return };
+                    let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                    if request["method"] != "core.status" {
+                        thread::sleep(slow);
+                    }
+                    let answer = serde_json::json!({
+                        "jsonrpc": "2.0", "id": request["id"], "result": { "slow": true }
+                    });
+                    if writeln!(writer, "{answer}").is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn a_slow_call_to_a_core_that_answers_keeps_waiting() {
+    let mut session = Session::new();
+    session
+        .env
+        .push(("DISPATCH_CALL_TIMEOUT".into(), "1".into()));
+    slow_core(&session, std::time::Duration::from_secs(3));
+    let out = session.run(&["call", "task.slow"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("slow"));
+}

@@ -7,9 +7,11 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use super::board::{Board, applied, cid_or_new, put, random_hex, refused};
+use super::links;
 use super::types::{CreateParams, Created, ListParams, SetParams, SetResult, TaskView};
 use crate::homes::status_model;
 use crate::methods::import::{ImportParams, Imported};
+use crate::methods::project::Project;
 
 pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, RpcError> {
     let project = Board::project(ctx, &p.project)?;
@@ -17,11 +19,7 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
     let mut fields = p.fields.unwrap_or_default();
     fields.insert("title".into(), p.title.into());
     put(&mut fields, "body", p.body);
-    put(
-        &mut fields,
-        "status",
-        p.status.map(|s| model::canonical_status(&s).to_owned()),
-    );
+    put(&mut fields, "status", p.status.map(|s| model.resolve(&s)));
     put(&mut fields, "kind", p.kind);
     put(&mut fields, "priority", p.priority);
     put(&mut fields, "parent", p.parent);
@@ -29,7 +27,9 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
     put(&mut fields, "blockedBy", p.blocked_by);
     put(&mut fields, "writes", p.writes);
     put(&mut fields, "assignee", p.assignee);
+    resolve_status(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    check_links(board, ctx, &project, &fields, None)?;
     let mut full = model::defaults(&model);
     full.extend(fields);
     let container = full.get("kind").and_then(Value::as_str) != Some("task");
@@ -49,11 +49,7 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
     board.check_holds(ctx, &project, &p.id)?;
     let model = status_model(std::path::Path::new(&project.path))?;
     let mut fields = p.fields.unwrap_or_default();
-    put(
-        &mut fields,
-        "status",
-        p.status.map(|s| model::canonical_status(&s).to_owned()),
-    );
+    put(&mut fields, "status", p.status.map(|s| model.resolve(&s)));
     put(&mut fields, "title", p.title);
     put(&mut fields, "priority", p.priority);
     put(&mut fields, "assignee", p.assignee);
@@ -62,7 +58,9 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
             RpcError::invalid_params("nothing to set").hint("Pass --status, --title, or --fields.")
         );
     }
+    resolve_status(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    check_links(board, ctx, &project, &fields, Some(&p.id))?;
     let command = Command::Set {
         id: p.id.clone(),
         fields,
@@ -72,6 +70,31 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
     Ok(SetResult {
         task: board.task(ctx, &project, &p.id)?,
         stale,
+    })
+}
+
+/// A status given as a common word (`in progress`) becomes the project's own.
+fn resolve_status(fields: &mut model::Fields, model: &model::StatusModel) {
+    if let Some(Value::String(status)) = fields.get_mut("status") {
+        *status = model.resolve(status);
+    }
+}
+
+/// Refuse a `parent` or `blockedBy` that names no task of the project.
+fn check_links(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    fields: &model::Fields,
+    own: Option<&str>,
+) -> Result<(), RpcError> {
+    if !fields.contains_key("parent") && !fields.contains_key("blockedBy") {
+        return Ok(());
+    }
+    ctx.kernel.read(|conn| {
+        board.read(conn, project, |state, _| {
+            links::check(fields, own, |id| state.live(id).is_some())
+        })
     })
 }
 
@@ -131,7 +154,7 @@ pub fn matches(task: &TaskView, p: &ListParams, model: &model::StatusModel) -> b
     (p.all || !model.is_done(status))
         && p.status
             .as_deref()
-            .is_none_or(|s| model::canonical_status(s) == status)
+            .is_none_or(|s| model.resolve(s) == status)
         && p.kind.as_deref().is_none_or(|k| text("kind") == Some(k))
         && p.parent
             .as_deref()

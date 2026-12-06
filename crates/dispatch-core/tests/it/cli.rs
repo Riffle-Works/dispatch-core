@@ -55,8 +55,9 @@ fn output_is_for_people_unless_json_is_asked_for() {
     let empty = stdout(&session.run(&["project", "list"]));
     assert!(empty.starts_with("No projects."), "{empty}");
 
-    let added = session.run_json(&["project", "add", path.to_str().unwrap(), "--name", "app"]);
+    let mut added = session.run_json(&["project", "add", path.to_str().unwrap(), "--name", "app"]);
     assert_eq!(added["name"], "app");
+    added.as_object_mut().unwrap().remove("notice");
     let text = stdout(&session.run(&["project", "list"]));
     let id = added["id"].as_str().unwrap();
     assert_eq!(text.trim_end(), format!("{id}  app  {}", path.display()));

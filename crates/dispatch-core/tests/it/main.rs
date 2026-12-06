@@ -33,6 +33,7 @@ mod sessions;
 mod socket_and_stdio;
 mod stop;
 mod sync;
+mod task_fields;
 mod tasks;
 mod team;
 mod team_mail;
