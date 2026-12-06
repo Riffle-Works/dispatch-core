@@ -28,6 +28,9 @@ A plan outside the phases, also a draft for review:
 teammates and outside participants can reach each other and hear back).
 [phone-link](2026-12-01-phone-link.md) builds parity gap 16: the iPhone app on
 this core's API, through the remote relay.
+[linear-parity](2026-12-06-linear-parity.md) maps every Linear feature against
+the core and the app, for a team moving off Linear, and splits the work into
+lanes.
 
 ## What can run at the same time
 
