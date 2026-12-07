@@ -80,6 +80,7 @@ phases add rows, never a second mechanism.
 | `channel.changed` | `channel` | Replace the channel whose `name` matches with `channel`, or append it. |
 | `claim.granted` | `project`, `claim`, `overlaps` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
+| `collection.changed` | `project`, `kind`, `id`, `item` | Replace the item {project, kind, id} in `collections` with `item`; drop it when `item.removed`. |
 | `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
 | `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |
 | `doc.removed` | `project`, `id` | Remove the doc {project, id} from `docs`. |

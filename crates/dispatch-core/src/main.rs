@@ -4,6 +4,7 @@
 //! is exactly one call. Any command that needs the core starts it.
 
 mod attach;
+mod auth_tokens;
 mod client;
 mod commands;
 mod connect;
@@ -23,9 +24,11 @@ mod phone;
 mod platform;
 mod run;
 mod server;
+mod slack;
 mod team;
 mod update;
 mod watchdog;
+mod webhooks;
 
 use std::process::ExitCode;
 

@@ -11,6 +11,7 @@ Commands:
   dispatch-core channel join            Join a channel, creating it if it is new.
   dispatch-core channel leave           Leave a channel.
   dispatch-core channel list            List channels and their members.
+  dispatch-core collection list         List the live items of one collection in a project.
   dispatch-core core auth               Act as the operator from now on, on this connection.
   dispatch-core core status             Show what is running and since when.
   dispatch-core core stop               Stop the core.
@@ -299,6 +300,20 @@ Usage: dispatch-core channel list
 List channels and their members.
 
 Calls `channel.list`. Add --json for the raw result.
+```
+
+## `dispatch-core collection list`
+
+```text
+Usage: dispatch-core collection list <kind> [--project <string>]
+
+List the live items of one collection in a project.
+
+Inputs:
+  --project        optional. Project id or name.
+  <kind>           required. Which collection: `label`, `person`, `cycle`, `update`, `initiative`, `view`, `template`, `customer` or `release`.
+
+Calls `collection.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core connect`

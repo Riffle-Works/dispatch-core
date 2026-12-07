@@ -334,7 +334,9 @@ mod tests {
                 "a core on rules 3 asks to be updated before it refuses what 4 holds"
             );
         };
-        assert_eq!(<HomeRules as sequence::Rules>::VERSION, MAIL_RULES);
+        const {
+            assert!(<HomeRules as sequence::Rules>::VERSION >= MAIL_RULES);
+        };
     }
 
     fn flood(

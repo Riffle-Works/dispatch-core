@@ -3,6 +3,7 @@
 
 pub mod auth;
 mod caller;
+pub(crate) mod collection;
 mod doc;
 mod import;
 mod link;
@@ -15,6 +16,22 @@ mod remote;
 mod run_diff;
 pub mod sync;
 pub(crate) mod task;
+
+// One module per lane of `docs/plans/2026-12-06-linear-parity.md`, each
+// registered in `register_lanes` by step C0 so no lane edits this file.
+// Lane A owns `task/`; J and N live in `integrate`.
+mod attach;
+mod comment;
+mod cycle;
+mod favorite;
+mod label;
+mod notification;
+mod person;
+mod query;
+mod template;
+mod triage;
+mod update;
+mod view;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -256,11 +273,32 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     sync::register(&mut table, &board);
     planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
+    collection::register(&mut table, &board);
+    register_lanes(&mut table, &board);
     crate::discord::methods::register(&mut table, &modules.discord);
     crate::phone::methods::register(&mut table, &modules.phones);
     open_to_runs(&mut table);
     open_to_phones(&mut table);
     table
+}
+
+/// The Linear parity lanes' methods, each from its own module.
+fn register_lanes(table: &mut MethodTable, board: &task::board::Board) {
+    query::register(table, board); // B
+    view::register(table, board); // B
+    favorite::register(table, board); // B
+    person::register(table, board); // C
+    label::register(table, board); // D
+    notification::register(table, board); // E
+    comment::register(table, board); // F
+    update::register(table, board); // G
+    cycle::register(table, board); // H
+    attach::register(table, board); // I
+    triage::register(table, board); // K
+    template::register(table, board); // L
+    crate::auth_tokens::register(table, board); // O
+    crate::webhooks::register(table, board); // O
+    crate::slack::register(table, board); // O
 }
 
 /// What a paired phone may call: what its person does from a pocket. Read
