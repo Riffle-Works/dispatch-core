@@ -51,7 +51,8 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Lead { .. }
         | Command::Session { .. }
         | Command::Mail { .. }
-        | Command::Clear { .. } => "",
+        | Command::Clear { .. }
+        | Command::Collection { .. } => "",
         Command::AsLead { command, .. } => task_of(command),
     }
 }
@@ -106,7 +107,8 @@ fn event_task(event: &HomeEvent) -> &str {
         | HomeEvent::LeadChanged { .. }
         | HomeEvent::Session { .. }
         | HomeEvent::Mail { .. }
-        | HomeEvent::MailRefused { .. } => "",
+        | HomeEvent::MailRefused { .. }
+        | HomeEvent::Collection { .. } => "",
     }
 }
 
@@ -171,6 +173,10 @@ pub fn refusal_note(queued: &Queued, refusal: &Refusal) -> String {
             None => "the syncing core changed first".to_owned(),
         },
         Refusal::BadSession { reason } | Refusal::BadMail { reason } => reason.clone(),
+        Refusal::UnknownCollection { kind } => format!("no collection `{kind}`"),
+        Refusal::Collection {
+            kind, id, reason, ..
+        } => format!("{kind} `{id}`: {reason}"),
     };
     format!(
         "An offline change by {} was not applied: {what}.",

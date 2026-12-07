@@ -153,6 +153,106 @@
       }
     },
     {
+      "name": "collection.list",
+      "summary": "List the live items of one collection in a project.",
+      "description": "List the live items of one collection in a project.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Project id or name."
+          }
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Which collection: `label`, `person`, `cycle`, `update`, `initiative`,\n`view`, `template`, `customer` or `release`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "description": "One item of a project's collection, as events, the snapshot and lists\ncarry it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "The collection: `label`, `person`, `cycle`, `update`, ...",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "item": {
+                    "description": "One item of a collection, as the board holds it.",
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "description": "What the kind's rules last stored; `null` once removed."
+                      },
+                      "rev": {
+                        "description": "The seq that last changed it.",
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "removed": {
+                        "description": "A tombstone: removed, kept so late writes are refused.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "rev",
+                      "actor",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "kind",
+                  "id",
+                  "item"
+                ]
+              },
+              "description": "The live items, by id."
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "ItemList"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
@@ -5837,6 +5937,69 @@
                 ]
               },
               "title": "Array_of_MemoryChangedEvent"
+            },
+            "collections": {
+              "type": "array",
+              "items": {
+                "description": "One item of a project's collection, as events, the snapshot and lists\ncarry it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "The collection: `label`, `person`, `cycle`, `update`, ...",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "item": {
+                    "description": "One item of a collection, as the board holds it.",
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "description": "What the kind's rules last stored; `null` once removed."
+                      },
+                      "rev": {
+                        "description": "The seq that last changed it.",
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "actor": {
+                        "type": "string"
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "removed": {
+                        "description": "A tombstone: removed, kept so late writes are refused.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "rev",
+                      "actor",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "kind",
+                  "id",
+                  "item"
+                ]
+              },
+              "title": "Array_of_CollectionItem"
             }
           },
           "required": [
@@ -5849,7 +6012,8 @@
             "claims",
             "runs",
             "docs",
-            "memory"
+            "memory",
+            "collections"
           ]
         }
       },
@@ -40459,6 +40623,72 @@
           "rev"
         ],
         "title": "ClaimReleasedEvent"
+      }
+    },
+    {
+      "name": "collection.changed",
+      "summary": "An item of a collection (a label, person, cycle, ...) was put or removed.",
+      "description": "An item of a collection (a label, person, cycle, ...) was put or removed.",
+      "apply": "Replace the item {project, kind, id} in `collections` with `item`; drop it when `item.removed`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The collection: `label`, `person`, `cycle`, `update`, ..."
+          },
+          "id": {
+            "type": "string"
+          },
+          "item": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "description": "What the kind's rules last stored; `null` once removed."
+              },
+              "rev": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "description": "The seq that last changed it."
+              },
+              "actor": {
+                "type": "string"
+              },
+              "createdMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "removed": {
+                "type": "boolean",
+                "description": "A tombstone: removed, kept so late writes are refused."
+              }
+            },
+            "required": [
+              "value",
+              "rev",
+              "actor",
+              "createdMs",
+              "updatedMs"
+            ],
+            "description": "One item of a collection, as the board holds it."
+          }
+        },
+        "required": [
+          "project",
+          "kind",
+          "id",
+          "item"
+        ],
+        "description": "One item of a project's collection, as events, the snapshot and lists\ncarry it.",
+        "title": "CollectionItem"
       }
     },
     {

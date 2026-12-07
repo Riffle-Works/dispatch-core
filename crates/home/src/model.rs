@@ -80,6 +80,14 @@ const FIELDS: &[(&str, Shape)] = &[
     ("sortOrder", Shape::NumberOrNull),
     // The pull request a run landed the task through: `{number, url}`.
     ("pullRequest", Shape::Json),
+    // Added for Linear parity (step C0), each for its lane to give meaning:
+    // the sequential number behind a `DIS-123` key (A1), who follows the
+    // task (E1), reminders on it (E4), its SLA (M1) and titled links (I2).
+    ("number", Shape::NumberOrNull),
+    ("subscribers", Shape::Texts),
+    ("reminders", Shape::Json),
+    ("sla", Shape::Json),
+    ("links", Shape::Json),
 ];
 
 /// Every field name a task may carry, in a stable order.

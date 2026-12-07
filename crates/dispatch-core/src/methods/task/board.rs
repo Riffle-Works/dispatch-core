@@ -89,6 +89,26 @@ pub fn refused(refusal: Refusal) -> RpcError {
             "`{kind}` is not a record kind; use one of: {}",
             RECORD_KINDS.join(", ")
         )),
+        Refusal::UnknownCollection { kind } => {
+            let names: Vec<&str> = home::collection::kinds().map(|k| k.name).collect();
+            RpcError::invalid_params(format!(
+                "no collection `{kind}`; use one of: {}",
+                names.join(", ")
+            ))
+        }
+        Refusal::Collection {
+            kind,
+            id,
+            cause,
+            reason,
+        } => {
+            let message = format!("{kind} `{id}`: {reason}");
+            match cause {
+                home::collection::Why::Invalid => RpcError::invalid_params(message),
+                home::collection::Why::NotFound => RpcError::not_found(message),
+                home::collection::Why::Conflict => RpcError::conflict(message),
+            }
+        }
     }
 }
 
@@ -213,6 +233,15 @@ pub fn emit(
             }
             // Delivered by the sealed line as it applies, never from here.
             HomeEvent::Mail { .. } | HomeEvent::MailRefused { .. } => 0,
+            HomeEvent::Collection { kind, id, item } => w.emit(
+                "collection.changed",
+                &crate::methods::collection::CollectionItem {
+                    project: p.clone(),
+                    kind,
+                    id,
+                    item,
+                },
+            )?,
         };
     }
     Ok(())

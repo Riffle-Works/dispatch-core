@@ -124,6 +124,9 @@ pub struct Board {
     /// line's clock: what `mail` counts to refuse a device sending too fast.
     #[serde(default)]
     pub mail_sent: BTreeMap<String, Vec<i64>>,
+    /// Records other than tasks, by kind then id; see `collection`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub collections: crate::collection::Collections,
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -238,6 +241,13 @@ pub enum Command {
     Clear {
         fact: Value,
     },
+    /// An op on one item of a collection (a label, a person, a cycle, ...),
+    /// decided by that kind's rules; see `collection`.
+    Collection {
+        kind: String,
+        id: String,
+        op: Value,
+    },
 }
 
 impl Command {
@@ -249,6 +259,7 @@ impl Command {
     pub fn rules(&self) -> u32 {
         match self {
             Command::Mail { .. } => crate::mail::MAIL_RULES,
+            Command::Collection { .. } => crate::collection::COLLECTION_RULES,
             Command::AsLead { command, .. } => command.rules(),
             _ => 2,
         }
@@ -296,6 +307,17 @@ pub enum Refusal {
     /// A teammate's message that may not go: malformed, unsigned, to the
     /// sending device itself, or faster than a device may send.
     BadMail {
+        reason: String,
+    },
+    /// No collection of this kind is registered.
+    UnknownCollection {
+        kind: String,
+    },
+    /// The kind's rules refused the op.
+    Collection {
+        kind: String,
+        id: String,
+        cause: crate::collection::Why,
         reason: String,
     },
 }
@@ -408,6 +430,13 @@ pub enum HomeEvent {
         reason: String,
         rev: u64,
     },
+    /// An item of a collection was put or removed (`item.removed`).
+    #[serde(rename = "collection.changed")]
+    Collection {
+        kind: String,
+        id: String,
+        item: crate::collection::Item,
+    },
 }
 
 /// `home`'s rules for the sequencer.
@@ -423,7 +452,8 @@ impl Rules for HomeRules {
     /// 3: `Mail`, a teammate's message (see `Command::rules`).
     /// 4: mail to an ended session is admitted for its core to hold, one
     ///    device's mail is limited on the line, and mail carries a deadline.
-    const VERSION: u32 = 4;
+    /// 5: `Collection`, an op on a label, person, cycle and the like.
+    const VERSION: u32 = 5;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {
@@ -542,6 +572,9 @@ impl Step<'_> {
                 &mut self.events,
             ),
             Command::Clear { .. } => applied(head(self.stamp)),
+            Command::Collection { kind, id, op } => {
+                crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
+            }
             Command::Syncer { core, previous } => crate::shared::syncer(
                 self.board,
                 self.stamp,
