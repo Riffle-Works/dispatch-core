@@ -49,6 +49,12 @@ Commands:
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
   dispatch-core integrate sync          Run a sync pass now. Only the core the project names as its syncer may.
+  dispatch-core label apply             Add and remove labels on a task. A label from a single-select group replaces the group's other labels.
+  dispatch-core label archive           Archive a label (or bring it back with `--archived false`). Tasks keep it.
+  dispatch-core label create            Register a label, or a group of labels (`--group`; `--exclusive` lets a task carry only one of them).
+  dispatch-core label list              The project's labels and groups, with how many tasks carry each, and the names tasks carry that are not registered.
+  dispatch-core label merge             Merge one label into another: every task carrying `from` carries `into` instead, and `from` leaves the registry.
+  dispatch-core label set               Change a label's name, colour, description or group. A new name relabels every task that carries the old one.
   dispatch-core linear capacity         How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
   dispatch-core linear comment          Comment on a Linear issue. The comment names who it came from.
   dispatch-core linear coverage         What of the board is mirrored in Linear, and why each task that is not, is not.
@@ -946,6 +952,105 @@ Inputs:
   --import         optional. Copy every issue on the first pass, instead of only linking.
 
 Calls `integrate.sync`. Add --json for the raw result.
+```
+
+## `dispatch-core label apply`
+
+```text
+Usage: dispatch-core label apply <task> [--project <string>] [--add <array>] [--remove <array>]
+
+Add and remove labels on a task. A label from a single-select group replaces the group's other labels.
+
+Inputs:
+  --project        optional. 
+  <task>           required. The task's id.
+  --add            optional. Labels to add, by name.
+  --remove         optional. Labels to take off, by name.
+
+Calls `label.apply`. Add --json for the raw result.
+```
+
+## `dispatch-core label archive`
+
+```text
+Usage: dispatch-core label archive <id> [--project <string>] [--archived]
+
+Archive a label (or bring it back with `--archived false`). Tasks keep it.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The label's id or name.
+  --archived       optional. `false` brings it back. Default `true`.
+
+Calls `label.archive`. Add --json for the raw result.
+```
+
+## `dispatch-core label create`
+
+```text
+Usage: dispatch-core label create <name> [--project <string>] [--color <string>] [--description <string>] [--parent <string>] [--group] [--exclusive] [--id <string>]
+
+Register a label, or a group of labels (`--group`; `--exclusive` lets a task carry only one of them).
+
+Inputs:
+  --project        optional. 
+  <name>           required. 
+  --color          optional. A colour, such as `#e5484d`.
+  --description    optional. 
+  --parent         optional. The group it belongs to, by id or name.
+  --group          optional. Make a group that holds labels, rather than a label.
+  --exclusive      optional. For a group: a task carries at most one of its labels.
+  --id             optional. The id to use; default a new `l-…`.
+
+Calls `label.create`. Add --json for the raw result.
+```
+
+## `dispatch-core label list`
+
+```text
+Usage: dispatch-core label list [--project <string>] [--archived]
+
+The project's labels and groups, with how many tasks carry each, and the names tasks carry that are not registered.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+  --archived       optional. Include archived labels.
+
+Calls `label.list`. Add --json for the raw result.
+```
+
+## `dispatch-core label merge`
+
+```text
+Usage: dispatch-core label merge <from> <into> [--project <string>]
+
+Merge one label into another: every task carrying `from` carries `into` instead, and `from` leaves the registry.
+
+Inputs:
+  --project        optional. 
+  <from>           required. The label that goes: id or name (an unregistered name works too).
+  <into>           required. The label that stays: id or name.
+
+Calls `label.merge`. Add --json for the raw result.
+```
+
+## `dispatch-core label set`
+
+```text
+Usage: dispatch-core label set <id> [--project <string>] [--name <string>] [--color <string>] [--description <string>] [--parent <string>] [--exclusive]
+
+Change a label's name, colour, description or group. A new name relabels every task that carries the old one.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The label's id or name.
+  --name           optional. A new name; tasks carrying the old one are relabelled.
+  --color          optional. 
+  --description    optional. 
+  --parent         optional. Move it into this group (id or name); empty to take it out.
+  --exclusive      optional. For a group: whether a task carries at most one of its labels.
+
+Calls `label.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core linear capacity`
