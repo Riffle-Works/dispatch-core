@@ -16,6 +16,10 @@ use serde_json::Value;
 pub struct TaskView {
     pub project: String,
     pub id: String,
+    /// The task's key, such as `DIS-123`: the project's key and the task's
+    /// `number`. Absent for a container or a task made before keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Every field's value, by name.
     pub fields: Fields,
     /// Every field's rev: the board seq that last set it. Send these back as
@@ -26,10 +30,29 @@ pub struct TaskView {
     /// True when what is shown includes a change made here that the
     /// project's home (on another machine) has not sequenced yet.
     pub pending: bool,
+    /// The tasks this one blocks: those naming it in `blockedBy`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<String>,
+    /// Its sub-issues (tasks whose `parent` it is): how many, how many done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub_issues: Option<home::rules::relations::Progress>,
 }
 
+impl TaskView {
+    /// The same view with what is read from the rest of the board: the
+    /// tasks it blocks and its sub-issue progress.
+    #[must_use]
+    pub fn related(mut self, board: &home::Board, model: &home::model::StatusModel) -> TaskView {
+        self.blocks = home::rules::relations::blocks(board, &self.id);
+        self.sub_issues = home::rules::relations::progress(board, model, &self.id);
+        self
+    }
+}
+
+/// `key` is the project's key (`DIS`).
 pub fn view(
     project: &str,
+    key: &str,
     id: &str,
     task: &home::Task,
     with_records: bool,
@@ -38,6 +61,7 @@ pub fn view(
     TaskView {
         project: project.to_owned(),
         id: id.to_owned(),
+        key: home::model::keys::number_of(task).map(|n| home::model::keys::format_key(key, n)),
         fields: task
             .fields
             .iter()
@@ -54,6 +78,8 @@ pub fn view(
             Vec::new()
         },
         pending,
+        blocks: Vec::new(),
+        sub_issues: None,
     }
 }
 
@@ -91,6 +117,7 @@ pub struct CreateParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GetParams {
     pub project: String,
+    /// The task's id or key (`DIS-123`).
     pub id: String,
 }
 
@@ -151,7 +178,11 @@ pub struct AppendParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct RemoveParams {
     pub project: String,
+    /// The task's id or key (`DIS-123`).
     pub id: String,
+    /// Remove it for good instead of moving it to the trash.
+    #[serde(default)]
+    pub purge: bool,
     pub cid: Option<String>,
 }
 

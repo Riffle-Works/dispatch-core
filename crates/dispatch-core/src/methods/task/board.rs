@@ -408,15 +408,31 @@ impl Board {
         })
     }
 
+    /// A task as the API shows it. A task that moved to another project is
+    /// followed there, so its old id and key still open it.
     pub fn task(&self, ctx: &Ctx<'_>, project: &Project, id: &str) -> Result<TaskView, RpcError> {
-        ctx.kernel.read(|conn| {
+        let id = &self.resolve(ctx, project, id)?;
+        let key = super::keys::project_key(project)?;
+        let model = crate::homes::status_model(std::path::Path::new(&project.path))?;
+        let found = ctx.kernel.read(|conn| {
             self.read(conn, project, |board, pending| {
-                let task = board
-                    .live(id)
-                    .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
-                Ok(view(&project.id, id, task, true, pending.contains(id)))
+                if let Some(task) = board.live(id) {
+                    let shown = view(&project.id, &key, id, task, true, pending.contains(id));
+                    return Ok(Ok(shown.related(board, &model)));
+                }
+                home::rules::moves::moved(board, &key, id)
+                    .map(|to| Err(to.clone()))
+                    .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))
             })
-        })
+        })?;
+        match found {
+            Ok(shown) => Ok(shown),
+            Err(to) if to.project != project.id => {
+                let there = Self::project_to_read(ctx, &to.project)?;
+                self.task(ctx, &there, &to.id)
+            }
+            Err(_) => Err(refused(Refusal::UnknownTask { id: id.to_owned() })),
+        }
     }
 }
 

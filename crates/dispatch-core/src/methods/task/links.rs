@@ -1,4 +1,4 @@
-//! `parent` and `blockedBy` must name tasks that exist: a link to nothing
+//! `parent`, `blockedBy`, `relatedTo` and `duplicateOf` must name tasks that exist: a link to nothing
 //! (an empty id, a typo) would hold a task back, or file it, forever.
 
 use home::model::Fields;
@@ -6,6 +6,9 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use crate::commands::BIN;
+
+/// The fields that name other tasks of the project.
+pub const LINKS: &[&str] = &["parent", "blockedBy", "relatedTo", "duplicateOf"];
 
 /// Refuse the first `parent` or `blockedBy` value that names no task, or
 /// names the task itself (`own`, when it exists already). `exists` says
@@ -16,16 +19,14 @@ pub fn check(
     exists: impl Fn(&str) -> bool,
 ) -> Result<(), RpcError> {
     let mut named: Vec<(&str, &str)> = Vec::new();
-    if let Some(Value::String(parent)) = fields.get("parent") {
-        named.push(("parent", parent));
-    }
-    if let Some(Value::Array(blockers)) = fields.get("blockedBy") {
-        named.extend(
-            blockers
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|id| ("blockedBy", id)),
-        );
+    for field in LINKS {
+        match fields.get(*field) {
+            Some(Value::String(id)) => named.push((field, id)),
+            Some(Value::Array(ids)) => {
+                named.extend(ids.iter().filter_map(Value::as_str).map(|id| (*field, id)));
+            }
+            _ => {}
+        }
     }
     for (field, id) in named {
         if id.trim().is_empty() {
@@ -94,6 +95,15 @@ mod tests {
             let err = check(&fields(f), None, known).unwrap_err();
             assert_eq!(err.message, says);
         }
+    }
+
+    #[test]
+    fn related_and_duplicate_are_checked_too() {
+        let f = fields(json!({ "relatedTo": ["t-9"] }));
+        assert!(check(&f, None, known).is_err());
+        let f = fields(json!({ "duplicateOf": "t-1" }));
+        assert!(check(&f, Some("t-1"), known).is_err());
+        assert!(check(&f, Some("t-2"), known).is_ok());
     }
 
     #[test]

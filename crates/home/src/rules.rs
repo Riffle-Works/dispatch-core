@@ -15,6 +15,13 @@ use serde_json::Value;
 use crate::model::Fields;
 use crate::paths::overlapping;
 
+pub mod history;
+mod many;
+pub mod moves;
+pub mod numbers;
+pub mod relations;
+pub mod trash;
+
 /// A field as the board holds it: its value and the seq that last set it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldState {
@@ -127,6 +134,21 @@ pub struct Board {
     /// Records other than tasks, by kind then id; see `collection`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub collections: crate::collection::Collections,
+    /// The highest task number given: the next create takes the one after.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub numbers: u64,
+    /// Removed tasks kept for thirty days so they can be restored; see
+    /// `trash`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trash: BTreeMap<String, trash::Trashed>,
+    /// Where tasks that moved to another project went, by their id here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub moved: BTreeMap<String, moves::MovedTo>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -248,6 +270,40 @@ pub enum Command {
         id: String,
         op: Value,
     },
+    /// Give every live task with no number one, oldest first: a board from
+    /// before keys gets its `DIS-n` keys.
+    Number {},
+    /// The same fields on many tasks, all or none: one task that does not
+    /// exist refuses the whole batch.
+    SetMany {
+        ids: Vec<String>,
+        fields: Fields,
+    },
+    /// Move a task to the trash, from which it can be restored.
+    Trash {
+        id: String,
+    },
+    /// Bring a trashed task back as it was.
+    Restore {
+        id: String,
+    },
+    /// Purge what was trashed before `before_ms` (decided by the caller from
+    /// its clock, so every replay purges the same).
+    Purge {
+        before_ms: i64,
+    },
+    /// A task moving in from another project: a create that keeps its
+    /// records.
+    Adopt {
+        id: String,
+        fields: Fields,
+        records: Vec<Record>,
+    },
+    /// A task that moved to another project: a tombstone saying where.
+    MovedOut {
+        id: String,
+        to: moves::MovedTo,
+    },
 }
 
 impl Command {
@@ -260,6 +316,12 @@ impl Command {
         match self {
             Command::Mail { .. } => crate::mail::MAIL_RULES,
             Command::Collection { .. } => crate::collection::COLLECTION_RULES,
+            Command::Number {} => numbers::NUMBER_RULES,
+            Command::SetMany { .. } => many::SET_MANY_RULES,
+            Command::Adopt { .. } | Command::MovedOut { .. } => moves::MOVE_RULES,
+            Command::Trash { .. } | Command::Restore { .. } | Command::Purge { .. } => {
+                trash::TRASH_RULES
+            }
             Command::AsLead { command, .. } => command.rules(),
             _ => 2,
         }
@@ -453,7 +515,8 @@ impl Rules for HomeRules {
     /// 4: mail to an ended session is admitted for its core to hold, one
     ///    device's mail is limited on the line, and mail carries a deadline.
     /// 5: `Collection`, an op on a label, person, cycle and the like.
-    const VERSION: u32 = 5;
+    /// 6: a create is stamped with its task `number`; `Number` backfills.
+    const VERSION: u32 = 6;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {
@@ -572,6 +635,17 @@ impl Step<'_> {
                 &mut self.events,
             ),
             Command::Clear { .. } => applied(head(self.stamp)),
+            Command::Number {} => self.number(),
+            Command::SetMany { ids, fields } => self.set_many(ids, fields),
+            Command::Trash { id } => self.trash(id),
+            Command::Restore { id } => self.restore(id),
+            Command::Purge { before_ms } => self.purge(*before_ms),
+            Command::Adopt {
+                id,
+                fields,
+                records,
+            } => self.adopt(id, fields, records),
+            Command::MovedOut { id, to } => self.moved_out(id, to),
             Command::Collection { kind, id, op } => {
                 crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
             }
@@ -602,7 +676,7 @@ impl Step<'_> {
     fn create(&mut self, asked: &str, fields: &Fields) -> Ack {
         let mut id = asked.to_owned();
         let mut attempt = 0;
-        while self.board.tasks.contains_key(&id) {
+        while self.board.tasks.contains_key(&id) || self.board.trash.contains_key(&id) {
             id = mint(asked, &self.stamp.cid, attempt);
             attempt += 1;
         }
@@ -615,6 +689,7 @@ impl Step<'_> {
             .entry("created".into())
             .or_insert_with(|| now.clone());
         fields.entry("updated".into()).or_insert(now);
+        numbers::stamp(self.board, &mut fields);
         let task = Task {
             fields: fields
                 .iter()
@@ -628,8 +703,9 @@ impl Step<'_> {
             id: id.clone(),
             rev: self.stamp.seq,
             actor: self.stamp.actor.clone(),
-            fields,
+            fields: fields.clone(),
         });
+        self.follow(&id, &fields, &[]);
         Ack::Applied {
             seq: self.stamp.seq,
             renamed: (id != asked).then_some(id),
@@ -646,7 +722,8 @@ impl Step<'_> {
         };
         let mut fresh = Fields::new();
         let mut stale = BTreeMap::new();
-        for (name, value) in fields {
+        // A task's number is stamped once, at create; a set never moves it.
+        for (name, value) in fields.iter().filter(|(n, _)| *n != "number") {
             let held = task.fields.get(name);
             if let (Some(held), Some(seen)) = (held, base.get(name))
                 && held.rev > *seen
@@ -664,20 +741,9 @@ impl Step<'_> {
             }
             return Ack::Refused(Refusal::Stale { stale });
         }
-        fresh.insert("updated".into(), Value::from(iso(self.stamp.at_ms)));
-        let updates: Vec<(String, FieldState)> = fresh
-            .iter()
-            .map(|(k, v)| (k.clone(), self.field(v)))
-            .collect();
-        if let Some(task) = self.board.tasks.get_mut(id) {
-            task.fields.extend(updates);
-        }
-        self.events.push(HomeEvent::Changed {
-            id: id.to_owned(),
-            rev: self.stamp.seq,
-            actor: self.stamp.actor.clone(),
-            fields: fresh,
-        });
+        let related_before = relations::related_of(self.board, id);
+        self.touch(id, fresh.clone());
+        self.follow(id, &fresh, &related_before);
         Ack::Applied {
             seq: self.stamp.seq,
             renamed: None,
@@ -763,6 +829,26 @@ impl Step<'_> {
         self.board.claims.insert(task.to_owned(), claim.clone());
         self.events
             .push(HomeEvent::ClaimGranted { claim, overlaps });
+        applied(self.stamp.seq)
+    }
+
+    fn number(&mut self) -> Ack {
+        let given = numbers::backfill(self.board);
+        if given.is_empty() {
+            return applied(head(self.stamp));
+        }
+        for (id, number) in given {
+            let state = self.field(&Value::from(number));
+            if let Some(task) = self.board.tasks.get_mut(&id) {
+                task.fields.insert("number".into(), state);
+            }
+            self.events.push(HomeEvent::Changed {
+                id,
+                rev: self.stamp.seq,
+                actor: self.stamp.actor.clone(),
+                fields: Fields::from([("number".to_owned(), Value::from(number))]),
+            });
+        }
         applied(self.stamp.seq)
     }
 

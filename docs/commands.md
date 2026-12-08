@@ -8,6 +8,7 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
+  dispatch-core audit list              Every change in a project, newest first, filtered by actor and time.
   dispatch-core channel join            Join a channel, creating it if it is new.
   dispatch-core channel leave           Leave a channel.
   dispatch-core channel list            List channels and their members.
@@ -189,15 +190,23 @@ Commands:
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
   dispatch-core sync take               Make this core the one that syncs the project.
   dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task branch             The git branch name for a task: `<person>/dis-123-short-title`.
   dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
   dispatch-core task get                Show a task, with its records.
+  dispatch-core task history            A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
   dispatch-core task list               List tasks, open ones unless --all.
+  dispatch-core task move               Move a task, with its sub-issues, comments and records, to another project.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task number             Give every task without a number one, oldest first, so each has a key.
   dispatch-core task release            Release a claim. Only its holder can.
-  dispatch-core task remove             Remove a task. Its id is never reused.
+  dispatch-core task remove             Remove a task to the trash, where it can be restored for thirty days.
+  dispatch-core task restore            Bring a task back from the trash, as it was.
   dispatch-core task set                Change a task's fields.
+  dispatch-core task setMany            Set the same fields on many tasks, all or none.
+  dispatch-core task tidy               Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).
+  dispatch-core task trash              List the trash: removed tasks that can still be restored, newest first.
   dispatch-core team append             Add a signed entry to a hosted team's device list.
   dispatch-core team depart             Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
   dispatch-core team departures         Devices a server says have left a team, and what was decided.
@@ -254,6 +263,23 @@ Options for every command:
 Environment:
   DISPATCH_SESSION    Which core to use (default `default`).
   DISPATCH_CORE_HOME  Where sessions keep state (default ~/.local/share/dispatch/core).
+```
+
+## `dispatch-core audit list`
+
+```text
+Usage: dispatch-core audit list [--project <string>] [--actor <string>] [--since-ms <integer>] [--until-ms <integer>] [--limit <integer>]
+
+Every change in a project, newest first, filtered by actor and time.
+
+Inputs:
+  --project        optional. 
+  --actor          optional. Only changes by this actor (`human:wyat`, `session:…`).
+  --since-ms       optional. Only changes at or after this time, in ms since the epoch.
+  --until-ms       optional. Only changes before this time, in ms since the epoch.
+  --limit          optional. At most this many, newest first (default 200).
+
+Calls `audit.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core call`
@@ -3116,6 +3142,23 @@ Inputs:
 Calls `task.append`. Add --json for the raw result.
 ```
 
+## `dispatch-core task branch`
+
+```text
+Usage: dispatch-core task branch <id> [--project <string>] [--person <string>]
+
+The git branch name for a task: `<person>/dis-123-short-title`.
+
+The format is `branchFormat` in `.dispatch/config.yml`, with `{person}`, `{key}`, `{number}` and `{title}`.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+  --person         optional. Whose branch: a handle such as `wyat` or `human:wyat`. Defaults to the task's assignee; with neither, the branch has no person part.
+
+Calls `task.branch`. Add --json for the raw result.
+```
+
 ## `dispatch-core task claim`
 
 ```text
@@ -3188,9 +3231,23 @@ Show a task, with its records.
 
 Inputs:
   --project        optional. 
-  <id>             required. 
+  <id>             required. The task's id or key (`DIS-123`).
 
 Calls `task.get`. Add --json for the raw result.
+```
+
+## `dispatch-core task history`
+
+```text
+Usage: dispatch-core task history <id> [--project <string>]
+
+A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+
+Calls `task.history`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task list`
@@ -3215,6 +3272,23 @@ Inputs:
 Calls `task.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core task move`
+
+```text
+Usage: dispatch-core task move <id> <to> [--project <string>]
+
+Move a task, with its sub-issues, comments and records, to another project.
+
+Each gets a new key there; the old id and key still open it. Links to tasks that stay behind are dropped.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+  <to>             required. The project it moves to: its id, name or folder.
+
+Calls `task.move`. Add --json for the raw result.
+```
+
 ## `dispatch-core task next`
 
 ```text
@@ -3229,6 +3303,22 @@ Inputs:
   --limit          optional. At most this many (default 10).
 
 Calls `task.next`. Add --json for the raw result.
+```
+
+## `dispatch-core task number`
+
+```text
+Usage: dispatch-core task number [--project <string>] [--cid <string>]
+
+Give every task without a number one, oldest first, so each has a key.
+
+New tasks are numbered as they are created; this is for tasks made before keys.
+
+Inputs:
+  --project        optional. 
+  --cid            optional. 
+
+Calls `task.number`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task release`
@@ -3250,16 +3340,36 @@ Calls `task.release`. Add --json for the raw result.
 ## `dispatch-core task remove`
 
 ```text
-Usage: dispatch-core task remove <id> [--project <string>] [--cid <string>]
+Usage: dispatch-core task remove <id> [--project <string>] [--purge] [--cid <string>]
 
-Remove a task. Its id is never reused.
+Remove a task to the trash, where it can be restored for thirty days.
+
+With `--purge` it is removed for good. Its id is never reused.
 
 Inputs:
   --project        optional. 
-  <id>             required. 
+  <id>             required. The task's id or key (`DIS-123`).
+  --purge          optional. Remove it for good instead of moving it to the trash.
   --cid            optional. 
 
 Calls `task.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core task restore`
+
+```text
+Usage: dispatch-core task restore <id> [--project <string>] [--cid <string>]
+
+Bring a task back from the trash, as it was.
+
+The trash keeps a removed task for thirty days.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The trashed task's id or key (`DIS-123`).
+  --cid            optional. 
+
+Calls `task.restore`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task set`
@@ -3283,6 +3393,56 @@ Inputs:
   --cid            optional. 
 
 Calls `task.set`. Add --json for the raw result.
+```
+
+## `dispatch-core task setMany`
+
+```text
+Usage: dispatch-core task setMany [--project <string>] --ids <array> [--status <string>] [--title <string>] [--priority <string>] [--assignee <string>] [--fields <object>] [--cid <string>]
+
+Set the same fields on many tasks, all or none.
+
+One task that does not exist (or that a session does not hold) refuses the whole batch and changes nothing.
+
+Inputs:
+  --project        optional. 
+  --ids            required. The tasks, by id or key (`DIS-123`).
+  --status         optional. 
+  --title          optional. 
+  --priority       optional. 
+  --assignee       optional. 
+  --fields         optional. Any task fields, by name.
+  --cid            optional. 
+
+Calls `task.setMany`. Add --json for the raw result.
+```
+
+## `dispatch-core task tidy`
+
+```text
+Usage: dispatch-core task tidy [--project <string>]
+
+Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).
+
+The core does this once a day by itself.
+
+Inputs:
+  --project        optional. 
+
+Calls `task.tidy`. Add --json for the raw result.
+```
+
+## `dispatch-core task trash`
+
+```text
+Usage: dispatch-core task trash [--project <string>]
+
+List the trash: removed tasks that can still be restored, newest first.
+
+Inputs:
+  --project        optional. 
+
+Calls `task.trash`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team append`

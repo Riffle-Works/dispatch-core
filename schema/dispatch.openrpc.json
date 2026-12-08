@@ -6,6 +6,168 @@
   },
   "methods": [
     {
+      "name": "audit.list",
+      "summary": "Every change in a project, newest first, filtered by actor and time.",
+      "description": "Every change in a project, newest first, filtered by actor and time.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "actor",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only changes by this actor (`human:wyat`, `session:…`)."
+          }
+        },
+        {
+          "name": "sinceMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only changes at or after this time, in ms since the epoch."
+          }
+        },
+        {
+          "name": "untilMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only changes before this time, in ms since the epoch."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many, newest first (default 200)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "changes": {
+              "type": "array",
+              "items": {
+                "description": "One change to one task.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "description": "The board seq it happened at.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "actor": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "what": {
+                    "description": "`created`, `set`, `record`, `removed` or `restored`.",
+                    "type": "string"
+                  },
+                  "field": {
+                    "description": "The field set, for `set`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "old": {
+                    "description": "What the field held before (`set`)."
+                  },
+                  "new": {
+                    "description": "What it holds after (`set`), or every field (`created`, `restored`)."
+                  },
+                  "record": {
+                    "description": "The record appended (`record`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "seq",
+                  "atMs",
+                  "actor",
+                  "task",
+                  "what"
+                ]
+              },
+              "description": "Changes across the project, newest first."
+            },
+            "partial": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "changes",
+            "partial"
+          ],
+          "title": "Audit"
+        }
+      }
+    },
+    {
       "name": "channel.join",
       "summary": "Join a channel, creating it if it is new.",
       "description": "Join a channel, creating it if it is new.",
@@ -2891,6 +3053,13 @@
             "id": {
               "type": "string"
             },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
             "fields": {
               "type": "object",
               "additionalProperties": true,
@@ -2941,6 +3110,36 @@
             "pending": {
               "type": "boolean",
               "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
             }
           },
           "required": [
@@ -4745,6 +4944,13 @@
                   "id": {
                     "type": "string"
                   },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "fields": {
                     "description": "Every field's value, by name.",
                     "type": "object",
@@ -4795,6 +5001,36 @@
                   "pending": {
                     "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
                   }
                 },
                 "required": [
@@ -24540,6 +24776,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -24684,6 +24938,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -24828,6 +25100,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -24972,6 +25262,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -36244,6 +36552,65 @@
       }
     },
     {
+      "name": "task.branch",
+      "summary": "The git branch name for a task: `<person>/dis-123-short-title`.",
+      "description": "The git branch name for a task: `<person>/dis-123-short-title`.\n\nThe format is `branchFormat` in `.dispatch/config.yml`, with `{person}`, `{key}`, `{number}` and `{title}`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "person",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose branch: a handle such as `wyat` or `human:wyat`. Defaults to\nthe task's assignee; with neither, the branch has no person part."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string",
+              "description": "The git branch name, from `branchFormat` in the project's config\n(default `{person}/{key}-{title}`)."
+            }
+          },
+          "required": [
+            "id",
+            "key",
+            "branch"
+          ],
+          "title": "TaskBranch"
+        }
+      }
+    },
+    {
       "name": "task.claim",
       "summary": "Claim a task for a holder, declaring the paths it expects to change.",
       "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
@@ -36617,6 +36984,13 @@
                 "id": {
                   "type": "string"
                 },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
                 "fields": {
                   "type": "object",
                   "additionalProperties": true,
@@ -36667,6 +37041,36 @@
                 "pending": {
                   "type": "boolean",
                   "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
                 }
               },
               "required": [
@@ -36713,7 +37117,8 @@
           "name": "id",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
           }
         }
       ],
@@ -36727,6 +37132,13 @@
             },
             "id": {
               "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
             },
             "fields": {
               "type": "object",
@@ -36778,6 +37190,36 @@
             "pending": {
               "type": "boolean",
               "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
             }
           },
           "required": [
@@ -36793,6 +37235,155 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.history",
+      "summary": "A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.",
+      "description": "A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "description": "One change to one task.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "description": "The board seq it happened at.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "actor": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "what": {
+                    "description": "`created`, `set`, `record`, `removed` or `restored`.",
+                    "type": "string"
+                  },
+                  "field": {
+                    "description": "The field set, for `set`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "old": {
+                    "description": "What the field held before (`set`)."
+                  },
+                  "new": {
+                    "description": "What it holds after (`set`), or every field (`created`, `restored`)."
+                  },
+                  "record": {
+                    "description": "The record appended (`record`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "seq",
+                  "atMs",
+                  "actor",
+                  "task",
+                  "what"
+                ]
+              },
+              "description": "Every change to the task, oldest first."
+            },
+            "timeInStatus": {
+              "type": "array",
+              "items": {
+                "description": "How long a task spent in one status, summed over every stay.",
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "ms": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "status",
+                  "ms"
+                ]
+              },
+              "description": "How long it spent in each status, up to now."
+            },
+            "partial": {
+              "type": "boolean",
+              "description": "True when the log no longer holds the project's first commands (it\nwas restored from a snapshot), so older changes are missing."
+            }
+          },
+          "required": [
+            "id",
+            "changes",
+            "timeInStatus",
+            "partial"
+          ],
+          "title": "History"
+        }
+      }
     },
     {
       "name": "task.list",
@@ -36895,6 +37486,13 @@
                   "id": {
                     "type": "string"
                   },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "fields": {
                     "description": "Every field's value, by name.",
                     "type": "object",
@@ -36945,6 +37543,36 @@
                   "pending": {
                     "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
                   }
                 },
                 "required": [
@@ -36965,6 +37593,166 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.move",
+      "summary": "Move a task, with its sub-issues, comments and records, to another project.",
+      "description": "Move a task, with its sub-issues, comments and records, to another project.\n\nEach gets a new key there; the old id and key still open it. Links to tasks that stay behind are dropped.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project it moves to: its id, name or folder."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records",
+                "pending"
+              ],
+              "description": "The task as it now stands in the other project."
+            },
+            "ids": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Every task that moved (the task and its sub-issues): old id to new."
+            }
+          },
+          "required": [
+            "task",
+            "ids"
+          ],
+          "title": "Moved"
+        }
+      }
     },
     {
       "name": "task.next",
@@ -37070,6 +37858,50 @@
       "x-phone": true
     },
     {
+      "name": "task.number",
+      "summary": "Give every task without a number one, oldest first, so each has a key.",
+      "description": "Give every task without a number one, oldest first, so each has a key.\n\nNew tasks are numbered as they are created; this is for tasks made before keys.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "numbered": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks were given a number."
+            }
+          },
+          "required": [
+            "numbered"
+          ],
+          "title": "Numbered"
+        }
+      }
+    },
+    {
       "name": "task.release",
       "summary": "Release a claim. Only its holder can.",
       "description": "Release a claim. Only its holder can.",
@@ -37130,8 +37962,8 @@
     },
     {
       "name": "task.remove",
-      "summary": "Remove a task. Its id is never reused.",
-      "description": "Remove a task. Its id is never reused.",
+      "summary": "Remove a task to the trash, where it can be restored for thirty days.",
+      "description": "Remove a task to the trash, where it can be restored for thirty days.\n\nWith `--purge` it is removed for good. Its id is never reused.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -37146,7 +37978,17 @@
           "name": "id",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "purge",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Remove it for good instead of moving it to the trash.",
+            "default": false
           }
         },
         {
@@ -37173,6 +38015,152 @@
             "id"
           ],
           "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "task.restore",
+      "summary": "Bring a task back from the trash, as it was.",
+      "description": "Bring a task back from the trash, as it was.\n\nThe trash keeps a removed task for thirty days.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The trashed task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
         }
       }
     },
@@ -37290,6 +38278,13 @@
                 "id": {
                   "type": "string"
                 },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
                 "fields": {
                   "type": "object",
                   "additionalProperties": true,
@@ -37340,6 +38335,36 @@
                 "pending": {
                   "type": "boolean",
                   "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
                 }
               },
               "required": [
@@ -37382,6 +38407,338 @@
             "stale"
           ],
           "title": "SetResult"
+        }
+      }
+    },
+    {
+      "name": "task.setMany",
+      "summary": "Set the same fields on many tasks, all or none.",
+      "description": "Set the same fields on many tasks, all or none.\n\nOne task that does not exist (or that a session does not hold) refuses the whole batch and changes nothing.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tasks, by id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Any task fields, by name."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "Each task as it now stands, in the order asked."
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "SetMany"
+        }
+      }
+    },
+    {
+      "name": "task.tidy",
+      "summary": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).",
+      "description": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).\n\nThe core does this once a day by itself.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "purged": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Trashed tasks purged (trashed more than thirty days ago)."
+            },
+            "archived": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Closed tasks archived (`autoArchiveDays`)."
+            },
+            "closed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tasks not started closed as stale (`autoCloseStaleDays`)."
+            }
+          },
+          "required": [
+            "purged",
+            "archived",
+            "closed"
+          ],
+          "title": "Tidied"
+        }
+      }
+    },
+    {
+      "name": "task.trash",
+      "summary": "List the trash: removed tasks that can still be restored, newest first.",
+      "description": "List the trash: removed tasks that can still be restored, newest first.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A trashed task as a list shows it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "trashedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "trashedBy": {
+                    "type": "string"
+                  },
+                  "purgeAtMs": {
+                    "description": "When it is purged and can no longer be restored.",
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "trashedAtMs",
+                  "trashedBy",
+                  "purgeAtMs"
+                ]
+              },
+              "description": "Trashed tasks, newest first."
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "TrashList"
         }
       }
     },

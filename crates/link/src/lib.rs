@@ -42,7 +42,11 @@ pub fn task_of(command: &Command) -> &str {
         Command::Create { id, .. }
         | Command::Set { id, .. }
         | Command::Append { id, .. }
-        | Command::Remove { id } => id,
+        | Command::Remove { id }
+        | Command::Trash { id }
+        | Command::Restore { id }
+        | Command::Adopt { id, .. }
+        | Command::MovedOut { id, .. } => id,
         Command::Claim { task, .. } | Command::Release { task, .. } => task,
         Command::MoveHome { .. }
         | Command::Doc { .. }
@@ -52,7 +56,10 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Session { .. }
         | Command::Mail { .. }
         | Command::Clear { .. }
-        | Command::Collection { .. } => "",
+        | Command::Collection { .. }
+        | Command::Number {}
+        | Command::SetMany { .. }
+        | Command::Purge { .. } => "",
         Command::AsLead { command, .. } => task_of(command),
     }
 }

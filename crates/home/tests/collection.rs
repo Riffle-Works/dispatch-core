@@ -205,7 +205,7 @@ fn a_collection_command_needs_the_rules_that_read_it() {
         op: json!({ "op": "remove" }),
     };
     assert_eq!(command.rules(), COLLECTION_RULES);
-    assert_eq!(<HomeRules as sequence::Rules>::VERSION, COLLECTION_RULES);
+    const { assert!(<HomeRules as sequence::Rules>::VERSION >= COLLECTION_RULES) };
     let lead = Command::AsLead {
         core: "m-a".into(),
         command: Box::new(command),

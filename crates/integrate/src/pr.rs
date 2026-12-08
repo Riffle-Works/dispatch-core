@@ -31,6 +31,16 @@ pub struct PullRequest {
     /// Once merged: the commit GitHub made (or moved the base to).
     #[serde(default)]
     pub merge_sha: Option<String>,
+    /// A draft, not yet ready for review.
+    #[serde(default)]
+    pub draft: bool,
+    /// Who is asked to review it (people and teams).
+    #[serde(default)]
+    pub reviewers: Vec<String>,
+    /// The author's standing in the repository, as GitHub says it
+    /// (`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).
+    #[serde(default)]
+    pub association: String,
 }
 
 impl PullRequest {
@@ -51,6 +61,22 @@ impl PullRequest {
                 .as_str()
                 .filter(|_| !v["merged_at"].is_null())
                 .map(str::to_owned),
+            draft: v["draft"].as_bool().unwrap_or(false),
+            association: text(&v["author_association"]),
+            reviewers: v["requested_reviewers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|r| r["login"].as_str())
+                .chain(
+                    v["requested_teams"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|t| t["slug"].as_str()),
+                )
+                .map(str::to_owned)
+                .collect(),
         }
     }
 }
@@ -226,6 +252,9 @@ mod tests {
             base: "main".into(),
             head_sha: String::new(),
             merge_sha: None,
+            draft: false,
+            reviewers: Vec::new(),
+            association: String::new(),
         }
     }
 

@@ -44,6 +44,16 @@ impl BoardLocal<'_> {
             other => Ok(other),
         }
     }
+
+    /// Append a record of `kind` to a task.
+    pub fn append(&self, id: &str, kind: &str, entry: Value) -> Result<(), String> {
+        self.submit(&Command::Append {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            entry,
+        })
+        .map(|_| ())
+    }
 }
 
 /// A comment record as the sync sees it.

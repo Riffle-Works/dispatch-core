@@ -248,3 +248,5 @@ fn a_review_task_retires_only_when_its_pull_request_is_confirmed_closed() {
     super::run::review_pulls(&closed, &mut local, &model, 0, &mut s);
     assert_eq!(status(), "landed");
 }
+
+mod links;

@@ -8,10 +8,21 @@
 
 pub(crate) mod board;
 mod caller;
+mod estimate;
 mod handlers;
+mod history;
+pub(crate) mod keys;
 mod links;
+mod many;
+mod moves;
+mod relations;
 mod render;
+#[cfg(test)]
+mod tests;
+mod trash;
 pub(crate) mod types;
+
+pub use trash::run_daily;
 
 use std::sync::Arc;
 
@@ -63,6 +74,11 @@ pub fn register(
     register_reads(table, &board);
     register_edits(table, &board);
     register_claims(table, &board);
+    keys::register(table, &board);
+    many::register(table, &board);
+    trash::register(table, &board);
+    history::register(table, &board);
+    moves::register(table, &board);
     board
 }
 
@@ -88,13 +104,17 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
             move |ctx, p: ListParams| {
                 let project = Board::project_to_read(ctx, &p.project)?;
                 let model = status_model(std::path::Path::new(&project.path))?;
+                let key = keys::project_key(&project)?;
                 let tasks = ctx.kernel.read(|conn| {
                     b.read(conn, &project, |state, pending| {
                         Ok(state
                             .tasks
                             .iter()
                             .filter(|(_, t)| !t.removed)
-                            .map(|(id, t)| view(&project.id, id, t, false, pending.contains(id)))
+                            .map(|(id, t)| {
+                                view(&project.id, &key, id, t, false, pending.contains(id))
+                                    .related(state, &model)
+                            })
                             .filter(|t| matches(t, &p, &model))
                             .collect())
                     })
@@ -186,8 +206,10 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
             "task.append",
             "Append a record to a task: a comment, finding, ledger entry or evidence.",
             move |ctx, p: AppendParams| {
-                b.check_holds(ctx, &Board::project(ctx, &p.project)?, &p.id)?;
-                append(&b, ctx, &p.project, &p.id, &p.kind, p.entry, p.cid)
+                let project = Board::project(ctx, &p.project)?;
+                let id = b.resolve(ctx, &project, &p.id)?;
+                b.check_holds(ctx, &project, &id)?;
+                append(&b, ctx, &p.project, &id, &p.kind, p.entry, p.cid)
             },
         ),
     );
@@ -196,16 +218,18 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
         table,
         method(
             "task.remove",
-            "Remove a task. Its id is never reused.",
+            "Remove a task to the trash, where it can be restored for thirty days.\n\nWith \
+             `--purge` it is removed for good. Its id is never reused.",
             move |ctx, p: RemoveParams| {
                 let project = Board::project(ctx, &p.project)?;
-                applied(b.submit(
-                    ctx,
-                    &project,
-                    &cid_or_new(p.cid),
-                    &Command::Remove { id: p.id.clone() },
-                )?)?;
-                Ok(Removed { id: p.id })
+                let id = b.resolve(ctx, &project, &p.id)?;
+                let command = if p.purge {
+                    Command::Remove { id: id.clone() }
+                } else {
+                    Command::Trash { id: id.clone() }
+                };
+                applied(b.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
+                Ok(Removed { id })
             },
         )
         .positional(&["id"])
@@ -254,8 +278,9 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
             move |ctx, p: ClaimParams| {
                 let project = Board::project(ctx, &p.project)?;
                 b.check_holder(ctx, &p.holder)?;
+                let id = b.resolve(ctx, &project, &p.id)?;
                 let command = Command::Claim {
-                    task: p.id.clone(),
+                    task: id.clone(),
                     holder: p.holder,
                     writes: p.writes.unwrap_or_default(),
                 };
@@ -264,7 +289,7 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
                     b.read(conn, &project, |state, _| {
                         let claim = state
                             .claims
-                            .get(&p.id)
+                            .get(&id)
                             .cloned()
                             .ok_or_else(|| RpcError::internal("the claim was not kept"))?;
                         let overlaps = state.overlaps(&claim.task, &claim.writes);
@@ -285,13 +310,14 @@ fn register_claims(table: &mut MethodTable, board: &Board) {
             move |ctx, p: ReleaseParams| {
                 let project = Board::project(ctx, &p.project)?;
                 b.check_holder(ctx, &p.holder)?;
+                let id = b.resolve(ctx, &project, &p.id)?;
                 let command = Command::Release {
-                    task: p.id.clone(),
+                    task: id.clone(),
                     holder: p.holder.clone(),
                 };
                 applied(b.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
                 Ok(Released {
-                    id: p.id,
+                    id,
                     holder: p.holder,
                 })
             },
@@ -363,13 +389,20 @@ fn register_events(table: &mut MethodTable, board: &Board) {
     table.add_snapshot(snapshot("tasks", move |conn| {
         let mut tasks: Vec<TaskView> = Vec::new();
         for project in project::all(conn)? {
+            // A broken config must not hide the board: such a project's
+            // tasks show without keys.
+            let key = keys::project_key(&project).unwrap_or_default();
+            let model = status_model(std::path::Path::new(&project.path)).unwrap_or_default();
             b.read(conn, &project, |state, pending| {
                 tasks.extend(
                     state
                         .tasks
                         .iter()
                         .filter(|(_, t)| !t.removed)
-                        .map(|(id, t)| view(&project.id, id, t, true, pending.contains(id))),
+                        .map(|(id, t)| {
+                            view(&project.id, &key, id, t, true, pending.contains(id))
+                                .related(state, &model)
+                        }),
                 );
                 Ok(())
             })?;
