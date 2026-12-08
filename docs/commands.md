@@ -238,6 +238,9 @@ Commands:
   dispatch-core session list              List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
   dispatch-core session purpose           Say what a session is for.
   dispatch-core session whoami            Show the calling session.
+  dispatch-core slack connect             Turn messages in Slack channels into triage tasks in a project.
+  dispatch-core slack disconnect          Stop the Slack gateway and forget its token.
+  dispatch-core slack status              Whether the Slack gateway is set up, and how its connection stands.
   dispatch-core sync release              Stop this core syncing the project.
   dispatch-core sync role                 Which core syncs this project with Linear or GitHub.
   dispatch-core sync take                 Make this core the one that syncs the project.
@@ -305,6 +308,10 @@ Commands:
   dispatch-core terminal resize           Tell a terminal you attached to your new size.
   dispatch-core terminal run              Start a program in a new terminal that outlives the core.
   dispatch-core terminal send             Type text into a running terminal.
+  dispatch-core token auth                Act with a personal API token from now on, on this connection.
+  dispatch-core token create              Make a personal API token for a script or another tool.
+  dispatch-core token list                List personal API tokens: never their secrets.
+  dispatch-core token revoke              Revoke a personal API token. Connections using it are refused from their next call.
   dispatch-core update delete             Delete your update.
   dispatch-core update edit               Change your update's health or text.
   dispatch-core update late               Projects and initiatives whose scheduled update is overdue, with who should post it.
@@ -316,6 +323,10 @@ Commands:
   dispatch-core view remove               Remove a view.
   dispatch-core view run                  Run a saved view: its tasks, groups and counts, as `task.query` answers.
   dispatch-core view set                  Change a view's name, query or display.
+  dispatch-core webhook add               Post a project's events to a URL as they happen, signed.
+  dispatch-core webhook deliveries        A webhook's latest deliveries: what was sent, how it went, when it is tried next.
+  dispatch-core webhook list              List a project's webhooks: never their secrets.
+  dispatch-core webhook remove            Remove a webhook and its queued deliveries.
 
 Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
@@ -3925,6 +3936,43 @@ Show the calling session.
 Calls `session.whoami`. Add --json for the raw result.
 ```
 
+## `dispatch-core slack connect`
+
+```text
+Usage: dispatch-core slack connect [--project <string>] --app-token <string> --channels <array>
+
+Turn messages in Slack channels into triage tasks in a project.
+
+Use a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.
+
+Inputs:
+  --project        optional. 
+  --app-token      required. The Slack app's app-level token (`xapp-…`), with `connections:write`.
+  --channels       required. The channel ids (`C…`) whose messages become triage tasks.
+
+Calls `slack.connect`. Add --json for the raw result.
+```
+
+## `dispatch-core slack disconnect`
+
+```text
+Usage: dispatch-core slack disconnect
+
+Stop the Slack gateway and forget its token.
+
+Calls `slack.disconnect`. Add --json for the raw result.
+```
+
+## `dispatch-core slack status`
+
+```text
+Usage: dispatch-core slack status
+
+Whether the Slack gateway is set up, and how its connection stands.
+
+Calls `slack.status`. Add --json for the raw result.
+```
+
 ## `dispatch-core sync release`
 
 ```text
@@ -5005,6 +5053,59 @@ Inputs:
 Calls `terminal.send`. Add --json for the raw result.
 ```
 
+## `dispatch-core token auth`
+
+```text
+Usage: dispatch-core token auth --token <string>
+
+Act with a personal API token from now on, on this connection.
+
+Inputs:
+  --token          required. A personal API token from `token.create`.
+
+Calls `token.auth`. Add --json for the raw result.
+```
+
+## `dispatch-core token create`
+
+```text
+Usage: dispatch-core token create <name> <scope> [--expires-days <integer>]
+
+Make a personal API token for a script or another tool.
+
+A `read` token reads tasks, docs and projects; a `write` token also changes tasks and docs. Neither reaches past the board. The token is shown once.
+
+Inputs:
+  <name>           required. What it is for, to tell it apart in `token.list`.
+  <scope>          required. `read` (only methods that read) or `write`.
+  --expires-days   optional. Days until it stops working; it lasts until revoked when left out.
+
+Calls `token.create`. Add --json for the raw result.
+```
+
+## `dispatch-core token list`
+
+```text
+Usage: dispatch-core token list
+
+List personal API tokens: never their secrets.
+
+Calls `token.list`. Add --json for the raw result.
+```
+
+## `dispatch-core token revoke`
+
+```text
+Usage: dispatch-core token revoke <id>
+
+Revoke a personal API token. Connections using it are refused from their next call.
+
+Inputs:
+  <id>             required. 
+
+Calls `token.revoke`. Add --json for the raw result.
+```
+
 ## `dispatch-core update`
 
 ```text
@@ -5188,4 +5289,60 @@ Inputs:
   --description    optional. 
 
 Calls `view.set`. Add --json for the raw result.
+```
+
+## `dispatch-core webhook add`
+
+```text
+Usage: dispatch-core webhook add <url> [--project <string>] [--events <array>]
+
+Post a project's events to a URL as they happen, signed.
+
+Each delivery carries `X-Dispatch-Signature: sha256=<hmac>` of `<X-Dispatch-Timestamp>.<body>` under the secret, shown once. A failed delivery is tried again with backoff, up to 8 times.
+
+Inputs:
+  --project        optional. 
+  <url>            required. An http or https URL to post each event to.
+  --events         optional. Events to send: names (`task.changed`), families (`task.*`) or `*`. `task.*` when left out.
+
+Calls `webhook.add`. Add --json for the raw result.
+```
+
+## `dispatch-core webhook deliveries`
+
+```text
+Usage: dispatch-core webhook deliveries <id>
+
+A webhook's latest deliveries: what was sent, how it went, when it is tried next.
+
+Inputs:
+  <id>             required. 
+
+Calls `webhook.deliveries`. Add --json for the raw result.
+```
+
+## `dispatch-core webhook list`
+
+```text
+Usage: dispatch-core webhook list [--project <string>]
+
+List a project's webhooks: never their secrets.
+
+Inputs:
+  --project        optional. 
+
+Calls `webhook.list`. Add --json for the raw result.
+```
+
+## `dispatch-core webhook remove`
+
+```text
+Usage: dispatch-core webhook remove <id>
+
+Remove a webhook and its queued deliveries.
+
+Inputs:
+  <id>             required. 
+
+Calls `webhook.remove`. Add --json for the raw result.
 ```
