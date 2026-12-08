@@ -1,0 +1,268 @@
+//! The cutover against an in-process core and a recorded team
+//! (`integrate/src/linear/fixtures/team.json`). No test reaches Linear.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use integrate::linear::export::Export;
+use integrate::linear::plan;
+use kernel::Kernel;
+use kernel::events::EventConfig;
+use kernel::methods::{Caller, Ctx, Transport};
+use serde_json::{Value, json};
+
+use integrate::tracker::Provider;
+
+use super::super::run::Remote;
+use super::{apply, have};
+use crate::homes::Homes;
+use crate::methods::task::board::Board;
+
+struct Core {
+    kernel: Kernel,
+    homes: Arc<Homes>,
+    _dir: tempfile::TempDir,
+    folder: tempfile::TempDir,
+    keys: tempfile::TempDir,
+}
+
+impl Core {
+    fn new() -> Core {
+        let dir = tempfile::tempdir().unwrap();
+        let homes = Arc::new(Homes::new(dir.path().join("projects")));
+        let info = kernel::CoreInfo {
+            name: "test".into(),
+            version: "0".into(),
+            session: "test".into(),
+        };
+        let kernel = Kernel::in_memory(
+            info,
+            crate::methods::table_with(homes.clone()),
+            EventConfig::default(),
+        )
+        .unwrap();
+        let core = Core {
+            kernel,
+            homes,
+            _dir: dir,
+            folder: tempfile::tempdir().unwrap(),
+            keys: tempfile::tempdir().unwrap(),
+        };
+        core.call(
+            "project.add",
+            json!({ "path": core.folder.path(), "name": "dis" }),
+        );
+        core
+    }
+
+    fn call(&self, method: &str, params: Value) -> Value {
+        self.kernel
+            .call(Caller::new(Transport::InProcess), method, params)
+            .unwrap_or_else(|e| panic!("{method}: {}", e.message))
+    }
+
+    fn ctx(&self) -> Ctx<'_> {
+        Ctx {
+            caller: Caller::new(Transport::InProcess),
+            kernel: &self.kernel,
+            stream: None,
+        }
+    }
+
+    fn board(&self) -> Board {
+        Board {
+            homes: self.homes.clone(),
+            links: crate::links::Links::new(self.keys.path()),
+            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
+        }
+    }
+
+    /// Plan the team against the board as it is now.
+    fn plan(&self, elsewhere: &[&str]) -> plan::Plan {
+        let (ctx, board) = (self.ctx(), self.board());
+        let project = Board::project(&ctx, "dis").unwrap();
+        let elsewhere: BTreeSet<String> = elsewhere.iter().map(|s| (*s).to_owned()).collect();
+        plan::plan(&team(), &have(&board, &ctx, &project, elsewhere).unwrap())
+    }
+
+    fn apply(&self, planned: &plan::Plan) -> super::Applied {
+        let (ctx, board) = (self.ctx(), self.board());
+        let project = Board::project(&ctx, "dis").unwrap();
+        apply(&board, &ctx, &project, planned)
+    }
+
+    fn tasks(&self) -> Vec<Value> {
+        let list = self.call("task.list", json!({ "project": "dis", "all": true }));
+        list["tasks"].as_array().unwrap().clone()
+    }
+
+    fn task(&self, id: &str) -> Value {
+        self.call("task.get", json!({ "project": "dis", "id": id }))
+    }
+}
+
+fn team() -> Export {
+    super::team::recorded()
+}
+
+#[test]
+fn a_team_comes_over_once_and_applying_it_again_changes_nothing() {
+    let core = Core::new();
+    let first = core.plan(&["linear:i-50"]);
+    let done = core.apply(&first);
+    assert_eq!(done.errors, Vec::<String>::new());
+    assert_eq!(done.done, first.steps.len());
+
+    // Linear's numbers are the keys; the counter starts past the highest.
+    let login = core.task("lin-i-12");
+    assert_eq!(login["fields"]["number"], 12, "{login}");
+    assert_eq!(login["fields"]["external"], "linear:i-12");
+    assert_eq!(login["fields"]["assignee"], "ada");
+    assert_eq!(login["fields"]["blockedBy"], json!([]));
+    assert_eq!(core.task("lin-i-40")["fields"]["parent"], "lin-i-12");
+    assert_eq!(
+        core.task("lin-i-40")["fields"]["blockedBy"],
+        json!(["lin-i-12"])
+    );
+    let next = core.call("task.create", json!({ "project": "dis", "title": "after" }));
+    assert_eq!(next["task"]["fields"]["number"], 42, "{next}");
+    let before: Vec<Value> = core.tasks();
+    assert!(
+        before
+            .iter()
+            .all(|t| t["fields"]["external"] != "linear:i-50"),
+        "another project links it"
+    );
+
+    // A fresh plan finds nothing; the first plan, applied again, adds nothing.
+    let again = core.plan(&["linear:i-50"]);
+    assert_eq!(again.steps, [], "{:#?}", again.steps);
+    let twice = core.apply(&first);
+    let after = core.tasks();
+    assert_eq!(before.len(), after.len(), "{twice:?}");
+    let records = |t: &Value| core.task(t["id"].as_str().unwrap())["records"].clone();
+    for (b, a) in before.iter().zip(&after) {
+        assert_eq!(records(b), records(a), "{}", b["id"]);
+    }
+    assert_eq!(core.plan(&["linear:i-50"]).steps, []);
+}
+
+#[test]
+fn a_linear_link_or_key_opens_the_task() {
+    let core = Core::new();
+    core.apply(&core.plan(&[]));
+    let opened = core.call(
+        "linear.open",
+        json!({ "url": "https://linear.app/acme/issue/DIS-40/write-the-fix" }),
+    );
+    assert_eq!(opened["task"], "lin-i-40", "{opened}");
+    assert_eq!(opened["key"], "DIS-40");
+    let by_key = core.call("linear.open", json!({ "url": "dis-12" }));
+    assert_eq!(by_key["task"], "lin-i-12");
+    assert_eq!(
+        core.call("linear.open", json!({ "url": "DIS-999" })),
+        Value::Null
+    );
+}
+
+#[test]
+fn a_cutover_imports_everything_then_stops_syncing() {
+    let core = Core::new();
+    core.call("sync.take", json!({ "project": "dis" }));
+    core.call(
+        "integrate.connect",
+        json!({
+            "project": "dis", "provider": "linear", "token": "test-token",
+            "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a",
+        }),
+    );
+    let (ctx, board) = (core.ctx(), core.board());
+    let project = Board::project(&ctx, "dis").unwrap();
+    let linked = || {
+        core.kernel
+            .read(|c| super::store::one(c, &project.id, Provider::Linear))
+            .unwrap()
+    };
+    let team = super::team::Team::new();
+    let remote = Remote {
+        tracker: &team,
+        workspace: Some(&team),
+        person: None,
+    };
+
+    let dry = super::cutover(
+        &board,
+        &ctx,
+        &project,
+        &mut linked().unwrap(),
+        remote,
+        &team,
+        true,
+    )
+    .unwrap();
+    assert_eq!(dry.counts["issues"].planned, 4, "{dry:?}");
+    assert!(core.tasks().is_empty(), "a dry run changes nothing");
+
+    let first = super::import(
+        &board,
+        &ctx,
+        &project,
+        &mut linked().unwrap(),
+        remote,
+        &team,
+    )
+    .unwrap();
+    assert_eq!(first.applied.errors, Vec::<String>::new());
+    assert_eq!((first.remaining, first.counts["issues"].planned), (0, 4));
+    let count = core.tasks().len();
+    let mut l = linked().unwrap();
+    assert_eq!(
+        l.settings.mapping.people["ada"], "u-ada",
+        "assignees map both ways"
+    );
+
+    let done = super::cutover(&board, &ctx, &project, &mut l, remote, &team, false).unwrap();
+    assert!(done.frozen, "{done:?}");
+    let imported = done.imported.unwrap();
+    assert_eq!(imported.applied.done, 0, "the second import makes nothing");
+    assert_eq!(core.tasks().len(), count);
+    assert!(linked().is_none(), "the connection is gone");
+    assert_eq!(
+        core.call("linear.open", json!({ "url": "DIS-12" }))["task"],
+        "lin-i-12",
+        "the Linear key still opens it"
+    );
+}
+
+#[test]
+fn a_csv_comes_over_once_with_its_keys() {
+    let core = Core::new();
+    let file = core.folder.path().join("jira.csv");
+    std::fs::write(
+        &file,
+        "Issue key,Summary,Status,Priority,Assignee,Labels,Parent\n\
+         DIS-5,Crash on start,In Progress,Highest,ada@example.com,api,\n\
+         DIS-6,Find the cause,To Do,,Ada,,DIS-5\n",
+    )
+    .unwrap();
+    let params = json!({ "project": "dis", "file": file });
+    let dry = core.call(
+        "import.csv",
+        json!({ "dryRun": true, "project": "dis", "file": file }),
+    );
+    assert_eq!(dry["counts"]["issues"]["planned"], 2, "{dry}");
+    assert!(core.tasks().is_empty(), "a dry run changes nothing");
+
+    let first = core.call("import.csv", params.clone());
+    assert_eq!(first["applied"]["errors"], json!([]), "{first}");
+    assert_eq!(first["remaining"], 0);
+    let crash = core.task("csv-dis-5");
+    assert_eq!(crash["key"], "DIS-5", "{crash}");
+    assert_eq!(crash["fields"]["external"], "csv:DIS-5");
+    assert_eq!(crash["fields"]["priority"], "urgent");
+    assert_eq!(core.task("csv-dis-6")["fields"]["parent"], "csv-dis-5");
+
+    let again = core.call("import.csv", params);
+    assert_eq!(again["applied"]["done"], 0, "{again}");
+    assert_eq!(core.tasks().len(), 2);
+}

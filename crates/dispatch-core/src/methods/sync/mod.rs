@@ -16,6 +16,7 @@
 mod browser;
 mod callback;
 mod connect;
+mod cutover;
 mod extras;
 mod forge;
 mod github_links;
@@ -52,5 +53,6 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     sign_in::register(table, &board);
     signed::register(table, &board);
     extras::register(table, &board);
+    cutover::register(table, &board);
     tools::register(table, &board);
 }

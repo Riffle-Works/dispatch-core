@@ -140,4 +140,13 @@ pub trait Workspace: Tracker {
 
     /// The team's workflow state names.
     fn state_names(&self) -> Result<Vec<String>>;
+
+    /// Everything a cutover import brings: people, labels, states, cycles,
+    /// initiatives and every issue with its relations and comments.
+    fn export(&self) -> Result<crate::linear::export::Export> {
+        Err(crate::tracker::TrackerError::new(
+            crate::tracker::ErrorKind::Api,
+            "this workspace cannot be exported",
+        ))
+    }
 }

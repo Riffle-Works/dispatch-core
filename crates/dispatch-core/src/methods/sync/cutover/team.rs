@@ -1,0 +1,93 @@
+//! A recorded Linear team for tests: the in-memory tracker for the pass,
+//! and `fixtures/team.json` for the export. Nothing reaches Linear.
+
+use integrate::fake::FakeTracker;
+use integrate::linear::export::Export;
+use integrate::merge::Values;
+use integrate::tracker::{Comment, Issue, Provider, Result, Tracker};
+use integrate::workspace::{
+    Container, ContainerKind, Counts, DocTarget, Document, Viewer, Workspace,
+};
+
+pub fn recorded() -> Export {
+    serde_json::from_str(include_str!(
+        "../../../../../integrate/src/linear/fixtures/team.json"
+    ))
+    .unwrap()
+}
+
+/// The fake for every call, but `export` answers the recorded team.
+pub struct Team(pub FakeTracker);
+
+impl Team {
+    pub fn new() -> Team {
+        Team(FakeTracker::new(Provider::Linear, kernel::now_ms()))
+    }
+}
+
+impl Tracker for Team {
+    fn provider(&self) -> Provider {
+        self.0.provider()
+    }
+    fn changed_since(&self, since: Option<&str>) -> Result<Vec<Issue>> {
+        self.0.changed_since(since)
+    }
+    fn get(&self, ids: &[String]) -> Result<Vec<Issue>> {
+        self.0.get(ids)
+    }
+    fn create(&self, values: &Values) -> Result<Issue> {
+        self.0.create(values)
+    }
+    fn update(&self, id: &str, values: &Values) -> Result<Issue> {
+        self.0.update(id, values)
+    }
+    fn comments(&self, id: &str) -> Result<Vec<Comment>> {
+        self.0.comments(id)
+    }
+    fn add_comment(&self, id: &str, body: &str) -> Result<Comment> {
+        self.0.add_comment(id, body)
+    }
+}
+
+impl Workspace for Team {
+    fn viewer(&self) -> Result<Viewer> {
+        self.0.viewer()
+    }
+    fn counts(&self) -> Result<Counts> {
+        self.0.counts()
+    }
+    fn containers(&self) -> Result<Vec<Container>> {
+        self.0.containers()
+    }
+    fn create_container(
+        &self,
+        kind: ContainerKind,
+        project: Option<&str>,
+        values: &Values,
+    ) -> Result<Container> {
+        self.0.create_container(kind, project, values)
+    }
+    fn update_container(
+        &self,
+        kind: ContainerKind,
+        id: &str,
+        values: &Values,
+    ) -> Result<Container> {
+        self.0.update_container(kind, id, values)
+    }
+    fn create_document(&self, title: &str, content: &str, target: &DocTarget) -> Result<Document> {
+        self.0.create_document(title, content, target)
+    }
+    fn search(&self, text: &str) -> Result<Vec<Issue>> {
+        self.0.search(text)
+    }
+    fn by_key(&self, key: &str) -> Result<Option<Issue>> {
+        self.0.by_key(key)
+    }
+    fn state_names(&self) -> Result<Vec<String>> {
+        self.0.state_names()
+    }
+    fn export(&self) -> Result<Export> {
+        Ok(recorded())
+    }
+}

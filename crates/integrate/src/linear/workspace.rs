@@ -324,4 +324,8 @@ impl<H: Http> Workspace for Linear<H> {
             .filter_map(|n| n["name"].as_str().map(str::to_owned))
             .collect())
     }
+
+    fn export(&self) -> Result<super::export::Export> {
+        Linear::export(self)
+    }
 }

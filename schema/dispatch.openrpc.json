@@ -10142,6 +10142,122 @@
       }
     },
     {
+      "name": "import.csv",
+      "summary": "Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.",
+      "description": "Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The CSV file."
+          }
+        },
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Read the file and answer what would come over, changing nothing.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "linear": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "In Linear."
+                  },
+                  "present": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Already on the board."
+                  },
+                  "planned": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Planned now."
+                  }
+                },
+                "required": [
+                  "linear",
+                  "present",
+                  "planned"
+                ]
+              },
+              "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `links`): how\nmany the file has, how many the board held, and how many came over."
+            },
+            "applied": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Steps carried out."
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Each step that failed, and why. The rest still ran."
+                }
+              },
+              "required": [
+                "done",
+                "errors"
+              ],
+              "description": "What applying a plan did."
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Rows left out, and why."
+            },
+            "remaining": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Steps a fresh plan still finds afterwards: 0 when all came over."
+            }
+          },
+          "required": [
+            "counts",
+            "applied",
+            "skipped",
+            "remaining"
+          ],
+          "title": "CsvImported"
+        }
+      }
+    },
+    {
       "name": "initiative.tree",
       "summary": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
       "description": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
@@ -12932,6 +13048,370 @@
       }
     },
     {
+      "name": "linear.cutover",
+      "summary": "Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.",
+      "description": "Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Read Linear and answer what would come over, changing nothing.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dryRun": {
+              "type": "boolean",
+              "description": "Linear was read and nothing changed."
+            },
+            "imported": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "counts": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "linear": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "description": "In Linear."
+                      },
+                      "present": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "description": "Already on the board."
+                      },
+                      "planned": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0,
+                        "description": "Planned now."
+                      }
+                    },
+                    "required": [
+                      "linear",
+                      "present",
+                      "planned"
+                    ]
+                  },
+                  "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`): how many Linear has, how many\nthe board held, and how many this import made."
+                },
+                "applied": {
+                  "type": "object",
+                  "properties": {
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0,
+                      "description": "Steps carried out."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Each step that failed, and why. The rest still ran."
+                    }
+                  },
+                  "required": [
+                    "done",
+                    "errors"
+                  ],
+                  "description": "What applying a plan did."
+                },
+                "skipped": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Issues left to another project on this core, by key."
+                },
+                "truncated": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Lists Linear stopped paging; what was read came over."
+                },
+                "remaining": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Steps a fresh plan still finds afterwards: 0 when all came over."
+                },
+                "sync": {
+                  "type": "object",
+                  "properties": {
+                    "baseline": {
+                      "type": "boolean",
+                      "description": "The first pass: the link is made and nothing is copied."
+                    },
+                    "pulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "pushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdLocal": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdRemote": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "commentsPulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "commentsPushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "conflicts": {
+                      "type": "array",
+                      "items": {
+                        "description": "A field both sides changed, and which edit was kept.",
+                        "type": "object",
+                        "properties": {
+                          "task": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "kept": {
+                            "description": "`local` or `remote`.",
+                            "type": "string"
+                          },
+                          "atMs": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "task",
+                          "field",
+                          "kept",
+                          "atMs"
+                        ]
+                      }
+                    },
+                    "unmapped": {
+                      "type": "array",
+                      "items": {
+                        "description": "A value that could not be mapped.",
+                        "type": "object",
+                        "properties": {
+                          "task": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          },
+                          "direction": {
+                            "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "task",
+                          "field",
+                          "value",
+                          "direction"
+                        ]
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "rateLimited": {
+                      "type": "boolean"
+                    },
+                    "changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id."
+                    },
+                    "asPerson": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0,
+                      "description": "Writes made with the signed-in person's own token.",
+                      "default": 0
+                    },
+                    "createdLabels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Labels the service lacked and the sync made there."
+                    },
+                    "containers": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "baseline": {
+                          "type": "boolean"
+                        },
+                        "pulled": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0
+                        },
+                        "pushed": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0
+                        },
+                        "createdLocal": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0
+                        },
+                        "createdRemote": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "baseline",
+                        "pulled",
+                        "pushed",
+                        "createdLocal",
+                        "createdRemote",
+                        "errors"
+                      ],
+                      "description": "Linear projects and milestones, when the connection syncs them."
+                    }
+                  },
+                  "required": [
+                    "baseline",
+                    "pulled",
+                    "pushed",
+                    "createdLocal",
+                    "createdRemote",
+                    "commentsPulled",
+                    "commentsPushed",
+                    "conflicts",
+                    "unmapped",
+                    "errors",
+                    "rateLimited"
+                  ],
+                  "description": "The sync's own import, which pairs each issue with its task."
+                }
+              },
+              "required": [
+                "counts",
+                "applied",
+                "skipped",
+                "truncated",
+                "remaining",
+                "sync"
+              ],
+              "description": "What an import did, kind by kind against Linear."
+            },
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "linear": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "In Linear."
+                  },
+                  "present": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Already on the board."
+                  },
+                  "planned": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Planned now."
+                  }
+                },
+                "required": [
+                  "linear",
+                  "present",
+                  "planned"
+                ]
+              },
+              "description": "For a dry run: per kind, what Linear has and what would come over."
+            },
+            "frozen": {
+              "type": "boolean",
+              "description": "The connection was forgotten: the board no longer syncs."
+            },
+            "held": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it was not frozen."
+            }
+          },
+          "required": [
+            "dryRun",
+            "counts",
+            "frozen"
+          ],
+          "title": "Cutover"
+        }
+      }
+    },
+    {
       "name": "linear.export",
       "summary": "Send tasks that are not in Linear yet: the ones named, or every one that qualifies.",
       "description": "Send tasks that are not in Linear yet: the ones named, or every one that qualifies.\n\nLinking never sends existing tasks; this does, and only these. It stops at the workspace's room (250 issues not archived on the Free plan) and lists every task it left, with the reason. --dry-run sends nothing.",
@@ -13399,8 +13879,8 @@
     },
     {
       "name": "linear.import",
-      "summary": "Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.",
-      "description": "Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.",
+      "summary": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.",
+      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -13417,135 +13897,87 @@
         "schema": {
           "type": "object",
           "properties": {
-            "baseline": {
-              "type": "boolean",
-              "description": "The first pass: the link is made and nothing is copied."
-            },
-            "pulled": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "pushed": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "createdLocal": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "createdRemote": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "commentsPulled": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "commentsPushed": {
-              "type": "integer",
-              "format": "uint",
-              "minimum": 0
-            },
-            "conflicts": {
-              "type": "array",
-              "items": {
-                "description": "A field both sides changed, and which edit was kept.",
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
                 "type": "object",
                 "properties": {
-                  "task": {
-                    "type": "string"
-                  },
-                  "field": {
-                    "type": "string"
-                  },
-                  "kept": {
-                    "description": "`local` or `remote`.",
-                    "type": "string"
-                  },
-                  "atMs": {
+                  "linear": {
                     "type": "integer",
-                    "format": "int64"
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "In Linear."
+                  },
+                  "present": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Already on the board."
+                  },
+                  "planned": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Planned now."
                   }
                 },
                 "required": [
-                  "task",
-                  "field",
-                  "kept",
-                  "atMs"
+                  "linear",
+                  "present",
+                  "planned"
                 ]
-              }
+              },
+              "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`): how many Linear has, how many\nthe board held, and how many this import made."
             },
-            "unmapped": {
-              "type": "array",
-              "items": {
-                "description": "A value that could not be mapped.",
-                "type": "object",
-                "properties": {
-                  "task": {
-                    "type": "string"
-                  },
-                  "field": {
-                    "type": "string"
-                  },
-                  "value": {
-                    "type": "string"
-                  },
-                  "direction": {
-                    "description": "`push` (a Dispatch value with no remote one) or `pull`.",
-                    "type": "string"
-                  }
+            "applied": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Steps carried out."
                 },
-                "required": [
-                  "task",
-                  "field",
-                  "value",
-                  "direction"
-                ]
-              }
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Each step that failed, and why. The rest still ran."
+                }
+              },
+              "required": [
+                "done",
+                "errors"
+              ],
+              "description": "What applying a plan did."
             },
-            "errors": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "rateLimited": {
-              "type": "boolean"
-            },
-            "changed": {
+            "skipped": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id."
+              "description": "Issues left to another project on this core, by key."
             },
-            "asPerson": {
+            "truncated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Lists Linear stopped paging; what was read came over."
+            },
+            "remaining": {
               "type": "integer",
               "format": "uint",
               "minimum": 0,
-              "description": "Writes made with the signed-in person's own token.",
-              "default": 0
+              "description": "Steps a fresh plan still finds afterwards: 0 when all came over."
             },
-            "createdLabels": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Labels the service lacked and the sync made there."
-            },
-            "containers": {
-              "type": [
-                "object",
-                "null"
-              ],
+            "sync": {
+              "type": "object",
               "properties": {
                 "baseline": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "The first pass: the link is made and nothing is copied."
                 },
                 "pulled": {
                   "type": "integer",
@@ -13567,11 +13999,148 @@
                   "format": "uint",
                   "minimum": 0
                 },
+                "commentsPulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "commentsPushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "conflicts": {
+                  "type": "array",
+                  "items": {
+                    "description": "A field both sides changed, and which edit was kept.",
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "type": "string"
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "kept": {
+                        "description": "`local` or `remote`.",
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "field",
+                      "kept",
+                      "atMs"
+                    ]
+                  }
+                },
+                "unmapped": {
+                  "type": "array",
+                  "items": {
+                    "description": "A value that could not be mapped.",
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "type": "string"
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "description": "`push` (a Dispatch value with no remote one) or `pull`.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "field",
+                      "value",
+                      "direction"
+                    ]
+                  }
+                },
                 "errors": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   }
+                },
+                "rateLimited": {
+                  "type": "boolean"
+                },
+                "changed": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Issues that changed on the service and were pulled, or whose new\ncomments were: by their stable id."
+                },
+                "asPerson": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Writes made with the signed-in person's own token.",
+                  "default": 0
+                },
+                "createdLabels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Labels the service lacked and the sync made there."
+                },
+                "containers": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "baseline": {
+                      "type": "boolean"
+                    },
+                    "pulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "pushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdLocal": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdRemote": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "baseline",
+                    "pulled",
+                    "pushed",
+                    "createdLocal",
+                    "createdRemote",
+                    "errors"
+                  ],
+                  "description": "Linear projects and milestones, when the connection syncs them."
                 }
               },
               "required": [
@@ -13580,26 +14149,26 @@
                 "pushed",
                 "createdLocal",
                 "createdRemote",
-                "errors"
+                "commentsPulled",
+                "commentsPushed",
+                "conflicts",
+                "unmapped",
+                "errors",
+                "rateLimited"
               ],
-              "description": "Linear projects and milestones, when the connection syncs them."
+              "description": "The sync's own import, which pairs each issue with its task."
             }
           },
           "required": [
-            "baseline",
-            "pulled",
-            "pushed",
-            "createdLocal",
-            "createdRemote",
-            "commentsPulled",
-            "commentsPushed",
-            "conflicts",
-            "unmapped",
-            "errors",
-            "rateLimited"
+            "counts",
+            "applied",
+            "skipped",
+            "truncated",
+            "remaining",
+            "sync"
           ],
-          "description": "What a pass did.",
-          "title": "Summary"
+          "description": "What an import did, kind by kind against Linear.",
+          "title": "Imported"
         }
       }
     },
@@ -13711,6 +14280,60 @@
           ],
           "description": "An issue with what an agent needs to act on it.",
           "title": "IssueView"
+        }
+      }
+    },
+    {
+      "name": "linear.open",
+      "summary": "The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.",
+      "description": "The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A Linear link (`https://linear.app/…/issue/DIS-123/…`) or key."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Look only in this project."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "key"
+          ],
+          "title": "Nullable_Opened"
         }
       }
     },

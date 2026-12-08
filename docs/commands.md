@@ -64,6 +64,7 @@ Commands:
   dispatch-core gateway register          Say who the calling session's gateway speaks for.
   dispatch-core gateway remove            Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
   dispatch-core gateway report            Say how a gateway you hold stands with the far side it connects to.
+  dispatch-core import csv                Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.
   dispatch-core initiative tree           Initiatives nested up to five levels, each with its projects and the progress of every task under it.
   dispatch-core integrate connect         Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect      Forget a project's connection, its token included.
@@ -78,9 +79,11 @@ Commands:
   dispatch-core linear capacity           How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
   dispatch-core linear comment            Comment on a Linear issue. The comment names who it came from.
   dispatch-core linear coverage           What of the board is mirrored in Linear, and why each task that is not, is not.
+  dispatch-core linear cutover            Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
   dispatch-core linear export             Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
-  dispatch-core linear import             Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+  dispatch-core linear import             Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
   dispatch-core linear issue              Read a Linear issue by key: its fields, comments and the states it can move to.
+  dispatch-core linear open               The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
   dispatch-core linear search             Search the connected Linear team's issues by text (at most 25).
   dispatch-core linear signIn             Sign in to Linear as yourself: no API key needed.
   dispatch-core linear signInFinish       Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
@@ -1252,6 +1255,21 @@ Usage: dispatch-core help [<command>...]
 List every command, or show one command's help.
 ```
 
+## `dispatch-core import csv`
+
+```text
+Usage: dispatch-core import csv <file> [--project <string>] [--dry-run]
+
+Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.
+
+Inputs:
+  --project        optional. 
+  <file>           required. The CSV file.
+  --dry-run        optional. Read the file and answer what would come over, changing nothing.
+
+Calls `import.csv`. Add --json for the raw result.
+```
+
 ## `dispatch-core initiative tree`
 
 ```text
@@ -1479,6 +1497,20 @@ Inputs:
 Calls `linear.coverage`. Add --json for the raw result.
 ```
 
+## `dispatch-core linear cutover`
+
+```text
+Usage: dispatch-core linear cutover [--project <string>] [--dry-run]
+
+Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
+
+Inputs:
+  --project        optional. 
+  --dry-run        optional. Read Linear and answer what would come over, changing nothing.
+
+Calls `linear.cutover`. Add --json for the raw result.
+```
+
 ## `dispatch-core linear export`
 
 ```text
@@ -1503,7 +1535,7 @@ Calls `linear.export`. Add --json for the raw result.
 ```text
 Usage: dispatch-core linear import [--project <string>]
 
-Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
 
 Inputs:
   --project        optional. 
@@ -1523,6 +1555,20 @@ Inputs:
   <key>            required. The issue's key, like `ENG-12`.
 
 Calls `linear.issue`. Add --json for the raw result.
+```
+
+## `dispatch-core linear open`
+
+```text
+Usage: dispatch-core linear open <url> [--project <string>]
+
+The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
+
+Inputs:
+  <url>            required. A Linear link (`https://linear.app/…/issue/DIS-123/…`) or key.
+  --project        optional. Look only in this project.
+
+Calls `linear.open`. Add --json for the raw result.
 ```
 
 ## `dispatch-core linear search`
