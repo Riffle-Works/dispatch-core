@@ -12,6 +12,11 @@ Commands:
   dispatch-core channel leave           Leave a channel.
   dispatch-core channel list            List channels and their members.
   dispatch-core collection list         List the live items of one collection in a project.
+  dispatch-core comment add             Comment on a task, or reply to a comment (the reply joins its root's thread).
+  dispatch-core comment delete          Delete your comment. Its replies stay, under an empty root.
+  dispatch-core comment edit            Change your comment's text. The log keeps what it said before.
+  dispatch-core comment list            A task's comments as threads: roots oldest first, each with its replies.
+  dispatch-core comment resolve         Resolve a thread at its root comment, or reopen it with `resolved: false`.
   dispatch-core core auth               Act as the operator from now on, on this connection.
   dispatch-core core status             Show what is running and since when.
   dispatch-core core stop               Stop the core.
@@ -323,6 +328,80 @@ Inputs:
   <kind>           required. Which collection: `label`, `person`, `cycle`, `update`, `initiative`, `view`, `template`, `customer` or `release`.
 
 Calls `collection.list`. Add --json for the raw result.
+```
+
+## `dispatch-core comment add`
+
+```text
+Usage: dispatch-core comment add <task> <body> [--project <string>] [--reply-to <string>]
+
+Comment on a task, or reply to a comment (the reply joins its root's thread).
+
+Inputs:
+  --project        optional. 
+  <task>           required. The task commented on.
+  <body>           required. Markdown.
+  --reply-to       optional. The comment this replies to; a reply joins its root's thread.
+
+Calls `comment.add`. Add --json for the raw result.
+```
+
+## `dispatch-core comment delete`
+
+```text
+Usage: dispatch-core comment delete <id> [--project <string>]
+
+Delete your comment. Its replies stay, under an empty root.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `comment.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core comment edit`
+
+```text
+Usage: dispatch-core comment edit <id> <body> [--project <string>]
+
+Change your comment's text. The log keeps what it said before.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The comment.
+  <body>           required. 
+
+Calls `comment.edit`. Add --json for the raw result.
+```
+
+## `dispatch-core comment list`
+
+```text
+Usage: dispatch-core comment list <task> [--project <string>]
+
+A task's comments as threads: roots oldest first, each with its replies.
+
+Inputs:
+  --project        optional. 
+  <task>           required. 
+
+Calls `comment.list`. Add --json for the raw result.
+```
+
+## `dispatch-core comment resolve`
+
+```text
+Usage: dispatch-core comment resolve <id> [--project <string>] [--resolved]
+
+Resolve a thread at its root comment, or reopen it with `resolved: false`.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The thread's root comment.
+  --resolved       optional. `false` reopens it. Defaults to `true`.
+
+Calls `comment.resolve`. Add --json for the raw result.
 ```
 
 ## `dispatch-core connect`

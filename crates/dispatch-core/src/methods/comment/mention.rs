@@ -58,6 +58,12 @@ struct Backlinks {
 }
 
 fn parse(board: &Board, ctx: &Ctx<'_>, p: &ParseParams) -> Result<Parsed, RpcError> {
+    if p.text.len() > 4 * home::comments::MAX_BODY {
+        return Err(RpcError::invalid_params(format!(
+            "a text to parse is at most {} bytes",
+            4 * home::comments::MAX_BODY
+        )));
+    }
     let found = mentions::parse(&p.text);
     let Some(key) = &p.project else {
         return Ok(Parsed {

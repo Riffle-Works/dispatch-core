@@ -123,3 +123,47 @@ fn parsing_says_whether_a_mentioned_person_is_known() {
         .unwrap_err();
     assert_eq!(bad.kind, ErrorKind::InvalidParams);
 }
+
+// F1: threads through the API, and their comments' mentions.
+#[test]
+fn a_thread_is_added_replied_edited_resolved_and_listed() {
+    let core = Core::new();
+    let task = core.task("t", "");
+    let other = core.task("other", "");
+    let root = core.call(
+        "comment.add",
+        json!({ "project": "demo", "task": task, "body": "what about this?" }),
+    );
+    let root_id = root["id"].as_str().unwrap().to_owned();
+    assert!(root_id.starts_with("cm-"));
+    let reply = core.call(
+        "comment.add",
+        json!({ "project": "demo", "task": task, "body": format!("see {other}"), "replyTo": root_id }),
+    );
+    core.call(
+        "comment.edit",
+        json!({ "project": "demo", "id": root_id, "body": "what about that?" }),
+    );
+    core.call(
+        "comment.resolve",
+        json!({ "project": "demo", "id": root_id }),
+    );
+    let listed = core.call("comment.list", json!({ "project": "demo", "task": task }));
+    let thread = &listed["threads"][0];
+    assert_eq!(thread["root"]["body"], "what about that?");
+    assert_eq!(thread["root"]["edited"], true);
+    assert_eq!(thread["root"]["resolved"], true);
+    assert_eq!(thread["replies"][0]["id"], reply["id"]);
+    let links = core.call(
+        "mention.backlinks",
+        json!({ "project": "demo", "target": other }),
+    );
+    assert_eq!(links["backlinks"][0]["comment"], reply["id"], "{links}");
+    let gone = core
+        .try_call(
+            "comment.resolve",
+            json!({ "project": "demo", "id": reply["id"] }),
+        )
+        .unwrap_err();
+    assert_eq!(gone.kind, ErrorKind::InvalidParams);
+}

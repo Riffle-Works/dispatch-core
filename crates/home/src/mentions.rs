@@ -102,41 +102,58 @@ pub fn parse(text: &str) -> Vec<Mention> {
     found
 }
 
-/// The line with every inline code span blanked out.
+/// The line with every inline code span blanked out. Linear in the line:
+/// each backtick run is matched to the next run of the same length once.
 fn outside_code(line: &str) -> String {
     let chars: Vec<char> = line.chars().collect();
-    let mut out = String::with_capacity(line.len());
+    // Each run of backticks: (where it starts, how long it is).
+    let mut runs: Vec<(usize, usize)> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] != '`' {
-            out.push(chars[i]);
+        if chars[i] == '`' {
+            let n = chars[i..].iter().take_while(|c| **c == '`').count();
+            runs.push((i, n));
+            i += n;
+        } else {
             i += 1;
+        }
+    }
+    let mut by_len: std::collections::HashMap<usize, std::collections::VecDeque<usize>> =
+        std::collections::HashMap::new();
+    for (k, (_, n)) in runs.iter().enumerate() {
+        by_len.entry(*n).or_default().push_back(k);
+    }
+    // Spans to blank: [from, to) in chars.
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut after = 0;
+    for (k, &(at, n)) in runs.iter().enumerate() {
+        if at < after {
             continue;
         }
-        let run = chars[i..].iter().take_while(|c| **c == '`').count();
-        // Find the closing run of the same length.
-        let mut j = i + run;
-        let mut close = None;
-        while j < chars.len() {
-            if chars[j] == '`' {
-                let r = chars[j..].iter().take_while(|c| **c == '`').count();
-                if r == run {
-                    close = Some(j + r);
-                    break;
-                }
-                j += r;
-            } else {
-                j += 1;
-            }
+        let same = by_len.get_mut(&n).expect("every run is listed");
+        while same.front().is_some_and(|j| *j <= k) {
+            same.pop_front();
         }
-        if let Some(end) = close {
+        if let Some(&close) = same.front() {
+            let end = runs[close].0 + n;
+            spans.push((at, end));
+            after = end;
+        }
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut spans = spans.into_iter().peekable();
+    let mut i = 0;
+    while i < chars.len() {
+        if let Some(&(from, to)) = spans.peek()
+            && i == from
+        {
             out.push(' ');
-            i = end;
-        } else {
-            // An unclosed run is literal backticks.
-            out.extend(std::iter::repeat_n('`', run));
-            i += run;
+            i = to;
+            spans.next();
+            continue;
         }
+        out.push(chars[i]);
+        i += 1;
     }
     out
 }
@@ -147,35 +164,37 @@ fn is_word(c: char) -> bool {
 
 /// Mentions in plain text (code already removed).
 fn words(text: &str) -> Vec<Mention> {
-    let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let before_ok =
-            i == 0 || !(is_word(chars[i - 1]) || matches!(chars[i - 1], '-' | '.' | '@' | ':'));
-        if !before_ok {
-            i += 1;
+    let mut prev: Option<char> = None;
+    let mut skip_to = 0;
+    for (at, c) in text.char_indices() {
+        let before = prev.replace(c);
+        if at < skip_to {
             continue;
         }
-        let rest: String = chars[i..].iter().collect();
-        if let Some((m, len)) = person(&rest)
-            .or_else(|| task_id(&rest))
-            .or_else(|| key(&rest))
-            .or_else(|| doc(&rest))
+        let boundary = before.is_none_or(|b| !(is_word(b) || matches!(b, '-' | '.' | '@' | ':')));
+        if !boundary {
+            continue;
+        }
+        // A slice, not a copy: each matcher reads a bounded prefix of it.
+        let rest = &text[at..];
+        if let Some((m, len)) = person(rest)
+            .or_else(|| task_id(rest))
+            .or_else(|| key(rest))
+            .or_else(|| doc(rest))
         {
             out.push(m);
-            i += len;
-        } else {
-            i += 1;
+            // Every token is ASCII, so its length in chars is in bytes too.
+            skip_to = at + len;
         }
     }
     out
 }
 
-/// The leading run of `rest` whose chars pass `ok`, and its length in
-/// chars, ending at a word boundary.
+/// The leading run of `rest` whose chars pass `ok`, at most 64 of them.
 fn run(rest: &str, ok: impl Fn(char) -> bool) -> String {
-    rest.chars().take_while(|c| ok(*c)).collect()
+    // No token is longer; a longer run fails its word-boundary check.
+    rest.chars().take(64).take_while(|c| ok(*c)).collect()
 }
 
 fn ends_word(rest: &str, len: usize) -> bool {
@@ -279,6 +298,29 @@ pub fn backlinks(board: &Board, target: &Target) -> Vec<Backlink> {
                 });
             }
         }
+    }
+    // Comments in threads (the `comment` collection).
+    for (id, item) in board
+        .collections
+        .get(crate::comments::COMMENT)
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| !i.removed)
+    {
+        let Some(c) = crate::comments::get(board, id) else {
+            continue;
+        };
+        if !c.deleted
+            && Some(c.task.as_str()) != own
+            && board.live(&c.task).is_some()
+            && mentions(&c.body)
+        {
+            out.push(Backlink {
+                task: c.task,
+                comment: Some(id.clone()),
+            });
+        }
+        let _ = item;
     }
     out
 }

@@ -70,3 +70,15 @@ fn a_task_shows_where_it_is_mentioned() {
     let person = backlinks(log.state(), &Target::Person("wyat".into()));
     assert_eq!(person[0].task, "t-000002");
 }
+
+#[test]
+fn a_long_text_parses_in_linear_time() {
+    let line = "a`".repeat(20_000) + &"A".repeat(200_000) + " @wyat";
+    let start = std::time::Instant::now();
+    assert_eq!(parse(&line), vec![Mention::Person("wyat".into())]);
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+}

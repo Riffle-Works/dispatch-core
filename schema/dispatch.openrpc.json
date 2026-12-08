@@ -253,6 +253,500 @@
       }
     },
     {
+      "name": "comment.add",
+      "summary": "Comment on a task, or reply to a comment (the reply joins its root's thread).",
+      "description": "Comment on a task, or reply to a comment (the reply joins its root's thread).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task commented on."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        },
+        {
+          "name": "replyTo",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The comment this replies to; a reply joins its root's thread."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.delete",
+      "summary": "Delete your comment. Its replies stay, under an empty root.",
+      "description": "Delete your comment. Its replies stay, under an empty root.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.edit",
+      "summary": "Change your comment's text. The log keeps what it said before.",
+      "description": "Change your comment's text. The log keeps what it said before.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The comment."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.list",
+      "summary": "A task's comments as threads: roots oldest first, each with its replies.",
+      "description": "A task's comments as threads: roots oldest first, each with its replies.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "threads": {
+              "type": "array",
+              "items": {
+                "description": "A root comment and its replies, oldest first.",
+                "type": "object",
+                "properties": {
+                  "root": {
+                    "description": "A comment and its place on the line.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "task": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "description": "Markdown; empty once deleted.",
+                        "type": "string"
+                      },
+                      "author": {
+                        "description": "Who wrote it: the actor that added it.",
+                        "type": "string"
+                      },
+                      "replyTo": {
+                        "description": "The root of the thread it replies to.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "edited": {
+                        "type": "boolean"
+                      },
+                      "deleted": {
+                        "type": "boolean"
+                      },
+                      "resolved": {
+                        "description": "On a root: the thread is resolved.",
+                        "type": "boolean"
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "task",
+                      "body",
+                      "author",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  },
+                  "replies": {
+                    "type": "array",
+                    "items": {
+                      "description": "A comment and its place on the line.",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "task": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "description": "Markdown; empty once deleted.",
+                          "type": "string"
+                        },
+                        "author": {
+                          "description": "Who wrote it: the actor that added it.",
+                          "type": "string"
+                        },
+                        "replyTo": {
+                          "description": "The root of the thread it replies to.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "edited": {
+                          "type": "boolean"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "resolved": {
+                          "description": "On a root: the thread is resolved.",
+                          "type": "boolean"
+                        },
+                        "createdMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "updatedMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "task",
+                        "body",
+                        "author",
+                        "createdMs",
+                        "updatedMs"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "root",
+                  "replies"
+                ]
+              },
+              "description": "Root comments oldest first, each with its replies oldest first."
+            }
+          },
+          "required": [
+            "threads"
+          ],
+          "title": "Threads"
+        }
+      }
+    },
+    {
+      "name": "comment.resolve",
+      "summary": "Resolve a thread at its root comment, or reopen it with `resolved: false`.",
+      "description": "Resolve a thread at its root comment, or reopen it with `resolved: false`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The thread's root comment."
+          }
+        },
+        {
+          "name": "resolved",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` reopens it. Defaults to `true`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",

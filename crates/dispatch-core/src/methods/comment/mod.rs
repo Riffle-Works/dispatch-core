@@ -8,6 +8,7 @@
 mod mention;
 #[cfg(test)]
 mod tests;
+mod thread;
 
 use kernel::methods::MethodTable;
 
@@ -16,4 +17,5 @@ use crate::methods::task::board::Board;
 /// Add this lane's methods.
 pub fn register(table: &mut MethodTable, board: &Board) {
     mention::register(table, board);
+    thread::register(table, board);
 }
