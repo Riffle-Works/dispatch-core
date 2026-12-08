@@ -90,6 +90,8 @@ const FIELDS: &[(&str, Shape)] = &[
     ("reminders", Shape::Json),
     ("sla", Shape::Json),
     ("links", Shape::Json),
+    // The keys a task had in the projects it moved from (A4).
+    ("movedFrom", Shape::Texts),
 ];
 
 /// Every field name a task may carry, in a stable order.

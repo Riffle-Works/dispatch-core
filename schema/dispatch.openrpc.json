@@ -37523,6 +37523,166 @@
       "x-phone": true
     },
     {
+      "name": "task.move",
+      "summary": "Move a task, with its sub-issues, comments and records, to another project.",
+      "description": "Move a task, with its sub-issues, comments and records, to another project.\n\nEach gets a new key there; the old id and key still open it. Links to tasks that stay behind are dropped.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project it moves to: its id, name or folder."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records",
+                "pending"
+              ],
+              "description": "The task as it now stands in the other project."
+            },
+            "ids": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Every task that moved (the task and its sub-issues): old id to new."
+            }
+          },
+          "required": [
+            "task",
+            "ids"
+          ],
+          "title": "Moved"
+        }
+      }
+    },
+    {
       "name": "task.next",
       "summary": "What to work on next: ready, unblocked, unclaimed work, best first.",
       "description": "What to work on next: ready, unblocked, unclaimed work, best first.\n\nThe score is the weighted mean of urgency, unblocking value and age; each factor says why.",

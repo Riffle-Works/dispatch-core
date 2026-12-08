@@ -17,6 +17,7 @@ use crate::paths::overlapping;
 
 pub mod history;
 mod many;
+pub mod moves;
 pub mod numbers;
 pub mod relations;
 pub mod trash;
@@ -140,6 +141,9 @@ pub struct Board {
     /// `trash`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trash: BTreeMap<String, trash::Trashed>,
+    /// Where tasks that moved to another project went, by their id here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub moved: BTreeMap<String, moves::MovedTo>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -288,6 +292,18 @@ pub enum Command {
     Purge {
         before_ms: i64,
     },
+    /// A task moving in from another project: a create that keeps its
+    /// records.
+    Adopt {
+        id: String,
+        fields: Fields,
+        records: Vec<Record>,
+    },
+    /// A task that moved to another project: a tombstone saying where.
+    MovedOut {
+        id: String,
+        to: moves::MovedTo,
+    },
 }
 
 impl Command {
@@ -302,6 +318,7 @@ impl Command {
             Command::Collection { .. } => crate::collection::COLLECTION_RULES,
             Command::Number {} => numbers::NUMBER_RULES,
             Command::SetMany { .. } => many::SET_MANY_RULES,
+            Command::Adopt { .. } | Command::MovedOut { .. } => moves::MOVE_RULES,
             Command::Trash { .. } | Command::Restore { .. } | Command::Purge { .. } => {
                 trash::TRASH_RULES
             }
@@ -623,6 +640,12 @@ impl Step<'_> {
             Command::Trash { id } => self.trash(id),
             Command::Restore { id } => self.restore(id),
             Command::Purge { before_ms } => self.purge(*before_ms),
+            Command::Adopt {
+                id,
+                fields,
+                records,
+            } => self.adopt(id, fields, records),
+            Command::MovedOut { id, to } => self.moved_out(id, to),
             Command::Collection { kind, id, op } => {
                 crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
             }

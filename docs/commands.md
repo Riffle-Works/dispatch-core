@@ -197,6 +197,7 @@ Commands:
   dispatch-core task get                Show a task, with its records.
   dispatch-core task history            A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
   dispatch-core task list               List tasks, open ones unless --all.
+  dispatch-core task move               Move a task, with its sub-issues, comments and records, to another project.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
   dispatch-core task number             Give every task without a number one, oldest first, so each has a key.
   dispatch-core task release            Release a claim. Only its holder can.
@@ -3269,6 +3270,23 @@ Inputs:
   --all            optional. Include done and canceled tasks (left out by default).
 
 Calls `task.list`. Add --json for the raw result.
+```
+
+## `dispatch-core task move`
+
+```text
+Usage: dispatch-core task move <id> <to> [--project <string>]
+
+Move a task, with its sub-issues, comments and records, to another project.
+
+Each gets a new key there; the old id and key still open it. Links to tasks that stay behind are dropped.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+  <to>             required. The project it moves to: its id, name or folder.
+
+Calls `task.move`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task next`

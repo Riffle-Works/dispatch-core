@@ -91,7 +91,18 @@ pub fn resolve(board: &Board, key: &str, text: &str) -> Option<String> {
     }
     let (asked, number) = parse_key(text)?;
     if !asked.eq_ignore_ascii_case(key) {
-        return None;
+        // A key from another project: a task that moved here keeps it.
+        let old = format_key(&asked, number);
+        return board
+            .tasks
+            .iter()
+            .find(|(_, t)| {
+                !t.removed
+                    && t.value("movedFrom")
+                        .and_then(Value::as_array)
+                        .is_some_and(|keys| keys.iter().any(|k| k == old.as_str()))
+            })
+            .map(|(id, _)| id.clone());
     }
     board
         .tasks

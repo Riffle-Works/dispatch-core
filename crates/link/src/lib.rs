@@ -44,7 +44,9 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Append { id, .. }
         | Command::Remove { id }
         | Command::Trash { id }
-        | Command::Restore { id } => id,
+        | Command::Restore { id }
+        | Command::Adopt { id, .. }
+        | Command::MovedOut { id, .. } => id,
         Command::Claim { task, .. } | Command::Release { task, .. } => task,
         Command::MoveHome { .. }
         | Command::Doc { .. }

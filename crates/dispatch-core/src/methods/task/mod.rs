@@ -14,6 +14,7 @@ mod history;
 pub(crate) mod keys;
 mod links;
 mod many;
+mod moves;
 mod relations;
 mod render;
 #[cfg(test)]
@@ -77,6 +78,7 @@ pub fn register(
     many::register(table, &board);
     trash::register(table, &board);
     history::register(table, &board);
+    moves::register(table, &board);
     board
 }
 

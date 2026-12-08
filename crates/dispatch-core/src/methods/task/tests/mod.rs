@@ -13,6 +13,7 @@ use crate::homes::Homes;
 mod history;
 mod keys;
 mod many;
+mod moves;
 mod relations;
 mod trash;
 
