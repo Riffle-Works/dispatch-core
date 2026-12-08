@@ -16,6 +16,7 @@
 mod browser;
 mod callback;
 mod connect;
+mod cutover;
 mod extras;
 mod forge;
 mod github_links;

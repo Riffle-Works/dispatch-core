@@ -1,0 +1,52 @@
+{
+  "key": "DIS",
+  "name": "Dispatch",
+  "people": [
+    { "id": "u-wyat", "name": "Wyat Example", "displayName": "wyat", "email": "wyat@example.com" },
+    { "id": "u-ada", "name": "Ada Lovelace", "displayName": "ada", "email": "ada@example.com", "avatarUrl": "https://example.com/ada.png" }
+  ],
+  "labels": [
+    { "id": "lg-size", "name": "Size", "isGroup": true },
+    { "id": "l-s", "name": "S", "parent": "lg-size", "color": "#5e6ad2" },
+    { "id": "l-bug", "name": "Bug", "color": "#eb5757", "description": "Broken" }
+  ],
+  "states": [
+    { "name": "Backlog", "type": "backlog", "color": "#bec2c8", "position": 0 },
+    { "name": "Todo", "type": "unstarted", "color": "#e2e2e2", "position": 1 },
+    { "name": "In Progress", "type": "started", "color": "#f2c94c", "position": 2 },
+    { "name": "Done", "type": "completed", "color": "#5e6ad2", "position": 3 },
+    { "name": "Canceled", "type": "canceled", "color": "#95a2b3", "position": 4 }
+  ],
+  "cycles": [
+    { "number": 7, "name": "Polish", "startsAt": "2026-11-23T00:00:00.000Z", "endsAt": "2026-12-07T00:00:00.000Z", "completedAt": "2026-12-07T00:00:00.000Z" }
+  ],
+  "initiatives": [
+    { "id": "in-1", "name": "Leave Linear", "projects": ["p-1"] }
+  ],
+  "issues": [
+    {
+      "id": "i-12", "identifier": "DIS-12", "number": 12, "url": "https://linear.app/acme/issue/DIS-12/login",
+      "title": "Login fails", "description": "Steps", "priority": 2, "estimate": 3, "dueDate": "2026-12-20",
+      "state": "In Progress", "assignee": "u-ada", "creator": "u-wyat", "labels": ["Bug", "S"],
+      "project": "p-1", "cycle": 7, "createdAt": "2026-11-01T10:00:00.000Z",
+      "relations": [ { "type": "blocks", "issue": "i-40" }, { "type": "related", "issue": "i-41" } ],
+      "attachments": [ { "title": "Sentry", "url": "https://sentry.example.com/1" } ],
+      "comments": [
+        { "id": "c-1", "body": "Seen on Safari", "user": "u-wyat", "userName": "Wyat Example", "createdAt": "2026-11-02T10:00:00.000Z", "reactions": [["👍", 2]] },
+        { "id": "c-2", "body": "Fixed?", "user": "u-ada", "userName": "Ada Lovelace", "createdAt": "2026-11-03T10:00:00.000Z", "parent": "c-1" }
+      ]
+    },
+    {
+      "id": "i-40", "identifier": "DIS-40", "number": 40, "url": "https://linear.app/acme/issue/DIS-40/sub",
+      "title": "Write the fix", "state": "Todo", "parent": "i-12", "createdAt": "2026-11-04T10:00:00.000Z"
+    },
+    {
+      "id": "i-41", "identifier": "DIS-41", "number": 41, "url": "https://linear.app/acme/issue/DIS-41/old",
+      "title": "Old idea", "state": "Canceled", "archivedAt": "2026-11-30T10:00:00.000Z", "createdAt": "2026-10-04T10:00:00.000Z"
+    },
+    {
+      "id": "i-50", "identifier": "DIS-50", "number": 50, "title": "Someone else's", "state": "Todo",
+      "createdAt": "2026-10-05T10:00:00.000Z"
+    }
+  ]
+}

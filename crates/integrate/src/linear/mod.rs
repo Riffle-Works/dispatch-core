@@ -6,6 +6,8 @@
 //! it is an error), the assignee is a user id, and `container` becomes the
 //! issue's project and milestone.
 
+pub mod export;
+pub mod plan;
 pub mod workspace;
 
 use std::cell::RefCell;

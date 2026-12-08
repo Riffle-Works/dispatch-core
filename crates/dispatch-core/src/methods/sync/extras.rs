@@ -223,7 +223,7 @@ pub fn coverage_of(
 }
 
 /// Run `f` with the project's Linear clients, as the network gives them.
-fn over_network<T>(
+pub(super) fn over_network<T>(
     board: &Board,
     ctx: &Ctx<'_>,
     p: &str,
@@ -274,11 +274,13 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     table.add(
         method(
             "linear.import",
-            "Bring every Linear issue (and project and milestone) of the connected team onto \
-             the board. Sends nothing; running it again makes nothing new.",
+            "Bring the connected Linear team onto the board: people (by email), labels and \
+             groups, statuses, cycles, projects, milestones, initiatives, and every issue with \
+             its number, relations, sub-issues, links and comments. Sends nothing; running it \
+             again makes nothing new.",
             move |ctx: &Ctx<'_>, p: ProjectParams| {
-                over_network(&b, ctx, &p.project, true, |project, linked, remote, _| {
-                    import_with(&b, ctx, project, linked, remote)
+                over_network(&b, ctx, &p.project, true, |project, linked, remote, ws| {
+                    super::cutover::import(&b, ctx, project, linked, remote, ws)
                 })
             },
         )

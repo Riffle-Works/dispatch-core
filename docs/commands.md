@@ -79,7 +79,7 @@ Commands:
   dispatch-core linear comment            Comment on a Linear issue. The comment names who it came from.
   dispatch-core linear coverage           What of the board is mirrored in Linear, and why each task that is not, is not.
   dispatch-core linear export             Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
-  dispatch-core linear import             Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+  dispatch-core linear import             Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
   dispatch-core linear issue              Read a Linear issue by key: its fields, comments and the states it can move to.
   dispatch-core linear search             Search the connected Linear team's issues by text (at most 25).
   dispatch-core linear signIn             Sign in to Linear as yourself: no API key needed.
@@ -1496,7 +1496,7 @@ Calls `linear.export`. Add --json for the raw result.
 ```text
 Usage: dispatch-core linear import [--project <string>]
 
-Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
 
 Inputs:
   --project        optional. 

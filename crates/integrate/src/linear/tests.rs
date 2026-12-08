@@ -219,3 +219,99 @@ fn a_key_from_another_team_is_not_found() {
         "another team's issue"
     );
 }
+
+#[test]
+fn an_export_reads_the_whole_team_and_pages_its_issues() {
+    let page = |field: &str, nodes: &str, next: bool| {
+        let path_open = if field == "members" {
+            r#"{"team":{"members":"#
+        } else {
+            ""
+        };
+        let path_close = if field == "members" { "}}" } else { "" };
+        let inner = format!(
+            r#"{{"nodes":[{nodes}],"pageInfo":{{"hasNextPage":{next},"endCursor":"cur"}}}}"#
+        );
+        if path_open.is_empty() {
+            format!(r#"{{"data":{{"{field}":{inner}}}}}"#)
+        } else {
+            format!(r#"{{"data":{path_open}{inner}{path_close}}}"#)
+        }
+    };
+    let issue = |id: &str, n: u64| {
+        format!(
+            r#"{{"id":"{id}","identifier":"DIS-{n}","number":{n},"title":"T{n}","description":"D","priority":1,"state":{{"name":"Todo"}},"assignee":null,"labels":{{"nodes":[{{"name":"Bug"}}]}},"relations":{{"nodes":[{{"type":"blocks","relatedIssue":{{"id":"i-2"}}}}],"pageInfo":{{"hasNextPage":false}}}},"attachments":{{"nodes":[]}},"comments":{{"nodes":[{{"id":"c-1","body":"hi","createdAt":"2026-11-01T00:00:00Z","user":{{"id":"u-1","name":"Ada"}},"parent":null,"reactionData":[{{"emoji":"👍","reactions":[{{}},{{}}]}}]}}],"pageInfo":{{"hasNextPage":true}}}},"archivedAt":null}}"#
+        )
+    };
+    let http = Canned::new([
+        (
+            200,
+            r#"{"data":{"team":{"key":"DIS","name":"Dispatch"}}}"#.to_owned(),
+        ),
+        (
+            200,
+            page(
+                "members",
+                r#"{"id":"u-1","name":"Ada","email":"ada@example.com"}"#,
+                false,
+            ),
+        ),
+        (
+            200,
+            page(
+                "issueLabels",
+                r#"{"id":"l-1","name":"Bug","isGroup":false,"parent":null}"#,
+                false,
+            ),
+        ),
+        (
+            200,
+            page(
+                "workflowStates",
+                r#"{"name":"Done","type":"completed","position":2},{"name":"Todo","type":"unstarted","position":1}"#,
+                false,
+            ),
+        ),
+        (
+            200,
+            page(
+                "cycles",
+                r#"{"number":3,"startsAt":"2026-11-02T00:00:00Z","endsAt":"2026-11-16T00:00:00Z"}"#,
+                false,
+            ),
+        ),
+        (
+            200,
+            page(
+                "initiatives",
+                r#"{"id":"in-1","name":"Go","projects":{"nodes":[{"id":"p-1"}]}}"#,
+                false,
+            ),
+        ),
+        (200, page("issues", &issue("i-1", 1), true)),
+        (200, page("issues", &issue("i-2", 2), false)),
+    ]);
+    let client = Linear::new(http, "k", "team-1");
+    let export = client.export().unwrap();
+    assert_eq!(export.key, "DIS");
+    assert_eq!(export.people[0].email, "ada@example.com");
+    assert_eq!(export.states[0].name, "Todo", "states in Linear's order");
+    assert_eq!(export.cycles[0].number, 3);
+    assert_eq!(export.initiatives[0].projects, ["p-1"]);
+    assert_eq!(export.issues.len(), 2);
+    let first = &export.issues[0];
+    assert_eq!((first.number, first.priority), (1, 1));
+    assert_eq!(first.relations[0].issue, "i-2");
+    assert_eq!(first.comments[0].reactions, [("👍".to_owned(), 2)]);
+    assert_eq!(export.truncated, ["DIS-1 comments", "DIS-2 comments"]);
+    let sent = client.http.sent.borrow();
+    let second_page = sent[7].body.as_ref().unwrap();
+    assert!(second_page.contains(r#""after":"cur""#), "{second_page}");
+    assert!(second_page.contains("includeArchived: true"));
+    // GraphQL refuses a declared variable it does not use.
+    let members = sent[1].body.as_ref().unwrap();
+    assert!(
+        members.contains("$team") && !members.contains("$f"),
+        "{members}"
+    );
+}

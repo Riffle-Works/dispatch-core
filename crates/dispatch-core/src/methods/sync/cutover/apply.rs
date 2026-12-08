@@ -1,0 +1,113 @@
+//! Carry out an import plan through the core's own methods (`person.*`,
+//! `label.create`, `project.statuses.set`, `task.create`, `task.set`,
+//! `task.link`), so access checks and history apply as for a person. A
+//! cycle has no method that takes its number, so it is written through
+//! the collection, as `cycle.advance` does; a comment from Linear is the
+//! sync's fenced comment record.
+
+use home::rules::{Ack, Command};
+use integrate::linear::plan::{Plan, Step};
+use kernel::methods::Ctx;
+use kernel::rpc::RpcError;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::methods::collection;
+use crate::methods::project::Project;
+use crate::methods::task::board::{Board, refused};
+
+/// What applying a plan did.
+#[derive(Debug, Default, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    /// Steps carried out.
+    pub done: usize,
+    /// Each step that failed, and why. The rest still ran.
+    pub errors: Vec<String>,
+}
+
+fn with_project(mut params: Value, project: &Project) -> Value {
+    params["project"] = Value::from(project.id.as_str());
+    params
+}
+
+fn one(board: &Board, ctx: &Ctx<'_>, project: &Project, step: &Step) -> Result<(), RpcError> {
+    let call = |method: &str, params: Value| {
+        ctx.kernel
+            .call(ctx.caller, method, with_project(params, project))
+            .map(|_| ())
+    };
+    match step {
+        Step::Statuses { statuses } => {
+            call("project.statuses.set", json!({ "statuses": statuses }))
+        }
+        Step::Person { exists, params, .. } => call(
+            if *exists {
+                "person.set"
+            } else {
+                "person.invite"
+            },
+            params.clone(),
+        ),
+        Step::Label { params } => call("label.create", params.clone()),
+        Step::Cycle { id, value } => collection::write(
+            board,
+            ctx,
+            project,
+            "cycle",
+            id,
+            json!({ "op": "put", "value": value }),
+        )
+        .map(|_| ()),
+        Step::Create { params, .. } => call("task.create", params.clone()),
+        Step::Set { id, fields } => call("task.set", json!({ "id": id, "fields": fields })),
+        Step::Link { id, url, title } => {
+            call("task.link", json!({ "id": id, "url": url, "title": title }))
+        }
+        Step::Comment { id, entry } => {
+            // The command id is the comment's, so a retry appends it once.
+            let cid = format!("lin-{}", entry["external"].as_str().unwrap_or(""));
+            let ack = board.submit_as(
+                ctx,
+                project,
+                &cid,
+                super::super::local::ACTOR,
+                &Command::Append {
+                    id: id.clone(),
+                    kind: "comment".into(),
+                    entry: entry.clone(),
+                },
+            )?;
+            match ack {
+                Ack::Refused(r) => Err(refused(r)),
+                _ => Ok(()),
+            }
+        }
+    }
+}
+
+fn what(step: &Step) -> String {
+    match step {
+        Step::Statuses { .. } => "statuses".into(),
+        Step::Person { handle, .. } => format!("person {handle}"),
+        Step::Label { params } => format!("label {}", params["name"].as_str().unwrap_or("")),
+        Step::Cycle { id, .. } => format!("cycle {id}"),
+        Step::Create { id, .. } | Step::Set { id, .. } => format!("task {id}"),
+        Step::Link { id, url, .. } => format!("link {url} on {id}"),
+        Step::Comment { id, .. } => format!("comment on {id}"),
+    }
+}
+
+/// Run every step in order. A step that fails is reported and the rest
+/// still run: a later import plans it again.
+pub fn apply(board: &Board, ctx: &Ctx<'_>, project: &Project, plan: &Plan) -> Applied {
+    let mut out = Applied::default();
+    for step in &plan.steps {
+        match one(board, ctx, project, step) {
+            Ok(()) => out.done += 1,
+            Err(e) => out.errors.push(format!("{}: {}", what(step), e.message)),
+        }
+    }
+    out
+}
