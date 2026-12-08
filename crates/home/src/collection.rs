@@ -140,6 +140,7 @@ pub fn kinds() -> impl Iterator<Item = &'static Kind> {
     [
         crate::labels::KINDS,
         crate::people::KINDS,
+        crate::comments::KINDS,
         crate::cycles::KINDS,
         crate::containers::KINDS,
         crate::views::KINDS,

@@ -14,6 +14,7 @@ members = [
     "crates/integrate",
     "crates/runner",
     "crates/planning",
+    "crates/notify",
     "crates/dispatch-core",
 ]
 
@@ -29,6 +30,7 @@ rust-version = "1.99"
 kernel = { path = "crates/kernel" }
 sequence = { path = "crates/sequence" }
 home = { path = "crates/home" }
+notify = { path = "crates/notify" }
 link = { path = "crates/link" }
 keys = { path = "crates/keys" }
 zeroize = "1"

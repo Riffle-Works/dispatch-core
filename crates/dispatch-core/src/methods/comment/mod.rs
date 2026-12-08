@@ -5,9 +5,19 @@
 //! here and never edits that file. A collection changes only through
 //! `methods::collection::write`.
 
+mod mention;
+mod reaction;
+#[cfg(test)]
+mod tests;
+mod thread;
+
 use kernel::methods::MethodTable;
 
 use crate::methods::task::board::Board;
 
-/// Add this lane's methods. None yet.
-pub fn register(_table: &mut MethodTable, _board: &Board) {}
+/// Add this lane's methods.
+pub fn register(table: &mut MethodTable, board: &Board) {
+    mention::register(table, board);
+    thread::register(table, board);
+    reaction::register(table, board);
+}

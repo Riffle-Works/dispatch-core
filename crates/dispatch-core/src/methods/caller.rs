@@ -5,22 +5,39 @@
 //! session (a run's MCP, or an agent's terminal) is that session, never a
 //! person, whatever its params say.
 
-use kernel::methods::{Ctx, Tier};
+use home::people::{self, Role, Shut, Standing};
+use kernel::methods::{Caller, Ctx, Tier, Transport};
 use kernel::rpc::{ErrorKind, RpcError};
 use rusqlite::OptionalExtension;
+use serde::Deserialize;
+use serde_json::json;
 
-use super::project::Project;
+use super::project::{self, Project};
 
 /// The identity the core gives this call.
 pub fn principal(ctx: &Ctx<'_>) -> String {
     match ctx.caller.tier {
         // A phone is its person's, deciding from a pocket.
-        Tier::Operator | Tier::Phone(_) => {
-            let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
-            format!("human:{user}")
-        }
+        Tier::Operator | Tier::Phone(_) => operator_actor(),
         Tier::Session(row) => format!("session:{row}"),
         Tier::Anonymous => "anonymous".into(),
+    }
+}
+
+/// The actor this core's operator writes as: `human:<user>`.
+pub fn operator_actor() -> String {
+    let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
+    format!("human:{user}")
+}
+
+/// The actor `me` names: the operator's, from their phone too. A session
+/// is never a person, so it names the person it means.
+pub fn me_actor(ctx: &Ctx<'_>) -> Result<String, RpcError> {
+    match ctx.caller.tier {
+        Tier::Operator | Tier::Phone(_) => Ok(operator_actor()),
+        Tier::Session(_) | Tier::Anonymous => Err(RpcError::invalid_params(
+            "`me` is a person, and a session is not one: name the person by handle",
+        )),
     }
 }
 
@@ -45,8 +62,114 @@ pub enum Reach {
     Write,
 }
 
-/// Refuse a session reaching a project its working folder is not inside.
-/// The operator reaches every project; the Overseer's session reads every
+/// What the access check reads of `person.me`'s answer.
+#[derive(Debug, Deserialize)]
+struct MeView {
+    role: Option<Role>,
+    directory: bool,
+    managed: bool,
+    #[serde(default)]
+    private: bool,
+}
+
+/// Where this core's operator stands in a project, from `person.me`. The
+/// store may be held (this is asked from inside [`check_project`]), so it
+/// is asked by id, which reads only the project's line. A session and a
+/// phone act for the operator, so they stand where the operator does.
+fn standing_in(ctx: &Ctx<'_>, project: &str) -> Result<MeView, RpcError> {
+    let operator = Ctx {
+        caller: Caller::new(Transport::InProcess),
+        kernel: ctx.kernel,
+        stream: None,
+    };
+    let answer = ctx
+        .kernel
+        .table()
+        .call(&operator, "person.me", json!({ "id": project }))?;
+    serde_json::from_value(answer)
+        .map_err(|e| RpcError::internal(format!("`person.me` answered oddly: {e}")))
+}
+
+fn standing_of(me: &MeView) -> Standing {
+    match (me.directory, me.role) {
+        (false, _) => Standing::NoDirectory,
+        (true, Some(role)) => Standing::Member(role),
+        (true, None) => Standing::Outsider,
+    }
+}
+
+/// Refuse a caller whose person may not reach `project`: a private project
+/// only its people reach, and a guest reaches only the shared projects they
+/// were added to. Every tier is checked, as
+/// the person it acts for.
+fn check_person(
+    ctx: &Ctx<'_>,
+    conn: &rusqlite::Connection,
+    project: &Project,
+) -> Result<(), RpcError> {
+    let me = standing_in(ctx, &project.id)?;
+    let here = standing_of(&me);
+    if let Standing::Member(_) = here {
+        return Ok(());
+    }
+    let team: Option<String> = conn
+        .query_row(
+            "SELECT team FROM projects WHERE id = ?1",
+            [&project.id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let shared = project.home.is_some() || team.is_some();
+    let guest = !me.private && shared && {
+        let mut guest = false;
+        for other in project::all(conn)? {
+            if other.id != project.id && standing_in(ctx, &other.id)?.role == Some(Role::Guest) {
+                guest = true;
+                break;
+            }
+        }
+        guest
+    };
+    people::admits(here, me.private, guest, shared).map_err(|shut| match shut {
+        Shut::Private => RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "`{}` is private to its people, and you are not one of them",
+                project.name
+            ),
+        ),
+        Shut::Guest => RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "you are a guest, and not one of `{}`'s people; a guest reaches only the \
+                 projects they were added to",
+                project.name
+            ),
+        ),
+    })
+}
+
+/// Refuse a caller who may not manage `project`'s people and settings: once
+/// any of its people is an owner or admin, only they may. Lanes that add
+/// settings (labels, statuses, integrations) check with this.
+pub fn check_manage(ctx: &Ctx<'_>, project: &Project) -> Result<(), RpcError> {
+    let me = standing_in(ctx, &project.id)?;
+    if !me.managed || me.role.is_some_and(Role::manages) {
+        return Ok(());
+    }
+    Err(RpcError::new(
+        ErrorKind::Forbidden,
+        format!(
+            "only an owner or admin of `{}` changes its people and settings",
+            project.name
+        ),
+    ))
+}
+
+/// Refuse a caller reaching a project their person may not (see
+/// [`check_person`]), then a session reaching a project its working folder
+/// is not inside. The operator reaches every project their person may; the Overseer's session reads every
 /// project but changes none directly (its changes are actions, which ask
 /// first); a run's session reaches its run's. The
 /// folder is the one recorded when
@@ -59,6 +182,7 @@ pub fn check_project(
     project: &Project,
     reach: Reach,
 ) -> Result<(), RpcError> {
+    check_person(ctx, conn, project)?;
     let Some(n) = ctx.caller.session_row() else {
         return Ok(());
     };

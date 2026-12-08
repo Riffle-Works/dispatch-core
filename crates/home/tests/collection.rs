@@ -110,7 +110,7 @@ fn a_put_stores_the_item_and_announces_it() {
 #[test]
 fn the_event_is_named_collection_changed() {
     let mut line = Line::new();
-    line.op("person", "p-1", json!({ "op": "put", "value": {} }));
+    line.op("customer", "c-1", json!({ "op": "put", "value": {} }));
     let event = serde_json::to_value(&line.events[0]).unwrap();
     assert_eq!(event["type"], "collection.changed");
 }
