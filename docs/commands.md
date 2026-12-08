@@ -131,6 +131,9 @@ Commands:
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
+  dispatch-core personal merge          Take personal records from another of your machines, keeping the later of each.
+  dispatch-core personal records        Your personal records on this machine, removals too: what another of your machines pulls.
+  dispatch-core personal sync           Exchange personal views and favourites with your other machines that are up now.
   dispatch-core phone list              List paired phones and the link to the relay.
   dispatch-core phone pair              Pair a phone: a QR code for the Dispatch app, good for ten minutes.
   dispatch-core phone revoke            Unpair a phone. Its open sessions end at once; it must pair again.
@@ -231,6 +234,12 @@ Commands:
   dispatch-core terminal resize         Tell a terminal you attached to your new size.
   dispatch-core terminal run            Start a program in a new terminal that outlives the core.
   dispatch-core terminal send           Type text into a running terminal.
+  dispatch-core view create             Save a view: a name and a `task.query` query, with how to show it.
+  dispatch-core view get                Show one view.
+  dispatch-core view list               Your views: the project's team views (every project's when none is named) and your personal ones.
+  dispatch-core view remove             Remove a view.
+  dispatch-core view run                Run a saved view: its tasks, groups and counts, as `task.query` answers.
+  dispatch-core view set                Change a view's name, query or display.
 
 Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
@@ -2239,6 +2248,42 @@ Inputs:
 Calls `overseer.willing`. Add --json for the raw result.
 ```
 
+## `dispatch-core personal merge`
+
+```text
+Usage: dispatch-core personal merge --records <array>
+
+Take personal records from another of your machines, keeping the later of each.
+
+Inputs:
+  --records        required. 
+
+Calls `personal.merge`. Add --json for the raw result.
+```
+
+## `dispatch-core personal records`
+
+```text
+Usage: dispatch-core personal records [--kinds <array>]
+
+Your personal records on this machine, removals too: what another of your machines pulls.
+
+Inputs:
+  --kinds          optional. Only these kinds; default all.
+
+Calls `personal.records`. Add --json for the raw result.
+```
+
+## `dispatch-core personal sync`
+
+```text
+Usage: dispatch-core personal sync
+
+Exchange personal views and favourites with your other machines that are up now.
+
+Calls `personal.sync`. Add --json for the raw result.
+```
+
 ## `dispatch-core phone list`
 
 ```text
@@ -3803,4 +3848,106 @@ Usage: dispatch-core update [--check]
 Move this program to the newest release, then restart the core if it runs.
 
 Downloads this system's build from the GitHub release, checks its SHA-256 against the release's checksum file, and replaces this program in one step. Terminals outlive the core, so running agents keep running. With --check, only say whether a newer release is out. A program inside the Dispatch app refuses: update the app instead. `DISPATCH_UPDATE_URL` replaces the release list's address.
+```
+
+## `dispatch-core view create`
+
+```text
+Usage: dispatch-core view create <name> [<q>] [--project <string>] [--everywhere] [--scope <string>] [--query <object>] [--display <json>] [--icon <string>] [--color <string>] [--description <string>] [--id <string>]
+
+Save a view: a name and a `task.query` query, with how to show it.
+
+A personal view (the default) is yours and follows you to your other machines; a team view is in the project for every teammate.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory. A team view needs one; a personal view without one (or with `everywhere`) runs over every project.
+  --everywhere     optional. A personal view runs over every project you can read.
+  <name>           required. 
+  --scope          optional. `personal` (the default) or `team`.
+  <q>              optional. The filter as words, as `task.query` takes it.
+  --query          optional. The whole query: filter, sort, group, sub-group, ... as `task.query` takes them. `q` replaces its words.
+  --display        optional. How to show it (list or board, properties shown, ...): the app's own JSON object.
+  --icon           optional. 
+  --color          optional. 
+  --description    optional. 
+  --id             optional. The id to use; default a new `v-…`.
+
+Calls `view.create`. Add --json for the raw result.
+```
+
+## `dispatch-core view get`
+
+```text
+Usage: dispatch-core view get <id> [--project <string>]
+
+Show one view.
+
+Inputs:
+  --project        optional. Where to look for a team view; default every project.
+  <id>             required. 
+
+Calls `view.get`. Add --json for the raw result.
+```
+
+## `dispatch-core view list`
+
+```text
+Usage: dispatch-core view list [--project <string>]
+
+Your views: the project's team views (every project's when none is named) and your personal ones.
+
+Inputs:
+  --project        optional. Team views of this project only; default every project's.
+
+Calls `view.list`. Add --json for the raw result.
+```
+
+## `dispatch-core view remove`
+
+```text
+Usage: dispatch-core view remove <id> [--project <string>]
+
+Remove a view.
+
+Inputs:
+  --project        optional. Where to look for a team view; default every project.
+  <id>             required. 
+
+Calls `view.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core view run`
+
+```text
+Usage: dispatch-core view run <id> [--project <string>] [--limit <integer>]
+
+Run a saved view: its tasks, groups and counts, as `task.query` answers.
+
+Inputs:
+  --project        optional. Where to look for a team view; default every project.
+  <id>             required. 
+  --limit          optional. At most this many tasks; counts still take every match.
+
+Calls `view.run`. Add --json for the raw result.
+```
+
+## `dispatch-core view set`
+
+```text
+Usage: dispatch-core view set <id> [--project <string>] [--name <string>] [--q <string>] [--query <object>] [--display <json>] [--icon <string>] [--color <string>] [--description <string>]
+
+Change a view's name, query or display.
+
+Inputs:
+  --project        optional. Where to look for a team view; default every project.
+  <id>             required. 
+  --name           optional. 
+  --q              optional. New words for the query's filter.
+  --query          optional. A new query.
+  --display        optional. 
+  --icon           optional. 
+  --color          optional. 
+  --description    optional. 
+
+Calls `view.set`. Add --json for the raw result.
 ```

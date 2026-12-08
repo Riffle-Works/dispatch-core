@@ -20997,6 +20997,179 @@
       }
     },
     {
+      "name": "personal.merge",
+      "summary": "Take personal records from another of your machines, keeping the later of each.",
+      "description": "Take personal records from another of your machines, keeping the later of each.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "records",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One personal record.",
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "description": "`view` or `favorite`.",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "value": true,
+                "updatedMs": {
+                  "description": "When it last changed, on the machine that changed it.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "removed": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "value",
+                "updatedMs"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "applied": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many were newer than what this machine held."
+            }
+          },
+          "required": [
+            "applied"
+          ],
+          "title": "Merged"
+        }
+      }
+    },
+    {
+      "name": "personal.records",
+      "summary": "Your personal records on this machine, removals too: what another of your machines pulls.",
+      "description": "Your personal records on this machine, removals too: what another of your machines pulls.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these kinds; default all."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One personal record.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "`view` or `favorite`.",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "value": true,
+                  "updatedMs": {
+                    "description": "When it last changed, on the machine that changed it.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "removed": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "value",
+                  "updatedMs"
+                ]
+              },
+              "description": "Tombstones included."
+            }
+          },
+          "required": [
+            "records"
+          ],
+          "title": "Records"
+        }
+      }
+    },
+    {
+      "name": "personal.sync",
+      "summary": "Exchange personal views and favourites with your other machines that are up now.",
+      "description": "Exchange personal views and favourites with your other machines that are up now.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "machines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The machines records were exchanged with."
+            },
+            "pulled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many records from them were newer here."
+            },
+            "unreachable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Machines that were up but did not answer."
+            }
+          },
+          "required": [
+            "machines",
+            "pulled",
+            "unreachable"
+          ],
+          "title": "Synced"
+        }
+      }
+    },
+    {
       "name": "phone.list",
       "summary": "List paired phones and the link to the relay.",
       "description": "List paired phones and the link to the relay.",
@@ -41196,6 +41369,1172 @@
           "title": "Sent"
         }
       }
+    },
+    {
+      "name": "view.create",
+      "summary": "Save a view: a name and a `task.query` query, with how to show it.",
+      "description": "Save a view: a name and a `task.query` query, with how to show it.\n\nA personal view (the default) is yours and follows you to your other machines; a team view is in the project for every teammate.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory. A team view needs one; a personal view without one (or\nwith `everywhere`) runs over every project."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "A personal view runs over every project you can read.",
+            "default": false
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "personal",
+                    "description": "Yours: on your machines only."
+                  },
+                  {
+                    "type": "string",
+                    "const": "team",
+                    "description": "The project's: every teammate's."
+                  }
+                ],
+                "description": "Who sees a view."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`personal` (the default) or `team`."
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The filter as words, as `task.query` takes it."
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "filter": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "and": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "description": "Every filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "or": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "description": "At least one filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "not": {
+                            "$ref": "#/$defs/Filter"
+                          }
+                        },
+                        "required": [
+                          "not"
+                        ],
+                        "description": "The filter does not match."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                          },
+                          "op": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "is",
+                                  "isNot",
+                                  "notEmpty",
+                                  "notContains",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "anyOf",
+                                "description": "`value` is a list; any of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "noneOf",
+                                "description": "`value` is a list; none of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "allOf",
+                                "description": "`value` is a list; all of it (labels)."
+                              },
+                              {
+                                "type": "string",
+                                "const": "empty",
+                                "description": "Null, blank, `none` or an empty list."
+                              },
+                              {
+                                "type": "string",
+                                "const": "contains",
+                                "description": "Every word of `value` appears, ignoring case."
+                              },
+                              {
+                                "type": "string",
+                                "const": "between",
+                                "description": "`value` is `[from, to]`, both included."
+                              }
+                            ],
+                            "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                          },
+                          "value": {
+                            "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "op"
+                        ],
+                        "description": "One condition on one field."
+                      }
+                    ],
+                    "description": "A filter: a condition, or conditions joined."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filter tree: `{\"field\", \"op\", \"value\"}`, or `{\"and\": [...]}`,\n`{\"or\": [...]}`, `{\"not\": ...}`."
+              },
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The filter as words, joined to `filter` by AND:\n`status:working assignee:me -label:bug due<+7d is:blocked login`."
+              },
+              "sort": {
+                "type": "array",
+                "items": {
+                  "description": "One sort key.",
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                      "type": "string"
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ],
+                      "default": "asc"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "field"
+                  ]
+                },
+                "description": "Sort keys, first first. Ties fall to manual order, then age."
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Group on this field (`status`, `assignee`, `labels`, `priority`, ...)."
+              },
+              "subGroup": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Split each group on this field."
+              },
+              "emptyGroups": {
+                "type": "boolean",
+                "description": "List groups no task falls in (each status, each priority, ...)."
+              },
+              "archived": {
+                "type": "boolean",
+                "description": "Include archived tasks (left out by default)."
+              }
+            },
+            "description": "The whole query: filter, sort, group, sub-group, ... as `task.query`\ntakes them. `q` replaces its words."
+          }
+        },
+        {
+          "name": "display",
+          "required": false,
+          "schema": {
+            "description": "How to show it (list or board, properties shown, ...): the app's own\nJSON object."
+          }
+        },
+        {
+          "name": "icon",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id to use; default a new `v-…`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
+    },
+    {
+      "name": "view.get",
+      "summary": "Show one view.",
+      "description": "Show one view.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.list",
+      "summary": "Your views: the project's team views (every project's when none is named) and your personal ones.",
+      "description": "Your views: the project's team views (every project's when none is named) and your personal ones.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Team views of this project only; default every project's."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "type": "array",
+              "items": {
+                "description": "One view.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "description": "Who sees a view.",
+                    "oneOf": [
+                      {
+                        "description": "Yours: on your machines only.",
+                        "type": "string",
+                        "const": "personal"
+                      },
+                      {
+                        "description": "The project's: every teammate's.",
+                        "type": "string",
+                        "const": "team"
+                      }
+                    ]
+                  },
+                  "project": {
+                    "description": "The project it runs over; none for a personal view over every one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Everything saved: name, query, display, owner, icon, colour."
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "scope",
+                  "name",
+                  "value",
+                  "updatedMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "views"
+          ],
+          "title": "ViewList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.remove",
+      "summary": "Remove a view.",
+      "description": "Remove a view.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
+    },
+    {
+      "name": "view.run",
+      "summary": "Run a saved view: its tasks, groups and counts, as `task.query` answers.",
+      "description": "Run a saved view: its tasks, groups and counts, as `task.query` answers.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many tasks; counts still take every match."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "The matching tasks in order, at most `limit` of them."
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks matched, the limit aside."
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "description": "One group of tasks: those whose `field` holds `key`.",
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "description": "How many matching tasks are in the group, the limit aside.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "rows": {
+                    "description": "The group's tasks, as indexes into the answer's `tasks`, in order.",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "subGroups": {
+                    "description": "The group split by `subGroup`, when one was asked for.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Group"
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "rows"
+                ]
+              },
+              "description": "The groups, when the query groups; each lists its tasks as indexes\ninto `tasks`."
+            },
+            "csv": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The tasks as CSV, when `format` is `csv`."
+            }
+          },
+          "required": [
+            "tasks",
+            "total",
+            "groups"
+          ],
+          "description": "What `task.query` answers.",
+          "title": "Answer",
+          "$defs": {
+            "Group": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...)."
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "How many matching tasks are in the group, the limit aside."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "description": "The group's tasks, as indexes into the answer's `tasks`, in order."
+                },
+                "subGroups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Group"
+                  },
+                  "description": "The group split by `subGroup`, when one was asked for."
+                }
+              },
+              "required": [
+                "count",
+                "rows"
+              ],
+              "description": "One group of tasks: those whose `field` holds `key`."
+            }
+          }
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.set",
+      "summary": "Change a view's name, query or display.",
+      "description": "Change a view's name, query or display.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New words for the query's filter."
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "filter": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "and": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "description": "Every filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "or": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "description": "At least one filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "not": {
+                            "$ref": "#/$defs/Filter"
+                          }
+                        },
+                        "required": [
+                          "not"
+                        ],
+                        "description": "The filter does not match."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                          },
+                          "op": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "is",
+                                  "isNot",
+                                  "notEmpty",
+                                  "notContains",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "anyOf",
+                                "description": "`value` is a list; any of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "noneOf",
+                                "description": "`value` is a list; none of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "allOf",
+                                "description": "`value` is a list; all of it (labels)."
+                              },
+                              {
+                                "type": "string",
+                                "const": "empty",
+                                "description": "Null, blank, `none` or an empty list."
+                              },
+                              {
+                                "type": "string",
+                                "const": "contains",
+                                "description": "Every word of `value` appears, ignoring case."
+                              },
+                              {
+                                "type": "string",
+                                "const": "between",
+                                "description": "`value` is `[from, to]`, both included."
+                              }
+                            ],
+                            "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                          },
+                          "value": {
+                            "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "op"
+                        ],
+                        "description": "One condition on one field."
+                      }
+                    ],
+                    "description": "A filter: a condition, or conditions joined."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filter tree: `{\"field\", \"op\", \"value\"}`, or `{\"and\": [...]}`,\n`{\"or\": [...]}`, `{\"not\": ...}`."
+              },
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The filter as words, joined to `filter` by AND:\n`status:working assignee:me -label:bug due<+7d is:blocked login`."
+              },
+              "sort": {
+                "type": "array",
+                "items": {
+                  "description": "One sort key.",
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                      "type": "string"
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ],
+                      "default": "asc"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "field"
+                  ]
+                },
+                "description": "Sort keys, first first. Ties fall to manual order, then age."
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Group on this field (`status`, `assignee`, `labels`, `priority`, ...)."
+              },
+              "subGroup": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Split each group on this field."
+              },
+              "emptyGroups": {
+                "type": "boolean",
+                "description": "List groups no task falls in (each status, each priority, ...)."
+              },
+              "archived": {
+                "type": "boolean",
+                "description": "Include archived tasks (left out by default)."
+              }
+            },
+            "description": "A new query."
+          }
+        },
+        {
+          "name": "display",
+          "required": false,
+          "schema": true
+        },
+        {
+          "name": "icon",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
     }
   ],
   "x-events": [
@@ -43016,6 +44355,42 @@
         ],
         "description": "What `overseer.request` carries.",
         "title": "RequestEvent"
+      }
+    },
+    {
+      "name": "personal.changed",
+      "summary": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
+      "description": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
+      "apply": "Replace the record {kind, id}; drop it when `removed`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`view` or `favorite`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": true,
+          "updatedMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it last changed, on the machine that changed it."
+          },
+          "removed": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "updatedMs"
+        ],
+        "description": "One personal record.",
+        "title": "Record"
       }
     },
     {

@@ -21,6 +21,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::methods::task::board::Board;
+pub(crate) use render::answer as render_answer;
 use run::Over;
 
 #[derive(Debug, Deserialize, JsonSchema)]
