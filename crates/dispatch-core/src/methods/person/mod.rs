@@ -53,6 +53,37 @@ struct WhoParams {
     who: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PrivateParams {
+    project: String,
+    /// Whether only the project's people may see it.
+    private: bool,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct Privacy {
+    project: String,
+    private: bool,
+}
+
+fn set_private(board: &Board, ctx: &Ctx<'_>, p: &PrivateParams) -> Result<Privacy, RpcError> {
+    let project = Board::project(ctx, &p.project)?;
+    caller::check_manage(ctx, &project)?;
+    collection::write(
+        board,
+        ctx,
+        &project,
+        people::ACCESS,
+        people::PROJECT,
+        json!({ "op": "put", "value": { "private": p.private } }),
+    )?;
+    Ok(Privacy {
+        project: project.id,
+        private: p.private,
+    })
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 struct PeopleList {
     people: Vec<PersonView>,
@@ -329,6 +360,17 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             move |ctx, p: SetParams| set(&b, ctx, p),
         )
         .positional(&["who"])
+        .cli_fills(&["project"]),
+    );
+    let b = board.clone();
+    table.add(
+        method(
+            "project.setPrivate",
+            "Make a project private to its people, or open it again. Only one of its \
+             people may make it private; once it has an owner or admin, only they may.",
+            move |ctx, p: PrivateParams| set_private(&b, ctx, &p),
+        )
+        .positional(&["private"])
         .cli_fills(&["project"]),
     );
     let b = board.clone();

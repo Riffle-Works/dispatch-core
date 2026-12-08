@@ -5,14 +5,14 @@
 //! method that reaches a project.
 
 use home::people::{self, Role};
-use kernel::methods::Ctx;
+use kernel::methods::{Ctx, Transport};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{PersonView, view};
 use crate::methods::caller;
-use crate::methods::project::{self, Project};
+use crate::methods::project::Project;
 use crate::methods::task::board::Board;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -21,7 +21,7 @@ pub(super) struct MeParams {
     /// Project id or name.
     project: Option<String>,
     /// The project's id, read from its line alone: what the core's own
-    /// access check asks with.
+    /// access check asks with, in process only.
     id: Option<String>,
 }
 
@@ -41,6 +41,8 @@ pub struct MeView {
     pub directory: bool,
     /// Whether any of its people is an owner or admin.
     pub managed: bool,
+    /// Whether the project is private: shut to anyone not one of its people.
+    pub private: bool,
 }
 
 /// Whether `id` is a project id this core makes (`p-` and hex), so it is
@@ -52,8 +54,14 @@ fn is_project_id(id: &str) -> bool {
 
 pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, RpcError> {
     let id = match (&p.id, &p.project) {
-        (Some(id), None) => id.clone(),
-        (None, Some(key)) => ctx.kernel.read(|conn| project::resolve(conn, key))?.id,
+        // Only the core itself, in process, asks past the access check.
+        (Some(id), None) if ctx.caller.transport == Transport::InProcess => id.clone(),
+        (Some(_), None) => {
+            return Err(RpcError::invalid_params(
+                "`id` is the core's own access check; name the project with `project`",
+            ));
+        }
+        (None, Some(key)) => Board::project_to_read(ctx, key)?.id,
         _ => {
             return Err(RpcError::invalid_params(
                 "name the project by `project` or by `id`, one of them",
@@ -95,6 +103,7 @@ pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, R
             person,
             directory: !all.is_empty(),
             managed: all.iter().any(|(_, p)| p.role.manages()),
+            private: people::is_private(state),
         })
     })
 }

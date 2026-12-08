@@ -14,6 +14,9 @@
 //! The rules check who acts by the command's actor, so they hold on every
 //! core that applies the line.
 //!
+//! A project may be private (C3, in [`access`]): then it is shut to
+//! anyone who is not one of its people.
+//!
 //! Owned by lane C of `docs/plans/2026-12-06-linear-parity.md`.
 
 use schemars::JsonSchema;
@@ -23,18 +26,27 @@ use serde_json::{Map, Value};
 use crate::collection::{At, Change, Item, Kind, Op, Refuse};
 use crate::rules::Board;
 
+mod access;
 mod roles;
 
+pub use access::{ACCESS, PROJECT, is_private};
 pub use roles::{Shut, Standing, admits, standing};
 
 /// The kind holding a project's people.
 pub const PERSON: &str = "person";
 
-pub const KINDS: &[Kind] = &[Kind {
-    name: PERSON,
-    lane: "C",
-    decide,
-}];
+pub const KINDS: &[Kind] = &[
+    Kind {
+        name: PERSON,
+        lane: "C",
+        decide,
+    },
+    Kind {
+        name: ACCESS,
+        lane: "C",
+        decide: access::decide,
+    },
+];
 
 /// What a person may do in a project, least to most.
 #[derive(
@@ -260,6 +272,7 @@ fn decide(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Ref
                 return Err(Refuse::not_found(format!("no person `{}`", at.id)));
             };
             roles::permitted(at, Some(&parse(&item.value)?), None)?;
+            access::keeps_someone(at.board)?;
             return Ok(Change::Remove);
         }
         Op::Put { value } => match value {

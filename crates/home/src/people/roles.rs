@@ -28,11 +28,17 @@ pub(super) fn permitted(
     let all = people(at.board);
     let managed = all.iter().any(|(_, p)| p.role.manages());
     if !managed {
-        // The first owner or admin is whoever makes themselves one.
+        // The first owner or admin is whoever sets the directory up, as
+        // its first person: nobody claims one that already lists others.
         return match after {
             Some(p) if p.role.manages() && !p.is(actor) => Err(Refuse::conflict(
                 "the first owner or admin of a directory is the one who adds themselves",
             )),
+            Some(p) if p.role.manages() && all.iter().any(|(id, _)| id != at.id) => {
+                Err(Refuse::conflict(
+                    "a directory without an owner or admin gets one only as its first person",
+                ))
+            }
             _ => Ok(()),
         };
     }
@@ -91,17 +97,20 @@ pub fn standing(board: &Board, actor: &str) -> Standing {
 /// Why a project is shut to a caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shut {
+    /// It is private, and they are not one of its people.
+    Private,
     /// They are a guest, and were not added to this shared project.
     Guest,
 }
 
 /// Whether a caller reaches a project: from where they stand in it,
-/// whether they are a guest in any project on this core, and whether it is
+/// whether it is private, whether they are a guest in any project on this core, and whether it is
 /// shared (in a team, or linked from another machine; a project only this
 /// machine holds is its person's own).
-pub fn admits(here: Standing, guest: bool, shared: bool) -> Result<(), Shut> {
+pub fn admits(here: Standing, private: bool, guest: bool, shared: bool) -> Result<(), Shut> {
     match here {
         Standing::Member(_) => Ok(()),
+        _ if private => Err(Shut::Private),
         _ if guest && shared => Err(Shut::Guest),
         _ => Ok(()),
     }

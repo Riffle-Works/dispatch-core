@@ -21558,7 +21558,7 @@
               "string",
               "null"
             ],
-            "description": "The project's id, read from its line alone: what the core's own\naccess check asks with."
+            "description": "The project's id, read from its line alone: what the core's own\naccess check asks with, in process only."
           }
         }
       ],
@@ -21691,12 +21691,17 @@
             "managed": {
               "type": "boolean",
               "description": "Whether any of its people is an owner or admin."
+            },
+            "private": {
+              "type": "boolean",
+              "description": "Whether the project is private: shut to anyone not one of its people."
             }
           },
           "required": [
             "project",
             "directory",
-            "managed"
+            "managed",
+            "private"
           ],
           "description": "Where the operator stands in a project. A session sees the person it\nworks for.",
           "title": "MeView"
@@ -26478,6 +26483,49 @@
           ],
           "description": "A registered project.",
           "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.setPrivate",
+      "summary": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",
+      "description": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "private",
+          "required": true,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether only the project's people may see it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "private": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "project",
+            "private"
+          ],
+          "title": "Privacy"
         }
       }
     },

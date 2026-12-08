@@ -1,5 +1,5 @@
-//! Lane C of the Linear parity plan: the `person` collection (C1) and
-//! roles (C2), as pure rules over a project's line.
+//! Lane C of the Linear parity plan: the `person` collection (C1), roles
+//! (C2) and private projects (C3), as pure rules over a project's line.
 
 use home::collection::Why;
 use home::people::{self, Role, Shut, Standing};
@@ -238,18 +238,78 @@ fn standing_says_who_the_caller_is_here() {
     );
 }
 
-// C2, as a decision over values.
+// C2 and C3, as a decision over values.
 #[test]
 fn who_is_admitted_to_a_project() {
     use Standing::{Member, NoDirectory, Outsider};
     // A member, guests included, reaches a project they are in.
-    assert_eq!(people::admits(Member(Role::Guest), true, true), Ok(()));
+    assert_eq!(
+        people::admits(Member(Role::Guest), true, true, true),
+        Ok(())
+    );
+    // A private project is shut to everyone not in it.
+    assert_eq!(
+        people::admits(Outsider, true, false, true),
+        Err(Shut::Private)
+    );
     // A guest reaches only the shared projects they were added to.
-    assert_eq!(people::admits(Outsider, true, true), Err(Shut::Guest));
-    assert_eq!(people::admits(NoDirectory, true, true), Err(Shut::Guest));
+    assert_eq!(
+        people::admits(Outsider, false, true, true),
+        Err(Shut::Guest)
+    );
+    assert_eq!(
+        people::admits(NoDirectory, false, true, true),
+        Err(Shut::Guest)
+    );
     // Their own projects, never shared, stay theirs.
-    assert_eq!(people::admits(NoDirectory, true, false), Ok(()));
+    assert_eq!(people::admits(NoDirectory, false, true, false), Ok(()));
     // Everyone else reaches a project that is not private.
-    assert_eq!(people::admits(Outsider, false, true), Ok(()));
-    assert_eq!(people::admits(NoDirectory, false, true), Ok(()));
+    assert_eq!(people::admits(Outsider, false, false, true), Ok(()));
+    assert_eq!(people::admits(NoDirectory, false, false, true), Ok(()));
+}
+
+// C3: a project is private only while someone is in it to see it.
+#[test]
+fn a_project_turns_private_only_for_its_own_people() {
+    let mut line = Line::new();
+    let private = json!({ "op": "put", "value": { "private": true } });
+    // Nobody in it yet: making it private would shut everyone out.
+    assert_eq!(
+        why(&line.op_as("human:wyat", "access", "project", private.clone())),
+        Some(Why::Conflict)
+    );
+    line.put_as("human:wyat", &wyat());
+    line.put_as("human:wyat", &json!({ "handle": "bob" }));
+    // A member who is not an admin may not.
+    assert_eq!(
+        why(&line.op_as("human:bob", "access", "project", private.clone())),
+        Some(Why::Conflict)
+    );
+    assert_eq!(
+        why(&line.op_as("human:wyat", "access", "project", private)),
+        None
+    );
+    assert!(people::is_private(line.board()));
+    // The one item of `access` is `project`.
+    let other = json!({ "op": "put", "value": { "private": false } });
+    assert_eq!(
+        why(&line.op_as("human:wyat", "access", "other", other)),
+        Some(Why::Invalid)
+    );
+}
+
+#[test]
+fn nobody_claims_a_directory_that_already_lists_people() {
+    let mut line = Line::new();
+    line.put_as("human:bob", &json!({ "handle": "bob" }));
+    let ack = line.put_as("human:eve", &json!({ "handle": "eve", "role": "owner" }));
+    assert_eq!(why(&ack), Some(Why::Conflict));
+    let ack = line.op_as(
+        "human:bob",
+        "person",
+        "bob",
+        json!({ "op": "patch", "fields": { "role": "owner" } }),
+    );
+    // Alone in it, bob is still setting it up.
+    assert_eq!(why(&ack), None);
 }

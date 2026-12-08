@@ -162,6 +162,7 @@ Commands:
   dispatch-core project link            Add a project whose home is on another of your machines.
   dispatch-core project list            List registered projects.
   dispatch-core project remove          Unregister a project. Its folder is left untouched.
+  dispatch-core project setPrivate      Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
   dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core run decide              Decide a tool call the run's agent wants to make.
   dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
@@ -2302,7 +2303,7 @@ Where you stand in a project: your person and role, if you are one of its people
 
 Inputs:
   --project        optional. Project id or name.
-  --id             optional. The project's id, read from its line alone: what the core's own access check asks with.
+  --id             optional. The project's id, read from its line alone: what the core's own access check asks with, in process only.
 
 Calls `person.me`. Add --json for the raw result.
 ```
@@ -2715,6 +2716,20 @@ Inputs:
   <project>        required. The project's id, name or path.
 
 Calls `project.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core project setPrivate`
+
+```text
+Usage: dispatch-core project setPrivate <private> [--project <string>]
+
+Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
+
+Inputs:
+  --project        optional. 
+  <private>        required. Whether only the project's people may see it.
+
+Calls `project.setPrivate`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project share`

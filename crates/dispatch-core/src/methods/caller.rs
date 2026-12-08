@@ -68,6 +68,8 @@ struct MeView {
     role: Option<Role>,
     directory: bool,
     managed: bool,
+    #[serde(default)]
+    private: bool,
 }
 
 /// Where this core's operator stands in a project, from `person.me`. The
@@ -96,15 +98,17 @@ fn standing_of(me: &MeView) -> Standing {
     }
 }
 
-/// Refuse a caller whose person may not reach `project`: a guest reaches
-/// only the shared projects they were added to. Every tier is checked, as
+/// Refuse a caller whose person may not reach `project`: a private project
+/// only its people reach, and a guest reaches only the shared projects they
+/// were added to. Every tier is checked, as
 /// the person it acts for.
 fn check_person(
     ctx: &Ctx<'_>,
     conn: &rusqlite::Connection,
     project: &Project,
 ) -> Result<(), RpcError> {
-    let here = standing_of(&standing_in(ctx, &project.id)?);
+    let me = standing_in(ctx, &project.id)?;
+    let here = standing_of(&me);
     if let Standing::Member(_) = here {
         return Ok(());
     }
@@ -117,7 +121,7 @@ fn check_person(
         .optional()?
         .flatten();
     let shared = project.home.is_some() || team.is_some();
-    let guest = shared && {
+    let guest = !me.private && shared && {
         let mut guest = false;
         for other in project::all(conn)? {
             if other.id != project.id && standing_in(ctx, &other.id)?.role == Some(Role::Guest) {
@@ -127,7 +131,14 @@ fn check_person(
         }
         guest
     };
-    people::admits(here, guest, shared).map_err(|shut| match shut {
+    people::admits(here, me.private, guest, shared).map_err(|shut| match shut {
+        Shut::Private => RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "`{}` is private to its people, and you are not one of them",
+                project.name
+            ),
+        ),
         Shut::Guest => RpcError::new(
             ErrorKind::Forbidden,
             format!(

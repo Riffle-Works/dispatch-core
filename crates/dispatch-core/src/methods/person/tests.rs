@@ -281,3 +281,78 @@ fn nobody_makes_someone_else_the_first_owner() {
         .unwrap_err();
     assert_eq!(err.kind, ErrorKind::Conflict, "{}", err.message);
 }
+
+// C3, test first: a non-member never sees a private project's tasks, and
+// its people still do.
+#[test]
+fn a_private_project_is_shut_to_everyone_not_in_it() {
+    let core = Core::new();
+    core.call("person.invite", me("demo", &json!({ "role": "owner" })));
+    core.call(
+        "person.invite",
+        json!({ "project": "demo", "handle": "bob", "role": "owner" }),
+    );
+    let made = core.call(
+        "project.setPrivate",
+        json!({ "project": "demo", "private": true }),
+    );
+    assert_eq!(made["private"], true);
+    core.call(
+        "task.create",
+        json!({ "project": "demo", "title": "secret" }),
+    );
+    let mine = core.call("person.me", json!({ "project": "demo" }));
+    assert_eq!(mine["private"], true);
+    let listed = core.call("task.list", json!({ "project": "demo" }));
+    assert!(listed.to_string().contains("secret"), "{listed}");
+    // The operator leaves; the project is no longer theirs to see.
+    core.call("person.remove", json!({ "project": "demo", "who": "me" }));
+    for (method, params) in [
+        ("task.list", json!({ "project": "demo" })),
+        ("person.list", json!({ "project": "demo" })),
+        (
+            "collection.list",
+            json!({ "project": "demo", "kind": "person" }),
+        ),
+    ] {
+        let err = core.try_call(method, params).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Forbidden, "{method}");
+        assert!(err.message.contains("private"), "{}", err.message);
+    }
+}
+
+#[test]
+fn nobody_makes_a_project_private_who_is_not_in_it() {
+    let core = Core::new();
+    let err = core
+        .try_call(
+            "project.setPrivate",
+            json!({ "project": "demo", "private": true }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Conflict, "{}", err.message);
+}
+
+#[test]
+fn only_the_core_itself_asks_person_me_by_id() {
+    let core = Core::new();
+    let id = core.call("project.list", json!({}))["projects"][0]["id"].clone();
+    let err = core
+        .kernel
+        .call(
+            Caller::new(Transport::Socket),
+            "person.me",
+            json!({ "id": id }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::InvalidParams, "{}", err.message);
+    let by_name = core
+        .kernel
+        .call(
+            Caller::new(Transport::Socket),
+            "person.me",
+            json!({ "project": "demo" }),
+        )
+        .unwrap();
+    assert_eq!(by_name["directory"], false);
+}
