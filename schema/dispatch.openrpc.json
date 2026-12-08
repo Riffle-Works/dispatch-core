@@ -9758,6 +9758,617 @@
       }
     },
     {
+      "name": "label.apply",
+      "summary": "Add and remove labels on a task. A label from a single-select group replaces the group's other labels.",
+      "description": "Add and remove labels on a task. A label from a single-select group replaces the group's other labels.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id."
+          }
+        },
+        {
+          "name": "add",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels to add, by name."
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels to take off, by name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "label.archive",
+      "summary": "Archive a label (or bring it back with `--archived false`). Tasks keep it.",
+      "description": "Archive a label (or bring it back with `--archived false`). Tasks keep it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The label's id or name."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` brings it back. Default `true`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The group it is in."
+            },
+            "group": {
+              "type": "boolean",
+              "description": "A group, which holds labels."
+            },
+            "exclusive": {
+              "type": "boolean",
+              "description": "A group whose labels a task carries at most one of."
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "uses": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many live tasks carry it."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "group",
+            "exclusive",
+            "archived",
+            "uses"
+          ],
+          "description": "One registered label or group.",
+          "title": "LabelEntry"
+        }
+      }
+    },
+    {
+      "name": "label.create",
+      "summary": "Register a label, or a group of labels (`--group`; `--exclusive` lets a task carry only one of them).",
+      "description": "Register a label, or a group of labels (`--group`; `--exclusive` lets a task carry only one of them).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A colour, such as `#e5484d`."
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group it belongs to, by id or name."
+          }
+        },
+        {
+          "name": "group",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Make a group that holds labels, rather than a label.",
+            "default": false
+          }
+        },
+        {
+          "name": "exclusive",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "For a group: a task carries at most one of its labels.",
+            "default": false
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id to use; default a new `l-…`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The group it is in."
+            },
+            "group": {
+              "type": "boolean",
+              "description": "A group, which holds labels."
+            },
+            "exclusive": {
+              "type": "boolean",
+              "description": "A group whose labels a task carries at most one of."
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "uses": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many live tasks carry it."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "group",
+            "exclusive",
+            "archived",
+            "uses"
+          ],
+          "description": "One registered label or group.",
+          "title": "LabelEntry"
+        }
+      }
+    },
+    {
+      "name": "label.list",
+      "summary": "The project's labels and groups, with how many tasks carry each, and the names tasks carry that are not registered.",
+      "description": "The project's labels and groups, with how many tasks carry each, and the names tasks carry that are not registered.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived labels.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": {
+                "description": "One registered label or group.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent": {
+                    "description": "The group it is in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "group": {
+                    "description": "A group, which holds labels.",
+                    "type": "boolean"
+                  },
+                  "exclusive": {
+                    "description": "A group whose labels a task carries at most one of.",
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "uses": {
+                    "description": "How many live tasks carry it.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "group",
+                  "exclusive",
+                  "archived",
+                  "uses"
+                ]
+              },
+              "description": "Groups and labels, each group's labels after it by name."
+            },
+            "unregistered": {
+              "type": "array",
+              "items": {
+                "description": "A name tasks carry that nobody registered.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "uses": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "uses"
+                ]
+              }
+            }
+          },
+          "required": [
+            "labels",
+            "unregistered"
+          ],
+          "title": "LabelList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "label.merge",
+      "summary": "Merge one label into another: every task carrying `from` carries `into` instead, and `from` leaves the registry.",
+      "description": "Merge one label into another: every task carrying `from` carries `into` instead, and `from` leaves the registry.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The label that goes: id or name (an unregistered name works too)."
+          }
+        },
+        {
+          "name": "into",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The label that stays: id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "into": {
+              "type": "string",
+              "description": "The label every task now carries."
+            },
+            "relabeled": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks relabelled."
+            }
+          },
+          "required": [
+            "into",
+            "relabeled"
+          ],
+          "title": "Merged"
+        }
+      }
+    },
+    {
+      "name": "label.set",
+      "summary": "Change a label's name, colour, description or group. A new name relabels every task that carries the old one.",
+      "description": "Change a label's name, colour, description or group. A new name relabels every task that carries the old one.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The label's id or name."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A new name; tasks carrying the old one are relabelled."
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Move it into this group (id or name); empty to take it out."
+          }
+        },
+        {
+          "name": "exclusive",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a group: whether a task carries at most one of its labels."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The group it is in."
+            },
+            "group": {
+              "type": "boolean",
+              "description": "A group, which holds labels."
+            },
+            "exclusive": {
+              "type": "boolean",
+              "description": "A group whose labels a task carries at most one of."
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "uses": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many live tasks carry it."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "group",
+            "exclusive",
+            "archived",
+            "uses"
+          ],
+          "description": "One registered label or group.",
+          "title": "LabelEntry"
+        }
+      }
+    },
+    {
       "name": "linear.capacity",
       "summary": "How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.",
       "description": "How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.",
@@ -25852,6 +26463,210 @@
           ],
           "description": "A registered project.",
           "title": "Project"
+        }
+      }
+    },
+    {
+      "name": "project.statuses.get",
+      "summary": "The project's statuses in order, with each one's type, colour and description.",
+      "description": "The project's statuses in order, with each one's type, colour and description.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "statuses": {
+              "type": "array",
+              "items": {
+                "description": "One status as it is set.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "description": "`triage`, `backlog`, `unstarted`, `started`, `completed` or\n`canceled`.",
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "A colour, such as `#f2c94c`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "position": {
+                    "description": "Its place in the list, from 0. Given, the list is ordered by it.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint32",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "type"
+                ]
+              },
+              "description": "In order; `position` is each one's place."
+            },
+            "file": {
+              "type": "string",
+              "description": "The file they are kept in."
+            }
+          },
+          "required": [
+            "statuses",
+            "file"
+          ],
+          "title": "Statuses"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "project.statuses.set",
+      "summary": "Set the project's statuses: names, types, order, colours and descriptions.",
+      "description": "Set the project's statuses: names, types, order, colours and descriptions.\n\nWrites the `statuses:` block of `.dispatch/config.yml` and commits nothing. A status a task is in cannot be removed.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "statuses",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One status as it is set.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "description": "`triage`, `backlog`, `unstarted`, `started`, `completed` or\n`canceled`.",
+                  "type": "string"
+                },
+                "color": {
+                  "description": "A colour, such as `#f2c94c`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "position": {
+                  "description": "Its place in the list, from 0. Given, the list is ordered by it.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "type"
+              ]
+            },
+            "description": "Every status, in order (or with `position`). A status left out is\nremoved, which is refused while a task is in it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "statuses": {
+              "type": "array",
+              "items": {
+                "description": "One status as it is set.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "description": "`triage`, `backlog`, `unstarted`, `started`, `completed` or\n`canceled`.",
+                    "type": "string"
+                  },
+                  "color": {
+                    "description": "A colour, such as `#f2c94c`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "position": {
+                    "description": "Its place in the list, from 0. Given, the list is ordered by it.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint32",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "type"
+                ]
+              },
+              "description": "In order; `position` is each one's place."
+            },
+            "file": {
+              "type": "string",
+              "description": "The file they are kept in."
+            }
+          },
+          "required": [
+            "statuses",
+            "file"
+          ],
+          "title": "Statuses"
         }
       }
     },
