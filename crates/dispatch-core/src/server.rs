@@ -116,6 +116,8 @@ async fn sync_timer(kernel: Arc<Kernel>, board: crate::methods::task::board::Boa
             methods::task::run_daily(&k, &b);
             methods::cycle::run_daily(&k, &b);
             methods::template::run_daily(&k, &b);
+            crate::webhooks::run_due(&k);
+            crate::slack::run_due(&k, &b);
         })
         .await;
     }

@@ -312,3 +312,76 @@ fn a_phone_reaches_only_methods_opened_to_phones() {
     assert_eq!(by("echo.open")["x-phone"], true);
     assert!(by("echo.shut").get("x-phone").is_none());
 }
+
+/// A table with an operator method, a session method and an Overseer
+/// method, and a token check that lets token 1 call only `echo.read`
+/// while `live` says it is live.
+fn token_kernel(live: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Kernel {
+    use std::sync::atomic::Ordering;
+    let mut table = MethodTable::new();
+    for (name, access) in [
+        ("echo.read", kernel::methods::Access::Operator),
+        ("echo.write", kernel::methods::Access::Operator),
+        ("echo.mine", kernel::methods::Access::Session),
+        ("echo.watch", kernel::methods::Access::Overseer),
+    ] {
+        table.add(method(name, "Echo.", |_, _: Empty| Ok(json!({ "ok": true }))).access(access));
+    }
+    table.set_overseer_check(Box::new(|_, _| true));
+    table.set_token_check(Box::new(move |_, id, def| {
+        if !live.load(Ordering::SeqCst) {
+            return Err(RpcError::new(kernel::rpc::ErrorKind::Forbidden, "revoked"));
+        }
+        if id == 1 && def.name == "echo.read" {
+            Ok(())
+        } else {
+            Err(RpcError::new(
+                kernel::rpc::ErrorKind::Forbidden,
+                "out of scope",
+            ))
+        }
+    }));
+    let info = CoreInfo {
+        name: "t".into(),
+        version: "0".into(),
+        session: "t".into(),
+    };
+    Kernel::in_memory(info, table, EventConfig::default()).unwrap()
+}
+
+#[test]
+fn a_token_is_held_to_its_check_on_every_call_and_is_never_a_session() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let live = std::sync::Arc::new(AtomicBool::new(true));
+    let k = token_kernel(live.clone());
+    let token = Caller::token(Transport::Socket, 1);
+    assert_eq!(token.session_row(), None, "a token is never a session");
+    assert!(k.call(token, "echo.read", json!({})).is_ok());
+    // Past its scope: neither the operator's other methods, nor what a
+    // session or the Overseer may call.
+    for m in ["echo.write", "echo.mine", "echo.watch"] {
+        let err = k.call(token, m, json!({})).unwrap_err();
+        assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden, "{m}");
+    }
+    // Another token is held to its own scope.
+    assert!(
+        k.call(Caller::token(Transport::Socket, 2), "echo.read", json!({}))
+            .is_err()
+    );
+    // Revoked or expired: refused from the next call on.
+    live.store(false, Ordering::SeqCst);
+    assert!(k.call(token, "echo.read", json!({})).is_err());
+}
+
+#[test]
+fn a_table_without_a_token_check_takes_no_token() {
+    let k = kernel();
+    let err = k
+        .call(
+            Caller::token(Transport::Socket, 1),
+            "echo.say",
+            json!({ "text": "hi" }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
+}

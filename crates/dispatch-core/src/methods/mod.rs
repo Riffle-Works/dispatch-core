@@ -2,7 +2,7 @@
 //! parts and migrations to the one table.
 
 pub mod auth;
-mod caller;
+pub(crate) mod caller;
 pub(crate) mod collection;
 mod doc;
 mod import;

@@ -44,4 +44,5 @@ mod team_purpose;
 mod team_sessions;
 mod terminals;
 mod tiers;
+mod tokens;
 mod update;
