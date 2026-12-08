@@ -4,13 +4,12 @@
 
 use home::search::{Matched, Score, Terms, Text, score, tasks};
 use kernel::methods::{Access, Ctx, MethodTable, method};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::run::{Over, readable};
-use crate::methods::collection;
 use crate::methods::project::Project;
 use crate::methods::task::board::Board;
 use crate::methods::task::types::{TaskView, view};
@@ -154,7 +153,7 @@ fn search(board: &Board, ctx: &Ctx<'_>, p: &SearchParams) -> Result<FoundList, R
             docs(ctx, &project, &terms, &p.query, limit, &mut hits)?;
         }
         if wants("person") {
-            people(board, ctx, &project, &terms, &mut hits)?;
+            people(ctx, &project, &terms, &mut hits)?;
         }
     }
     hits.sort_by(|a, b| {
@@ -196,11 +195,14 @@ fn docs(
     limit: usize,
     hits: &mut Vec<Found>,
 ) -> Result<(), RpcError> {
-    let answer = ctx.kernel.call(
+    let Some(answer) = allowed(ctx.kernel.call(
         ctx.caller,
         "doc.search",
         json!({ "project": project.id, "query": query, "limit": limit }),
-    )?;
+    ))?
+    else {
+        return Ok(());
+    };
     let mut seen: Vec<String> = Vec::new();
     for hit in answer["hits"].as_array().into_iter().flatten() {
         let s = |k: &str| hit[k].as_str().unwrap_or("");
@@ -234,43 +236,52 @@ fn docs(
     Ok(())
 }
 
-/// People in the project's `person` collection: their name first, then
-/// every other text they hold (handle, email, ...).
+/// People in the project's `person` collection, by name and handle only,
+/// read through `collection.list` so the caller's access applies.
 fn people(
-    board: &Board,
     ctx: &Ctx<'_>,
     project: &Project,
     terms: &Terms,
     hits: &mut Vec<Found>,
 ) -> Result<(), RpcError> {
-    let items = ctx
-        .kernel
-        .read(|conn| collection::items(board, conn, project, "person"))?;
-    for item in items {
-        let value = &item.item.value;
+    let Some(list) = allowed(ctx.kernel.call(
+        ctx.caller,
+        "collection.list",
+        json!({ "project": project.id, "kind": "person" }),
+    ))?
+    else {
+        return Ok(());
+    };
+    for item in list["items"].as_array().into_iter().flatten() {
+        let id = item["id"].as_str().unwrap_or("");
+        let value = &item["item"]["value"];
         let name = ["name", "displayName", "handle"]
             .iter()
             .find_map(|k| value[*k].as_str())
-            .unwrap_or(&item.id)
+            .unwrap_or(id)
             .to_owned();
-        let rest: Vec<&str> = value
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(_, v)| v.as_str())
-            .collect();
-        let body = rest.join("\n");
+        let handle = value["handle"].as_str().unwrap_or("");
         let text = Text {
-            id: &item.id,
+            id,
             title: &name,
-            body: &body,
+            body: handle,
             ..Text::default()
         };
         if let Some(s) = score(terms, &text) {
-            hits.push(found("person", project, &item.id, &name, None, s));
+            hits.push(found("person", project, id, &name, None, s));
         }
     }
     Ok(())
+}
+
+/// A call's answer, or `None` when the caller may not make it: that kind
+/// is left out of their search, not an error.
+fn allowed(answer: Result<Value, RpcError>) -> Result<Option<Value>, RpcError> {
+    match answer {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if e.kind == ErrorKind::Forbidden => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn register(table: &mut MethodTable, board: &Board) {
