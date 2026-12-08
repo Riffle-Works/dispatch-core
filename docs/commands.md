@@ -195,6 +195,7 @@ Commands:
   dispatch-core task get                Show a task, with its records.
   dispatch-core task list               List tasks, open ones unless --all.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task query              Find tasks with Linear's filters, sorted and grouped, with counts.
   dispatch-core task release            Release a claim. Only its holder can.
   dispatch-core task remove             Remove a task. Its id is never reused.
   dispatch-core task set                Change a task's fields.
@@ -3229,6 +3230,32 @@ Inputs:
   --limit          optional. At most this many (default 10).
 
 Calls `task.next`. Add --json for the raw result.
+```
+
+## `dispatch-core task query`
+
+```text
+Usage: dispatch-core task query [<q>] [--project <string>] [--everywhere] [--filter <object>] [--sort <array>] [--group <string>] [--sub-group <string>] [--empty-groups] [--archived] [--limit <integer>] [--format <string>] [--columns <array>]
+
+Find tasks with Linear's filters, sorted and grouped, with counts.
+
+Write the filter as words (`q`) or as a tree (`filter`); both together must hold. `me` is you. Archived tasks are left out unless `archived`.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory; left out, or with `everywhere`, every project you can read.
+  --everywhere     optional. Query every project you can read, whatever `project` says.
+  <q>              optional. The filter as words: `status:working assignee:me -label:bug priority:urgent,high due<+7d has:estimate is:blocked "login page"`.
+  --filter         optional. The filter as a tree: `{"field","op","value"}` conditions under `{"and": [...]}`, `{"or": [...]}` and `{"not": ...}`. Ops: is, isNot, anyOf, noneOf, allOf, empty, notEmpty, contains, notContains, lt, lte, gt, gte, between.
+  --sort           optional. Sort keys, first first: `[{"field": "priority"}, {"field": "dueDate", "dir": "desc"}]`.
+  --group          optional. Group on a field: `status`, `priority`, `assignee`, `labels`, ...
+  --sub-group      optional. Split each group on another field.
+  --empty-groups   optional. List groups no task falls in (each status, each priority).
+  --archived       optional. Include archived tasks.
+  --limit          optional. At most this many tasks; counts still take every match.
+  --format         optional. `csv` adds the tasks as CSV (and prints only that).
+  --columns        optional. The CSV's columns: any field a filter may name. Default: id, title, status, priority, assignee, labels, dueDate, estimate.
+
+Calls `task.query`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task release`

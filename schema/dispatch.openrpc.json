@@ -37070,6 +37070,478 @@
       "x-phone": true
     },
     {
+      "name": "task.query",
+      "summary": "Find tasks with Linear's filters, sorted and grouped, with counts.",
+      "description": "Find tasks with Linear's filters, sorted and grouped, with counts.\n\nWrite the filter as words (`q`) or as a tree (`filter`); both together must hold. `me` is you. Archived tasks are left out unless `archived`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory; left out, or with `everywhere`, every project you can read."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Query every project you can read, whatever `project` says.",
+            "default": false
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The filter as words: `status:working assignee:me -label:bug\npriority:urgent,high due<+7d has:estimate is:blocked \"login page\"`."
+          }
+        },
+        {
+          "name": "filter",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "and": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/Filter"
+                        }
+                      }
+                    },
+                    "required": [
+                      "and"
+                    ],
+                    "description": "Every filter matches."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "or": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/Filter"
+                        }
+                      }
+                    },
+                    "required": [
+                      "or"
+                    ],
+                    "description": "At least one filter matches."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "not": {
+                        "$ref": "#/$defs/Filter"
+                      }
+                    },
+                    "required": [
+                      "not"
+                    ],
+                    "description": "The filter does not match."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                      },
+                      "op": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "is",
+                              "isNot",
+                              "notEmpty",
+                              "notContains",
+                              "lt",
+                              "lte",
+                              "gt",
+                              "gte"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "anyOf",
+                            "description": "`value` is a list; any of it."
+                          },
+                          {
+                            "type": "string",
+                            "const": "noneOf",
+                            "description": "`value` is a list; none of it."
+                          },
+                          {
+                            "type": "string",
+                            "const": "allOf",
+                            "description": "`value` is a list; all of it (labels)."
+                          },
+                          {
+                            "type": "string",
+                            "const": "empty",
+                            "description": "Null, blank, `none` or an empty list."
+                          },
+                          {
+                            "type": "string",
+                            "const": "contains",
+                            "description": "Every word of `value` appears, ignoring case."
+                          },
+                          {
+                            "type": "string",
+                            "const": "between",
+                            "description": "`value` is `[from, to]`, both included."
+                          }
+                        ],
+                        "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                      },
+                      "value": {
+                        "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "op"
+                    ],
+                    "description": "One condition on one field."
+                  }
+                ],
+                "description": "A filter: a condition, or conditions joined."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filter as a tree: `{\"field\",\"op\",\"value\"}` conditions under\n`{\"and\": [...]}`, `{\"or\": [...]}` and `{\"not\": ...}`. Ops: is, isNot,\nanyOf, noneOf, allOf, empty, notEmpty, contains, notContains, lt,\nlte, gt, gte, between."
+          }
+        },
+        {
+          "name": "sort",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "One sort key.",
+              "type": "object",
+              "properties": {
+                "field": {
+                  "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                  "type": "string"
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "default": "asc"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "field"
+              ]
+            },
+            "description": "Sort keys, first first: `[{\"field\": \"priority\"}, {\"field\":\n\"dueDate\", \"dir\": \"desc\"}]`."
+          }
+        },
+        {
+          "name": "group",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Group on a field: `status`, `priority`, `assignee`, `labels`, ..."
+          }
+        },
+        {
+          "name": "subGroup",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Split each group on another field."
+          }
+        },
+        {
+          "name": "emptyGroups",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "List groups no task falls in (each status, each priority).",
+            "default": false
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived tasks.",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many tasks; counts still take every match."
+          }
+        },
+        {
+          "name": "format",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "json",
+              "csv",
+              null
+            ],
+            "description": "`csv` adds the tasks as CSV (and prints only that)."
+          }
+        },
+        {
+          "name": "columns",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The CSV's columns: any field a filter may name. Default: id, title,\nstatus, priority, assignee, labels, dueDate, estimate."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "The matching tasks in order, at most `limit` of them."
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks matched, the limit aside."
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "description": "One group of tasks: those whose `field` holds `key`.",
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "description": "How many matching tasks are in the group, the limit aside.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "rows": {
+                    "description": "The group's tasks, as indexes into the answer's `tasks`, in order.",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "subGroups": {
+                    "description": "The group split by `subGroup`, when one was asked for.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Group"
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "rows"
+                ]
+              },
+              "description": "The groups, when the query groups; each lists its tasks as indexes\ninto `tasks`."
+            },
+            "csv": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The tasks as CSV, when `format` is `csv`."
+            }
+          },
+          "required": [
+            "tasks",
+            "total",
+            "groups"
+          ],
+          "description": "What `task.query` answers.",
+          "title": "Answer",
+          "$defs": {
+            "Group": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...)."
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "How many matching tasks are in the group, the limit aside."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "description": "The group's tasks, as indexes into the answer's `tasks`, in order."
+                },
+                "subGroups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Group"
+                  },
+                  "description": "The group split by `subGroup`, when one was asked for."
+                }
+              },
+              "required": [
+                "count",
+                "rows"
+              ],
+              "description": "One group of tasks: those whose `field` holds `key`."
+            }
+          }
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "task.release",
       "summary": "Release a claim. Only its holder can.",
       "description": "Release a claim. Only its holder can.",
