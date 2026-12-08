@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod keys;
+
 /// A task's fields by name.
 pub type Fields = BTreeMap<String, Value>;
 

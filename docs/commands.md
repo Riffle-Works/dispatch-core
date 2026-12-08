@@ -189,12 +189,14 @@ Commands:
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
   dispatch-core sync take               Make this core the one that syncs the project.
   dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task branch             The git branch name for a task: `<person>/dis-123-short-title`.
   dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
   dispatch-core task get                Show a task, with its records.
   dispatch-core task list               List tasks, open ones unless --all.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task number             Give every task without a number one, oldest first, so each has a key.
   dispatch-core task release            Release a claim. Only its holder can.
   dispatch-core task remove             Remove a task. Its id is never reused.
   dispatch-core task set                Change a task's fields.
@@ -3116,6 +3118,23 @@ Inputs:
 Calls `task.append`. Add --json for the raw result.
 ```
 
+## `dispatch-core task branch`
+
+```text
+Usage: dispatch-core task branch <id> [--project <string>] [--person <string>]
+
+The git branch name for a task: `<person>/dis-123-short-title`.
+
+The format is `branchFormat` in `.dispatch/config.yml`, with `{person}`, `{key}`, `{number}` and `{title}`.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+  --person         optional. Whose branch: a handle such as `wyat` or `human:wyat`. Defaults to the task's assignee; with neither, the branch has no person part.
+
+Calls `task.branch`. Add --json for the raw result.
+```
+
 ## `dispatch-core task claim`
 
 ```text
@@ -3188,7 +3207,7 @@ Show a task, with its records.
 
 Inputs:
   --project        optional. 
-  <id>             required. 
+  <id>             required. The task's id or key (`DIS-123`).
 
 Calls `task.get`. Add --json for the raw result.
 ```
@@ -3229,6 +3248,22 @@ Inputs:
   --limit          optional. At most this many (default 10).
 
 Calls `task.next`. Add --json for the raw result.
+```
+
+## `dispatch-core task number`
+
+```text
+Usage: dispatch-core task number [--project <string>] [--cid <string>]
+
+Give every task without a number one, oldest first, so each has a key.
+
+New tasks are numbered as they are created; this is for tasks made before keys.
+
+Inputs:
+  --project        optional. 
+  --cid            optional. 
+
+Calls `task.number`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task release`

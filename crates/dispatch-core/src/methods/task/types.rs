@@ -16,6 +16,10 @@ use serde_json::Value;
 pub struct TaskView {
     pub project: String,
     pub id: String,
+    /// The task's key, such as `DIS-123`: the project's key and the task's
+    /// `number`. Absent for a container or a task made before keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Every field's value, by name.
     pub fields: Fields,
     /// Every field's rev: the board seq that last set it. Send these back as
@@ -28,8 +32,10 @@ pub struct TaskView {
     pub pending: bool,
 }
 
+/// `key` is the project's key (`DIS`).
 pub fn view(
     project: &str,
+    key: &str,
     id: &str,
     task: &home::Task,
     with_records: bool,
@@ -38,6 +44,7 @@ pub fn view(
     TaskView {
         project: project.to_owned(),
         id: id.to_owned(),
+        key: home::model::keys::number_of(task).map(|n| home::model::keys::format_key(key, n)),
         fields: task
             .fields
             .iter()
@@ -91,6 +98,7 @@ pub struct CreateParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GetParams {
     pub project: String,
+    /// The task's id or key (`DIS-123`).
     pub id: String,
 }
 

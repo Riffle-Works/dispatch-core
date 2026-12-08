@@ -2891,6 +2891,13 @@
             "id": {
               "type": "string"
             },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
             "fields": {
               "type": "object",
               "additionalProperties": true,
@@ -4744,6 +4751,13 @@
                   },
                   "id": {
                     "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "fields": {
                     "description": "Every field's value, by name.",
@@ -36244,6 +36258,65 @@
       }
     },
     {
+      "name": "task.branch",
+      "summary": "The git branch name for a task: `<person>/dis-123-short-title`.",
+      "description": "The git branch name for a task: `<person>/dis-123-short-title`.\n\nThe format is `branchFormat` in `.dispatch/config.yml`, with `{person}`, `{key}`, `{number}` and `{title}`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "person",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose branch: a handle such as `wyat` or `human:wyat`. Defaults to\nthe task's assignee; with neither, the branch has no person part."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string",
+              "description": "The git branch name, from `branchFormat` in the project's config\n(default `{person}/{key}-{title}`)."
+            }
+          },
+          "required": [
+            "id",
+            "key",
+            "branch"
+          ],
+          "title": "TaskBranch"
+        }
+      }
+    },
+    {
       "name": "task.claim",
       "summary": "Claim a task for a holder, declaring the paths it expects to change.",
       "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
@@ -36617,6 +36690,13 @@
                 "id": {
                   "type": "string"
                 },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
                 "fields": {
                   "type": "object",
                   "additionalProperties": true,
@@ -36713,7 +36793,8 @@
           "name": "id",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
           }
         }
       ],
@@ -36727,6 +36808,13 @@
             },
             "id": {
               "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
             },
             "fields": {
               "type": "object",
@@ -36894,6 +36982,13 @@
                   },
                   "id": {
                     "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "fields": {
                     "description": "Every field's value, by name.",
@@ -37068,6 +37163,50 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.number",
+      "summary": "Give every task without a number one, oldest first, so each has a key.",
+      "description": "Give every task without a number one, oldest first, so each has a key.\n\nNew tasks are numbered as they are created; this is for tasks made before keys.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "numbered": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks were given a number."
+            }
+          },
+          "required": [
+            "numbered"
+          ],
+          "title": "Numbered"
+        }
+      }
     },
     {
       "name": "task.release",
@@ -37289,6 +37428,13 @@
                 },
                 "id": {
                   "type": "string"
+                },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
                 },
                 "fields": {
                   "type": "object",
