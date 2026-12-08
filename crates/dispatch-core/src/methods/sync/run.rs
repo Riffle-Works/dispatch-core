@@ -244,7 +244,7 @@ pub fn pass(
                 let key = crate::methods::task::keys::project_key(project)?;
                 let s = &mut summary;
                 github_links::link_pulls(&client, &mut local, &key, &config, &model, s);
-                github_links::link_commits(&client, &mut local, &key, &config, &model, s);
+                github_links::link_commits(&client, &mut local, &key, s);
             }
             Ok(summary)
         }

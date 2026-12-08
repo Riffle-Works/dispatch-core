@@ -173,11 +173,11 @@ pub fn mentions(pr: &PullRequest, key: &str) -> Vec<Mention> {
 }
 
 /// Whether a pull request may link to and move tasks: one by the
-/// repository's owner, a member or a collaborator, or one someone with
-/// the right to merge has merged. Anyone may open a pull request from a
-/// fork, so its words alone never move a task.
+/// repository's owner, a member or a collaborator. Anyone may open a pull
+/// request from a fork, and edit its title and body even after it merged,
+/// so an outsider's words never link or move a task.
 pub fn trusted(pr: &PullRequest) -> bool {
-    pr.merged || matches!(pr.association.as_str(), "OWNER" | "MEMBER" | "COLLABORATOR")
+    matches!(pr.association.as_str(), "OWNER" | "MEMBER" | "COLLABORATOR")
 }
 
 /// Where a pull request stands: `merged`, `closed`, `draft`, `review`

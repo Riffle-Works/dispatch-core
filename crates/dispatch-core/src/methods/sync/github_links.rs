@@ -129,14 +129,13 @@ pub(super) fn link_pulls<H: Http>(
 }
 
 /// Link the latest commits on the default branch to the tasks they name,
-/// each once, as a `ledger` record carrying the `commit`. A commit that says `fixes` closes its
-/// task the first time it is seen, as a merge would.
+/// each once, as a `ledger` record carrying the `commit`. A commit only
+/// links: anyone whose change was merged wrote its message, so its words
+/// never move a task (a trusted pull request's merge does).
 pub(super) fn link_commits<H: Http>(
     github: &Github<H>,
     local: &mut BoardLocal<'_>,
     key: &str,
-    config: &Value,
-    model: &StatusModel,
     s: &mut Summary,
 ) {
     let commits = match github
@@ -167,10 +166,8 @@ pub(super) fn link_commits<H: Http>(
         Ok(seen) => seen,
         Err(e) => return s.errors.push(e.message),
     };
-    let automation = Automation::from_config(config, model);
     // Oldest first, so records read in the order the commits landed.
     for commit in commits.iter().rev() {
-        let closing = links::worded(&commit.message, key);
         for number in links::keys_in(&commit.message, key) {
             let Some(target) = targets.get(&number) else {
                 continue;
@@ -201,19 +198,6 @@ pub(super) fn link_commits<H: Http>(
             if let Err(e) = local.append(&target.id, "ledger", entry) {
                 s.errors
                     .push(format!("commit {} on {}: {e}", commit.sha, target.id));
-                continue;
-            }
-            let word = closing
-                .iter()
-                .find(|m| m.number == number)
-                .map_or(Word::Refs, |m| m.word);
-            if let Some(status) =
-                links::status_change("merged", None, word, &target.status, &automation, model)
-            {
-                let fields = Values::from([("status".to_owned(), Value::from(status))]);
-                if let Err(e) = local.set(&target.id, fields) {
-                    s.errors.push(format!("close {}: {e}", target.id));
-                }
             }
         }
     }

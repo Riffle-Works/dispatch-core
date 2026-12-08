@@ -54,7 +54,7 @@ fn pass(core: &Core, config: &Value, answers: Vec<(u16, String)>, commits: bool)
     let github = Github::new(Canned::new(answers), "t", "a/b");
     let mut s = integrate::engine::Summary::default();
     if commits {
-        link_commits(&github, &mut local, "P", config, &model, &mut s);
+        link_commits(&github, &mut local, "P", &mut s);
     } else {
         link_pulls(&github, &mut local, "P", config, &model, &mut s);
     }
@@ -174,7 +174,7 @@ fn an_outsiders_open_pull_request_moves_nothing() {
 }
 
 #[test]
-fn a_commit_naming_a_key_is_recorded_once_and_fixes_closes() {
+fn a_commit_naming_a_key_is_recorded_once_and_never_moves_the_task() {
     let core = Core::new();
     let t = core.call(
         "task.create",
@@ -204,13 +204,10 @@ fn a_commit_naming_a_key_is_recorded_once_and_fixes_closes() {
         .filter_map(|r| r["entry"]["commit"]["sha"].as_str())
         .collect();
     assert_eq!(shas, ["c1", "c2"]);
-    assert_eq!(task["fields"]["status"], "landed");
+    // `Fixes` in a commit only links: anyone merged wrote its message.
+    assert_eq!(task["fields"]["status"], "working");
 
-    // Seen again: no second record, and a reopened task stays open.
-    core.call(
-        "task.set",
-        json!({ "project": "p", "id": id, "status": "working" }),
-    );
+    // Seen again: no second record.
     pass(&core, &Value::Null, answers(), true);
     let task = core.task(&id);
     let count = task["records"]

@@ -99,13 +99,13 @@ fn a_pull_request_states_its_state() {
 }
 
 #[test]
-fn only_members_or_a_merge_are_trusted() {
+fn only_members_are_trusted_even_once_merged() {
     let mut p = pr("b", "t", "");
     assert!(trusted(&p));
     p.association = "NONE".into();
     assert!(!trusted(&p));
     p.merged = true;
-    assert!(trusted(&p));
+    assert!(!trusted(&p));
     assert_eq!(mirror(&p, None)["untrusted"], true);
 }
 
