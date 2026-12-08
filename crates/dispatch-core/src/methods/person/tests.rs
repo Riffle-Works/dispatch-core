@@ -169,3 +169,115 @@ fn people_travel_as_collection_changes() {
     assert_eq!(event.data["kind"], "person");
     assert_eq!(event.data["id"], "bob");
 }
+
+impl Core {
+    /// Put every project into a team, as `project.share` would.
+    fn share_all(&self) {
+        self.kernel
+            .write(|w| {
+                w.conn().execute("UPDATE projects SET team = 't-1'", [])?;
+                Ok(())
+            })
+            .unwrap();
+    }
+}
+
+// C2, test first: a guest's `task.list` on a project they are not in is
+// refused, and the project they were added to still answers.
+#[test]
+fn a_guest_reaches_only_the_shared_projects_they_were_added_to() {
+    let mut core = Core::new();
+    core.add_project("other");
+    core.share_all();
+    core.call(
+        "person.invite",
+        json!({ "project": "other", "handle": "bob" }),
+    );
+    core.call("person.invite", me("demo", &json!({ "role": "guest" })));
+    core.call("task.list", json!({ "project": "demo" }));
+    let shut = core
+        .try_call("task.list", json!({ "project": "other" }))
+        .unwrap_err();
+    assert_eq!(shut.kind, ErrorKind::Forbidden, "{}", shut.message);
+    assert!(shut.message.contains("guest"), "{}", shut.message);
+    let shut = core
+        .try_call("person.list", json!({ "project": "other" }))
+        .unwrap_err();
+    assert_eq!(shut.kind, ErrorKind::Forbidden);
+}
+
+#[test]
+fn a_guests_own_projects_and_a_members_shared_ones_stay_open() {
+    let mut core = Core::new();
+    core.add_project("mine");
+    core.call("person.invite", me("demo", &json!({ "role": "guest" })));
+    // Never shared: the guest's own.
+    core.call("task.list", json!({ "project": "mine" }));
+    // A member of the team, not added to a shared project, still reaches it.
+    let mut core = Core::new();
+    core.add_project("other");
+    core.share_all();
+    core.call("person.invite", me("demo", &json!({})));
+    core.call(
+        "person.invite",
+        json!({ "project": "other", "handle": "bob" }),
+    );
+    core.call("task.list", json!({ "project": "other" }));
+}
+
+// C2: only an owner or admin changes people once there is one.
+#[test]
+fn only_an_owner_or_admin_manages_people() {
+    let core = Core::new();
+    core.call("person.invite", me("demo", &json!({ "role": "owner" })));
+    core.call(
+        "person.invite",
+        json!({ "project": "demo", "handle": "alice", "role": "admin" }),
+    );
+    core.call(
+        "person.set",
+        json!({ "project": "demo", "who": "me", "role": "member" }),
+    );
+    let mine = core.call("person.me", json!({ "project": "demo" }));
+    assert_eq!(mine["role"], "member");
+    assert_eq!(mine["managed"], true);
+    for (method, params) in [
+        (
+            "person.invite",
+            json!({ "project": "demo", "handle": "eve" }),
+        ),
+        (
+            "person.remove",
+            json!({ "project": "demo", "who": "alice" }),
+        ),
+        (
+            "person.set",
+            json!({ "project": "demo", "who": "me", "role": "admin" }),
+        ),
+        (
+            "person.set",
+            json!({ "project": "demo", "who": "me", "aliases": [] }),
+        ),
+    ] {
+        let err = core.try_call(method, params.clone()).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Forbidden, "{method} {params}");
+    }
+    // Their own name is theirs to change.
+    let set = core.call(
+        "person.set",
+        json!({ "project": "demo", "who": "me", "name": "Wyat" }),
+    );
+    assert_eq!(set["name"], "Wyat");
+}
+
+#[test]
+fn nobody_makes_someone_else_the_first_owner() {
+    let core = Core::new();
+    let err = core
+        .try_call(
+            "person.invite",
+            json!({ "project": "demo", "handle": "mallory", "role": "owner" }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Conflict, "{}", err.message);
+}

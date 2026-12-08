@@ -134,7 +134,7 @@ Commands:
   dispatch-core person get              Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.
   dispatch-core person invite           Add a person to a project. In a team, also make the one-time link their first device joins with.
   dispatch-core person list             List a project's people: members and agents, with their names and ids.
-  dispatch-core person me               Who you are in a project: your person, if you are one of its people.
+  dispatch-core person me               Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.
   dispatch-core person remove           Remove a person from a project, and each of their devices from its team.
   dispatch-core person set              Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
   dispatch-core phone list              List paired phones and the link to the relay.
@@ -2259,7 +2259,7 @@ Calls `person.get`. Add --json for the raw result.
 ## `dispatch-core person invite`
 
 ```text
-Usage: dispatch-core person invite <handle> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>] [--hours <integer>]
+Usage: dispatch-core person invite <handle> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--role <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>] [--hours <integer>]
 
 Add a person to a project. In a team, also make the one-time link their first device joins with.
 
@@ -2270,6 +2270,7 @@ Inputs:
   --avatar         optional. An `https://` image, or an `asset:` name.
   --email          optional. 
   --kind           optional. `human` or `agent`.
+  --role           optional. `owner`, `admin`, `member` (the default) or `guest`. Only an owner or admin sets it, and only an owner makes or changes an owner.
   --github         optional. Their GitHub login.
   --linear         optional. Their Linear user id.
   --devices        optional. Their devices' key ids, all of them.
@@ -2295,12 +2296,13 @@ Calls `person.list`. Add --json for the raw result.
 ## `dispatch-core person me`
 
 ```text
-Usage: dispatch-core person me [--project <string>]
+Usage: dispatch-core person me [--project <string>] [--id <string>]
 
-Who you are in a project: your person, if you are one of its people.
+Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.
 
 Inputs:
   --project        optional. Project id or name.
+  --id             optional. The project's id, read from its line alone: what the core's own access check asks with.
 
 Calls `person.me`. Add --json for the raw result.
 ```
@@ -2322,7 +2324,7 @@ Calls `person.remove`. Add --json for the raw result.
 ## `dispatch-core person set`
 
 ```text
-Usage: dispatch-core person set <who> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>]
+Usage: dispatch-core person set <who> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--role <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>]
 
 Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
 
@@ -2333,6 +2335,7 @@ Inputs:
   --avatar         optional. An `https://` image, or an `asset:` name.
   --email          optional. 
   --kind           optional. `human` or `agent`.
+  --role           optional. `owner`, `admin`, `member` (the default) or `guest`. Only an owner or admin sets it, and only an owner makes or changes an owner.
   --github         optional. Their GitHub login.
   --linear         optional. Their Linear user id.
   --devices        optional. Their devices' key ids, all of them.

@@ -21060,6 +21060,17 @@
               "description": "A person, or an agent that is assigned work like one.",
               "default": "human"
             },
+            "role": {
+              "type": "string",
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner"
+              ],
+              "description": "What a person may do in a project, least to most.",
+              "default": "member"
+            },
             "devices": {
               "type": "array",
               "items": {
@@ -21180,6 +21191,24 @@
           }
         },
         {
+          "name": "role",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "guest",
+              "member",
+              "admin",
+              "owner",
+              null
+            ],
+            "description": "`owner`, `admin`, `member` (the default) or `guest`. Only an owner or\nadmin sets it, and only an owner makes or changes an owner."
+          }
+        },
+        {
           "name": "github",
           "required": false,
           "schema": {
@@ -21286,6 +21315,17 @@
                   ],
                   "description": "A person, or an agent that is assigned work like one.",
                   "default": "human"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "member",
+                    "admin",
+                    "owner"
+                  ],
+                  "description": "What a person may do in a project, least to most.",
+                  "default": "member"
                 },
                 "devices": {
                   "type": "array",
@@ -21426,6 +21466,17 @@
                     ],
                     "default": "human"
                   },
+                  "role": {
+                    "description": "What a person may do in a project, least to most.",
+                    "type": "string",
+                    "enum": [
+                      "guest",
+                      "member",
+                      "admin",
+                      "owner"
+                    ],
+                    "default": "member"
+                  },
                   "devices": {
                     "description": "Their devices' key ids in the team.",
                     "type": "array",
@@ -21483,17 +21534,31 @@
     },
     {
       "name": "person.me",
-      "summary": "Who you are in a project: your person, if you are one of its people.",
-      "description": "Who you are in a project: your person, if you are one of its people.",
+      "summary": "Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.",
+      "description": "Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Project id or name."
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project's id, read from its line alone: what the core's own\naccess check asks with."
           }
         }
       ],
@@ -21547,6 +21612,17 @@
                   "description": "A person, or an agent that is assigned work like one.",
                   "default": "human"
                 },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "member",
+                    "admin",
+                    "owner"
+                  ],
+                  "description": "What a person may do in a project, least to most.",
+                  "default": "member"
+                },
                 "devices": {
                   "type": "array",
                   "items": {
@@ -21592,12 +21668,37 @@
                 "rev",
                 "updatedMs"
               ],
-              "description": "The caller, when they are one of the project's people."
+              "description": "The operator, when they are one of the project's people."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner",
+                null
+              ],
+              "description": "Their role, when they are one of its people."
+            },
+            "directory": {
+              "type": "boolean",
+              "description": "Whether the project lists any people."
+            },
+            "managed": {
+              "type": "boolean",
+              "description": "Whether any of its people is an owner or admin."
             }
           },
           "required": [
-            "project"
+            "project",
+            "directory",
+            "managed"
           ],
+          "description": "Where the operator stands in a project. A session sees the person it\nworks for.",
           "title": "MeView"
         }
       }
@@ -21736,6 +21837,24 @@
           }
         },
         {
+          "name": "role",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "guest",
+              "member",
+              "admin",
+              "owner",
+              null
+            ],
+            "description": "`owner`, `admin`, `member` (the default) or `guest`. Only an owner or\nadmin sets it, and only an owner makes or changes an owner."
+          }
+        },
+        {
           "name": "github",
           "required": false,
           "schema": {
@@ -21826,6 +21945,17 @@
               ],
               "description": "A person, or an agent that is assigned work like one.",
               "default": "human"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner"
+              ],
+              "description": "What a person may do in a project, least to most.",
+              "default": "member"
             },
             "devices": {
               "type": "array",

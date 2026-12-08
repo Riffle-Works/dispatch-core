@@ -7,6 +7,13 @@
 //! actor, alias, email, login) finds one person, so assignees, creators and
 //! mentions resolve to people; `me` is resolved from the caller's actor.
 //!
+//! A person's role (C2, in [`roles`]) says what else they may do: an
+//! owner or admin manages the project's people and settings, and only an
+//! owner grants, changes or removes an owner; a member works in the
+//! project; a guest works only in the shared projects they were added to.
+//! The rules check who acts by the command's actor, so they hold on every
+//! core that applies the line.
+//!
 //! Owned by lane C of `docs/plans/2026-12-06-linear-parity.md`.
 
 use schemars::JsonSchema;
@@ -16,6 +23,10 @@ use serde_json::{Map, Value};
 use crate::collection::{At, Change, Item, Kind, Op, Refuse};
 use crate::rules::Board;
 
+mod roles;
+
+pub use roles::{Shut, Standing, admits, standing};
+
 /// The kind holding a project's people.
 pub const PERSON: &str = "person";
 
@@ -24,6 +35,26 @@ pub const KINDS: &[Kind] = &[Kind {
     lane: "C",
     decide,
 }];
+
+/// What a person may do in a project, least to most.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Guest,
+    #[default]
+    Member,
+    Admin,
+    Owner,
+}
+
+impl Role {
+    /// Whether this role manages people and settings.
+    pub fn manages(self) -> bool {
+        matches!(self, Role::Admin | Role::Owner)
+    }
+}
 
 /// A person, or an agent that is assigned work like one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -50,6 +81,8 @@ pub struct Person {
     pub email: Option<String>,
     #[serde(default)]
     pub kind: PersonKind,
+    #[serde(default)]
+    pub role: Role,
     /// Their devices' key ids in the team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
@@ -223,9 +256,10 @@ fn decide(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Ref
         .map_err(|e| Refuse::invalid(format!("not an op this collection takes: {e}")))?;
     let next: Map<String, Value> = match op {
         Op::Remove => {
-            if current.is_none() {
+            let Some(item) = current else {
                 return Err(Refuse::not_found(format!("no person `{}`", at.id)));
-            }
+            };
+            roles::permitted(at, Some(&parse(&item.value)?), None)?;
             return Ok(Change::Remove);
         }
         Op::Put { value } => match value {
@@ -251,6 +285,8 @@ fn decide(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Ref
     let after = parse(&Value::Object(next))?;
     check(at.id, &after)?;
     unique(at, &after)?;
+    let before = current.map(|item| parse(&item.value)).transpose()?;
+    roles::permitted(at, before.as_ref(), Some(&after))?;
     let value = serde_json::to_value(&after).map_err(|e| Refuse::invalid(e.to_string()))?;
     if current.is_some_and(|item| item.value == value) {
         return Ok(Change::Unchanged);

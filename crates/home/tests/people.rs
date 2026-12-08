@@ -1,8 +1,8 @@
-//! Lane C of the Linear parity plan: the `person` collection (C1), as pure
-//! rules over a project's line.
+//! Lane C of the Linear parity plan: the `person` collection (C1) and
+//! roles (C2), as pure rules over a project's line.
 
 use home::collection::Why;
-use home::people;
+use home::people::{self, Role, Shut, Standing};
 use home::{Ack, Command, HomeRules, Refusal};
 use sequence::Sequencer;
 use serde_json::{Value, json};
@@ -59,6 +59,7 @@ fn wyat() -> Value {
         "github": "wsoule",
         "linear": "lin-user-1",
         "aliases": ["human:wyatsoule"],
+        "role": "owner",
     })
 }
 
@@ -97,6 +98,7 @@ fn a_person_is_stored_with_its_defaults() {
     let mut line = Line::new();
     line.put_as("human:x", &json!({ "handle": "bot", "kind": "agent" }));
     let (_, bot) = people::find(line.board(), "bot").unwrap();
+    assert_eq!(bot.role, Role::Member);
     assert_eq!(bot.kind, people::PersonKind::Agent);
     assert_eq!(
         people::find(line.board(), "agent:bot").map(|(id, _)| id),
@@ -109,6 +111,7 @@ fn a_person_is_checked_before_it_is_stored() {
     let mut line = Line::new();
     let bad = [
         json!({ "handle": "Has Space" }),
+        json!({ "handle": "wyat", "role": "boss" }),
         json!({ "handle": "wyat", "email": "not-an-email" }),
         json!({ "handle": "wyat", "unknown": 1 }),
         json!({ "handle": "wyat", "name": "two\nlines" }),
@@ -152,4 +155,101 @@ fn two_people_never_share_an_email_login_alias_or_device() {
             "{value}"
         );
     }
+}
+
+// C2: once a directory has an owner or admin, only they manage it.
+#[test]
+fn only_an_owner_or_admin_changes_people_once_there_is_one() {
+    let mut line = Line::new();
+    // Nobody may make someone else the first owner.
+    let ack = line.put_as("human:mallory", &wyat());
+    assert_eq!(why(&ack), Some(Why::Conflict));
+    // You may make yourself the first one.
+    assert_eq!(why(&line.put_as("human:wyatsoule", &wyat())), None);
+    // A member added by the owner may not add people or raise themselves.
+    line.put_as("human:wyat", &json!({ "handle": "bob" }));
+    let ack = line.put_as("human:bob", &json!({ "handle": "eve" }));
+    assert_eq!(why(&ack), Some(Why::Conflict));
+    let ack = line.op_as(
+        "human:bob",
+        "person",
+        "bob",
+        json!({ "op": "patch", "fields": { "role": "admin" } }),
+    );
+    assert_eq!(why(&ack), Some(Why::Conflict));
+    // But may change their own name.
+    let ack = line.op_as(
+        "human:bob",
+        "person",
+        "bob",
+        json!({ "op": "patch", "fields": { "name": "Bob B" } }),
+    );
+    assert_eq!(why(&ack), None);
+    // An admin manages members but not owners.
+    line.op_as(
+        "human:wyat",
+        "person",
+        "bob",
+        json!({ "op": "patch", "fields": { "role": "admin" } }),
+    );
+    assert_eq!(
+        why(&line.put_as("human:bob", &json!({ "handle": "eve" }))),
+        None
+    );
+    let ack = line.op_as("human:bob", "person", "wyat", json!({ "op": "remove" }));
+    assert_eq!(why(&ack), Some(Why::Conflict));
+}
+
+#[test]
+fn the_last_owner_or_admin_stays() {
+    let mut line = Line::new();
+    line.put_as("human:wyat", &wyat());
+    let ack = line.op_as(
+        "human:wyat",
+        "person",
+        "wyat",
+        json!({ "op": "patch", "fields": { "role": "member" } }),
+    );
+    assert_eq!(why(&ack), Some(Why::Conflict));
+    let ack = line.op_as("human:wyat", "person", "wyat", json!({ "op": "remove" }));
+    assert_eq!(why(&ack), Some(Why::Conflict));
+}
+
+#[test]
+fn standing_says_who_the_caller_is_here() {
+    let mut line = Line::new();
+    assert_eq!(
+        people::standing(line.board(), "human:wyat"),
+        Standing::NoDirectory
+    );
+    line.put_as("human:wyat", &wyat());
+    line.put_as("human:wyat", &json!({ "handle": "gus", "role": "guest" }));
+    assert_eq!(
+        people::standing(line.board(), "human:wyat"),
+        Standing::Member(Role::Owner)
+    );
+    assert_eq!(
+        people::standing(line.board(), "human:gus"),
+        Standing::Member(Role::Guest)
+    );
+    assert_eq!(
+        people::standing(line.board(), "human:zed"),
+        Standing::Outsider
+    );
+}
+
+// C2, as a decision over values.
+#[test]
+fn who_is_admitted_to_a_project() {
+    use Standing::{Member, NoDirectory, Outsider};
+    // A member, guests included, reaches a project they are in.
+    assert_eq!(people::admits(Member(Role::Guest), true, true), Ok(()));
+    // A guest reaches only the shared projects they were added to.
+    assert_eq!(people::admits(Outsider, true, true), Err(Shut::Guest));
+    assert_eq!(people::admits(NoDirectory, true, true), Err(Shut::Guest));
+    // Their own projects, never shared, stay theirs.
+    assert_eq!(people::admits(NoDirectory, true, false), Ok(()));
+    // Everyone else reaches a project that is not private.
+    assert_eq!(people::admits(Outsider, false, true), Ok(()));
+    assert_eq!(people::admits(NoDirectory, false, true), Ok(()));
 }

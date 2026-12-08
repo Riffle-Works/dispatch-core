@@ -8,11 +8,12 @@
 //! Owned by lane C of `docs/plans/2026-12-06-linear-parity.md`. A
 //! collection changes only through `methods::collection::write`.
 
+mod me;
 mod team;
 #[cfg(test)]
 mod tests;
 
-use home::people::{self, Person, PersonKind};
+use home::people::{self, Person, PersonKind, Role};
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
@@ -65,6 +66,7 @@ struct Fields {
     avatar: Option<String>,
     email: Option<String>,
     kind: Option<PersonKind>,
+    role: Option<Role>,
     github: Option<String>,
     linear: Option<String>,
     devices: Option<Vec<String>>,
@@ -79,6 +81,7 @@ macro_rules! fields_of {
             avatar: $p.avatar,
             email: $p.email,
             kind: $p.kind,
+            role: $p.role,
             github: $p.github,
             linear: $p.linear,
             devices: $p.devices,
@@ -108,6 +111,9 @@ impl Fields {
         if let Some(kind) = self.kind {
             map.insert("kind".into(), to_value(&kind)?);
         }
+        if let Some(role) = self.role {
+            map.insert("role".into(), to_value(&role)?);
+        }
         if let Some(devices) = self.devices {
             map.insert("devices".into(), json!(devices));
         }
@@ -130,6 +136,9 @@ struct InviteParams {
     email: Option<String>,
     /// `human` or `agent`.
     kind: Option<PersonKind>,
+    /// `owner`, `admin`, `member` (the default) or `guest`. Only an owner or
+    /// admin sets it, and only an owner makes or changes an owner.
+    role: Option<Role>,
     /// Their GitHub login.
     github: Option<String>,
     /// Their Linear user id.
@@ -153,6 +162,9 @@ struct SetParams {
     email: Option<String>,
     /// `human` or `agent`.
     kind: Option<PersonKind>,
+    /// `owner`, `admin`, `member` (the default) or `guest`. Only an owner or
+    /// admin sets it, and only an owner makes or changes an owner.
+    role: Option<Role>,
     /// Their GitHub login.
     github: Option<String>,
     /// Their Linear user id.
@@ -161,15 +173,6 @@ struct SetParams {
     devices: Option<Vec<String>>,
     /// The actors they also write as, such as `human:<os user>`.
     aliases: Option<Vec<String>>,
-}
-
-#[derive(Debug, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-struct MeView {
-    project: String,
-    /// The caller, when they are one of the project's people.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    person: Option<PersonView>,
 }
 
 fn to_value<T: Serialize>(v: &T) -> Result<Value, RpcError> {
@@ -246,7 +249,12 @@ fn put(
 
 fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<PersonView, RpcError> {
     let project = Board::project(ctx, &p.project)?;
-    let handle = resolve(board, ctx, &project, &p.who)?.person.handle;
+    let found = resolve(board, ctx, &project, &p.who)?.person;
+    let own = caller::me_actor(ctx).is_ok_and(|me| found.is(&me));
+    if !own || p.role.is_some() || p.devices.is_some() || p.aliases.is_some() || p.kind.is_some() {
+        caller::check_manage(ctx, &project)?;
+    }
+    let handle = found.handle;
     let fields = fields_of!(p).into_map()?;
     put(
         board,
@@ -294,19 +302,9 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     table.add(
         method(
             "person.me",
-            "Who you are in a project: your person, if you are one of its people.",
-            move |ctx, p: ProjectParams| {
-                let project = Board::project_to_read(ctx, &p.project)?;
-                let person = match resolve(&b, ctx, &project, "me") {
-                    Ok(person) => Some(person),
-                    Err(e) if e.kind == kernel::rpc::ErrorKind::NotFound => None,
-                    Err(e) => return Err(e),
-                };
-                Ok(MeView {
-                    project: project.id,
-                    person,
-                })
-            },
+            "Where you stand in a project: your person and role, if you are one of its \
+             people. A session sees the person it works for.",
+            move |ctx, p: me::MeParams| me::me(&b, ctx, &p),
         )
         .access(Access::Session)
         .cli_fills(&["project"]),

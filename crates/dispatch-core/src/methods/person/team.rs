@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{Fields, InviteParams, PersonView, WhoParams, put, resolve};
+use crate::methods::caller;
 use crate::methods::project::Project;
 use crate::methods::task::board::Board;
 
@@ -69,12 +70,23 @@ fn call(ctx: &Ctx<'_>, method: &str, params: Value) -> Result<Value, RpcError> {
 
 pub(super) fn invite(board: &Board, ctx: &Ctx<'_>, p: InviteParams) -> Result<Invited, RpcError> {
     let project = Board::project(ctx, &p.project)?;
+    caller::check_manage(ctx, &project)?;
     if !people::valid_handle(&p.handle) {
         return Err(RpcError::invalid_params(
             "a handle is up to 39 lower case letters, digits, `.`, `_` or `-`",
         ));
     }
-    if resolve(board, ctx, &project, &p.handle).is_ok_and(|found| found.person.handle == p.handle) {
+    // By id, not by name: an invite never replaces a person.
+    let held = ctx.kernel.read(|conn| {
+        board.read(conn, &project, |state, _| {
+            Ok(state
+                .collections
+                .get(people::PERSON)
+                .and_then(|items| items.get(&p.handle))
+                .is_some_and(|item| !item.removed))
+        })
+    })?;
+    if held {
         return Err(RpcError::conflict(format!(
             "`{}` is already one of `{}`'s people",
             p.handle, project.name
@@ -110,6 +122,7 @@ pub(super) fn invite(board: &Board, ctx: &Ctx<'_>, p: InviteParams) -> Result<In
 
 pub(super) fn remove(board: &Board, ctx: &Ctx<'_>, p: &WhoParams) -> Result<Removed, RpcError> {
     let project = Board::project(ctx, &p.project)?;
+    caller::check_manage(ctx, &project)?;
     let person = resolve(board, ctx, &project, &p.who)?.person;
     crate::methods::collection::write(
         board,
