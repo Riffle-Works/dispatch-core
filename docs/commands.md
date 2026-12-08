@@ -82,6 +82,8 @@ Commands:
   dispatch-core memory proposals        List open memory proposals, which wait for a person.
   dispatch-core memory save             Save a lesson.
   dispatch-core memory search           Find memory by words; every word must appear.
+  dispatch-core mention backlinks       Where a task, person or doc is mentioned in a project: task bodies, titles and comments.
+  dispatch-core mention parse           What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.
   dispatch-core message inbox           Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.
   dispatch-core message markRead        Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
   dispatch-core message policy          Say who may wake this core's sessions, or read the list.
@@ -1484,6 +1486,34 @@ Inputs:
   --limit          optional. 
 
 Calls `memory.search`. Add --json for the raw result.
+```
+
+## `dispatch-core mention backlinks`
+
+```text
+Usage: dispatch-core mention backlinks <target> [--project <string>]
+
+Where a task, person or doc is mentioned in a project: task bodies, titles and comments.
+
+Inputs:
+  --project        optional. 
+  <target>         required. A task id (`t-…`), key (`DIS-123`), person (`@handle`) or doc (`doc:<slug>`).
+
+Calls `mention.backlinks`. Add --json for the raw result.
+```
+
+## `dispatch-core mention parse`
+
+```text
+Usage: dispatch-core mention parse <text> [--project <string>]
+
+What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.
+
+Inputs:
+  <text>           required. Markdown. Code spans and fenced blocks mention nothing.
+  --project        optional. A project whose people `@handle`s are checked against.
+
+Calls `mention.parse`. Add --json for the raw result.
 ```
 
 ## `dispatch-core message inbox`

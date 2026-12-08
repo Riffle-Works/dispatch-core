@@ -13928,6 +13928,214 @@
       }
     },
     {
+      "name": "mention.backlinks",
+      "summary": "Where a task, person or doc is mentioned in a project: task bodies, titles and comments.",
+      "description": "Where a task, person or doc is mentioned in a project: task bodies, titles and comments.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A task id (`t-…`), key (`DIS-123`), person (`@handle`) or doc\n(`doc:<slug>`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "backlinks": {
+              "type": "array",
+              "items": {
+                "description": "Where a target is mentioned: a task's body or title, or one of its\ncomments (`seq:<n>` for one appended as a task record).",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "comment": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "description": "The mentioning task's title.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task",
+                  "title"
+                ]
+              },
+              "description": "Where the target is mentioned: task bodies and titles, and comments."
+            }
+          },
+          "required": [
+            "backlinks"
+          ],
+          "title": "Backlinks"
+        }
+      }
+    },
+    {
+      "name": "mention.parse",
+      "summary": "What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.",
+      "description": "What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown. Code spans and fenced blocks mention nothing."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project whose people `@handle`s are checked against."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "mentions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mention": {
+                    "description": "One thing a text names.",
+                    "oneOf": [
+                      {
+                        "description": "`@handle`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "person"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "A task id: `t-` (or `e-` for a project, milestone or initiative)\nand hex.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "task"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "A task key, `DIS-123`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "key"
+                          },
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "prefix": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "integer",
+                                "format": "uint64",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "prefix",
+                              "number"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "`doc:<slug>`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "doc"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      }
+                    ]
+                  },
+                  "known": {
+                    "description": "For a person: whether they are one of the project's people.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "mention"
+                ]
+              }
+            }
+          },
+          "required": [
+            "mentions"
+          ],
+          "title": "Parsed"
+        }
+      }
+    },
+    {
       "name": "message.inbox",
       "summary": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
       "description": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
