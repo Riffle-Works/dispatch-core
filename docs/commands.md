@@ -12,6 +12,8 @@ Commands:
   dispatch-core channel leave           Leave a channel.
   dispatch-core channel list            List channels and their members.
   dispatch-core collection list         List the live items of one collection in a project.
+  dispatch-core container get           A project's or initiative's status, lead, members, update schedule and health.
+  dispatch-core container set           Set a project's or initiative's status, lead, members or update schedule.
   dispatch-core core auth               Act as the operator from now on, on this connection.
   dispatch-core core status             Show what is running and since when.
   dispatch-core core stop               Stop the core.
@@ -45,6 +47,7 @@ Commands:
   dispatch-core gateway register        Say who the calling session's gateway speaks for.
   dispatch-core gateway remove          Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
   dispatch-core gateway report          Say how a gateway you hold stands with the far side it connects to.
+  dispatch-core initiative tree         Initiatives nested up to five levels, each with its projects and the progress of every task under it.
   dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect    Forget a project's connection, its token included.
   dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
@@ -228,6 +231,11 @@ Commands:
   dispatch-core terminal resize         Tell a terminal you attached to your new size.
   dispatch-core terminal run            Start a program in a new terminal that outlives the core.
   dispatch-core terminal send           Type text into a running terminal.
+  dispatch-core update delete           Delete your update.
+  dispatch-core update edit             Change your update's health or text.
+  dispatch-core update late             Projects and initiatives whose scheduled update is overdue, with who should post it.
+  dispatch-core update list             A container's updates, newest first, and its health.
+  dispatch-core update post             Post an update with health (on track, at risk, off track) on a project, initiative or milestone.
 
 Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
@@ -324,6 +332,38 @@ Usage: dispatch-core connect [--no-start]
 Carry the API over stdin and stdout, starting the core if needed.
 
 One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running.
+```
+
+## `dispatch-core container get`
+
+```text
+Usage: dispatch-core container get <id> [--project <string>]
+
+A project's or initiative's status, lead, members, update schedule and health.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The project's or initiative's task id.
+
+Calls `container.get`. Add --json for the raw result.
+```
+
+## `dispatch-core container set`
+
+```text
+Usage: dispatch-core container set <id> [--project <string>] [--status <string>] [--lead <string>] [--members <array>] [--update-every-days <integer>]
+
+Set a project's or initiative's status, lead, members or update schedule.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The project's or initiative's task id.
+  --status         optional. A project: planned, started, paused, completed or canceled. An initiative: proposed, active, completed or canceled.
+  --lead           optional. Who leads it (an initiative's owner).
+  --members        optional. Who works on it; replaces the list.
+  --update-every-days optional. How often its lead posts an update, in days.
+
+Calls `container.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core core auth`
@@ -874,6 +914,20 @@ Calls `gateway.report`. Add --json for the raw result.
 Usage: dispatch-core help [<command>...]
 
 List every command, or show one command's help.
+```
+
+## `dispatch-core initiative tree`
+
+```text
+Usage: dispatch-core initiative tree [<id>] [--project <string>]
+
+Initiatives nested up to five levels, each with its projects and the progress of every task under it.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. One initiative; every top-level one when absent.
+
+Calls `initiative.tree`. Add --json for the raw result.
 ```
 
 ## `dispatch-core integrate connect`
@@ -3740,4 +3794,77 @@ Usage: dispatch-core update [--check]
 Move this program to the newest release, then restart the core if it runs.
 
 Downloads this system's build from the GitHub release, checks its SHA-256 against the release's checksum file, and replaces this program in one step. Terminals outlive the core, so running agents keep running. With --check, only say whether a newer release is out. A program inside the Dispatch app refuses: update the app instead. `DISPATCH_UPDATE_URL` replaces the release list's address.
+```
+
+## `dispatch-core update delete`
+
+```text
+Usage: dispatch-core update delete <id> [--project <string>]
+
+Delete your update.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `update.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core update edit`
+
+```text
+Usage: dispatch-core update edit <id> [--project <string>] [--health <string>] [--body <string>]
+
+Change your update's health or text.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The update.
+  --health         optional. 
+  --body           optional. 
+
+Calls `update.edit`. Add --json for the raw result.
+```
+
+## `dispatch-core update late`
+
+```text
+Usage: dispatch-core update late [--project <string>]
+
+Projects and initiatives whose scheduled update is overdue, with who should post it.
+
+Inputs:
+  --project        optional. 
+
+Calls `update.late`. Add --json for the raw result.
+```
+
+## `dispatch-core update list`
+
+```text
+Usage: dispatch-core update list <container> [--project <string>]
+
+A container's updates, newest first, and its health.
+
+Inputs:
+  --project        optional. 
+  <container>      required. The project, initiative or milestone.
+
+Calls `update.list`. Add --json for the raw result.
+```
+
+## `dispatch-core update post`
+
+```text
+Usage: dispatch-core update post <container> <health> <body> [--project <string>]
+
+Post an update with health (on track, at risk, off track) on a project, initiative or milestone.
+
+Inputs:
+  --project        optional. 
+  <container>      required. The project, initiative or milestone.
+  <health>         required. 
+  <body>           required. Markdown.
+
+Calls `update.post`. Add --json for the raw result.
 ```

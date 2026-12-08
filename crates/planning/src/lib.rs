@@ -14,6 +14,7 @@ pub mod dates;
 pub mod digest;
 pub mod graph;
 pub mod index;
+pub mod initiatives;
 pub mod notices;
 pub mod order;
 pub mod progress;

@@ -253,6 +253,287 @@
       }
     },
     {
+      "name": "container.get",
+      "summary": "A project's or initiative's status, lead, members, update schedule and health.",
+      "description": "A project's or initiative's status, lead, members, update schedule and health.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's or initiative's task id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`project` or `initiative`."
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "From the kind's own statuses."
+            },
+            "lead": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who leads it (an initiative's owner): a person's handle or actor."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who works on it."
+            },
+            "updateEveryDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How often its lead posts an update, in days; none means no schedule."
+            },
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "late": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "dueMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When an update was due, in ms since the epoch."
+                },
+                "lead": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who should post it."
+                }
+              },
+              "required": [
+                "dueMs"
+              ],
+              "description": "Set when an update is overdue."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "kind"
+          ],
+          "description": "A project's or initiative's own fields.",
+          "title": "ContainerView"
+        }
+      }
+    },
+    {
+      "name": "container.set",
+      "summary": "Set a project's or initiative's status, lead, members or update schedule.",
+      "description": "Set a project's or initiative's status, lead, members or update schedule.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's or initiative's task id."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project: planned, started, paused, completed or canceled. An\ninitiative: proposed, active, completed or canceled."
+          }
+        },
+        {
+          "name": "lead",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who leads it (an initiative's owner)."
+          }
+        },
+        {
+          "name": "members",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Who works on it; replaces the list."
+          }
+        },
+        {
+          "name": "updateEveryDays",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How often its lead posts an update, in days."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`project` or `initiative`."
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "From the kind's own statuses."
+            },
+            "lead": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who leads it (an initiative's owner): a person's handle or actor."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who works on it."
+            },
+            "updateEveryDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How often its lead posts an update, in days; none means no schedule."
+            },
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "late": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "dueMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When an update was due, in ms since the epoch."
+                },
+                "lead": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who should post it."
+                }
+              },
+              "required": [
+                "dueMs"
+              ],
+              "description": "Set when an update is overdue."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "kind"
+          ],
+          "description": "A project's or initiative's own fields.",
+          "title": "ContainerView"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
@@ -7935,6 +8216,304 @@
           ],
           "description": "A gateway as `gateway.list` shows it.",
           "title": "Gateway"
+        }
+      }
+    },
+    {
+      "name": "initiative.tree",
+      "summary": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
+      "description": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One initiative; every top-level one when absent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "initiatives": {
+              "type": "array",
+              "items": {
+                "description": "One initiative, with what is under it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "depth": {
+                    "description": "1 for the one asked for.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "projects": {
+                    "description": "Projects directly under it.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "progress": {
+                    "description": "Every task under it, at any depth, each counted once.",
+                    "type": "object",
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "completed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "canceled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "scope": {
+                        "description": "`total - canceled`.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "open": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openUnassigned": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openTriage": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "points": {
+                        "description": "Estimates summed over the same tasks.",
+                        "type": "object",
+                        "properties": {
+                          "scope": {
+                            "description": "Estimated points of every task not canceled.",
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "done": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "open": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "unestimated": {
+                            "description": "Open tasks with no estimate.",
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "done",
+                          "open",
+                          "unestimated"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "completed",
+                      "canceled",
+                      "scope",
+                      "open",
+                      "openUnassigned",
+                      "openTriage",
+                      "points"
+                    ]
+                  },
+                  "children": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Node"
+                    }
+                  },
+                  "truncated": {
+                    "description": "Sub-initiatives below the deepest level, not shown.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "depth",
+                  "projects",
+                  "progress",
+                  "children",
+                  "truncated"
+                ]
+              }
+            }
+          },
+          "required": [
+            "initiatives"
+          ],
+          "title": "Trees",
+          "$defs": {
+            "Node": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "1 for the one asked for."
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Projects directly under it."
+                },
+                "progress": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "canceled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "scope": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0,
+                      "description": "`total - canceled`."
+                    },
+                    "open": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "openUnassigned": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "openTriage": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "points": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "number",
+                          "format": "double",
+                          "description": "Estimated points of every task not canceled."
+                        },
+                        "done": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "open": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "unestimated": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0,
+                          "description": "Open tasks with no estimate."
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "done",
+                        "open",
+                        "unestimated"
+                      ],
+                      "description": "Estimates summed over the same tasks."
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "completed",
+                    "canceled",
+                    "scope",
+                    "open",
+                    "openUnassigned",
+                    "openTriage",
+                    "points"
+                  ],
+                  "description": "Every task under it, at any depth, each counted once."
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Node"
+                  }
+                },
+                "truncated": {
+                  "type": "boolean",
+                  "description": "Sub-initiatives below the deepest level, not shown."
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "depth",
+                "projects",
+                "progress",
+                "children",
+                "truncated"
+              ],
+              "description": "One initiative, with what is under it."
+            }
+          }
         }
       }
     },
@@ -40438,6 +41017,301 @@
           ],
           "description": "What `terminal.send` answers.",
           "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "update.delete",
+      "summary": "Delete your update.",
+      "description": "Delete your update.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "update.edit",
+      "summary": "Change your update's health or text.",
+      "description": "Change your update's health or text.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The update."
+          }
+        },
+        {
+          "name": "health",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "onTrack",
+              "atRisk",
+              "offTrack",
+              null
+            ]
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "update.late",
+      "summary": "Projects and initiatives whose scheduled update is overdue, with who should post it.",
+      "description": "Projects and initiatives whose scheduled update is overdue, with who should post it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "late": {
+              "type": "array",
+              "items": {
+                "description": "A container whose update is overdue.",
+                "type": "object",
+                "properties": {
+                  "container": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "dueMs": {
+                    "description": "When an update was due, in ms since the epoch.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "lead": {
+                    "description": "Who should post it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "container",
+                  "title",
+                  "dueMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "late"
+          ],
+          "title": "LateList"
+        }
+      }
+    },
+    {
+      "name": "update.list",
+      "summary": "A container's updates, newest first, and its health.",
+      "description": "A container's updates, newest first, and its health.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "container",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, initiative or milestone."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "updates": {
+              "type": "array",
+              "items": {
+                "description": "One update, as the collection holds it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "container": {
+                    "description": "The project, initiative or milestone it is on.",
+                    "type": "string"
+                  },
+                  "health": {
+                    "type": "string",
+                    "enum": [
+                      "onTrack",
+                      "atRisk",
+                      "offTrack"
+                    ]
+                  },
+                  "body": {
+                    "description": "Markdown.",
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "edited": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "createdMs",
+                  "container",
+                  "health",
+                  "body",
+                  "author"
+                ]
+              },
+              "description": "Newest first."
+            }
+          },
+          "required": [
+            "updates"
+          ],
+          "title": "Updates"
+        }
+      }
+    },
+    {
+      "name": "update.post",
+      "summary": "Post an update with health (on track, at risk, off track) on a project, initiative or milestone.",
+      "description": "Post an update with health (on track, at risk, off track) on a project, initiative or milestone.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "container",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, initiative or milestone."
+          }
+        },
+        {
+          "name": "health",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "onTrack",
+              "atRisk",
+              "offTrack"
+            ]
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
         }
       }
     }
