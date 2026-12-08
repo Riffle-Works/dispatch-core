@@ -201,8 +201,13 @@ fn on_or_before(date: Date, weekday: Weekday) -> Date {
     date - Duration::days(back)
 }
 
-/// A calendar day from `YYYY-MM-DD`.
+/// A calendar day from `YYYY-MM-DD`, in the years 2000 to 2999: far enough
+/// from the calendar's ends that a cycle's arithmetic never leaves it.
 pub fn day(raw: &str) -> Option<Date> {
+    parse(raw).filter(|d| (2000..3000).contains(&d.year()))
+}
+
+fn parse(raw: &str) -> Option<Date> {
     let mut parts = raw.get(..10)?.split('-');
     let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
     if raw.len() != 10 || y.len() != 4 || m.len() != 2 || d.len() != 2 {

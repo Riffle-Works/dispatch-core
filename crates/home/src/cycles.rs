@@ -22,6 +22,9 @@ pub use schedule::{Plan, Schedule, Span, day, iso, plan, today};
 /// The calendar types cycles are made of, for the core's methods.
 pub use time::{Date, Duration, Weekday};
 
+/// The highest cycle number, so the next one's never overflows.
+const MAX_NUMBER: u64 = 1_000_000;
+
 pub const KINDS: &[Kind] = &[Kind {
     name: "cycle",
     lane: "H",
@@ -39,8 +42,10 @@ fn decide(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Ref
 /// A cycle's value on its own: a number, and a start no later than its end.
 fn shape(v: &Map<String, Value>) -> Result<(), Refuse> {
     let number = v.get("number").and_then(Value::as_u64).unwrap_or(0);
-    if number == 0 {
-        return Err(Refuse::invalid("a cycle needs a number from 1"));
+    if !(1..=MAX_NUMBER).contains(&number) {
+        return Err(Refuse::invalid(format!(
+            "a cycle needs a number from 1 to {MAX_NUMBER}"
+        )));
     }
     let date = |key: &str| {
         v.get(key)

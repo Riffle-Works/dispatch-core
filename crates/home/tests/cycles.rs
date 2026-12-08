@@ -39,6 +39,7 @@ fn the_config_reads_with_defaults_and_refuses_what_is_out_of_range() {
         json!({ "length": 9 }),
         json!({ "startDay": "someday" }),
         json!({ "start": "07/12/2026" }),
+        json!({ "start": "9999-12-27" }),
     ] {
         assert!(Schedule::from_config(&json!({ "cycles": bad })).is_err());
     }
