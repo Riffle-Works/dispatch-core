@@ -42464,6 +42464,162 @@
       }
     },
     {
+      "name": "slack.connect",
+      "summary": "Turn messages in Slack channels into triage tasks in a project.",
+      "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "appToken",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The Slack app's app-level token (`xapp-…`), with `connections:write`."
+          }
+        },
+        {
+          "name": "channels",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The channel ids (`C…`) whose messages become triage tasks."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the connection stands, as it last said."
+            }
+          },
+          "required": [
+            "connected",
+            "channels"
+          ],
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "slack.disconnect",
+      "summary": "Stop the Slack gateway and forget its token.",
+      "description": "Stop the Slack gateway and forget its token.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the connection stands, as it last said."
+            }
+          },
+          "required": [
+            "connected",
+            "channels"
+          ],
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "slack.status",
+      "summary": "Whether the Slack gateway is set up, and how its connection stands.",
+      "description": "Whether the Slack gateway is set up, and how its connection stands.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the connection stands, as it last said."
+            }
+          },
+          "required": [
+            "connected",
+            "channels"
+          ],
+          "title": "Status"
+        }
+      }
+    },
+    {
       "name": "sync.release",
       "summary": "Stop this core syncing the project.",
       "description": "Stop this core syncing the project.",
@@ -50318,6 +50474,288 @@
       }
     },
     {
+      "name": "token.auth",
+      "summary": "Act with a personal API token from now on, on this connection.",
+      "description": "Act with a personal API token from now on, on this connection.",
+      "paramStructure": "by-name",
+      "x-access": "public",
+      "params": [
+        {
+          "name": "token",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A personal API token from `token.create`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "description": "Always `token`."
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "read",
+                  "description": "Only methods that read."
+                },
+                {
+                  "type": "string",
+                  "const": "write",
+                  "description": "Methods that read and change the board, as the operator."
+                }
+              ],
+              "description": "A token's scope."
+            }
+          },
+          "required": [
+            "tier",
+            "scope"
+          ],
+          "title": "Authed"
+        }
+      }
+    },
+    {
+      "name": "token.create",
+      "summary": "Make a personal API token for a script or another tool.",
+      "description": "Make a personal API token for a script or another tool.\n\nA `read` token reads tasks, docs and projects; a `write` token also changes tasks and docs. Neither reaches past the board. The token is shown once.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What it is for, to tell it apart in `token.list`."
+          }
+        },
+        {
+          "name": "scope",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "read",
+                "description": "Only methods that read."
+              },
+              {
+                "type": "string",
+                "const": "write",
+                "description": "Methods that read and change the board, as the operator."
+              }
+            ],
+            "description": "`read` (only methods that read) or `write`."
+          }
+        },
+        {
+          "name": "expiresDays",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "Days until it stops working; it lasts until revoked when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "string",
+              "description": "The token. Shown this once: the core keeps only its hash."
+            },
+            "id": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "name": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "read",
+                  "description": "Only methods that read."
+                },
+                {
+                  "type": "string",
+                  "const": "write",
+                  "description": "Methods that read and change the board, as the operator."
+                }
+              ],
+              "description": "A token's scope."
+            },
+            "createdMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "expiresMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "revokedMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "usedMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When it last proved itself."
+            }
+          },
+          "required": [
+            "token",
+            "id",
+            "name",
+            "scope",
+            "createdMs"
+          ],
+          "description": "A token as `token.list` shows it: never its secret.",
+          "title": "Created"
+        }
+      }
+    },
+    {
+      "name": "token.list",
+      "summary": "List personal API tokens: never their secrets.",
+      "description": "List personal API tokens: never their secrets.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "description": "A token as `token.list` shows it: never its secret.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "description": "A token's scope.",
+                    "oneOf": [
+                      {
+                        "description": "Only methods that read.",
+                        "type": "string",
+                        "const": "read"
+                      },
+                      {
+                        "description": "Methods that read and change the board, as the operator.",
+                        "type": "string",
+                        "const": "write"
+                      }
+                    ]
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "expiresMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "revokedMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "usedMs": {
+                    "description": "When it last proved itself.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "scope",
+                  "createdMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "tokens"
+          ],
+          "title": "TokenList"
+        }
+      }
+    },
+    {
+      "name": "token.revoke",
+      "summary": "Revoke a personal API token. Connections using it are refused from their next call.",
+      "description": "Revoke a personal API token. Connections using it are refused from their next call.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "revoked": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "revoked"
+          ],
+          "title": "Revoked"
+        }
+      }
+    },
+    {
       "name": "triage.applySuggestion",
       "summary": "Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.",
       "description": "Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.",
@@ -52438,6 +52876,271 @@
           ],
           "description": "One view.",
           "title": "ViewEntry"
+        }
+      }
+    },
+    {
+      "name": "webhook.add",
+      "summary": "Post a project's events to a URL as they happen, signed.",
+      "description": "Post a project's events to a URL as they happen, signed.\n\nEach delivery carries `X-Dispatch-Signature: sha256=<hmac>` of `<X-Dispatch-Timestamp>.<body>` under the secret, shown once. A failed delivery is tried again with backoff, up to 8 times.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "An http or https URL to post each event to."
+          }
+        },
+        {
+          "name": "events",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Events to send: names (`task.changed`), families (`task.*`) or `*`.\n`task.*` when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "secret": {
+              "type": "string",
+              "description": "Signs every delivery. Shown this once."
+            },
+            "id": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "project": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "createdMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "secret",
+            "id",
+            "project",
+            "url",
+            "events",
+            "createdMs"
+          ],
+          "description": "A hook as listed: never its secret.",
+          "title": "Added"
+        }
+      }
+    },
+    {
+      "name": "webhook.deliveries",
+      "summary": "A webhook's latest deliveries: what was sent, how it went, when it is tried next.",
+      "description": "A webhook's latest deliveries: what was sent, how it went, when it is tried next.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "deliveries": {
+              "type": "array",
+              "items": {
+                "description": "One delivery as listed.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "hook": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`pending`, `delivered` or `failed` (out of tries).",
+                    "type": "string"
+                  },
+                  "attempts": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "nextMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "status": {
+                    "description": "The receiver's last HTTP status.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint16",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "hook",
+                  "kind",
+                  "state",
+                  "attempts"
+                ]
+              },
+              "description": "Newest first."
+            }
+          },
+          "required": [
+            "deliveries"
+          ],
+          "title": "DeliveryList"
+        }
+      }
+    },
+    {
+      "name": "webhook.list",
+      "summary": "List a project's webhooks: never their secrets.",
+      "description": "List a project's webhooks: never their secrets.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hooks": {
+              "type": "array",
+              "items": {
+                "description": "A hook as listed: never its secret.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "url",
+                  "events",
+                  "createdMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "hooks"
+          ],
+          "title": "HookList"
+        }
+      }
+    },
+    {
+      "name": "webhook.remove",
+      "summary": "Remove a webhook and its queued deliveries.",
+      "description": "Remove a webhook and its queued deliveries.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "removed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "removed"
+          ],
+          "title": "Removed"
         }
       }
     }
