@@ -200,6 +200,7 @@ Commands:
   dispatch-core task release            Release a claim. Only its holder can.
   dispatch-core task remove             Remove a task. Its id is never reused.
   dispatch-core task set                Change a task's fields.
+  dispatch-core task setMany            Set the same fields on many tasks, all or none.
   dispatch-core team append             Add a signed entry to a hosted team's device list.
   dispatch-core team depart             Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
   dispatch-core team departures         Devices a server says have left a team, and what was decided.
@@ -3318,6 +3319,28 @@ Inputs:
   --cid            optional. 
 
 Calls `task.set`. Add --json for the raw result.
+```
+
+## `dispatch-core task setMany`
+
+```text
+Usage: dispatch-core task setMany [--project <string>] --ids <array> [--status <string>] [--title <string>] [--priority <string>] [--assignee <string>] [--fields <object>] [--cid <string>]
+
+Set the same fields on many tasks, all or none.
+
+One task that does not exist (or that a session does not hold) refuses the whole batch and changes nothing.
+
+Inputs:
+  --project        optional. 
+  --ids            required. The tasks, by id or key (`DIS-123`).
+  --status         optional. 
+  --title          optional. 
+  --priority       optional. 
+  --assignee       optional. 
+  --fields         optional. Any task fields, by name.
+  --cid            optional. 
+
+Calls `task.setMany`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team append`

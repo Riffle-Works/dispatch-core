@@ -11,6 +11,7 @@ mod caller;
 mod handlers;
 pub(crate) mod keys;
 mod links;
+mod many;
 mod relations;
 mod render;
 #[cfg(test)]
@@ -68,6 +69,7 @@ pub fn register(
     register_edits(table, &board);
     register_claims(table, &board);
     keys::register(table, &board);
+    many::register(table, &board);
     board
 }
 

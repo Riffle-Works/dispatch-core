@@ -67,21 +67,7 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
     put(&mut fields, "title", p.title);
     put(&mut fields, "priority", p.priority);
     put(&mut fields, "assignee", p.assignee);
-    if fields.is_empty() {
-        return Err(
-            RpcError::invalid_params("nothing to set").hint("Pass --status, --title, or --fields.")
-        );
-    }
-    if fields.contains_key("number") {
-        return Err(RpcError::invalid_params(
-            "`number` is set by the core when a task is created",
-        ));
-    }
-    resolve_status(&mut fields, &model);
-    relations::close_duplicate(&mut fields, &model);
-    model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
-    board.resolve_links(ctx, &project, &mut fields)?;
-    check_links(board, ctx, &project, &fields, Some(&id))?;
+    admit_set(board, ctx, &project, &model, &mut fields, &[id.as_str()])?;
     let command = Command::Set {
         id: id.clone(),
         fields,
@@ -95,6 +81,37 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
         task: board.task(ctx, &project, &id)?,
         stale,
     })
+}
+
+/// Check fields to set on the tasks `ids` and make them the project's own:
+/// statuses resolved, a duplicate closed, keys turned into ids, links
+/// checked against each task.
+pub(super) fn admit_set(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    model: &model::StatusModel,
+    fields: &mut model::Fields,
+    ids: &[&str],
+) -> Result<(), RpcError> {
+    if fields.is_empty() {
+        return Err(
+            RpcError::invalid_params("nothing to set").hint("Pass --status, --title, or --fields.")
+        );
+    }
+    if fields.contains_key("number") {
+        return Err(RpcError::invalid_params(
+            "`number` is set by the core when a task is created",
+        ));
+    }
+    resolve_status(fields, model);
+    relations::close_duplicate(fields, model);
+    model::validate(fields, model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    board.resolve_links(ctx, project, fields)?;
+    for id in ids {
+        check_links(board, ctx, project, fields, Some(id))?;
+    }
+    Ok(())
 }
 
 /// Number the tasks made before keys, oldest first, before a new task

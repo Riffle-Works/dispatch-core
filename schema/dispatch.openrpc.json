@@ -37712,6 +37712,219 @@
       }
     },
     {
+      "name": "task.setMany",
+      "summary": "Set the same fields on many tasks, all or none.",
+      "description": "Set the same fields on many tasks, all or none.\n\nOne task that does not exist (or that a session does not hold) refuses the whole batch and changes nothing.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ids",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tasks, by id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Any task fields, by name."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "Each task as it now stands, in the order asked."
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "SetMany"
+        }
+      }
+    },
+    {
       "name": "team.append",
       "summary": "Add a signed entry to a hosted team's device list.",
       "description": "Add a signed entry to a hosted team's device list.",

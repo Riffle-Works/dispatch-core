@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::model::Fields;
 use crate::paths::overlapping;
 
+mod many;
 pub mod numbers;
 pub mod relations;
 
@@ -262,6 +263,12 @@ pub enum Command {
     /// Give every live task with no number one, oldest first: a board from
     /// before keys gets its `DIS-n` keys.
     Number {},
+    /// The same fields on many tasks, all or none: one task that does not
+    /// exist refuses the whole batch.
+    SetMany {
+        ids: Vec<String>,
+        fields: Fields,
+    },
 }
 
 impl Command {
@@ -275,6 +282,7 @@ impl Command {
             Command::Mail { .. } => crate::mail::MAIL_RULES,
             Command::Collection { .. } => crate::collection::COLLECTION_RULES,
             Command::Number {} => numbers::NUMBER_RULES,
+            Command::SetMany { .. } => many::SET_MANY_RULES,
             Command::AsLead { command, .. } => command.rules(),
             _ => 2,
         }
@@ -589,6 +597,7 @@ impl Step<'_> {
             ),
             Command::Clear { .. } => applied(head(self.stamp)),
             Command::Number {} => self.number(),
+            Command::SetMany { ids, fields } => self.set_many(ids, fields),
             Command::Collection { kind, id, op } => {
                 crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
             }

@@ -53,7 +53,8 @@ pub fn task_of(command: &Command) -> &str {
         | Command::Mail { .. }
         | Command::Clear { .. }
         | Command::Collection { .. }
-        | Command::Number {} => "",
+        | Command::Number {}
+        | Command::SetMany { .. } => "",
         Command::AsLead { command, .. } => task_of(command),
     }
 }
