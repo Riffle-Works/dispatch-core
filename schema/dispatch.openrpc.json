@@ -45759,6 +45759,206 @@
       }
     },
     {
+      "name": "task.triage",
+      "summary": "Accept, decline, mark duplicate or snooze a task in triage, in one action.",
+      "description": "Accept, decline, mark duplicate or snooze a task in triage, in one action.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task, in a triage status."
+          }
+        },
+        {
+          "name": "action",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`accept`, `decline`, `duplicate` or `snooze`."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "accept: the status to move it to."
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "accept: who takes it."
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "decline: why, kept as a comment."
+          }
+        },
+        {
+          "name": "of",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "duplicate: the task it repeats."
+          }
+        },
+        {
+          "name": "untilMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "snooze: until when, in ms since the epoch."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
       "name": "task.unsubscribe",
       "summary": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
       "description": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
@@ -49491,6 +49691,632 @@
           ],
           "description": "What `terminal.send` answers.",
           "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "triage.applySuggestion",
+      "summary": "Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.",
+      "description": "Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
+      "name": "triage.duty",
+      "summary": "Who is on triage duty for a project now, and the rotation.",
+      "description": "Who is on triage duty for a project now, and the rotation.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who takes turns, in order."
+            },
+            "rotationDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How long each turn lasts, in days; none for one person always."
+            },
+            "startMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When the first turn began, in ms since the epoch."
+            },
+            "onDuty": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who is on duty now."
+            }
+          },
+          "required": [
+            "project",
+            "people",
+            "startMs"
+          ],
+          "description": "A project's triage responsibility: one person, or several taking turns.",
+          "title": "DutyView"
+        }
+      }
+    },
+    {
+      "name": "triage.intake",
+      "summary": "File a request from someone outside as one task in triage, its words fenced as theirs.",
+      "description": "File a request from someone outside as one task in triage, its words fenced as theirs.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Who asked: an email address, a Slack handle, a form's name field."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What they asked."
+          }
+        },
+        {
+          "name": "subject",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A subject line, when the request had one."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
+      "name": "triage.queue",
+      "summary": "A project's tasks waiting in triage, oldest first, and who is on duty.",
+      "description": "A project's tasks waiting in triage, oldest first, and who is on duty.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "onDuty": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "created": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "status",
+                  "created"
+                ]
+              },
+              "description": "Tasks in triage, oldest first, less those snoozed."
+            },
+            "snoozed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many are snoozed."
+            }
+          },
+          "required": [
+            "project",
+            "tasks",
+            "snoozed"
+          ],
+          "title": "Queue"
+        }
+      }
+    },
+    {
+      "name": "triage.setDuty",
+      "summary": "Set who is on triage duty for a project: one person, or several taking turns.",
+      "description": "Set who is on triage duty for a project: one person, or several taking turns.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "people",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who takes turns, in order: handles or actors. Empty clears it."
+          }
+        },
+        {
+          "name": "rotationDays",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How long each turn lasts, in days; none for one person always."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who takes turns, in order."
+            },
+            "rotationDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How long each turn lasts, in days; none for one person always."
+            },
+            "startMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When the first turn began, in ms since the epoch."
+            },
+            "onDuty": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who is on duty now."
+            }
+          },
+          "required": [
+            "project",
+            "people",
+            "startMs"
+          ],
+          "description": "A project's triage responsibility: one person, or several taking turns.",
+          "title": "DutyView"
+        }
+      }
+    },
+    {
+      "name": "triage.suggest",
+      "summary": "Propose labels, an assignee, a parent and likely duplicates for a task in triage, from the tasks most like it.",
+      "description": "Propose labels, an assignee, a parent and likely duplicates for a task in triage, from the tasks most like it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task, in triage."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Labels on similar tasks."
+            },
+            "assignee": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The container most similar tasks sit in."
+            },
+            "duplicates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "description": "0 to 1: the share of words the two have in common.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "score"
+                ]
+              },
+              "description": "Likely duplicates, most alike first."
+            },
+            "similar": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "description": "0 to 1: the share of words the two have in common.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "score"
+                ]
+              },
+              "description": "The similar tasks weighed, most alike first."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "labels",
+            "duplicates",
+            "similar"
+          ],
+          "title": "Proposal"
         }
       }
     },

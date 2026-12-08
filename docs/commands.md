@@ -267,6 +267,7 @@ Commands:
   dispatch-core task subscribers          Everyone following a task.
   dispatch-core task tidy                 Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).
   dispatch-core task trash                List the trash: removed tasks that can still be restored, newest first.
+  dispatch-core task triage               Accept, decline, mark duplicate or snooze a task in triage, in one action.
   dispatch-core task unsubscribe          Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
   dispatch-core team append               Add a signed entry to a hosted team's device list.
   dispatch-core team depart               Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
@@ -305,6 +306,12 @@ Commands:
   dispatch-core terminal resize           Tell a terminal you attached to your new size.
   dispatch-core terminal run              Start a program in a new terminal that outlives the core.
   dispatch-core terminal send             Type text into a running terminal.
+  dispatch-core triage applySuggestion    Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.
+  dispatch-core triage duty               Who is on triage duty for a project now, and the rotation.
+  dispatch-core triage intake             File a request from someone outside as one task in triage, its words fenced as theirs.
+  dispatch-core triage queue              A project's tasks waiting in triage, oldest first, and who is on duty.
+  dispatch-core triage setDuty            Set who is on triage duty for a project: one person, or several taking turns.
+  dispatch-core triage suggest            Propose labels, an assignee, a parent and likely duplicates for a task in triage, from the tasks most like it.
   dispatch-core update delete             Delete your update.
   dispatch-core update edit               Change your update's health or text.
   dispatch-core update late               Projects and initiatives whose scheduled update is overdue, with who should post it.
@@ -4431,6 +4438,26 @@ Inputs:
 Calls `task.trash`. Add --json for the raw result.
 ```
 
+## `dispatch-core task triage`
+
+```text
+Usage: dispatch-core task triage <id> <action> [--project <string>] [--status <string>] [--assignee <string>] [--reason <string>] [--of <string>] [--until-ms <integer>]
+
+Accept, decline, mark duplicate or snooze a task in triage, in one action.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task, in a triage status.
+  <action>         required. `accept`, `decline`, `duplicate` or `snooze`.
+  --status         optional. accept: the status to move it to.
+  --assignee       optional. accept: who takes it.
+  --reason         optional. decline: why, kept as a comment.
+  --of             optional. duplicate: the task it repeats.
+  --until-ms       optional. snooze: until when, in ms since the epoch.
+
+Calls `task.triage`. Add --json for the raw result.
+```
+
 ## `dispatch-core task unsubscribe`
 
 ```text
@@ -5003,6 +5030,91 @@ Inputs:
   --enter          optional. Press Enter after it.
 
 Calls `terminal.send`. Add --json for the raw result.
+```
+
+## `dispatch-core triage applySuggestion`
+
+```text
+Usage: dispatch-core triage applySuggestion <id> [--project <string>]
+
+Apply the triage proposal's labels, assignee and parent. The Overseer needs an `edit-task` grant.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `triage.applySuggestion`. Add --json for the raw result.
+```
+
+## `dispatch-core triage duty`
+
+```text
+Usage: dispatch-core triage duty [--project <string>]
+
+Who is on triage duty for a project now, and the rotation.
+
+Inputs:
+  --project        optional. 
+
+Calls `triage.duty`. Add --json for the raw result.
+```
+
+## `dispatch-core triage intake`
+
+```text
+Usage: dispatch-core triage intake <from> <body> [--project <string>] [--subject <string>]
+
+File a request from someone outside as one task in triage, its words fenced as theirs.
+
+Inputs:
+  --project        optional. 
+  <from>           required. Who asked: an email address, a Slack handle, a form's name field.
+  <body>           required. What they asked.
+  --subject        optional. A subject line, when the request had one.
+
+Calls `triage.intake`. Add --json for the raw result.
+```
+
+## `dispatch-core triage queue`
+
+```text
+Usage: dispatch-core triage queue [--project <string>]
+
+A project's tasks waiting in triage, oldest first, and who is on duty.
+
+Inputs:
+  --project        optional. 
+
+Calls `triage.queue`. Add --json for the raw result.
+```
+
+## `dispatch-core triage setDuty`
+
+```text
+Usage: dispatch-core triage setDuty <people> [--project <string>] [--rotation-days <integer>]
+
+Set who is on triage duty for a project: one person, or several taking turns.
+
+Inputs:
+  --project        optional. 
+  <people>         required. Who takes turns, in order: handles or actors. Empty clears it.
+  --rotation-days  optional. How long each turn lasts, in days; none for one person always.
+
+Calls `triage.setDuty`. Add --json for the raw result.
+```
+
+## `dispatch-core triage suggest`
+
+```text
+Usage: dispatch-core triage suggest <id> [--project <string>]
+
+Propose labels, an assignee, a parent and likely duplicates for a task in triage, from the tasks most like it.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task, in triage.
+
+Calls `triage.suggest`. Add --json for the raw result.
 ```
 
 ## `dispatch-core update`
