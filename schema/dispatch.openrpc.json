@@ -24776,6 +24776,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -24920,6 +24938,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -25064,6 +25100,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [
@@ -25208,6 +25262,24 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "draft": {
+                    "description": "A draft, not yet ready for review.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "reviewers": {
+                    "description": "Who is asked to review it (people and teams).",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
+                  "association": {
+                    "description": "The author's standing in the repository, as GitHub says it\n(`OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`, `NONE` …).",
+                    "type": "string",
+                    "default": ""
                   }
                 },
                 "required": [

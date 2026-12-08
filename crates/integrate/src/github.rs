@@ -19,6 +19,9 @@ const MAX_PAGES: usize = 50;
 /// Pages of statuses and of check runs read for one commit's CI.
 const CI_PAGES: usize = 10;
 
+mod recent;
+pub use recent::Commit;
+
 #[derive(Debug)]
 pub struct Github<H: Http> {
     http: H,

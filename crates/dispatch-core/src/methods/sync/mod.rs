@@ -18,6 +18,7 @@ mod callback;
 mod connect;
 mod extras;
 mod forge;
+mod github_links;
 mod local;
 mod person;
 mod role;

@@ -16,6 +16,7 @@ pub mod fake;
 pub mod github;
 pub mod http;
 pub mod linear;
+pub mod links;
 pub mod map;
 pub mod merge;
 pub mod oauth;

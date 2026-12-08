@@ -16,11 +16,12 @@ use kernel::methods::{Caller, Ctx, Transport};
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
+use super::github_links;
 use super::local::BoardLocal;
 use super::role::core_id;
 use super::store::{self, Linked};
 use super::{person, signed};
-use crate::homes::status_model;
+use crate::homes::{project_config, status_model};
 use crate::methods::project::{self, Project};
 use crate::methods::task::board::Board;
 
@@ -226,16 +227,24 @@ pub fn pass(
                 person: None,
             };
             let mut summary = pass_with(board, ctx, project, linked, remote, import)?;
+            let path = std::path::Path::new(&project.path);
+            let model = status_model(path)?;
+            let mut local = BoardLocal {
+                board,
+                ctx,
+                project,
+                model: &model,
+                elsewhere: std::collections::BTreeMap::new(),
+            };
             if linked.settings.review_pulls {
-                let model = status_model(std::path::Path::new(&project.path))?;
-                let mut local = BoardLocal {
-                    board,
-                    ctx,
-                    project,
-                    model: &model,
-                    elsewhere: std::collections::BTreeMap::new(),
-                };
                 review_pulls(&client, &mut local, &model, kernel::now_ms(), &mut summary);
+            }
+            let config = project_config(path)?;
+            if config.get("githubLinks") != Some(&Value::Bool(false)) {
+                let key = crate::methods::task::keys::project_key(project)?;
+                let s = &mut summary;
+                github_links::link_pulls(&client, &mut local, &key, &config, &model, s);
+                github_links::link_commits(&client, &mut local, &key, &config, &model, s);
             }
             Ok(summary)
         }
