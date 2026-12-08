@@ -15,6 +15,12 @@ Commands:
   dispatch-core core auth               Act as the operator from now on, on this connection.
   dispatch-core core status             Show what is running and since when.
   dispatch-core core stop               Stop the core.
+  dispatch-core cycle advance           Bring the project's cycles up to today now, as the daily timer does: make the current and upcoming cycles, close those that ended and move their unfinished tasks into the next.
+  dispatch-core cycle assign            Put a task in a cycle (by number, or `current` or `next`), or take it out with no cycle. Sets the task's `cycle` field to the cycle's number.
+  dispatch-core cycle current           The cycle that holds today, or null.
+  dispatch-core cycle get               One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle.
+  dispatch-core cycle list              The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed.
+  dispatch-core cycle set               Name or describe a cycle (an empty text clears it).
   dispatch-core discord disconnect      Stop the built-in Discord gateway and forget its token and settings.
   dispatch-core discord reload          Start the built-in Discord gateway again from its settings.
   dispatch-core discord status          Where the built-in Discord gateway stands.
@@ -387,6 +393,91 @@ Stop the core.
 It answers first, then closes every connection and exits. The next command starts it again.
 
 Calls `core.stop`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle advance`
+
+```text
+Usage: dispatch-core cycle advance [--project <string>]
+
+Bring the project's cycles up to today now, as the daily timer does: make the current and upcoming cycles, close those that ended and move their unfinished tasks into the next.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `cycle.advance`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle assign`
+
+```text
+Usage: dispatch-core cycle assign <task> [<cycle>] [--project <string>]
+
+Put a task in a cycle (by number, or `current` or `next`), or take it out with no cycle. Sets the task's `cycle` field to the cycle's number.
+
+Inputs:
+  --project        optional. 
+  <task>           required. The task's id.
+  <cycle>          optional. The cycle; leave out to take the task out of its cycle.
+
+Calls `cycle.assign`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle current`
+
+```text
+Usage: dispatch-core cycle current [--project <string>]
+
+The cycle that holds today, or null.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `cycle.current`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle get`
+
+```text
+Usage: dispatch-core cycle get <cycle> [--project <string>]
+
+One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle.
+
+Inputs:
+  --project        optional. 
+  <cycle>          required. A cycle: its number, its id, or `current`, `next` or `previous`.
+
+Calls `cycle.get`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle list`
+
+```text
+Usage: dispatch-core cycle list [--project <string>] [--closed]
+
+The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed.
+
+Inputs:
+  --project        optional. 
+  --closed         optional. Include closed cycles.
+
+Calls `cycle.list`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle set`
+
+```text
+Usage: dispatch-core cycle set <cycle> [--project <string>] [--name <string>] [--description <string>]
+
+Name or describe a cycle (an empty text clears it).
+
+Inputs:
+  --project        optional. 
+  <cycle>          required. A cycle: its number, its id, or `current`, `next` or `previous`.
+  --name           optional. 
+  --description    optional. 
+
+Calls `cycle.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core discord connect`

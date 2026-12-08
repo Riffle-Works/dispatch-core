@@ -365,6 +365,635 @@
       }
     },
     {
+      "name": "cycle.advance",
+      "summary": "Bring the project's cycles up to today now, as the daily timer does: make the current and upcoming cycles, close those that ended and move their unfinished tasks into the next.",
+      "description": "Bring the project's cycles up to today now, as the daily timer does: make the current and upcoming cycles, close those that ended and move their unfinished tasks into the next.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "created": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Cycles made, by number."
+            },
+            "closed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Cycles closed, by number."
+            },
+            "rolledOver": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Unfinished tasks moved into the next cycle."
+            }
+          },
+          "required": [
+            "created",
+            "closed",
+            "rolledOver"
+          ],
+          "title": "Advanced"
+        }
+      }
+    },
+    {
+      "name": "cycle.assign",
+      "summary": "Put a task in a cycle (by number, or `current` or `next`), or take it out with no cycle. Sets the task's `cycle` field to the cycle's number.",
+      "description": "Put a task in a cycle (by number, or `current` or `next`), or take it out with no cycle. Sets the task's `cycle` field to the cycle's number.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id."
+          }
+        },
+        {
+          "name": "cycle",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "A cycle: its number, its id, or `current`, `next` or `previous`."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cycle; leave out to take the task out of its cycle."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "cycle.current",
+      "summary": "The cycle that holds today, or null.",
+      "description": "The cycle that holds today, or null.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "string",
+              "description": "Its first day."
+            },
+            "end": {
+              "type": "string",
+              "description": "Its last day."
+            },
+            "state": {
+              "type": "string",
+              "description": "`past`, `current` or `upcoming`."
+            },
+            "closed": {
+              "type": "boolean",
+              "description": "The timer closed it after it ended."
+            },
+            "rolledOver": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How many unfinished tasks moved on when it closed."
+            },
+            "scope": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tasks in it."
+            },
+            "started": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The ids of its tasks (`cycle.get` only)."
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "start",
+            "end",
+            "state",
+            "closed",
+            "scope",
+            "started",
+            "completed"
+          ],
+          "description": "One cycle, with counts of its tasks. Canceled tasks are not counted.",
+          "title": "Nullable_CycleView"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "cycle.get",
+      "summary": "One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle.",
+      "description": "One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cycle",
+          "required": true,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "A cycle: its number, its id, or `current`, `next` or `previous`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "string",
+              "description": "Its first day."
+            },
+            "end": {
+              "type": "string",
+              "description": "Its last day."
+            },
+            "state": {
+              "type": "string",
+              "description": "`past`, `current` or `upcoming`."
+            },
+            "closed": {
+              "type": "boolean",
+              "description": "The timer closed it after it ended."
+            },
+            "rolledOver": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How many unfinished tasks moved on when it closed."
+            },
+            "scope": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tasks in it."
+            },
+            "started": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The ids of its tasks (`cycle.get` only)."
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "start",
+            "end",
+            "state",
+            "closed",
+            "scope",
+            "started",
+            "completed"
+          ],
+          "description": "One cycle, with counts of its tasks. Canceled tasks are not counted.",
+          "title": "Nullable_CycleView"
+        }
+      }
+    },
+    {
+      "name": "cycle.list",
+      "summary": "The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed.",
+      "description": "The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "closed",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include closed cycles.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cycles": {
+              "type": "array",
+              "items": {
+                "description": "One cycle, with counts of its tasks. Canceled tasks are not counted.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "start": {
+                    "description": "Its first day.",
+                    "type": "string"
+                  },
+                  "end": {
+                    "description": "Its last day.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`past`, `current` or `upcoming`.",
+                    "type": "string"
+                  },
+                  "closed": {
+                    "description": "The timer closed it after it ended.",
+                    "type": "boolean"
+                  },
+                  "rolledOver": {
+                    "description": "How many unfinished tasks moved on when it closed.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "scope": {
+                    "description": "Tasks in it.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "started": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "completed": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "tasks": {
+                    "description": "The ids of its tasks (`cycle.get` only).",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "start",
+                  "end",
+                  "state",
+                  "closed",
+                  "scope",
+                  "started",
+                  "completed"
+                ]
+              }
+            }
+          },
+          "required": [
+            "cycles"
+          ],
+          "title": "CycleList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "cycle.set",
+      "summary": "Name or describe a cycle (an empty text clears it).",
+      "description": "Name or describe a cycle (an empty text clears it).",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "cycle",
+          "required": true,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "A cycle: its number, its id, or `current`, `next` or `previous`."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "string",
+              "description": "Its first day."
+            },
+            "end": {
+              "type": "string",
+              "description": "Its last day."
+            },
+            "state": {
+              "type": "string",
+              "description": "`past`, `current` or `upcoming`."
+            },
+            "closed": {
+              "type": "boolean",
+              "description": "The timer closed it after it ended."
+            },
+            "rolledOver": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How many unfinished tasks moved on when it closed."
+            },
+            "scope": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tasks in it."
+            },
+            "started": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "tasks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The ids of its tasks (`cycle.get` only)."
+            }
+          },
+          "required": [
+            "id",
+            "number",
+            "start",
+            "end",
+            "state",
+            "closed",
+            "scope",
+            "started",
+            "completed"
+          ],
+          "description": "One cycle, with counts of its tasks. Canceled tasks are not counted.",
+          "title": "Nullable_CycleView"
+        }
+      }
+    },
+    {
       "name": "discord.disconnect",
       "summary": "Stop the built-in Discord gateway and forget its token and settings.",
       "description": "Stop the built-in Discord gateway and forget its token and settings.\n\nIts names are taken away (`gateway.remove`), so mail to them is refused from then on.",
