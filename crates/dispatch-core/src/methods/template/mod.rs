@@ -3,9 +3,12 @@
 //! collection, whose rules are `home::templates`. `template.use` creates the
 //! task and its sub-tasks through `task.create`.
 //!
-//! Owned by lane L (L1) of `docs/plans/2026-12-06-linear-parity.md`.
+//! Recurring tasks (L2) are in `recur`: the daily timer calls `run_daily`.
+//!
+//! Owned by lane L (L1, L2) of `docs/plans/2026-12-06-linear-parity.md`.
 //! A collection changes only through `methods::collection::write`.
 
+mod recur;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -21,6 +24,8 @@ use crate::methods::task::board::{Board, random_hex};
 use types::{
     CreateParams, GetParams, ListParams, SetParams, TemplateEntry, TemplateList, UseParams, Used,
 };
+
+pub use recur::run_daily;
 
 /// The keys `task.create` takes by name; every other field goes in its
 /// `fields`.
@@ -320,5 +325,6 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             )
         }),
     );
+    recur::register(table, board);
     table.open_to_phone("template.list");
 }

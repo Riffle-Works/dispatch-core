@@ -28,7 +28,7 @@ mod label;
 mod notification;
 mod person;
 mod query;
-mod template;
+pub(crate) mod template;
 mod triage;
 mod update;
 mod view;

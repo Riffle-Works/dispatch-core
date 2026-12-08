@@ -218,6 +218,7 @@ Commands:
   dispatch-core template get            One template, by id or name; with none, the project's default.
   dispatch-core template list           The project's task templates, with each one's schedule if it recurs.
   dispatch-core template remove         Remove a template. Tasks made from it stay.
+  dispatch-core template run            Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.
   dispatch-core template set            Change a template. `schedule: null` stops it recurring.
   dispatch-core template use            Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's.
   dispatch-core terminal attach         Attach to a running terminal: see its screen, then everything it prints.
@@ -3575,6 +3576,19 @@ Inputs:
   <id>             optional. The template's id or name; leave out for the default.
 
 Calls `template.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core template run`
+
+```text
+Usage: dispatch-core template run [--project <string>]
+
+Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `template.run`. Add --json for the raw result.
 ```
 
 ## `dispatch-core template set`

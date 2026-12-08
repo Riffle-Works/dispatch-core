@@ -38773,6 +38773,60 @@
       }
     },
     {
+      "name": "template.run",
+      "summary": "Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.",
+      "description": "Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "made": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "description": "The template.",
+                    "type": "string"
+                  },
+                  "day": {
+                    "description": "The day it was made for.",
+                    "type": "string"
+                  },
+                  "task": {
+                    "description": "The task made.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template",
+                  "day",
+                  "task"
+                ]
+              }
+            }
+          },
+          "required": [
+            "made"
+          ],
+          "title": "Run"
+        }
+      }
+    },
+    {
       "name": "template.set",
       "summary": "Change a template. `schedule: null` stops it recurring.",
       "description": "Change a template. `schedule: null` stops it recurring.",
