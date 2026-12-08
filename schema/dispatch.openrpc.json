@@ -909,6 +909,287 @@
       }
     },
     {
+      "name": "container.get",
+      "summary": "A project's or initiative's status, lead, members, update schedule and health.",
+      "description": "A project's or initiative's status, lead, members, update schedule and health.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's or initiative's task id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`project` or `initiative`."
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "From the kind's own statuses."
+            },
+            "lead": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who leads it (an initiative's owner): a person's handle or actor."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who works on it."
+            },
+            "updateEveryDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How often its lead posts an update, in days; none means no schedule."
+            },
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "late": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "dueMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When an update was due, in ms since the epoch."
+                },
+                "lead": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who should post it."
+                }
+              },
+              "required": [
+                "dueMs"
+              ],
+              "description": "Set when an update is overdue."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "kind"
+          ],
+          "description": "A project's or initiative's own fields.",
+          "title": "ContainerView"
+        }
+      }
+    },
+    {
+      "name": "container.set",
+      "summary": "Set a project's or initiative's status, lead, members or update schedule.",
+      "description": "Set a project's or initiative's status, lead, members or update schedule.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's or initiative's task id."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project: planned, started, paused, completed or canceled. An\ninitiative: proposed, active, completed or canceled."
+          }
+        },
+        {
+          "name": "lead",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who leads it (an initiative's owner)."
+          }
+        },
+        {
+          "name": "members",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Who works on it; replaces the list."
+          }
+        },
+        {
+          "name": "updateEveryDays",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How often its lead posts an update, in days."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`project` or `initiative`."
+            },
+            "status": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "From the kind's own statuses."
+            },
+            "lead": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who leads it (an initiative's owner): a person's handle or actor."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who works on it."
+            },
+            "updateEveryDays": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How often its lead posts an update, in days; none means no schedule."
+            },
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "late": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "dueMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When an update was due, in ms since the epoch."
+                },
+                "lead": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who should post it."
+                }
+              },
+              "required": [
+                "dueMs"
+              ],
+              "description": "Set when an update is overdue."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "kind"
+          ],
+          "description": "A project's or initiative's own fields.",
+          "title": "ContainerView"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
@@ -9857,6 +10138,304 @@
           ],
           "description": "A gateway as `gateway.list` shows it.",
           "title": "Gateway"
+        }
+      }
+    },
+    {
+      "name": "initiative.tree",
+      "summary": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
+      "description": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One initiative; every top-level one when absent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "initiatives": {
+              "type": "array",
+              "items": {
+                "description": "One initiative, with what is under it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "depth": {
+                    "description": "1 for the one asked for.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "projects": {
+                    "description": "Projects directly under it.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "progress": {
+                    "description": "Every task under it, at any depth, each counted once.",
+                    "type": "object",
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "completed": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "canceled": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "scope": {
+                        "description": "`total - canceled`.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "open": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openUnassigned": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "openTriage": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "points": {
+                        "description": "Estimates summed over the same tasks.",
+                        "type": "object",
+                        "properties": {
+                          "scope": {
+                            "description": "Estimated points of every task not canceled.",
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "done": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "open": {
+                            "type": "number",
+                            "format": "double"
+                          },
+                          "unestimated": {
+                            "description": "Open tasks with no estimate.",
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "done",
+                          "open",
+                          "unestimated"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "completed",
+                      "canceled",
+                      "scope",
+                      "open",
+                      "openUnassigned",
+                      "openTriage",
+                      "points"
+                    ]
+                  },
+                  "children": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Node"
+                    }
+                  },
+                  "truncated": {
+                    "description": "Sub-initiatives below the deepest level, not shown.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "depth",
+                  "projects",
+                  "progress",
+                  "children",
+                  "truncated"
+                ]
+              }
+            }
+          },
+          "required": [
+            "initiatives"
+          ],
+          "title": "Trees",
+          "$defs": {
+            "Node": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "1 for the one asked for."
+                },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Projects directly under it."
+                },
+                "progress": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "canceled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "scope": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0,
+                      "description": "`total - canceled`."
+                    },
+                    "open": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "openUnassigned": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "openTriage": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "points": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "number",
+                          "format": "double",
+                          "description": "Estimated points of every task not canceled."
+                        },
+                        "done": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "open": {
+                          "type": "number",
+                          "format": "double"
+                        },
+                        "unestimated": {
+                          "type": "integer",
+                          "format": "uint",
+                          "minimum": 0,
+                          "description": "Open tasks with no estimate."
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "done",
+                        "open",
+                        "unestimated"
+                      ],
+                      "description": "Estimates summed over the same tasks."
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "completed",
+                    "canceled",
+                    "scope",
+                    "open",
+                    "openUnassigned",
+                    "openTriage",
+                    "points"
+                  ],
+                  "description": "Every task under it, at any depth, each counted once."
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Node"
+                  }
+                },
+                "truncated": {
+                  "type": "boolean",
+                  "description": "Sub-initiatives below the deepest level, not shown."
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "depth",
+                "projects",
+                "progress",
+                "children",
+                "truncated"
+              ],
+              "description": "One initiative, with what is under it."
+            }
+          }
         }
       }
     },
@@ -41583,6 +42162,174 @@
       }
     },
     {
+      "name": "task.attach",
+      "summary": "Attach a file to a task; refer to it in Markdown as `asset:<name>`.",
+      "description": "Attach a file to a task; refer to it in Markdown as `asset:<name>`.\n\nThe core keeps the bytes beside the project's log, named by their hash, so the same file twice is kept once. A file is at most 25 MiB; a task holds at most 100 files and 256 MiB.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id."
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file to attach. Refer to it in Markdown as `asset:<name>`."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call it; its file name unless given."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The file's name: refer to it as `asset:<name>`."
+            },
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records",
+                "pending"
+              ],
+              "description": "A task as the API shows it."
+            }
+          },
+          "required": [
+            "name",
+            "task"
+          ],
+          "title": "Attached"
+        }
+      }
+    },
+    {
       "name": "task.branch",
       "summary": "The git branch name for a task: `<person>/dis-123-short-title`.",
       "description": "The git branch name for a task: `<person>/dis-123-short-title`.\n\nThe format is `branchFormat` in `.dispatch/config.yml`, with `{person}`, `{key}`, `{number}` and `{title}`.",
@@ -42131,6 +42878,149 @@
       "x-phone": true
     },
     {
+      "name": "task.detach",
+      "summary": "Take a file off a task. Its bytes stay with the core.",
+      "description": "Take a file off a task. Its bytes stay with the core.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file's name, as `task.attach` gave it (`asset:` may lead)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
       "name": "task.get",
       "summary": "Show a task, with its records.",
       "description": "Show a task, with its records.",
@@ -42413,6 +43303,168 @@
             "partial"
           ],
           "title": "History"
+        }
+      }
+    },
+    {
+      "name": "task.link",
+      "summary": "Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.",
+      "description": "Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "An http or https URL."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Take the link off instead.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
         }
       }
     },
@@ -48439,6 +49491,301 @@
           ],
           "description": "What `terminal.send` answers.",
           "title": "Sent"
+        }
+      }
+    },
+    {
+      "name": "update.delete",
+      "summary": "Delete your update.",
+      "description": "Delete your update.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "update.edit",
+      "summary": "Change your update's health or text.",
+      "description": "Change your update's health or text.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The update."
+          }
+        },
+        {
+          "name": "health",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "onTrack",
+              "atRisk",
+              "offTrack",
+              null
+            ]
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "update.late",
+      "summary": "Projects and initiatives whose scheduled update is overdue, with who should post it.",
+      "description": "Projects and initiatives whose scheduled update is overdue, with who should post it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "late": {
+              "type": "array",
+              "items": {
+                "description": "A container whose update is overdue.",
+                "type": "object",
+                "properties": {
+                  "container": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "dueMs": {
+                    "description": "When an update was due, in ms since the epoch.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "lead": {
+                    "description": "Who should post it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "container",
+                  "title",
+                  "dueMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "late"
+          ],
+          "title": "LateList"
+        }
+      }
+    },
+    {
+      "name": "update.list",
+      "summary": "A container's updates, newest first, and its health.",
+      "description": "A container's updates, newest first, and its health.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "container",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, initiative or milestone."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "health": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "onTrack",
+                "atRisk",
+                "offTrack",
+                null
+              ],
+              "description": "The latest update's."
+            },
+            "updates": {
+              "type": "array",
+              "items": {
+                "description": "One update, as the collection holds it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "container": {
+                    "description": "The project, initiative or milestone it is on.",
+                    "type": "string"
+                  },
+                  "health": {
+                    "type": "string",
+                    "enum": [
+                      "onTrack",
+                      "atRisk",
+                      "offTrack"
+                    ]
+                  },
+                  "body": {
+                    "description": "Markdown.",
+                    "type": "string"
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "edited": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "createdMs",
+                  "container",
+                  "health",
+                  "body",
+                  "author"
+                ]
+              },
+              "description": "Newest first."
+            }
+          },
+          "required": [
+            "updates"
+          ],
+          "title": "Updates"
+        }
+      }
+    },
+    {
+      "name": "update.post",
+      "summary": "Post an update with health (on track, at risk, off track) on a project, initiative or milestone.",
+      "description": "Post an update with health (on track, at risk, off track) on a project, initiative or milestone.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "container",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project, initiative or milestone."
+          }
+        },
+        {
+          "name": "health",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "onTrack",
+              "atRisk",
+              "offTrack"
+            ]
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
         }
       }
     },

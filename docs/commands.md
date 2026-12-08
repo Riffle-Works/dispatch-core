@@ -18,6 +18,8 @@ Commands:
   dispatch-core comment edit              Change your comment's text. The log keeps what it said before.
   dispatch-core comment list              A task's comments as threads: roots oldest first, each with its replies.
   dispatch-core comment resolve           Resolve a thread at its root comment, or reopen it with `resolved: false`.
+  dispatch-core container get             A project's or initiative's status, lead, members, update schedule and health.
+  dispatch-core container set             Set a project's or initiative's status, lead, members or update schedule.
   dispatch-core core auth                 Act as the operator from now on, on this connection.
   dispatch-core core status               Show what is running and since when.
   dispatch-core core stop                 Stop the core.
@@ -62,6 +64,7 @@ Commands:
   dispatch-core gateway register          Say who the calling session's gateway speaks for.
   dispatch-core gateway remove            Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
   dispatch-core gateway report            Say how a gateway you hold stands with the far side it connects to.
+  dispatch-core initiative tree           Initiatives nested up to five levels, each with its projects and the progress of every task under it.
   dispatch-core integrate connect         Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect      Forget a project's connection, its token included.
   dispatch-core integrate status          How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
@@ -239,12 +242,15 @@ Commands:
   dispatch-core sync role                 Which core syncs this project with Linear or GitHub.
   dispatch-core sync take                 Make this core the one that syncs the project.
   dispatch-core task append               Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task attach               Attach a file to a task; refer to it in Markdown as `asset:<name>`.
   dispatch-core task branch               The git branch name for a task: `<person>/dis-123-short-title`.
   dispatch-core task claim                Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment              Comment on a task.
   dispatch-core task create               Create a task.
+  dispatch-core task detach               Take a file off a task. Its bytes stay with the core.
   dispatch-core task get                  Show a task, with its records.
   dispatch-core task history              A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
+  dispatch-core task link                 Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.
   dispatch-core task list                 List tasks, open ones unless --all.
   dispatch-core task move                 Move a task, with its sub-issues, comments and records, to another project.
   dispatch-core task next                 What to work on next: ready, unblocked, unclaimed work, best first.
@@ -299,6 +305,11 @@ Commands:
   dispatch-core terminal resize           Tell a terminal you attached to your new size.
   dispatch-core terminal run              Start a program in a new terminal that outlives the core.
   dispatch-core terminal send             Type text into a running terminal.
+  dispatch-core update delete             Delete your update.
+  dispatch-core update edit               Change your update's health or text.
+  dispatch-core update late               Projects and initiatives whose scheduled update is overdue, with who should post it.
+  dispatch-core update list               A container's updates, newest first, and its health.
+  dispatch-core update post               Post an update with health (on track, at risk, off track) on a project, initiative or milestone.
   dispatch-core view create               Save a view: a name and a `task.query` query, with how to show it.
   dispatch-core view get                  Show one view.
   dispatch-core view list                 Your views: the project's team views (every project's when none is named) and your personal ones.
@@ -492,6 +503,38 @@ Usage: dispatch-core connect [--no-start]
 Carry the API over stdin and stdout, starting the core if needed.
 
 One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running.
+```
+
+## `dispatch-core container get`
+
+```text
+Usage: dispatch-core container get <id> [--project <string>]
+
+A project's or initiative's status, lead, members, update schedule and health.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The project's or initiative's task id.
+
+Calls `container.get`. Add --json for the raw result.
+```
+
+## `dispatch-core container set`
+
+```text
+Usage: dispatch-core container set <id> [--project <string>] [--status <string>] [--lead <string>] [--members <array>] [--update-every-days <integer>]
+
+Set a project's or initiative's status, lead, members or update schedule.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The project's or initiative's task id.
+  --status         optional. A project: planned, started, paused, completed or canceled. An initiative: proposed, active, completed or canceled.
+  --lead           optional. Who leads it (an initiative's owner).
+  --members        optional. Who works on it; replaces the list.
+  --update-every-days optional. How often its lead posts an update, in days.
+
+Calls `container.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core core auth`
@@ -1200,6 +1243,20 @@ Calls `gateway.report`. Add --json for the raw result.
 Usage: dispatch-core help [<command>...]
 
 List every command, or show one command's help.
+```
+
+## `dispatch-core initiative tree`
+
+```text
+Usage: dispatch-core initiative tree [<id>] [--project <string>]
+
+Initiatives nested up to five levels, each with its projects and the progress of every task under it.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. One initiative; every top-level one when absent.
+
+Calls `initiative.tree`. Add --json for the raw result.
 ```
 
 ## `dispatch-core integrate connect`
@@ -3930,6 +3987,24 @@ Inputs:
 Calls `task.append`. Add --json for the raw result.
 ```
 
+## `dispatch-core task attach`
+
+```text
+Usage: dispatch-core task attach <id> <file> [--project <string>] [--title <string>]
+
+Attach a file to a task; refer to it in Markdown as `asset:<name>`.
+
+The core keeps the bytes beside the project's log, named by their hash, so the same file twice is kept once. A file is at most 25 MiB; a task holds at most 100 files and 256 MiB.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id.
+  <file>           required. The file to attach. Refer to it in Markdown as `asset:<name>`.
+  --title          optional. What to call it; its file name unless given.
+
+Calls `task.attach`. Add --json for the raw result.
+```
+
 ## `dispatch-core task branch`
 
 ```text
@@ -4010,6 +4085,21 @@ Inputs:
 Calls `task.create`. Add --json for the raw result.
 ```
 
+## `dispatch-core task detach`
+
+```text
+Usage: dispatch-core task detach <id> <name> [--project <string>]
+
+Take a file off a task. Its bytes stay with the core.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <name>           required. The file's name, as `task.attach` gave it (`asset:` may lead).
+
+Calls `task.detach`. Add --json for the raw result.
+```
+
 ## `dispatch-core task get`
 
 ```text
@@ -4036,6 +4126,23 @@ Inputs:
   <id>             required. The task's id or key (`DIS-123`).
 
 Calls `task.history`. Add --json for the raw result.
+```
+
+## `dispatch-core task link`
+
+```text
+Usage: dispatch-core task link <id> <url> [--project <string>] [--title <string>] [--remove]
+
+Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <url>            required. An http or https URL.
+  --title          optional. 
+  --remove         optional. Take the link off instead.
+
+Calls `task.link`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task list`
@@ -4906,6 +5013,79 @@ Usage: dispatch-core update [--check]
 Move this program to the newest release, then restart the core if it runs.
 
 Downloads this system's build from the GitHub release, checks its SHA-256 against the release's checksum file, and replaces this program in one step. Terminals outlive the core, so running agents keep running. With --check, only say whether a newer release is out. A program inside the Dispatch app refuses: update the app instead. `DISPATCH_UPDATE_URL` replaces the release list's address.
+```
+
+## `dispatch-core update delete`
+
+```text
+Usage: dispatch-core update delete <id> [--project <string>]
+
+Delete your update.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `update.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core update edit`
+
+```text
+Usage: dispatch-core update edit <id> [--project <string>] [--health <string>] [--body <string>]
+
+Change your update's health or text.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The update.
+  --health         optional. 
+  --body           optional. 
+
+Calls `update.edit`. Add --json for the raw result.
+```
+
+## `dispatch-core update late`
+
+```text
+Usage: dispatch-core update late [--project <string>]
+
+Projects and initiatives whose scheduled update is overdue, with who should post it.
+
+Inputs:
+  --project        optional. 
+
+Calls `update.late`. Add --json for the raw result.
+```
+
+## `dispatch-core update list`
+
+```text
+Usage: dispatch-core update list <container> [--project <string>]
+
+A container's updates, newest first, and its health.
+
+Inputs:
+  --project        optional. 
+  <container>      required. The project, initiative or milestone.
+
+Calls `update.list`. Add --json for the raw result.
+```
+
+## `dispatch-core update post`
+
+```text
+Usage: dispatch-core update post <container> <health> <body> [--project <string>]
+
+Post an update with health (on track, at risk, off track) on a project, initiative or milestone.
+
+Inputs:
+  --project        optional. 
+  <container>      required. The project, initiative or milestone.
+  <health>         required. 
+  <body>           required. Markdown.
+
+Calls `update.post`. Add --json for the raw result.
 ```
 
 ## `dispatch-core view create`
