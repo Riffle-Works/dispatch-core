@@ -131,6 +131,12 @@ Commands:
   dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
+  dispatch-core person get              Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.
+  dispatch-core person invite           Add a person to a project. In a team, also make the one-time link their first device joins with.
+  dispatch-core person list             List a project's people: members and agents, with their names and ids.
+  dispatch-core person me               Who you are in a project: your person, if you are one of its people.
+  dispatch-core person remove           Remove a person from a project, and each of their devices from its team.
+  dispatch-core person set              Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
   dispatch-core phone list              List paired phones and the link to the relay.
   dispatch-core phone pair              Pair a phone: a QR code for the Dispatch app, good for ten minutes.
   dispatch-core phone revoke            Unpair a phone. Its open sessions end at once; it must pair again.
@@ -2234,6 +2240,105 @@ Inputs:
   --willing        required. Whether this core's Overseer is on and may be named lead.
 
 Calls `overseer.willing`. Add --json for the raw result.
+```
+
+## `dispatch-core person get`
+
+```text
+Usage: dispatch-core person get <who> [--project <string>]
+
+Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.
+
+Inputs:
+  --project        optional. 
+  <who>            required. A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a GitHub login, a Linear id, or `me`.
+
+Calls `person.get`. Add --json for the raw result.
+```
+
+## `dispatch-core person invite`
+
+```text
+Usage: dispatch-core person invite <handle> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>] [--hours <integer>]
+
+Add a person to a project. In a team, also make the one-time link their first device joins with.
+
+Inputs:
+  --project        optional. 
+  <handle>         required. Their handle: lower case letters, digits, `.`, `_` and `-`.
+  --name           optional. 
+  --avatar         optional. An `https://` image, or an `asset:` name.
+  --email          optional. 
+  --kind           optional. `human` or `agent`.
+  --github         optional. Their GitHub login.
+  --linear         optional. Their Linear user id.
+  --devices        optional. Their devices' key ids, all of them.
+  --aliases        optional. The actors they also write as, such as `human:<os user>`.
+  --hours          optional. How long the device invite works, in hours (default 72).
+
+Calls `person.invite`. Add --json for the raw result.
+```
+
+## `dispatch-core person list`
+
+```text
+Usage: dispatch-core person list [--project <string>]
+
+List a project's people: members and agents, with their names and ids.
+
+Inputs:
+  --project        optional. Project id or name.
+
+Calls `person.list`. Add --json for the raw result.
+```
+
+## `dispatch-core person me`
+
+```text
+Usage: dispatch-core person me [--project <string>]
+
+Who you are in a project: your person, if you are one of its people.
+
+Inputs:
+  --project        optional. Project id or name.
+
+Calls `person.me`. Add --json for the raw result.
+```
+
+## `dispatch-core person remove`
+
+```text
+Usage: dispatch-core person remove <who> [--project <string>]
+
+Remove a person from a project, and each of their devices from its team.
+
+Inputs:
+  --project        optional. 
+  <who>            required. A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a GitHub login, a Linear id, or `me`.
+
+Calls `person.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core person set`
+
+```text
+Usage: dispatch-core person set <who> [--project <string>] [--name <string>] [--avatar <string>] [--email <string>] [--kind <string>] [--github <string>] [--linear <string>] [--devices <array>] [--aliases <array>]
+
+Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
+
+Inputs:
+  --project        optional. 
+  <who>            required. 
+  --name           optional. 
+  --avatar         optional. An `https://` image, or an `asset:` name.
+  --email          optional. 
+  --kind           optional. `human` or `agent`.
+  --github         optional. Their GitHub login.
+  --linear         optional. Their Linear user id.
+  --devices        optional. Their devices' key ids, all of them.
+  --aliases        optional. The actors they also write as, such as `human:<os user>`.
+
+Calls `person.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core phone list`

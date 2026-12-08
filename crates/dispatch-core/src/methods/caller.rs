@@ -15,12 +15,26 @@ use super::project::Project;
 pub fn principal(ctx: &Ctx<'_>) -> String {
     match ctx.caller.tier {
         // A phone is its person's, deciding from a pocket.
-        Tier::Operator | Tier::Phone(_) => {
-            let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
-            format!("human:{user}")
-        }
+        Tier::Operator | Tier::Phone(_) => operator_actor(),
         Tier::Session(row) => format!("session:{row}"),
         Tier::Anonymous => "anonymous".into(),
+    }
+}
+
+/// The actor this core's operator writes as: `human:<user>`.
+pub fn operator_actor() -> String {
+    let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
+    format!("human:{user}")
+}
+
+/// The actor `me` names: the operator's, from their phone too. A session
+/// is never a person, so it names the person it means.
+pub fn me_actor(ctx: &Ctx<'_>) -> Result<String, RpcError> {
+    match ctx.caller.tier {
+        Tier::Operator | Tier::Phone(_) => Ok(operator_actor()),
+        Tier::Session(_) | Tier::Anonymous => Err(RpcError::invalid_params(
+            "`me` is a person, and a session is not one: name the person by handle",
+        )),
     }
 }
 

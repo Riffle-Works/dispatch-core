@@ -20997,6 +20997,887 @@
       }
     },
     {
+      "name": "person.get",
+      "summary": "Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.",
+      "description": "Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a\nGitHub login, a Linear id, or `me`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "handle": {
+              "type": "string",
+              "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The name shown for them."
+            },
+            "avatar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "An `https://` image, or an `asset:` name."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "human",
+                "agent"
+              ],
+              "description": "A person, or an agent that is assigned work like one.",
+              "default": "human"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Their devices' key ids in the team."
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+            },
+            "github": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their GitHub login."
+            },
+            "linear": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their Linear user id."
+            },
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The seq that last changed them."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "project",
+            "handle",
+            "rev",
+            "updatedMs"
+          ],
+          "description": "One of a project's people.",
+          "title": "PersonView"
+        }
+      }
+    },
+    {
+      "name": "person.invite",
+      "summary": "Add a person to a project. In a team, also make the one-time link their first device joins with.",
+      "description": "Add a person to a project. In a team, also make the one-time link their first device joins with.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "handle",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Their handle: lower case letters, digits, `.`, `_` and `-`."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "avatar",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` image, or an `asset:` name."
+          }
+        },
+        {
+          "name": "email",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "human",
+              "agent",
+              null
+            ],
+            "description": "`human` or `agent`."
+          }
+        },
+        {
+          "name": "github",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their GitHub login."
+          }
+        },
+        {
+          "name": "linear",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their Linear user id."
+          }
+        },
+        {
+          "name": "devices",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Their devices' key ids, all of them."
+          }
+        },
+        {
+          "name": "aliases",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The actors they also write as, such as `human:<os user>`."
+          }
+        },
+        {
+          "name": "hours",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How long the device invite works, in hours (default 72)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name shown for them."
+                },
+                "avatar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An `https://` image, or an `asset:` name."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "human",
+                    "agent"
+                  ],
+                  "description": "A person, or an agent that is assigned work like one.",
+                  "default": "human"
+                },
+                "devices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Their devices' key ids in the team."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+                },
+                "github": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their GitHub login."
+                },
+                "linear": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their Linear user id."
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "The seq that last changed them."
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "handle",
+                "rev",
+                "updatedMs"
+              ],
+              "description": "One of a project's people."
+            },
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project's team, when it is in one."
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The one-time link their first device joins the team with."
+            },
+            "inviteError": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why no link was made, when the project is in a team."
+            }
+          },
+          "required": [
+            "person"
+          ],
+          "title": "Invited"
+        }
+      }
+    },
+    {
+      "name": "person.list",
+      "summary": "List a project's people: members and agents, with their names and ids.",
+      "description": "List a project's people: members and agents, with their names and ids.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Project id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "One of a project's people.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "description": "Their id: lower case letters, digits, `.`, `_` and `-`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The name shown for them.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "avatar": {
+                    "description": "An `https://` image, or an `asset:` name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kind": {
+                    "description": "A person, or an agent that is assigned work like one.",
+                    "type": "string",
+                    "enum": [
+                      "human",
+                      "agent"
+                    ],
+                    "default": "human"
+                  },
+                  "devices": {
+                    "description": "Their devices' key ids in the team.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "aliases": {
+                    "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "github": {
+                    "description": "Their GitHub login.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "linear": {
+                    "description": "Their Linear user id.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rev": {
+                    "description": "The seq that last changed them.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "handle",
+                  "rev",
+                  "updatedMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "people"
+          ],
+          "title": "PeopleList"
+        }
+      }
+    },
+    {
+      "name": "person.me",
+      "summary": "Who you are in a project: your person, if you are one of its people.",
+      "description": "Who you are in a project: your person, if you are one of its people.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Project id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "person": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name shown for them."
+                },
+                "avatar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An `https://` image, or an `asset:` name."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "human",
+                    "agent"
+                  ],
+                  "description": "A person, or an agent that is assigned work like one.",
+                  "default": "human"
+                },
+                "devices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Their devices' key ids in the team."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+                },
+                "github": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their GitHub login."
+                },
+                "linear": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their Linear user id."
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "The seq that last changed them."
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "handle",
+                "rev",
+                "updatedMs"
+              ],
+              "description": "The caller, when they are one of the project's people."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "title": "MeView"
+        }
+      }
+    },
+    {
+      "name": "person.remove",
+      "summary": "Remove a person from a project, and each of their devices from its team.",
+      "description": "Remove a person from a project, and each of their devices from its team.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a\nGitHub login, a Linear id, or `me`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string"
+                  },
+                  "removed": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "device",
+                  "removed"
+                ]
+              },
+              "description": "Each of their devices, and whether it left the team."
+            }
+          },
+          "required": [
+            "handle",
+            "devices"
+          ],
+          "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "person.set",
+      "summary": "Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.",
+      "description": "Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "avatar",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` image, or an `asset:` name."
+          }
+        },
+        {
+          "name": "email",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "human",
+              "agent",
+              null
+            ],
+            "description": "`human` or `agent`."
+          }
+        },
+        {
+          "name": "github",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their GitHub login."
+          }
+        },
+        {
+          "name": "linear",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their Linear user id."
+          }
+        },
+        {
+          "name": "devices",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Their devices' key ids, all of them."
+          }
+        },
+        {
+          "name": "aliases",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The actors they also write as, such as `human:<os user>`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "handle": {
+              "type": "string",
+              "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The name shown for them."
+            },
+            "avatar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "An `https://` image, or an `asset:` name."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "human",
+                "agent"
+              ],
+              "description": "A person, or an agent that is assigned work like one.",
+              "default": "human"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Their devices' key ids in the team."
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+            },
+            "github": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their GitHub login."
+            },
+            "linear": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their Linear user id."
+            },
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The seq that last changed them."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "project",
+            "handle",
+            "rev",
+            "updatedMs"
+          ],
+          "description": "One of a project's people.",
+          "title": "PersonView"
+        }
+      }
+    },
+    {
       "name": "phone.list",
       "summary": "List paired phones and the link to the relay.",
       "description": "List paired phones and the link to the relay.",
