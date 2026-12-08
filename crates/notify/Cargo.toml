@@ -1,0 +1,21 @@
+[package]
+name = "notify"
+description = "Who follows a task, and what lands in a person's inbox: pure, from a project's board."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+home = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+sequence = { workspace = true }
+
+[lints]
+workspace = true

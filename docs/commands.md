@@ -8,242 +8,256 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
-  dispatch-core channel join            Join a channel, creating it if it is new.
-  dispatch-core channel leave           Leave a channel.
-  dispatch-core channel list            List channels and their members.
-  dispatch-core collection list         List the live items of one collection in a project.
-  dispatch-core comment add             Comment on a task, or reply to a comment (the reply joins its root's thread).
-  dispatch-core comment delete          Delete your comment. Its replies stay, under an empty root.
-  dispatch-core comment edit            Change your comment's text. The log keeps what it said before.
-  dispatch-core comment list            A task's comments as threads: roots oldest first, each with its replies.
-  dispatch-core comment resolve         Resolve a thread at its root comment, or reopen it with `resolved: false`.
-  dispatch-core core auth               Act as the operator from now on, on this connection.
-  dispatch-core core status             Show what is running and since when.
-  dispatch-core core stop               Stop the core.
-  dispatch-core discord disconnect      Stop the built-in Discord gateway and forget its token and settings.
-  dispatch-core discord reload          Start the built-in Discord gateway again from its settings.
-  dispatch-core discord status          Where the built-in Discord gateway stands.
-  dispatch-core doc attach              Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
-  dispatch-core doc create              Create a doc. Team docs travel with the project; personal ones stay here.
-  dispatch-core doc decide              Approve or reject a proposed edit. Approving merges it over the current head.
-  dispatch-core doc delete              Delete a doc. Only a person can; its id and slugs are never reused.
-  dispatch-core doc edit                Edit a doc's sections: replace, insert or append, all or none.
-  dispatch-core doc get                 Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
-  dispatch-core doc link                Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
-  dispatch-core doc list                List docs, team and personal. Archived ones only with --include-archived.
-  dispatch-core doc prompt              The `## Docs` section of a task's prompt: the docs it and its parents link.
-  dispatch-core doc publish             Make a task that writes an accepted doc into the repository at a path.
-  dispatch-core doc rename              Give a doc a new slug. The old one keeps resolving and is never reused.
-  dispatch-core doc review              Mark a doc's head reviewed: its agent text has been read by a person.
-  dispatch-core doc save                Save a doc's whole body against the revision you read.
-  dispatch-core doc search              Search docs by words: titles count most, then headings, then text.
-  dispatch-core doc shareLinear         Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
-  dispatch-core doc status              Accept, reopen, archive or restore a doc. Only a person can.
-  dispatch-core events subscribe        Follow every change: a snapshot now, then each event in order.
-  dispatch-core file read               Read a text file on this machine.
-  dispatch-core file write              Write a text file on this machine.
-  dispatch-core gate answer             Decide a gate: answer it with one of its choices.
-  dispatch-core gate ask                Ask a person to decide something you cannot go on without.
-  dispatch-core gate get                Show a gate and its answer, once there is one.
-  dispatch-core gateway grant           Give a gateway's name to one session.
-  dispatch-core gateway list            List the gateways here and everyone each speaks for.
-  dispatch-core gateway register        Say who the calling session's gateway speaks for.
-  dispatch-core gateway remove          Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
-  dispatch-core gateway report          Say how a gateway you hold stands with the far side it connects to.
-  dispatch-core integrate connect       Connect a project to Linear or GitHub Issues.
-  dispatch-core integrate disconnect    Forget a project's connection, its token included.
-  dispatch-core integrate status        How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
-  dispatch-core integrate sync          Run a sync pass now. Only the core the project names as its syncer may.
-  dispatch-core linear capacity         How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
-  dispatch-core linear comment          Comment on a Linear issue. The comment names who it came from.
-  dispatch-core linear coverage         What of the board is mirrored in Linear, and why each task that is not, is not.
-  dispatch-core linear export           Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
-  dispatch-core linear import           Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
-  dispatch-core linear issue            Read a Linear issue by key: its fields, comments and the states it can move to.
-  dispatch-core linear search           Search the connected Linear team's issues by text (at most 25).
-  dispatch-core linear signIn           Sign in to Linear as yourself: no API key needed.
-  dispatch-core linear signInFinish     Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
-  dispatch-core linear signOut          Sign out of Linear here: forget your token and ask Linear to revoke it.
-  dispatch-core linear state            Move a Linear issue to one of its team's workflow states, by name.
-  dispatch-core linear teams            The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
-  dispatch-core linear watch            Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
-  dispatch-core linear whoami           Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
-  dispatch-core link handover           For a core taking a project over: move the project's home there.
-  dispatch-core link hello              For a linked core: the entries of a project's log after `after`, or a snapshot.
-  dispatch-core link submit             For a linked core: sequence one of its changes to a project here.
-  dispatch-core machine add             Add one of your other machines, or a Dispatch server.
-  dispatch-core machine call            Call a method on one of your other machines and return its answer.
-  dispatch-core machine list            List your machines and whether each is reachable.
-  dispatch-core machine remove          Forget a machine. Refused while a project's home is on it.
-  dispatch-core machine terminals       Every terminal on this machine and on your other machines, in one list.
-  dispatch-core machine whoami          This core's machine id.
-  dispatch-core memory decide           Approve or reject a memory proposal. Only a person can.
-  dispatch-core memory export           Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
-  dispatch-core memory forget           Retire a memory entry. A run's or agent's request for a team entry is proposed.
-  dispatch-core memory get              Read one memory entry by `#handle` or id.
-  dispatch-core memory import           Read an agent's memory folder into personal memory. Importing again changes nothing.
-  dispatch-core memory list             List memory entries, active ones unless --all.
-  dispatch-core memory prompt           The `## Memory` section of a task's prompt.
-  dispatch-core memory proposals        List open memory proposals, which wait for a person.
-  dispatch-core memory save             Save a lesson.
-  dispatch-core memory search           Find memory by words; every word must appear.
-  dispatch-core mention backlinks       Where a task, person or doc is mentioned in a project: task bodies, titles and comments.
-  dispatch-core mention parse           What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.
-  dispatch-core message inbox           Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.
-  dispatch-core message markRead        Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
-  dispatch-core message policy          Say who may wake this core's sessions, or read the list.
-  dispatch-core message reply           Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
-  dispatch-core message send            Send a message to sessions, people or channels.
-  dispatch-core message thread          Read a whole thread, oldest first. Only its participants may.
-  dispatch-core message unread          Count unread mail, and say who it is from.
-  dispatch-core message wait            Wait for the answer to a question or handoff you sent.
-  dispatch-core message wake            Say what may start a turn of a session's agent, or read the setting.
-  dispatch-core milestone land          Land a finished milestone: open its one pull request from its branch into the default branch.
-  dispatch-core milestone progress      Show a milestone's children: each one's wave and where it stands.
-  dispatch-core overseer act            Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
-  dispatch-core overseer actions        The actions the Overseer asked for, and what came of each.
-  dispatch-core overseer answer         Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
-  dispatch-core overseer answerRequest  Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
-  dispatch-core overseer attention      What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
-  dispatch-core overseer cap            Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
-  dispatch-core overseer care           Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
-  dispatch-core overseer collisions     Open tasks that declare paths a claim already writes.
-  dispatch-core overseer conversation   A conversation with the Overseer, line by line.
-  dispatch-core overseer conversations  Every conversation with the Overseer, oldest first.
-  dispatch-core overseer cost           What the Overseer has spent, per conversation and in all, and its cap.
-  dispatch-core overseer createPlan     Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.
-  dispatch-core overseer createTask     Create a task, ready to work, and optionally dispatch a run on it.
-  dispatch-core overseer decide         Decide a tool call the Overseer's agent wants to make.
-  dispatch-core overseer dispatch       Dispatch a run on a task that exists.
-  dispatch-core overseer editTask       Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.
-  dispatch-core overseer end            End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
-  dispatch-core overseer files          The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.
-  dispatch-core overseer finish         Say the Overseer's turn is over.
-  dispatch-core overseer grant          Let the Overseer take one kind of action without asking, for a while.
-  dispatch-core overseer grants         The grants in force.
-  dispatch-core overseer hello          What a turn's host starts: the agent, what to say, and what is left of the cap.
-  dispatch-core overseer lead           Name the core whose Overseer acts for everyone on a project.
-  dispatch-core overseer leads          Who leads each project, and whom a server last named for its team.
-  dispatch-core overseer messageRun     Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
-  dispatch-core overseer open           Open a conversation with this machine's Overseer.
-  dispatch-core overseer projects       This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
-  dispatch-core overseer report         Report what the Overseer's agent said and spent.
-  dispatch-core overseer reports        What the Overseer has reported about this machine's sessions, the latest 100.
-  dispatch-core overseer requestTask    Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
-  dispatch-core overseer requests       The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
-  dispatch-core overseer revoke         Withdraw a grant: that action asks again.
-  dispatch-core overseer say            Say something to the Overseer. A turn starts at once, or after the one running now.
-  dispatch-core overseer sendAsPerson   Send mail or a channel message as its person.
-  dispatch-core overseer sendBack       Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
-  dispatch-core overseer status         Whether this core's Overseer is on and willing to lead.
-  dispatch-core overseer stuck          Claimed work whose holder stalled, ended or is blocked.
-  dispatch-core overseer willing        Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
-  dispatch-core person get              Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.
-  dispatch-core person invite           Add a person to a project. In a team, also make the one-time link their first device joins with.
-  dispatch-core person list             List a project's people: members and agents, with their names and ids.
-  dispatch-core person me               Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.
-  dispatch-core person remove           Remove a person from a project, and each of their devices from its team.
-  dispatch-core person set              Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
-  dispatch-core phone list              List paired phones and the link to the relay.
-  dispatch-core phone pair              Pair a phone: a QR code for the Dispatch app, good for ten minutes.
-  dispatch-core phone revoke            Unpair a phone. Its open sessions end at once; it must pair again.
-  dispatch-core plan apply              Create a plan's milestone and tasks.
-  dispatch-core planning allocate       Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.
-  dispatch-core planning allocation     Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.
-  dispatch-core planning audit          The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.
-  dispatch-core planning digest         The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.
-  dispatch-core planning graph          The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.
-  dispatch-core planning progress       Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.
-  dispatch-core planning rubric         Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.
-  dispatch-core planning runs           The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.
-  dispatch-core planning settings       The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.
-  dispatch-core planning timeline       The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.
-  dispatch-core planning week           One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
-  dispatch-core pr comment              Comment on a pull request.
-  dispatch-core pr diff                 Read a pull request's diff.
-  dispatch-core pr list                 List the repository's open pull requests.
-  dispatch-core pr review               Review a pull request: approve, request changes, or comment.
-  dispatch-core project add             Register a folder as a project.
-  dispatch-core project home            Show which machine a project's home is on, or move it here with --here.
-  dispatch-core project import          Copy a project's board from today's Dispatch.
-  dispatch-core project link            Add a project whose home is on another of your machines.
-  dispatch-core project list            List registered projects.
-  dispatch-core project remove          Unregister a project. Its folder is left untouched.
-  dispatch-core project setPrivate      Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
-  dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
-  dispatch-core reaction list           The reactions on a task, comment or update, and who made each.
-  dispatch-core reaction toggle         React to a task, comment or update with an emoji; the same again takes it back.
-  dispatch-core run decide              Decide a tool call the run's agent wants to make.
-  dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
-  dispatch-core run finish              Say the run's current agent phase is over.
-  dispatch-core run get                 Show one run.
-  dispatch-core run heard               What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
-  dispatch-core run hello               What a run's host starts: its phase, agent, prompt and caps.
-  dispatch-core run list                List runs: live ones unless --all, of every project unless --project.
-  dispatch-core run log                 Follow a run's log: every entry so far, then each new one as it comes.
-  dispatch-core run merge               Merge a run.
-  dispatch-core run message             Say something to a run's agent, as its person.
-  dispatch-core run record              Record verification evidence on the run's task.
-  dispatch-core run report              Report a run's log entries and what its agent has used.
-  dispatch-core run review              Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
-  dispatch-core run sendBack            Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
-  dispatch-core run start               Dispatch a task: start its agent in a worktree, in a held terminal.
-  dispatch-core run stop                Stop a run: end its agent and free its task. Its worktree stays.
-  dispatch-core sealed create           Make a sealed project for a hosted team.
-  dispatch-core sealed hello            A sealed project's entries after `after`, and its snapshot when behind it.
-  dispatch-core sealed putSnapshot      Keep a sealed snapshot of a project at entry `n`.
-  dispatch-core sealed submit           Line up one sealed change.
-  dispatch-core session auth            Act as a session from now on, on this connection.
-  dispatch-core session get             Show one session.
-  dispatch-core session join            Join as an agent session; answers with its token.
-  dispatch-core session label           Say what a session is working on.
-  dispatch-core session leave           End the calling session: the agent is done.
-  dispatch-core session list            List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
-  dispatch-core session purpose         Say what a session is for.
-  dispatch-core session whoami          Show the calling session.
-  dispatch-core sync release            Stop this core syncing the project.
-  dispatch-core sync role               Which core syncs this project with Linear or GitHub.
-  dispatch-core sync take               Make this core the one that syncs the project.
-  dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
-  dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
-  dispatch-core task comment            Comment on a task.
-  dispatch-core task create             Create a task.
-  dispatch-core task get                Show a task, with its records.
-  dispatch-core task list               List tasks, open ones unless --all.
-  dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
-  dispatch-core task release            Release a claim. Only its holder can.
-  dispatch-core task remove             Remove a task. Its id is never reused.
-  dispatch-core task set                Change a task's fields.
-  dispatch-core team append             Add a signed entry to a hosted team's device list.
-  dispatch-core team depart             Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
-  dispatch-core team departures         Devices a server says have left a team, and what was decided.
-  dispatch-core team devices            The team's devices, checked against the signed list.
-  dispatch-core team envelopes          The sealed team keys for one device.
-  dispatch-core team found              Found a team hosted on one of your machines, which never gets its key.
-  dispatch-core team host               For a team's founder: host its device list here.
-  dispatch-core team invite             Make a one-time link that lets a new device join.
-  dispatch-core team join               Join a team with an invite link.
-  dispatch-core team members            The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
-  dispatch-core team putEnvelopes       Store team keys sealed to devices.
-  dispatch-core team putInvite          Store a sealed invite until it is taken or expires.
-  dispatch-core team recover            Add this device to a team with its recovery phrase.
-  dispatch-core team remove             Remove a device. A new key is made for the rest; the removed device keeps what it had.
-  dispatch-core team roster             A hosted team's signed device list.
-  dispatch-core team takeInvite         Hand out a sealed invite, once.
-  dispatch-core terminal attach         Attach to a running terminal: see its screen, then everything it prints.
-  dispatch-core terminal credit         Give an attachment with a `window` more credit.
-  dispatch-core terminal detach         Detach from a terminal. Its program keeps running.
-  dispatch-core terminal focus          Tell a terminal you attached to that your window gained or lost focus.
-  dispatch-core terminal get            Show one terminal.
-  dispatch-core terminal input          Type into a terminal you attached to.
-  dispatch-core terminal keep           Recover a terminal if its program is lost.
-  dispatch-core terminal kill           End a terminal's program.
-  dispatch-core terminal list           List terminals: running ones and finished ones not yet removed.
-  dispatch-core terminal read           Read a terminal's screen as text, without attaching.
-  dispatch-core terminal remove         Forget a finished terminal and delete its saved output.
-  dispatch-core terminal resize         Tell a terminal you attached to your new size.
-  dispatch-core terminal run            Start a program in a new terminal that outlives the core.
-  dispatch-core terminal send           Type text into a running terminal.
+  dispatch-core channel join              Join a channel, creating it if it is new.
+  dispatch-core channel leave             Leave a channel.
+  dispatch-core channel list              List channels and their members.
+  dispatch-core collection list           List the live items of one collection in a project.
+  dispatch-core comment add               Comment on a task, or reply to a comment (the reply joins its root's thread).
+  dispatch-core comment delete            Delete your comment. Its replies stay, under an empty root.
+  dispatch-core comment edit              Change your comment's text. The log keeps what it said before.
+  dispatch-core comment list              A task's comments as threads: roots oldest first, each with its replies.
+  dispatch-core comment resolve           Resolve a thread at its root comment, or reopen it with `resolved: false`.
+  dispatch-core core auth                 Act as the operator from now on, on this connection.
+  dispatch-core core status               Show what is running and since when.
+  dispatch-core core stop                 Stop the core.
+  dispatch-core discord disconnect        Stop the built-in Discord gateway and forget its token and settings.
+  dispatch-core discord reload            Start the built-in Discord gateway again from its settings.
+  dispatch-core discord status            Where the built-in Discord gateway stands.
+  dispatch-core doc attach                Attach an image to a doc; refer to it in the body as `![alt](asset:<name>)`.
+  dispatch-core doc create                Create a doc. Team docs travel with the project; personal ones stay here.
+  dispatch-core doc decide                Approve or reject a proposed edit. Approving merges it over the current head.
+  dispatch-core doc delete                Delete a doc. Only a person can; its id and slugs are never reused.
+  dispatch-core doc edit                  Edit a doc's sections: replace, insert or append, all or none.
+  dispatch-core doc get                   Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
+  dispatch-core doc link                  Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
+  dispatch-core doc list                  List docs, team and personal. Archived ones only with --include-archived.
+  dispatch-core doc prompt                The `## Docs` section of a task's prompt: the docs it and its parents link.
+  dispatch-core doc publish               Make a task that writes an accepted doc into the repository at a path.
+  dispatch-core doc rename                Give a doc a new slug. The old one keeps resolving and is never reused.
+  dispatch-core doc review                Mark a doc's head reviewed: its agent text has been read by a person.
+  dispatch-core doc save                  Save a doc's whole body against the revision you read.
+  dispatch-core doc search                Search docs by words: titles count most, then headings, then text.
+  dispatch-core doc shareLinear           Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
+  dispatch-core doc status                Accept, reopen, archive or restore a doc. Only a person can.
+  dispatch-core events subscribe          Follow every change: a snapshot now, then each event in order.
+  dispatch-core file read                 Read a text file on this machine.
+  dispatch-core file write                Write a text file on this machine.
+  dispatch-core gate answer               Decide a gate: answer it with one of its choices.
+  dispatch-core gate ask                  Ask a person to decide something you cannot go on without.
+  dispatch-core gate get                  Show a gate and its answer, once there is one.
+  dispatch-core gateway grant             Give a gateway's name to one session.
+  dispatch-core gateway list              List the gateways here and everyone each speaks for.
+  dispatch-core gateway register          Say who the calling session's gateway speaks for.
+  dispatch-core gateway remove            Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
+  dispatch-core gateway report            Say how a gateway you hold stands with the far side it connects to.
+  dispatch-core integrate connect         Connect a project to Linear or GitHub Issues.
+  dispatch-core integrate disconnect      Forget a project's connection, its token included.
+  dispatch-core integrate status          How a project's sync is doing: its connections, last pass, conflicts, what could not be mapped, and any problem that stops it (such as a signed-out Linear sign-in).
+  dispatch-core integrate sync            Run a sync pass now. Only the core the project names as its syncer may.
+  dispatch-core linear capacity           How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
+  dispatch-core linear comment            Comment on a Linear issue. The comment names who it came from.
+  dispatch-core linear coverage           What of the board is mirrored in Linear, and why each task that is not, is not.
+  dispatch-core linear export             Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
+  dispatch-core linear import             Bring every Linear issue (and project and milestone) of the connected team onto the board. Sends nothing; running it again makes nothing new.
+  dispatch-core linear issue              Read a Linear issue by key: its fields, comments and the states it can move to.
+  dispatch-core linear search             Search the connected Linear team's issues by text (at most 25).
+  dispatch-core linear signIn             Sign in to Linear as yourself: no API key needed.
+  dispatch-core linear signInFinish       Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
+  dispatch-core linear signOut            Sign out of Linear here: forget your token and ask Linear to revoke it.
+  dispatch-core linear state              Move a Linear issue to one of its team's workflow states, by name.
+  dispatch-core linear teams              The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
+  dispatch-core linear watch              Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
+  dispatch-core linear whoami             Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
+  dispatch-core link handover             For a core taking a project over: move the project's home there.
+  dispatch-core link hello                For a linked core: the entries of a project's log after `after`, or a snapshot.
+  dispatch-core link submit               For a linked core: sequence one of its changes to a project here.
+  dispatch-core machine add               Add one of your other machines, or a Dispatch server.
+  dispatch-core machine call              Call a method on one of your other machines and return its answer.
+  dispatch-core machine list              List your machines and whether each is reachable.
+  dispatch-core machine remove            Forget a machine. Refused while a project's home is on it.
+  dispatch-core machine terminals         Every terminal on this machine and on your other machines, in one list.
+  dispatch-core machine whoami            This core's machine id.
+  dispatch-core memory decide             Approve or reject a memory proposal. Only a person can.
+  dispatch-core memory export             Write memory into an agent's memory folder: a file per entry and a MEMORY.md index.
+  dispatch-core memory forget             Retire a memory entry. A run's or agent's request for a team entry is proposed.
+  dispatch-core memory get                Read one memory entry by `#handle` or id.
+  dispatch-core memory import             Read an agent's memory folder into personal memory. Importing again changes nothing.
+  dispatch-core memory list               List memory entries, active ones unless --all.
+  dispatch-core memory prompt             The `## Memory` section of a task's prompt.
+  dispatch-core memory proposals          List open memory proposals, which wait for a person.
+  dispatch-core memory save               Save a lesson.
+  dispatch-core memory search             Find memory by words; every word must appear.
+  dispatch-core mention backlinks         Where a task, person or doc is mentioned in a project: task bodies, titles and comments.
+  dispatch-core mention parse             What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.
+  dispatch-core message inbox             Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.
+  dispatch-core message markRead          Mark a message you received read: handled, so `message.unread` and `message.inbox` stop counting it. Only your own delivery of it changes; one already read or answered stays as it is.
+  dispatch-core message policy            Say who may wake this core's sessions, or read the list.
+  dispatch-core message reply             Reply to a message: to its sender, in its thread. A reply to a question or a handoff is its answer. Your own unread copy of it is marked read.
+  dispatch-core message send              Send a message to sessions, people or channels.
+  dispatch-core message thread            Read a whole thread, oldest first. Only its participants may.
+  dispatch-core message unread            Count unread mail, and say who it is from.
+  dispatch-core message wait              Wait for the answer to a question or handoff you sent.
+  dispatch-core message wake              Say what may start a turn of a session's agent, or read the setting.
+  dispatch-core milestone land            Land a finished milestone: open its one pull request from its branch into the default branch.
+  dispatch-core milestone progress        Show a milestone's children: each one's wave and where it stands.
+  dispatch-core notification archive      Archive a notification, or bring it back with `archived: false`.
+  dispatch-core notification delete       Delete a notification. Its cause never notifies you again.
+  dispatch-core notification deliver      Hand your fresh notifications to the desktop and your phone, each once.
+  dispatch-core notification list         Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.
+  dispatch-core notification read         Mark a notification read.
+  dispatch-core notification readAll      Mark every notification in your inbox read.
+  dispatch-core notification setSettings  Choose where one kind of notification goes.
+  dispatch-core notification settings     Where each kind of notification goes: the desktop, your phone, both or neither.
+  dispatch-core notification snooze       Hide a notification until a time; it comes back unread then.
+  dispatch-core notification unread       Mark a notification unread.
+  dispatch-core overseer act              Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
+  dispatch-core overseer actions          The actions the Overseer asked for, and what came of each.
+  dispatch-core overseer answer           Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
+  dispatch-core overseer answerRequest    Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
+  dispatch-core overseer attention        What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
+  dispatch-core overseer cap              Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
+  dispatch-core overseer care             Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
+  dispatch-core overseer collisions       Open tasks that declare paths a claim already writes.
+  dispatch-core overseer conversation     A conversation with the Overseer, line by line.
+  dispatch-core overseer conversations    Every conversation with the Overseer, oldest first.
+  dispatch-core overseer cost             What the Overseer has spent, per conversation and in all, and its cap.
+  dispatch-core overseer createPlan       Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.
+  dispatch-core overseer createTask       Create a task, ready to work, and optionally dispatch a run on it.
+  dispatch-core overseer decide           Decide a tool call the Overseer's agent wants to make.
+  dispatch-core overseer dispatch         Dispatch a run on a task that exists.
+  dispatch-core overseer editTask         Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.
+  dispatch-core overseer end              End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
+  dispatch-core overseer files            The files git tracks in a project (at most 500), optionally under one folder, so the Overseer can find what to read.
+  dispatch-core overseer finish           Say the Overseer's turn is over.
+  dispatch-core overseer grant            Let the Overseer take one kind of action without asking, for a while.
+  dispatch-core overseer grants           The grants in force.
+  dispatch-core overseer hello            What a turn's host starts: the agent, what to say, and what is left of the cap.
+  dispatch-core overseer lead             Name the core whose Overseer acts for everyone on a project.
+  dispatch-core overseer leads            Who leads each project, and whom a server last named for its team.
+  dispatch-core overseer messageRun       Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
+  dispatch-core overseer open             Open a conversation with this machine's Overseer.
+  dispatch-core overseer projects         This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
+  dispatch-core overseer report           Report what the Overseer's agent said and spent.
+  dispatch-core overseer reports          What the Overseer has reported about this machine's sessions, the latest 100.
+  dispatch-core overseer requestTask      Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
+  dispatch-core overseer requests         The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
+  dispatch-core overseer revoke           Withdraw a grant: that action asks again.
+  dispatch-core overseer say              Say something to the Overseer. A turn starts at once, or after the one running now.
+  dispatch-core overseer sendAsPerson     Send mail or a channel message as its person.
+  dispatch-core overseer sendBack         Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
+  dispatch-core overseer status           Whether this core's Overseer is on and willing to lead.
+  dispatch-core overseer stuck            Claimed work whose holder stalled, ended or is blocked.
+  dispatch-core overseer willing          Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
+  dispatch-core person get                Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.
+  dispatch-core person invite             Add a person to a project. In a team, also make the one-time link their first device joins with.
+  dispatch-core person list               List a project's people: members and agents, with their names and ids.
+  dispatch-core person me                 Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.
+  dispatch-core person remove             Remove a person from a project, and each of their devices from its team.
+  dispatch-core person set                Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.
+  dispatch-core phone list                List paired phones and the link to the relay.
+  dispatch-core phone pair                Pair a phone: a QR code for the Dispatch app, good for ten minutes.
+  dispatch-core phone revoke              Unpair a phone. Its open sessions end at once; it must pair again.
+  dispatch-core plan apply                Create a plan's milestone and tasks.
+  dispatch-core planning allocate         Apply the allocation now: assign each planned task to its project's lead, move a backlog task to ready, and comment why.
+  dispatch-core planning allocation       Who works on what: each active project's next milestone's unassigned tasks for its lead, why other projects get none, and each person's committed points against their capacity.
+  dispatch-core planning audit            The planning audit: every way the plan is weaker than it looks. Slipping dates, cycles, people past their capacity, chains of blocked work, dates past their milestone's, projects with no lead or an invalid next milestone, missing estimates and work in no milestone.
+  dispatch-core planning digest           The daily digest: what changed since a day ago (created, completed, canceled, started, edited) and what is at risk now (milestones overdue, at risk, or due soon while failing the rubric, and projects whose allocation is blocked), with who should hear about each.
+  dispatch-core planning graph            The dependency graph: every task and container as a node, `parent` and `blockedBy` as edges, cycles among open work, and the layers open work can go in.
+  dispatch-core planning progress         Progress, dates and standing of each initiative, project and milestone: tasks and points done and open, days left, on track or at risk and why, and each project's next milestone.
+  dispatch-core planning rubric           Each milestone against the rubric: a target date, a "Done means" line in its body, a project lead and tasks. Allocation never skips past a milestone that fails it.
+  dispatch-core planning runs             The allocation runs applied on this machine, newest first: by hand or daily, each task given and each project's verdict.
+  dispatch-core planning settings         The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.
+  dispatch-core planning timeline         The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.
+  dispatch-core planning week             One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
+  dispatch-core pr comment                Comment on a pull request.
+  dispatch-core pr diff                   Read a pull request's diff.
+  dispatch-core pr list                   List the repository's open pull requests.
+  dispatch-core pr review                 Review a pull request: approve, request changes, or comment.
+  dispatch-core project add               Register a folder as a project.
+  dispatch-core project home              Show which machine a project's home is on, or move it here with --here.
+  dispatch-core project import            Copy a project's board from today's Dispatch.
+  dispatch-core project link              Add a project whose home is on another of your machines.
+  dispatch-core project list              List registered projects.
+  dispatch-core project remove            Unregister a project. Its folder is left untouched.
+  dispatch-core project setPrivate        Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
+  dispatch-core project share             Share a project into a team: its board moves, sealed, to the team's home.
+  dispatch-core reaction list             The reactions on a task, comment or update, and who made each.
+  dispatch-core reaction toggle           React to a task, comment or update with an emoji; the same again takes it back.
+  dispatch-core run decide                Decide a tool call the run's agent wants to make.
+  dispatch-core run diff                  A run's changes against its base: each file with its status, counts and hunks.
+  dispatch-core run finish                Say the run's current agent phase is over.
+  dispatch-core run get                   Show one run.
+  dispatch-core run heard                 What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
+  dispatch-core run hello                 What a run's host starts: its phase, agent, prompt and caps.
+  dispatch-core run list                  List runs: live ones unless --all, of every project unless --project.
+  dispatch-core run log                   Follow a run's log: every entry so far, then each new one as it comes.
+  dispatch-core run merge                 Merge a run.
+  dispatch-core run message               Say something to a run's agent, as its person.
+  dispatch-core run record                Record verification evidence on the run's task.
+  dispatch-core run report                Report a run's log entries and what its agent has used.
+  dispatch-core run review                Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+  dispatch-core run sendBack              Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
+  dispatch-core run start                 Dispatch a task: start its agent in a worktree, in a held terminal.
+  dispatch-core run stop                  Stop a run: end its agent and free its task. Its worktree stays.
+  dispatch-core sealed create             Make a sealed project for a hosted team.
+  dispatch-core sealed hello              A sealed project's entries after `after`, and its snapshot when behind it.
+  dispatch-core sealed putSnapshot        Keep a sealed snapshot of a project at entry `n`.
+  dispatch-core sealed submit             Line up one sealed change.
+  dispatch-core session auth              Act as a session from now on, on this connection.
+  dispatch-core session get               Show one session.
+  dispatch-core session join              Join as an agent session; answers with its token.
+  dispatch-core session label             Say what a session is working on.
+  dispatch-core session leave             End the calling session: the agent is done.
+  dispatch-core session list              List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
+  dispatch-core session purpose           Say what a session is for.
+  dispatch-core session whoami            Show the calling session.
+  dispatch-core sync release              Stop this core syncing the project.
+  dispatch-core sync role                 Which core syncs this project with Linear or GitHub.
+  dispatch-core sync take                 Make this core the one that syncs the project.
+  dispatch-core task append               Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task claim                Claim a task for a holder, declaring the paths it expects to change.
+  dispatch-core task comment              Comment on a task.
+  dispatch-core task create               Create a task.
+  dispatch-core task get                  Show a task, with its records.
+  dispatch-core task list                 List tasks, open ones unless --all.
+  dispatch-core task next                 What to work on next: ready, unblocked, unclaimed work, best first.
+  dispatch-core task release              Release a claim. Only its holder can.
+  dispatch-core task remind               Remind someone (you, by default) of a task at a time; it lands in their inbox then.
+  dispatch-core task remove               Remove a task. Its id is never reused.
+  dispatch-core task set                  Change a task's fields.
+  dispatch-core task subscribe            Follow a task, to hear of its comments and status changes.
+  dispatch-core task subscribers          Everyone following a task.
+  dispatch-core task unsubscribe          Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
+  dispatch-core team append               Add a signed entry to a hosted team's device list.
+  dispatch-core team depart               Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+  dispatch-core team departures           Devices a server says have left a team, and what was decided.
+  dispatch-core team devices              The team's devices, checked against the signed list.
+  dispatch-core team envelopes            The sealed team keys for one device.
+  dispatch-core team found                Found a team hosted on one of your machines, which never gets its key.
+  dispatch-core team host                 For a team's founder: host its device list here.
+  dispatch-core team invite               Make a one-time link that lets a new device join.
+  dispatch-core team join                 Join a team with an invite link.
+  dispatch-core team members              The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
+  dispatch-core team putEnvelopes         Store team keys sealed to devices.
+  dispatch-core team putInvite            Store a sealed invite until it is taken or expires.
+  dispatch-core team recover              Add this device to a team with its recovery phrase.
+  dispatch-core team remove               Remove a device. A new key is made for the rest; the removed device keeps what it had.
+  dispatch-core team roster               A hosted team's signed device list.
+  dispatch-core team takeInvite           Hand out a sealed invite, once.
+  dispatch-core terminal attach           Attach to a running terminal: see its screen, then everything it prints.
+  dispatch-core terminal credit           Give an attachment with a `window` more credit.
+  dispatch-core terminal detach           Detach from a terminal. Its program keeps running.
+  dispatch-core terminal focus            Tell a terminal you attached to that your window gained or lost focus.
+  dispatch-core terminal get              Show one terminal.
+  dispatch-core terminal input            Type into a terminal you attached to.
+  dispatch-core terminal keep             Recover a terminal if its program is lost.
+  dispatch-core terminal kill             End a terminal's program.
+  dispatch-core terminal list             List terminals: running ones and finished ones not yet removed.
+  dispatch-core terminal read             Read a terminal's screen as text, without attaching.
+  dispatch-core terminal remove           Forget a finished terminal and delete its saved output.
+  dispatch-core terminal resize           Tell a terminal you attached to your new size.
+  dispatch-core terminal run              Start a program in a new terminal that outlives the core.
+  dispatch-core terminal send             Type text into a running terminal.
 
 Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
@@ -1779,6 +1793,142 @@ Inputs:
   <milestone>      required. The milestone's task id.
 
 Calls `milestone.progress`. Add --json for the raw result.
+```
+
+## `dispatch-core notification archive`
+
+```text
+Usage: dispatch-core notification archive <id> [--project <string>] [--archived]
+
+Archive a notification, or bring it back with `archived: false`.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  --archived       optional. `false` brings it back. Defaults to `true`.
+
+Calls `notification.archive`. Add --json for the raw result.
+```
+
+## `dispatch-core notification delete`
+
+```text
+Usage: dispatch-core notification delete <id> [--project <string>]
+
+Delete a notification. Its cause never notifies you again.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The notification.
+
+Calls `notification.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core notification deliver`
+
+```text
+Usage: dispatch-core notification deliver
+
+Hand your fresh notifications to the desktop and your phone, each once.
+
+Calls `notification.deliver`. Add --json for the raw result.
+```
+
+## `dispatch-core notification list`
+
+```text
+Usage: dispatch-core notification list [--project <string>] [--kinds <array>] [--unread] [--archived]
+
+Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.
+
+Inputs:
+  --project        optional. Only this project's.
+  --kinds          optional. Only these kinds.
+  --unread         optional. Only unread ones.
+  --archived       optional. Include archived ones.
+
+Calls `notification.list`. Add --json for the raw result.
+```
+
+## `dispatch-core notification read`
+
+```text
+Usage: dispatch-core notification read <id> [--project <string>]
+
+Mark a notification read.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The notification.
+
+Calls `notification.read`. Add --json for the raw result.
+```
+
+## `dispatch-core notification readAll`
+
+```text
+Usage: dispatch-core notification readAll [--project <string>]
+
+Mark every notification in your inbox read.
+
+Inputs:
+  --project        optional. Only this project's.
+
+Calls `notification.readAll`. Add --json for the raw result.
+```
+
+## `dispatch-core notification setSettings`
+
+```text
+Usage: dispatch-core notification setSettings <kind> [--desktop] [--phone]
+
+Choose where one kind of notification goes.
+
+Inputs:
+  <kind>           required. The kind to change.
+  --desktop        optional. Show it on this machine's desktop. Unchanged when absent.
+  --phone          optional. Push it to your paired phone. Unchanged when absent.
+
+Calls `notification.setSettings`. Add --json for the raw result.
+```
+
+## `dispatch-core notification settings`
+
+```text
+Usage: dispatch-core notification settings
+
+Where each kind of notification goes: the desktop, your phone, both or neither.
+
+Calls `notification.settings`. Add --json for the raw result.
+```
+
+## `dispatch-core notification snooze`
+
+```text
+Usage: dispatch-core notification snooze <id> <until-ms> [--project <string>]
+
+Hide a notification until a time; it comes back unread then.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <until-ms>       required. Until when, in ms since the epoch.
+
+Calls `notification.snooze`. Add --json for the raw result.
+```
+
+## `dispatch-core notification unread`
+
+```text
+Usage: dispatch-core notification unread <id> [--project <string>]
+
+Mark a notification unread.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The notification.
+
+Calls `notification.unread`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer act`
@@ -3510,6 +3660,23 @@ Inputs:
 Calls `task.release`. Add --json for the raw result.
 ```
 
+## `dispatch-core task remind`
+
+```text
+Usage: dispatch-core task remind <id> <at-ms> [--project <string>] [--note <string>] [--who <string>]
+
+Remind someone (you, by default) of a task at a time; it lands in their inbox then.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task.
+  <at-ms>          required. When, in ms since the epoch.
+  --note           optional. What to remind you of.
+  --who            optional. Whose reminder: a handle, `@handle` or actor. Defaults to you.
+
+Calls `task.remind`. Add --json for the raw result.
+```
+
 ## `dispatch-core task remove`
 
 ```text
@@ -3546,6 +3713,50 @@ Inputs:
   --cid            optional. 
 
 Calls `task.set`. Add --json for the raw result.
+```
+
+## `dispatch-core task subscribe`
+
+```text
+Usage: dispatch-core task subscribe <id> [--project <string>] [--who <string>]
+
+Follow a task, to hear of its comments and status changes.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task.
+  --who            optional. Who: a handle, `@handle` or actor. Defaults to you; a session names the person.
+
+Calls `task.subscribe`. Add --json for the raw result.
+```
+
+## `dispatch-core task subscribers`
+
+```text
+Usage: dispatch-core task subscribers <id> [--project <string>]
+
+Everyone following a task.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+
+Calls `task.subscribers`. Add --json for the raw result.
+```
+
+## `dispatch-core task unsubscribe`
+
+```text
+Usage: dispatch-core task unsubscribe <id> [--project <string>] [--who <string>]
+
+Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task.
+  --who            optional. Who: a handle, `@handle` or actor. Defaults to you; a session names the person.
+
+Calls `task.unsubscribe`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team append`

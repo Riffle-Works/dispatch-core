@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 kernel.workspace = true
 home = { workspace = true }
+notify = { workspace = true }
 link = { workspace = true }
 keys = { workspace = true }
 zeroize = { workspace = true }

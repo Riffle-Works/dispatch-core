@@ -401,6 +401,7 @@ dependencies = [
  "memory",
  "messages",
  "nix 0.31.3",
+ "notify",
  "planning",
  "qrcode",
  "runner",
@@ -1094,6 +1095,17 @@ dependencies = [
  "cfg-if",
  "cfg_aliases 0.2.2",
  "libc",
+]
+
+[[package]]
+name = "notify"
+version = "0.1.0"
+dependencies = [
+ "home",
+ "schemars",
+ "sequence",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

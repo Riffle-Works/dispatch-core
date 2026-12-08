@@ -16786,6 +16786,878 @@
       }
     },
     {
+      "name": "notification.archive",
+      "summary": "Archive a notification, or bring it back with `archived: false`.",
+      "description": "Archive a notification, or bring it back with `archived: false`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` brings it back. Defaults to `true`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.delete",
+      "summary": "Delete a notification. Its cause never notifies you again.",
+      "description": "Delete a notification. Its cause never notifies you again.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.deliver",
+      "summary": "Hand your fresh notifications to the desktop and your phone, each once.",
+      "description": "Hand your fresh notifications to the desktop and your phone, each once.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "desktop": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              }
+            },
+            "phone": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              }
+            }
+          },
+          "required": [
+            "desktop",
+            "phone"
+          ],
+          "title": "Delivery"
+        }
+      }
+    },
+    {
+      "name": "notification.list",
+      "summary": "Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.",
+      "description": "Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's."
+          }
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "Why something is in the inbox.",
+              "oneOf": [
+                {
+                  "description": "A task was assigned to you.",
+                  "type": "string",
+                  "const": "assigned"
+                },
+                {
+                  "description": "You were mentioned in a task or a comment.",
+                  "type": "string",
+                  "const": "mentioned"
+                },
+                {
+                  "description": "Someone commented on a task you follow.",
+                  "type": "string",
+                  "const": "commented"
+                },
+                {
+                  "description": "A task you follow changed status.",
+                  "type": "string",
+                  "const": "status"
+                },
+                {
+                  "description": "A task assigned to you is due within a day.",
+                  "type": "string",
+                  "const": "dueSoon"
+                },
+                {
+                  "description": "A task assigned to you is past its due date.",
+                  "type": "string",
+                  "const": "overdue"
+                },
+                {
+                  "description": "A reminder you set came due.",
+                  "type": "string",
+                  "const": "reminder"
+                }
+              ]
+            },
+            "description": "Only these kinds."
+          }
+        },
+        {
+          "name": "unread",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only unread ones."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include archived ones."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "notifications": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              },
+              "description": "Newest first."
+            },
+            "unread": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many shown are unread."
+            }
+          },
+          "required": [
+            "notifications",
+            "unread"
+          ],
+          "title": "Inbox"
+        }
+      }
+    },
+    {
+      "name": "notification.read",
+      "summary": "Mark a notification read.",
+      "description": "Mark a notification read.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.readAll",
+      "summary": "Mark every notification in your inbox read.",
+      "description": "Mark every notification in your inbox read.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.setSettings",
+      "summary": "Choose where one kind of notification goes.",
+      "description": "Choose where one kind of notification goes.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "assigned",
+                "description": "A task was assigned to you."
+              },
+              {
+                "type": "string",
+                "const": "mentioned",
+                "description": "You were mentioned in a task or a comment."
+              },
+              {
+                "type": "string",
+                "const": "commented",
+                "description": "Someone commented on a task you follow."
+              },
+              {
+                "type": "string",
+                "const": "status",
+                "description": "A task you follow changed status."
+              },
+              {
+                "type": "string",
+                "const": "dueSoon",
+                "description": "A task assigned to you is due within a day."
+              },
+              {
+                "type": "string",
+                "const": "overdue",
+                "description": "A task assigned to you is past its due date."
+              },
+              {
+                "type": "string",
+                "const": "reminder",
+                "description": "A reminder you set came due."
+              }
+            ],
+            "description": "The kind to change."
+          }
+        },
+        {
+          "name": "desktop",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Show it on this machine's desktop. Unchanged when absent."
+          }
+        },
+        {
+          "name": "phone",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Push it to your paired phone. Unchanged when absent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "items": {
+                "description": "Where one kind goes.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "desktop": {
+                    "type": "boolean"
+                  },
+                  "phone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "desktop",
+                  "phone"
+                ]
+              },
+              "description": "Every kind, with where it goes."
+            }
+          },
+          "required": [
+            "kinds"
+          ],
+          "title": "SettingsView"
+        }
+      }
+    },
+    {
+      "name": "notification.settings",
+      "summary": "Where each kind of notification goes: the desktop, your phone, both or neither.",
+      "description": "Where each kind of notification goes: the desktop, your phone, both or neither.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "items": {
+                "description": "Where one kind goes.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "desktop": {
+                    "type": "boolean"
+                  },
+                  "phone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "desktop",
+                  "phone"
+                ]
+              },
+              "description": "Every kind, with where it goes."
+            }
+          },
+          "required": [
+            "kinds"
+          ],
+          "title": "SettingsView"
+        }
+      }
+    },
+    {
+      "name": "notification.snooze",
+      "summary": "Hide a notification until a time; it comes back unread then.",
+      "description": "Hide a notification until a time; it comes back unread then.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "untilMs",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Until when, in ms since the epoch."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.unread",
+      "summary": "Mark a notification unread.",
+      "description": "Mark a notification unread.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
       "name": "overseer.act",
       "summary": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.",
       "description": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
@@ -38997,6 +39869,108 @@
       }
     },
     {
+      "name": "task.remind",
+      "summary": "Remind someone (you, by default) of a task at a time; it lands in their inbox then.",
+      "description": "Remind someone (you, by default) of a task at a time; it lands in their inbox then.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "atMs",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in ms since the epoch."
+          }
+        },
+        {
+          "name": "note",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to remind you of."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose reminder: a handle, `@handle` or actor. Defaults to you."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "reminders": {
+              "type": "array",
+              "items": {
+                "description": "One reminder in a task's `reminders` field.",
+                "type": "object",
+                "properties": {
+                  "who": {
+                    "description": "Whose it is: a person's key.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "who",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "reminders"
+          ],
+          "title": "Reminded"
+        }
+      }
+    },
+    {
       "name": "task.remove",
       "summary": "Remove a task. Its id is never reused.",
       "description": "Remove a task. Its id is never reused.",
@@ -39250,6 +40224,180 @@
             "stale"
           ],
           "title": "SetResult"
+        }
+      }
+    },
+    {
+      "name": "task.subscribe",
+      "summary": "Follow a task, to hear of its comments and status changes.",
+      "description": "Follow a task, to hear of its comments and status changes.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who: a handle, `@handle` or actor. Defaults to you; a session names\nthe person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
+        }
+      }
+    },
+    {
+      "name": "task.subscribers",
+      "summary": "Everyone following a task.",
+      "description": "Everyone following a task.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
+        }
+      }
+    },
+    {
+      "name": "task.unsubscribe",
+      "summary": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
+      "description": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who: a handle, `@handle` or actor. Defaults to you; a session names\nthe person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
         }
       }
     },
@@ -43545,6 +44693,283 @@
         ],
         "description": "What `message.send` answers and `message.sent` carries.",
         "title": "Sent"
+      }
+    },
+    {
+      "name": "notification.changed",
+      "summary": "Someone read, snoozed, archived or deleted one of their notifications.",
+      "description": "Someone read, snoozed, archived or deleted one of their notifications.",
+      "apply": "Read the person's inbox again with `notification.list`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "project",
+          "id"
+        ],
+        "description": "A mark changed on one of your notifications.",
+        "title": "NotificationChanged"
+      }
+    },
+    {
+      "name": "notification.desktop",
+      "summary": "Notifications to show on this machine's desktop.",
+      "description": "Notifications to show on this machine's desktop.",
+      "apply": "Show each as an OS notification; nothing in the snapshot changes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "description": "One notification as your inbox shows it.",
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Stable: the same cause is always the same id.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Why something is in the inbox.",
+                  "oneOf": [
+                    {
+                      "description": "A task was assigned to you.",
+                      "type": "string",
+                      "const": "assigned"
+                    },
+                    {
+                      "description": "You were mentioned in a task or a comment.",
+                      "type": "string",
+                      "const": "mentioned"
+                    },
+                    {
+                      "description": "Someone commented on a task you follow.",
+                      "type": "string",
+                      "const": "commented"
+                    },
+                    {
+                      "description": "A task you follow changed status.",
+                      "type": "string",
+                      "const": "status"
+                    },
+                    {
+                      "description": "A task assigned to you is due within a day.",
+                      "type": "string",
+                      "const": "dueSoon"
+                    },
+                    {
+                      "description": "A task assigned to you is past its due date.",
+                      "type": "string",
+                      "const": "overdue"
+                    },
+                    {
+                      "description": "A reminder you set came due.",
+                      "type": "string",
+                      "const": "reminder"
+                    }
+                  ]
+                },
+                "task": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The task's title.",
+                  "type": "string"
+                },
+                "actor": {
+                  "description": "Who caused it, when someone did.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "atMs": {
+                  "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "detail": {
+                  "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "snoozedUntilMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "kind",
+                "task",
+                "title",
+                "atMs",
+                "read",
+                "archived"
+              ]
+            }
+          }
+        },
+        "required": [
+          "person",
+          "notifications"
+        ],
+        "description": "What one delivery handed to each channel.",
+        "title": "Delivered"
+      }
+    },
+    {
+      "name": "notification.phone",
+      "summary": "Notifications to push to the person's paired phone.",
+      "description": "Notifications to push to the person's paired phone.",
+      "apply": "Push each to the phone; nothing in the snapshot changes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "description": "One notification as your inbox shows it.",
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Stable: the same cause is always the same id.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Why something is in the inbox.",
+                  "oneOf": [
+                    {
+                      "description": "A task was assigned to you.",
+                      "type": "string",
+                      "const": "assigned"
+                    },
+                    {
+                      "description": "You were mentioned in a task or a comment.",
+                      "type": "string",
+                      "const": "mentioned"
+                    },
+                    {
+                      "description": "Someone commented on a task you follow.",
+                      "type": "string",
+                      "const": "commented"
+                    },
+                    {
+                      "description": "A task you follow changed status.",
+                      "type": "string",
+                      "const": "status"
+                    },
+                    {
+                      "description": "A task assigned to you is due within a day.",
+                      "type": "string",
+                      "const": "dueSoon"
+                    },
+                    {
+                      "description": "A task assigned to you is past its due date.",
+                      "type": "string",
+                      "const": "overdue"
+                    },
+                    {
+                      "description": "A reminder you set came due.",
+                      "type": "string",
+                      "const": "reminder"
+                    }
+                  ]
+                },
+                "task": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The task's title.",
+                  "type": "string"
+                },
+                "actor": {
+                  "description": "Who caused it, when someone did.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "atMs": {
+                  "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "detail": {
+                  "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "snoozedUntilMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "kind",
+                "task",
+                "title",
+                "atMs",
+                "read",
+                "archived"
+              ]
+            }
+          }
+        },
+        "required": [
+          "person",
+          "notifications"
+        ],
+        "description": "What one delivery handed to each channel.",
+        "title": "Delivered"
       }
     },
     {
