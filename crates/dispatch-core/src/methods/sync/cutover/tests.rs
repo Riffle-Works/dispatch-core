@@ -11,6 +11,9 @@ use kernel::events::EventConfig;
 use kernel::methods::{Caller, Ctx, Transport};
 use serde_json::{Value, json};
 
+use integrate::tracker::Provider;
+
+use super::super::run::Remote;
 use super::{apply, have};
 use crate::homes::Homes;
 use crate::methods::task::board::Board;
@@ -99,10 +102,7 @@ impl Core {
 }
 
 fn team() -> Export {
-    serde_json::from_str(include_str!(
-        "../../../../../integrate/src/linear/fixtures/team.json"
-    ))
-    .unwrap()
+    super::team::recorded()
 }
 
 #[test]
@@ -145,4 +145,91 @@ fn a_team_comes_over_once_and_applying_it_again_changes_nothing() {
         assert_eq!(records(b), records(a), "{}", b["id"]);
     }
     assert_eq!(core.plan(&["linear:i-50"]).steps, []);
+}
+
+#[test]
+fn a_linear_link_or_key_opens_the_task() {
+    let core = Core::new();
+    core.apply(&core.plan(&[]));
+    let opened = core.call(
+        "linear.open",
+        json!({ "url": "https://linear.app/acme/issue/DIS-40/write-the-fix" }),
+    );
+    assert_eq!(opened["task"], "lin-i-40", "{opened}");
+    assert_eq!(opened["key"], "DIS-40");
+    let by_key = core.call("linear.open", json!({ "url": "dis-12" }));
+    assert_eq!(by_key["task"], "lin-i-12");
+    assert_eq!(
+        core.call("linear.open", json!({ "url": "DIS-999" })),
+        Value::Null
+    );
+}
+
+#[test]
+fn a_cutover_imports_everything_then_stops_syncing() {
+    let core = Core::new();
+    core.call("sync.take", json!({ "project": "dis" }));
+    core.call(
+        "integrate.connect",
+        json!({
+            "project": "dis", "provider": "linear", "token": "test-token",
+            "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a",
+        }),
+    );
+    let (ctx, board) = (core.ctx(), core.board());
+    let project = Board::project(&ctx, "dis").unwrap();
+    let linked = || {
+        core.kernel
+            .read(|c| super::store::one(c, &project.id, Provider::Linear))
+            .unwrap()
+    };
+    let team = super::team::Team::new();
+    let remote = Remote {
+        tracker: &team,
+        workspace: Some(&team),
+        person: None,
+    };
+
+    let dry = super::cutover(
+        &board,
+        &ctx,
+        &project,
+        &mut linked().unwrap(),
+        remote,
+        &team,
+        true,
+    )
+    .unwrap();
+    assert_eq!(dry.counts["issues"].planned, 4, "{dry:?}");
+    assert!(core.tasks().is_empty(), "a dry run changes nothing");
+
+    let first = super::import(
+        &board,
+        &ctx,
+        &project,
+        &mut linked().unwrap(),
+        remote,
+        &team,
+    )
+    .unwrap();
+    assert_eq!(first.applied.errors, Vec::<String>::new());
+    assert_eq!((first.remaining, first.counts["issues"].planned), (0, 4));
+    let count = core.tasks().len();
+    let mut l = linked().unwrap();
+    assert_eq!(
+        l.settings.mapping.people["ada"], "u-ada",
+        "assignees map both ways"
+    );
+
+    let done = super::cutover(&board, &ctx, &project, &mut l, remote, &team, false).unwrap();
+    assert!(done.frozen, "{done:?}");
+    let imported = done.imported.unwrap();
+    assert_eq!(imported.applied.done, 0, "the second import makes nothing");
+    assert_eq!(core.tasks().len(), count);
+    assert!(linked().is_none(), "the connection is gone");
+    assert_eq!(
+        core.call("linear.open", json!({ "url": "DIS-12" }))["task"],
+        "lin-i-12",
+        "the Linear key still opens it"
+    );
 }

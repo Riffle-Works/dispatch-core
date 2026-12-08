@@ -78,9 +78,11 @@ Commands:
   dispatch-core linear capacity           How full the Linear workspace is: issues per team, the plan's limit, the room left, and what archiving closed issues would free.
   dispatch-core linear comment            Comment on a Linear issue. The comment names who it came from.
   dispatch-core linear coverage           What of the board is mirrored in Linear, and why each task that is not, is not.
+  dispatch-core linear cutover            Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
   dispatch-core linear export             Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
   dispatch-core linear import             Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
   dispatch-core linear issue              Read a Linear issue by key: its fields, comments and the states it can move to.
+  dispatch-core linear open               The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
   dispatch-core linear search             Search the connected Linear team's issues by text (at most 25).
   dispatch-core linear signIn             Sign in to Linear as yourself: no API key needed.
   dispatch-core linear signInFinish       Finish a Linear OAuth sign-in with the address the browser landed on, when the sign-in could not finish by itself.
@@ -1472,6 +1474,20 @@ Inputs:
 Calls `linear.coverage`. Add --json for the raw result.
 ```
 
+## `dispatch-core linear cutover`
+
+```text
+Usage: dispatch-core linear cutover [--project <string>] [--dry-run]
+
+Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
+
+Inputs:
+  --project        optional. 
+  --dry-run        optional. Read Linear and answer what would come over, changing nothing.
+
+Calls `linear.cutover`. Add --json for the raw result.
+```
+
 ## `dispatch-core linear export`
 
 ```text
@@ -1516,6 +1532,20 @@ Inputs:
   <key>            required. The issue's key, like `ENG-12`.
 
 Calls `linear.issue`. Add --json for the raw result.
+```
+
+## `dispatch-core linear open`
+
+```text
+Usage: dispatch-core linear open <url> [--project <string>]
+
+The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
+
+Inputs:
+  <url>            required. A Linear link (`https://linear.app/…/issue/DIS-123/…`) or key.
+  --project        optional. Look only in this project.
+
+Calls `linear.open`. Add --json for the raw result.
 ```
 
 ## `dispatch-core linear search`
