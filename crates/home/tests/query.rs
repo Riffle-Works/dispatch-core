@@ -464,3 +464,27 @@ fn csv_quotes_what_needs_quoting() {
     let quoted = home::query::csv::write(&oauth.hits, &["body".into()]);
     assert_eq!(quoted, "body\r\n\"Mentions OAuth, twice.\"\r\n");
 }
+
+#[test]
+fn csv_never_hands_a_spreadsheet_a_formula() {
+    let mut log = seeded();
+    let mut fields: Fields = defaults(&StatusModel::default());
+    fields.insert("title".into(), json!("=HYPERLINK(\"http://x\")"));
+    fields.insert("estimate".into(), json!(-3));
+    let command = Command::Create {
+        id: "t-z".into(),
+        fields,
+    };
+    log.submit("c-z", ME, NOW, &command).unwrap();
+    let model = StatusModel::default();
+    let scope = Scope::new("p", log.state(), &model, ME, NOW);
+    let filter = filter(json!({"field": "id", "op": "is", "value": "t-z"}))
+        .compile()
+        .unwrap();
+    let hits = query::matching(&filter, &scope);
+    let csv = home::query::csv::write(&hits, &["title".into(), "estimate".into()]);
+    assert_eq!(
+        csv,
+        "title,estimate\r\n\"'=HYPERLINK(\"\"http://x\"\")\",-3\r\n"
+    );
+}

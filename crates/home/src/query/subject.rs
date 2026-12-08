@@ -259,7 +259,7 @@ impl Val {
             Val::Null => String::new(),
             Val::Text(t) => t.clone(),
             Val::Texts(ts) => ts.join("; "),
-            Val::Num(n) => Value::from(*n).to_string(),
+            Val::Num(n) => n.to_string(),
             Val::Bool(b) => b.to_string(),
         }
     }

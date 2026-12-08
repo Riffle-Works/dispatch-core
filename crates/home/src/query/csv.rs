@@ -23,11 +23,20 @@ fn line<'a>(cells: impl Iterator<Item = &'a str>) -> String {
     row
 }
 
-/// One cell, quoted when it holds a comma, a quote or a line break.
+/// One cell, quoted when it holds a comma, a quote or a line break. Text a
+/// spreadsheet would run as a formula (`=`, `+`, `-`, `@`, a tab) gets a
+/// leading `'`; a plain number such as `-3` is left alone.
 fn cell(text: &str) -> String {
+    let formula =
+        text.starts_with(['=', '+', '-', '@', '\t', '\r']) && text.parse::<f64>().is_err();
+    let text = if formula {
+        format!("'{text}")
+    } else {
+        text.to_owned()
+    };
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
-        text.to_owned()
+        text
     }
 }
