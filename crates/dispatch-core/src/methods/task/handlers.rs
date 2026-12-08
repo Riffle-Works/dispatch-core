@@ -7,10 +7,11 @@ use kernel::rpc::RpcError;
 use serde_json::Value;
 
 use super::board::{Board, applied, cid_or_new, put, random_hex, refused};
+use super::estimate;
 use super::links;
 use super::relations;
 use super::types::{CreateParams, Created, ListParams, SetParams, SetResult, TaskView};
-use crate::homes::status_model;
+use crate::homes::{project_config, status_model};
 use crate::methods::import::{ImportParams, Imported};
 use crate::methods::project::Project;
 
@@ -30,6 +31,10 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
     put(&mut fields, "assignee", p.assignee);
     resolve_status(&mut fields, &model);
     relations::close_duplicate(&mut fields, &model);
+    estimate::admit(
+        &mut fields,
+        &project_config(std::path::Path::new(&project.path))?,
+    )?;
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
     board.resolve_links(ctx, &project, &mut fields)?;
     check_links(board, ctx, &project, &fields, None)?;
@@ -106,6 +111,10 @@ pub(super) fn admit_set(
     }
     resolve_status(fields, model);
     relations::close_duplicate(fields, model);
+    estimate::admit(
+        fields,
+        &project_config(std::path::Path::new(&project.path))?,
+    )?;
     model::validate(fields, model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
     board.resolve_links(ctx, project, fields)?;
     for id in ids {

@@ -87,3 +87,14 @@ fn the_branch_name_follows_the_format() {
     let b = core.call("task.branch", json!({ "id": "ENG-1" }));
     assert_eq!(b["branch"], "feature/eng-1");
 }
+
+/// A7: an estimate off the project's scale is refused with the allowed
+/// values; a t-shirt size is stored as its points.
+#[test]
+fn estimates_follow_the_project_scale() {
+    let core = Core::with_config(Some("planning:\n  estimates: tShirt\n"));
+    let a = core.create("A", json!({ "fields": { "estimate": "L" } }));
+    assert_eq!(core.get(&a)["fields"]["estimate"], 5);
+    let e = core.error("task.set", json!({ "id": a, "fields": { "estimate": 4 } }));
+    assert!(e.message.contains("XS, S, M, L, XL"), "{}", e.message);
+}

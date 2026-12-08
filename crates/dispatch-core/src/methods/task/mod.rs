@@ -8,6 +8,7 @@
 
 pub(crate) mod board;
 mod caller;
+mod estimate;
 mod handlers;
 mod history;
 pub(crate) mod keys;
