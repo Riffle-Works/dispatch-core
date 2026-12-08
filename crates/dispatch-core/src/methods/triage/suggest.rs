@@ -6,18 +6,17 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use home::Command;
 use home::model::Fields;
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::suggestion::{Suggestion, suggest};
 use crate::homes::status_model;
 use crate::methods::caller::is_session;
-use crate::methods::task::board::{Board, applied, cid_or_new, refused};
+use crate::methods::task::board::{Board, refused};
 use crate::methods::task::types::TaskView;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -122,12 +121,13 @@ fn apply(board: &Board, ctx: &Ctx<'_>, p: &ApplyParams) -> Result<TaskView, RpcE
     }
     let (_, fields, base) = proposal(board, ctx, &project, &p.id)?;
     if !fields.is_empty() {
-        let command = Command::Set {
-            id: p.id.clone(),
-            fields,
-            base,
-        };
-        applied(board.submit(ctx, &project, &cid_or_new(None), &command)?)?;
+        // Through `task.set`, as the caller: its checks (fields, links,
+        // holds) are the ones every change to a task passes.
+        ctx.kernel.call(
+            ctx.caller,
+            "task.set",
+            json!({ "project": project.id, "id": p.id, "fields": fields, "base": base }),
+        )?;
     }
     board.task(ctx, &project, &p.id)
 }

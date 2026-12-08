@@ -5,17 +5,16 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use home::Command;
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::json;
 
 use super::decide::{self, Action};
 use super::duty;
 use crate::homes::status_model;
-use crate::methods::task::board::{Board, applied, cid_or_new, refused};
+use crate::methods::task::board::{Board, refused};
 use crate::methods::task::types::TaskView;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -91,23 +90,33 @@ fn triage(board: &Board, ctx: &Ctx<'_>, p: &TriageParams) -> Result<TaskView, Rp
         duty::snooze(ctx, &project.id, &p.id, Some(until_ms))?;
         return board.task(ctx, &project, &p.id);
     }
-    let command = Command::Set {
-        id: p.id.clone(),
-        fields,
-        base: BTreeMap::from([("status".to_owned(), rev)]),
-    };
-    applied(board.submit(ctx, &project, &cid_or_new(None), &command)?)?;
+    // Through `task.set`, as the caller: its checks (fields, links, a
+    // duplicate's target, holds) are the ones every change passes. The
+    // base rev makes a second triage of the same task stale.
+    ctx.kernel.call(
+        ctx.caller,
+        "task.set",
+        json!({
+            "project": project.id,
+            "id": p.id,
+            "fields": fields,
+            "base": BTreeMap::from([("status".to_owned(), rev)]),
+        }),
+    )?;
     duty::snooze(ctx, &project.id, &p.id, None)?;
     if let Action::Decline {
         reason: Some(reason),
     } = &act
     {
-        let note = Command::Append {
-            id: p.id.clone(),
-            kind: "comment".to_owned(),
-            entry: Value::from(format!("Declined in triage: {reason}")),
-        };
-        applied(board.submit(ctx, &project, &cid_or_new(None), &note)?)?;
+        ctx.kernel.call(
+            ctx.caller,
+            "task.comment",
+            json!({
+                "project": project.id,
+                "id": p.id,
+                "text": format!("Declined in triage: {reason}"),
+            }),
+        )?;
     }
     board.task(ctx, &project, &p.id)
 }
