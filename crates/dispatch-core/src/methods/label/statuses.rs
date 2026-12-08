@@ -216,6 +216,7 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Statuses, RpcError> {
         .hint("Move them to a status you keep first."));
     }
     let file = config_file(path);
+    refuse_links(path)?;
     let text = match std::fs::read_to_string(&file) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -226,13 +227,47 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Statuses, RpcError> {
         RpcError::internal(format!("the new {} would not parse: {e}", file.display()))
     })?;
     read(&parsed).map_err(RpcError::invalid_params)?;
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| RpcError::internal(format!("create {}: {e}", dir.display())))?;
-    }
-    std::fs::write(&file, next)
-        .map_err(|e| RpcError::internal(format!("write {}: {e}", file.display())))?;
+    replace_file(&file, &next)?;
     get(ctx, &project.id)
+}
+
+/// Refuse to write through a symlink: a commit could point
+/// `.dispatch/config.yml` (or `.dispatch`) at any file this user owns.
+fn refuse_links(project: &Path) -> Result<(), RpcError> {
+    let dir = project.join(".dispatch");
+    for path in [dir.clone(), dir.join("config.yml")] {
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(RpcError::invalid_params(format!(
+                "{} is a symlink; edit the statuses in the file it points to",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Write `text` to `file` by renaming a new file over it, so a reader never
+/// sees half a file and a symlink put there meanwhile is replaced, not
+/// followed.
+fn replace_file(file: &Path, text: &str) -> Result<(), RpcError> {
+    use std::io::Write as _;
+    let dir = file.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)
+        .map_err(|e| RpcError::internal(format!("create {}: {e}", dir.display())))?;
+    let tmp = dir.join(format!(
+        ".config.yml.{}",
+        crate::methods::task::board::random_hex()
+    ));
+    let wrote = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .and_then(|()| std::fs::rename(&tmp, file));
+    wrote.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        RpcError::internal(format!("write {}: {e}", file.display()))
+    })
 }
 
 pub fn register(table: &mut MethodTable, board: &Board) {
@@ -347,6 +382,18 @@ mod tests {
         let roles = json!({ "ready": "Todo", "landed": "Shipped" });
         let orphan = order(vec![def("Todo", "unstarted")], &roles);
         assert!(orphan.unwrap_err().contains("Shipped"));
+    }
+
+    #[test]
+    fn a_symlinked_config_is_never_written_through() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("victim");
+        std::fs::write(&target, "keep").unwrap();
+        std::fs::create_dir_all(project.path().join(".dispatch")).unwrap();
+        crate::platform::symlink(&target, project.path().join(".dispatch/config.yml")).unwrap();
+        assert!(refuse_links(project.path()).is_err());
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
     }
 
     #[test]
