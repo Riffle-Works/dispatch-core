@@ -59,13 +59,13 @@ fn a_parent_shows_progress() {
 #[test]
 fn a_parent_closes_with_its_last_child_when_configured() {
     let core = Core::with_config(Some("autoCloseParent: true\nautoCloseChildren: true\n"));
-    let p = core.create("P", json!({}));
-    let a = core.create("A", json!({ "parent": p }));
-    let b = core.create("B", json!({ "parent": p }));
+    let parent = core.create("P", json!({}));
+    let a = core.create("A", json!({ "parent": parent }));
+    let b = core.create("B", json!({ "parent": parent }));
     core.call("task.set", json!({ "id": a, "status": "landed" }));
-    assert_eq!(core.get(&p)["fields"]["status"], "draft");
+    assert_eq!(core.get(&parent)["fields"]["status"], "draft");
     core.call("task.set", json!({ "id": b, "status": "dropped" }));
-    assert_eq!(core.get(&p)["fields"]["status"], "landed");
+    assert_eq!(core.get(&parent)["fields"]["status"], "landed");
 
     let q = core.create("Q", json!({}));
     let c = core.create("C", json!({ "parent": q }));

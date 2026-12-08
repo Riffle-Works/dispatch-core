@@ -110,6 +110,7 @@ pub(super) fn admit_set(
     board.resolve_links(ctx, project, fields)?;
     for id in ids {
         check_links(board, ctx, project, fields, Some(id))?;
+        relations::check_session_links(board, ctx, project, fields, id)?;
     }
     Ok(())
 }
