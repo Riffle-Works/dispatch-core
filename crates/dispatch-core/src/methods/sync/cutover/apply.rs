@@ -1,9 +1,14 @@
-//! Carry out an import plan through the core's own methods (`person.*`,
+//! Carry out an import plan through the core's own methods (`person.set`,
 //! `label.create`, `project.statuses.set`, `task.create`, `task.set`,
 //! `task.link`), so access checks and history apply as for a person. A
 //! cycle has no method that takes its number, so it is written through
 //! the collection, as `cycle.advance` does; a comment from Linear is the
 //! sync's fenced comment record.
+//!
+//! A new person is written through the collection too, under the check
+//! `person.invite` makes, but without its join link: in a team an invite
+//! mints a one-time link for a device, and an import must not leave
+//! links nobody asked for. Whoever joins is invited as usual.
 
 use home::rules::{Ack, Command};
 use integrate::linear::plan::{Plan, Step};
@@ -42,14 +47,12 @@ fn one(board: &Board, ctx: &Ctx<'_>, project: &Project, step: &Step) -> Result<(
         Step::Statuses { statuses } => {
             call("project.statuses.set", json!({ "statuses": statuses }))
         }
-        Step::Person { exists, params, .. } => call(
-            if *exists {
-                "person.set"
-            } else {
-                "person.invite"
-            },
-            params.clone(),
-        ),
+        Step::Person {
+            exists: true,
+            params,
+            ..
+        } => call("person.set", params.clone()),
+        Step::Person { handle, params, .. } => add_person(board, ctx, project, handle, params),
         Step::Label { params } => call("label.create", params.clone()),
         Step::Cycle { id, value } => collection::write(
             board,
@@ -85,6 +88,33 @@ fn one(board: &Board, ctx: &Ctx<'_>, project: &Project, step: &Step) -> Result<(
             }
         }
     }
+}
+
+/// A person from Linear, as `person.invite` checks one, and no join link.
+fn add_person(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    handle: &str,
+    params: &Value,
+) -> Result<(), RpcError> {
+    crate::methods::caller::check_manage(ctx, project)?;
+    if !home::people::valid_handle(handle) {
+        return Err(RpcError::invalid_params(format!(
+            "`{handle}` is not a handle"
+        )));
+    }
+    let mut value = params.clone();
+    value["handle"] = Value::from(handle);
+    collection::write(
+        board,
+        ctx,
+        project,
+        home::people::PERSON,
+        handle,
+        json!({ "op": "put", "value": value }),
+    )
+    .map(|_| ())
 }
 
 fn what(step: &Step) -> String {

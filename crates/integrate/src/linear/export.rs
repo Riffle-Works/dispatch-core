@@ -248,8 +248,9 @@ impl<H: Http> Linear<H> {
                 completed_at: opt(&c["completedAt"]),
             })
             .collect();
-        // Initiatives are the workspace's; a plan without them answers an
-        // error, which leaves the list empty rather than failing the import.
+        // Initiatives are the workspace's (`scope_initiatives` keeps the
+        // team's); a plan without them answers an error, which leaves the
+        // list empty rather than failing the import.
         if let Ok(initiatives) = self.every(
             "",
             &["initiatives"],
@@ -271,8 +272,26 @@ impl<H: Http> Linear<H> {
         let mut truncated = Vec::new();
         out.issues = issues.iter().map(|n| issue(n, &mut truncated)).collect();
         out.truncated = truncated;
+        scope_initiatives(&mut out);
         Ok(out)
     }
+}
+
+/// Initiatives are the workspace's, not the team's: keep only those with a
+/// project the team's issues are in, and of each only those projects, so
+/// nothing of another team comes over.
+pub fn scope_initiatives(out: &mut Export) {
+    let ours: std::collections::BTreeSet<&str> = out
+        .issues
+        .iter()
+        .filter_map(|i| i.project.as_deref())
+        .collect();
+    let mut kept = std::mem::take(&mut out.initiatives);
+    for i in &mut kept {
+        i.projects.retain(|p| ours.contains(p.as_str()));
+    }
+    kept.retain(|i| !i.projects.is_empty());
+    out.initiatives = kept;
 }
 
 /// `a { b { tail } }` for a path `[a, b]`; the last gets the arguments.

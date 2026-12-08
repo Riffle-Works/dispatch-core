@@ -240,7 +240,7 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     };
     let issue = |id: &str, n: u64| {
         format!(
-            r#"{{"id":"{id}","identifier":"DIS-{n}","number":{n},"title":"T{n}","description":"D","priority":1,"state":{{"name":"Todo"}},"assignee":null,"labels":{{"nodes":[{{"name":"Bug"}}]}},"relations":{{"nodes":[{{"type":"blocks","relatedIssue":{{"id":"i-2"}}}}],"pageInfo":{{"hasNextPage":false}}}},"attachments":{{"nodes":[]}},"comments":{{"nodes":[{{"id":"c-1","body":"hi","createdAt":"2026-11-01T00:00:00Z","user":{{"id":"u-1","name":"Ada"}},"parent":null,"reactionData":[{{"emoji":"👍","reactions":[{{}},{{}}]}}]}}],"pageInfo":{{"hasNextPage":true}}}},"archivedAt":null}}"#
+            r#"{{"id":"{id}","identifier":"DIS-{n}","number":{n},"title":"T{n}","description":"D","priority":1,"state":{{"name":"Todo"}},"assignee":null,"project":{{"id":"p-1"}},"labels":{{"nodes":[{{"name":"Bug"}}]}},"relations":{{"nodes":[{{"type":"blocks","relatedIssue":{{"id":"i-2"}}}}],"pageInfo":{{"hasNextPage":false}}}},"attachments":{{"nodes":[]}},"comments":{{"nodes":[{{"id":"c-1","body":"hi","createdAt":"2026-11-01T00:00:00Z","user":{{"id":"u-1","name":"Ada"}},"parent":null,"reactionData":[{{"emoji":"👍","reactions":[{{}},{{}}]}}]}}],"pageInfo":{{"hasNextPage":true}}}},"archivedAt":null}}"#
         )
     };
     let http = Canned::new([
@@ -284,7 +284,7 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
             200,
             page(
                 "initiatives",
-                r#"{"id":"in-1","name":"Go","projects":{"nodes":[{"id":"p-1"}]}}"#,
+                r#"{"id":"in-1","name":"Go","projects":{"nodes":[{"id":"p-1"},{"id":"p-9"}]}},{"id":"in-2","name":"Theirs","projects":{"nodes":[{"id":"p-9"}]}}"#,
                 false,
             ),
         ),
@@ -297,7 +297,12 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     assert_eq!(export.people[0].email, "ada@example.com");
     assert_eq!(export.states[0].name, "Todo", "states in Linear's order");
     assert_eq!(export.cycles[0].number, 3);
-    assert_eq!(export.initiatives[0].projects, ["p-1"]);
+    assert_eq!(
+        export.initiatives.len(),
+        1,
+        "another team's initiative stays"
+    );
+    assert_eq!(export.initiatives[0].projects, ["p-1"], "and its projects");
     assert_eq!(export.issues.len(), 2);
     let first = &export.issues[0];
     assert_eq!((first.number, first.priority), (1, 1));
