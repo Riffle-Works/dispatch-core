@@ -230,3 +230,16 @@ fn delivery_follows_settings_and_happens_once() {
     let again = core.call("notification.deliver", json!({}));
     assert_eq!(again, json!({ "desktop": [], "phone": [] }));
 }
+
+#[test]
+fn a_reminder_before_the_epoch_is_refused() {
+    let core = Core::new();
+    let t = core.task("ship");
+    let err = core
+        .try_call(
+            "task.remind",
+            json!({ "project": "demo", "id": t, "atMs": i64::MIN }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, kernel::rpc::ErrorKind::InvalidParams);
+}

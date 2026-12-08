@@ -264,7 +264,9 @@ pub fn inbox(board: &Board, me: &Me, at: &At<'_>) -> Vec<Notification> {
             }
         }
         for r in reminders(board, id) {
-            if r.at_ms <= at.now_ms && key(board, &r.who).as_deref() == Some(me.key.as_str()) {
+            if (0..=at.now_ms).contains(&r.at_ms)
+                && key(board, &r.who).as_deref() == Some(me.key.as_str())
+            {
                 note(
                     Kind::Reminder,
                     r.at_ms.to_string(),

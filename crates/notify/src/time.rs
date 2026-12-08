@@ -8,7 +8,8 @@ pub fn day_start_ms(date: &str) -> Option<i64> {
     let y: i64 = parts.next()?.parse().ok()?;
     let m: i64 = parts.next()?.parse().ok()?;
     let d: i64 = parts.next()?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    // Four-digit years only, so the arithmetic below stays in range.
+    if !(0..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
     // Days from 1970-01-01 (Howard Hinnant's days_from_civil).
@@ -32,5 +33,6 @@ mod tests {
         assert_eq!(day_start_ms("2026-12-08"), Some(1_796_688_000_000));
         assert_eq!(day_start_ms("2026-13-01"), None);
         assert_eq!(day_start_ms("soon"), None);
+        assert_eq!(day_start_ms("-9999999999999-01-01"), None);
     }
 }

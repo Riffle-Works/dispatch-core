@@ -107,7 +107,7 @@ fn deliver(board: &Board, ctx: &Ctx<'_>) -> Result<Delivery, RpcError> {
             }
             m.delivered = true;
             store::put(w.conn(), &actor, &key.0, &key.1, &m)?;
-            if now_ms - item.notification.at_ms <= STALE_MS {
+            if now_ms.saturating_sub(item.notification.at_ms) <= STALE_MS {
                 fresh.push(item);
             }
         }
