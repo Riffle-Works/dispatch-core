@@ -15,6 +15,8 @@ use serde_json::Value;
 use crate::model::Fields;
 use crate::paths::overlapping;
 
+pub mod numbers;
+
 /// A field as the board holds it: its value and the seq that last set it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldState {
@@ -127,6 +129,14 @@ pub struct Board {
     /// Records other than tasks, by kind then id; see `collection`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub collections: crate::collection::Collections,
+    /// The highest task number given: the next create takes the one after.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub numbers: u64,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The core that does a project's syncing. One at a time: two cores
@@ -248,6 +258,9 @@ pub enum Command {
         id: String,
         op: Value,
     },
+    /// Give every live task with no number one, oldest first: a board from
+    /// before keys gets its `DIS-n` keys.
+    Number {},
 }
 
 impl Command {
@@ -260,6 +273,7 @@ impl Command {
         match self {
             Command::Mail { .. } => crate::mail::MAIL_RULES,
             Command::Collection { .. } => crate::collection::COLLECTION_RULES,
+            Command::Number {} => numbers::NUMBER_RULES,
             Command::AsLead { command, .. } => command.rules(),
             _ => 2,
         }
@@ -453,7 +467,8 @@ impl Rules for HomeRules {
     /// 4: mail to an ended session is admitted for its core to hold, one
     ///    device's mail is limited on the line, and mail carries a deadline.
     /// 5: `Collection`, an op on a label, person, cycle and the like.
-    const VERSION: u32 = 5;
+    /// 6: a create is stamped with its task `number`; `Number` backfills.
+    const VERSION: u32 = 6;
 
     fn apply(board: &mut Board, stamp: &Stamp, command: &Command) -> Outcome<Ack, HomeEvent> {
         let mut step = Step {
@@ -572,6 +587,7 @@ impl Step<'_> {
                 &mut self.events,
             ),
             Command::Clear { .. } => applied(head(self.stamp)),
+            Command::Number {} => self.number(),
             Command::Collection { kind, id, op } => {
                 crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
             }
@@ -615,6 +631,7 @@ impl Step<'_> {
             .entry("created".into())
             .or_insert_with(|| now.clone());
         fields.entry("updated".into()).or_insert(now);
+        numbers::stamp(self.board, &mut fields);
         let task = Task {
             fields: fields
                 .iter()
@@ -763,6 +780,26 @@ impl Step<'_> {
         self.board.claims.insert(task.to_owned(), claim.clone());
         self.events
             .push(HomeEvent::ClaimGranted { claim, overlaps });
+        applied(self.stamp.seq)
+    }
+
+    fn number(&mut self) -> Ack {
+        let given = numbers::backfill(self.board);
+        if given.is_empty() {
+            return applied(head(self.stamp));
+        }
+        for (id, number) in given {
+            let state = self.field(&Value::from(number));
+            if let Some(task) = self.board.tasks.get_mut(&id) {
+                task.fields.insert("number".into(), state);
+            }
+            self.events.push(HomeEvent::Changed {
+                id,
+                rev: self.stamp.seq,
+                actor: self.stamp.actor.clone(),
+                fields: Fields::from([("number".to_owned(), Value::from(number))]),
+            });
+        }
         applied(self.stamp.seq)
     }
 

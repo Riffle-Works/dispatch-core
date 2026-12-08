@@ -29,9 +29,20 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
     put(&mut fields, "assignee", p.assignee);
     resolve_status(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    board.resolve_links(ctx, &project, &mut fields)?;
     check_links(board, ctx, &project, &fields, None)?;
+    number_older_tasks(board, ctx, &project)?;
     let mut full = model::defaults(&model);
     full.extend(fields);
+    let key = super::keys::project_key(&project)?;
+    if let Some(asked) = p.id.as_deref()
+        && home::model::keys::parse_key(asked).is_some_and(|(k, _)| k == key)
+    {
+        return Err(RpcError::invalid_params(format!(
+            "`{asked}` reads as a key of this project, so it cannot be a task id"
+        ))
+        .hint("Leave `id` out and the core picks one."));
+    }
     let container = full.get("kind").and_then(Value::as_str) != Some("task");
     let id =
         p.id.unwrap_or_else(|| format!("{}-{}", if container { "e" } else { "t" }, random_hex()));
@@ -46,7 +57,8 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
 
 pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcError> {
     let project = Board::project(ctx, &p.project)?;
-    board.check_holds(ctx, &project, &p.id)?;
+    let id = board.resolve(ctx, &project, &p.id)?;
+    board.check_holds(ctx, &project, &id)?;
     let model = status_model(std::path::Path::new(&project.path))?;
     let mut fields = p.fields.unwrap_or_default();
     put(&mut fields, "status", p.status.map(|s| model.resolve(&s)));
@@ -58,19 +70,39 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
             RpcError::invalid_params("nothing to set").hint("Pass --status, --title, or --fields.")
         );
     }
+    if fields.contains_key("number") {
+        return Err(RpcError::invalid_params(
+            "`number` is set by the core when a task is created",
+        ));
+    }
     resolve_status(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
-    check_links(board, ctx, &project, &fields, Some(&p.id))?;
+    board.resolve_links(ctx, &project, &mut fields)?;
+    check_links(board, ctx, &project, &fields, Some(&id))?;
     let command = Command::Set {
-        id: p.id.clone(),
+        id: id.clone(),
         fields,
         base: p.base.unwrap_or_default(),
     };
     let (_, stale) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
     Ok(SetResult {
-        task: board.task(ctx, &project, &p.id)?,
+        task: board.task(ctx, &project, &id)?,
         stale,
     })
+}
+
+/// Number the tasks made before keys, oldest first, before a new task
+/// takes the next number, so keys follow the order tasks were made in.
+fn number_older_tasks(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<(), RpcError> {
+    let older = ctx.kernel.read(|conn| {
+        board.read(conn, project, |state, _| {
+            Ok(!home::rules::numbers::unnumbered(state).is_empty())
+        })
+    })?;
+    if older {
+        applied(board.submit(ctx, project, &cid_or_new(None), &Command::Number {})?)?;
+    }
+    Ok(())
 }
 
 /// A status given as a common word (`in progress`) becomes the project's own.
@@ -108,6 +140,7 @@ pub fn append(
     cid: Option<String>,
 ) -> Result<Record, RpcError> {
     let project = Board::project(ctx, project)?;
+    let id = &board.resolve(ctx, &project, id)?;
     let command = Command::Append {
         id: id.to_owned(),
         kind: kind.to_owned(),
