@@ -9,6 +9,7 @@
 pub(crate) mod board;
 mod caller;
 mod handlers;
+mod history;
 pub(crate) mod keys;
 mod links;
 mod many;
@@ -74,6 +75,7 @@ pub fn register(
     keys::register(table, &board);
     many::register(table, &board);
     trash::register(table, &board);
+    history::register(table, &board);
     board
 }
 

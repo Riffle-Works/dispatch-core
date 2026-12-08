@@ -8,6 +8,7 @@ dispatch-core: the Dispatch core, one background process per machine.
 Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
+  dispatch-core audit list              Every change in a project, newest first, filtered by actor and time.
   dispatch-core channel join            Join a channel, creating it if it is new.
   dispatch-core channel leave           Leave a channel.
   dispatch-core channel list            List channels and their members.
@@ -194,6 +195,7 @@ Commands:
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
   dispatch-core task get                Show a task, with its records.
+  dispatch-core task history            A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
   dispatch-core task list               List tasks, open ones unless --all.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
   dispatch-core task number             Give every task without a number one, oldest first, so each has a key.
@@ -260,6 +262,23 @@ Options for every command:
 Environment:
   DISPATCH_SESSION    Which core to use (default `default`).
   DISPATCH_CORE_HOME  Where sessions keep state (default ~/.local/share/dispatch/core).
+```
+
+## `dispatch-core audit list`
+
+```text
+Usage: dispatch-core audit list [--project <string>] [--actor <string>] [--since-ms <integer>] [--until-ms <integer>] [--limit <integer>]
+
+Every change in a project, newest first, filtered by actor and time.
+
+Inputs:
+  --project        optional. 
+  --actor          optional. Only changes by this actor (`human:wyat`, `session:…`).
+  --since-ms       optional. Only changes at or after this time, in ms since the epoch.
+  --until-ms       optional. Only changes before this time, in ms since the epoch.
+  --limit          optional. At most this many, newest first (default 200).
+
+Calls `audit.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core call`
@@ -3214,6 +3233,20 @@ Inputs:
   <id>             required. The task's id or key (`DIS-123`).
 
 Calls `task.get`. Add --json for the raw result.
+```
+
+## `dispatch-core task history`
+
+```text
+Usage: dispatch-core task history <id> [--project <string>]
+
+A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id or key (`DIS-123`).
+
+Calls `task.history`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task list`

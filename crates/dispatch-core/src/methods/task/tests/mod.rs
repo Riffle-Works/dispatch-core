@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::homes::Homes;
 
+mod history;
 mod keys;
 mod many;
 mod relations;

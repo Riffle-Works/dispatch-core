@@ -6,6 +6,168 @@
   },
   "methods": [
     {
+      "name": "audit.list",
+      "summary": "Every change in a project, newest first, filtered by actor and time.",
+      "description": "Every change in a project, newest first, filtered by actor and time.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "actor",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only changes by this actor (`human:wyat`, `session:…`)."
+          }
+        },
+        {
+          "name": "sinceMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only changes at or after this time, in ms since the epoch."
+          }
+        },
+        {
+          "name": "untilMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only changes before this time, in ms since the epoch."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many, newest first (default 200)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "changes": {
+              "type": "array",
+              "items": {
+                "description": "One change to one task.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "description": "The board seq it happened at.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "actor": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "what": {
+                    "description": "`created`, `set`, `record`, `removed` or `restored`.",
+                    "type": "string"
+                  },
+                  "field": {
+                    "description": "The field set, for `set`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "old": {
+                    "description": "What the field held before (`set`)."
+                  },
+                  "new": {
+                    "description": "What it holds after (`set`), or every field (`created`, `restored`)."
+                  },
+                  "record": {
+                    "description": "The record appended (`record`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "seq",
+                  "atMs",
+                  "actor",
+                  "task",
+                  "what"
+                ]
+              },
+              "description": "Changes across the project, newest first."
+            },
+            "partial": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "changes",
+            "partial"
+          ],
+          "title": "Audit"
+        }
+      }
+    },
+    {
       "name": "channel.join",
       "summary": "Join a channel, creating it if it is new.",
       "description": "Join a channel, creating it if it is new.",
@@ -37001,6 +37163,155 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.history",
+      "summary": "A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.",
+      "description": "A task's history from the log: who changed which field when, from what to what, with comments and records, and the time it spent in each status.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "description": "One change to one task.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "description": "The board seq it happened at.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "actor": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "what": {
+                    "description": "`created`, `set`, `record`, `removed` or `restored`.",
+                    "type": "string"
+                  },
+                  "field": {
+                    "description": "The field set, for `set`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "old": {
+                    "description": "What the field held before (`set`)."
+                  },
+                  "new": {
+                    "description": "What it holds after (`set`), or every field (`created`, `restored`)."
+                  },
+                  "record": {
+                    "description": "The record appended (`record`).",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  }
+                },
+                "required": [
+                  "seq",
+                  "atMs",
+                  "actor",
+                  "task",
+                  "what"
+                ]
+              },
+              "description": "Every change to the task, oldest first."
+            },
+            "timeInStatus": {
+              "type": "array",
+              "items": {
+                "description": "How long a task spent in one status, summed over every stay.",
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "ms": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "status",
+                  "ms"
+                ]
+              },
+              "description": "How long it spent in each status, up to now."
+            },
+            "partial": {
+              "type": "boolean",
+              "description": "True when the log no longer holds the project's first commands (it\nwas restored from a snapshot), so older changes are missing."
+            }
+          },
+          "required": [
+            "id",
+            "changes",
+            "timeInStatus",
+            "partial"
+          ],
+          "title": "History"
+        }
+      }
     },
     {
       "name": "task.list",
