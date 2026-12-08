@@ -37,7 +37,7 @@ pub enum Over<'a> {
 }
 
 /// The projects `over` names that the caller may read.
-fn projects(ctx: &Ctx<'_>, over: &Over<'_>) -> Result<Vec<Project>, RpcError> {
+pub fn readable(ctx: &Ctx<'_>, over: &Over<'_>) -> Result<Vec<Project>, RpcError> {
     match over {
         Over::One(key) => Ok(vec![Board::project_to_read(ctx, key)?]),
         Over::Every => ctx.kernel.read(|conn| {
@@ -70,7 +70,7 @@ pub fn run(
     let mut hits = Vec::new();
     let mut statuses: Vec<String> = Vec::new();
     let mut pending = std::collections::BTreeSet::new();
-    for project in projects(ctx, over)? {
+    for project in readable(ctx, over)? {
         let model: StatusModel = status_model(std::path::Path::new(&project.path))?;
         for name in model.names() {
             if !statuses.iter().any(|s| s == name) {

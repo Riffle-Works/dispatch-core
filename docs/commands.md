@@ -177,6 +177,7 @@ Commands:
   dispatch-core sealed hello            A sealed project's entries after `after`, and its snapshot when behind it.
   dispatch-core sealed putSnapshot      Keep a sealed snapshot of a project at entry `n`.
   dispatch-core sealed submit           Line up one sealed change.
+  dispatch-core search                  Search tasks, docs, projects and people in every project you can read, in one ranked list.
   dispatch-core session auth            Act as a session from now on, on this connection.
   dispatch-core session get             Show one session.
   dispatch-core session join            Join as an agent session; answers with its token.
@@ -198,6 +199,7 @@ Commands:
   dispatch-core task query              Find tasks with Linear's filters, sorted and grouped, with counts.
   dispatch-core task release            Release a claim. Only its holder can.
   dispatch-core task remove             Remove a task. Its id is never reused.
+  dispatch-core task search             Search tasks by words, a key or an id, best first.
   dispatch-core task set                Change a task's fields.
   dispatch-core team append             Add a signed entry to a hosted team's device list.
   dispatch-core team depart             Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
@@ -2936,6 +2938,21 @@ Inputs:
 Calls `sealed.submit`. Add --json for the raw result.
 ```
 
+## `dispatch-core search`
+
+```text
+Usage: dispatch-core search <query> [--kinds <array>] [--limit <integer>]
+
+Search tasks, docs, projects and people in every project you can read, in one ranked list.
+
+Inputs:
+  <query>          required. Words, a key (`DIS-123`) or an id.
+  --kinds          optional. Only these kinds: `task`, `doc`, `project`, `person`. Default: all.
+  --limit          optional. At most this many (default 20).
+
+Calls `search`. Add --json for the raw result.
+```
+
 ## `dispatch-core server login`
 
 ```text
@@ -3287,6 +3304,25 @@ Inputs:
   --cid            optional. 
 
 Calls `task.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core task search`
+
+```text
+Usage: dispatch-core task search <query> [--project <string>] [--everywhere] [--archived] [--limit <integer>]
+
+Search tasks by words, a key or an id, best first.
+
+A key or id typed exactly comes first; then title words, body, comments.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory; left out, or with `everywhere`, every project you can read.
+  --everywhere     optional. Search every project you can read.
+  <query>          required. Words, a key (`DIS-123`, `#123`) or an id.
+  --archived       optional. Include archived tasks.
+  --limit          optional. At most this many (default 20).
+
+Calls `task.search`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task set`

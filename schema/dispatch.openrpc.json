@@ -33699,6 +33699,117 @@
       }
     },
     {
+      "name": "search",
+      "summary": "Search tasks, docs, projects and people in every project you can read, in one ranked list.",
+      "description": "Search tasks, docs, projects and people in every project you can read, in one ranked list.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Words, a key (`DIS-123`) or an id."
+          }
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these kinds: `task`, `doc`, `project`, `person`. Default: all."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many (default 20)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hits": {
+              "type": "array",
+              "items": {
+                "description": "One thing `search` found.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "`task`, `doc`, `project` or `person`.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "The project it is in; a project's own id for a project.",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "description": "Where in a doc it matched, or a task's status.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "score": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "matched": {
+                    "description": "Where the best match was.",
+                    "type": "string",
+                    "enum": [
+                      "key",
+                      "title",
+                      "body",
+                      "comment"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "project",
+                  "id",
+                  "title",
+                  "score",
+                  "matched"
+                ]
+              },
+              "description": "Best first."
+            }
+          },
+          "required": [
+            "hits"
+          ],
+          "title": "FoundList"
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "session.auth",
       "summary": "Act as a session from now on, on this connection.",
       "description": "Act as a session from now on, on this connection.\n\nPresent the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.",
@@ -37647,6 +37758,179 @@
           "title": "Removed"
         }
       }
+    },
+    {
+      "name": "task.search",
+      "summary": "Search tasks by words, a key or an id, best first.",
+      "description": "Search tasks by words, a key or an id, best first.\n\nA key or id typed exactly comes first; then title words, body, comments.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory; left out, or with `everywhere`, every project you can read."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Search every project you can read.",
+            "default": false
+          }
+        },
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Words, a key (`DIS-123`, `#123`) or an id."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived tasks.",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many (default 20)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hits": {
+              "type": "array",
+              "items": {
+                "description": "A score, and where it came from.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "A task as the API shows it.",
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "fields": {
+                        "description": "Every field's value, by name.",
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "revs": {
+                        "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        }
+                      },
+                      "records": {
+                        "description": "Appended records, oldest first. Empty in lists.",
+                        "type": "array",
+                        "items": {
+                          "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                          "type": "object",
+                          "properties": {
+                            "seq": {
+                              "type": "integer",
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "entry": true,
+                            "actor": {
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "seq",
+                            "kind",
+                            "entry",
+                            "actor",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "pending": {
+                        "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "id",
+                      "fields",
+                      "revs",
+                      "records",
+                      "pending"
+                    ]
+                  },
+                  "score": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "matched": {
+                    "description": "Where the best match was.",
+                    "type": "string",
+                    "enum": [
+                      "key",
+                      "title",
+                      "body",
+                      "comment"
+                    ]
+                  }
+                },
+                "required": [
+                  "task",
+                  "score",
+                  "matched"
+                ]
+              },
+              "description": "Best first."
+            }
+          },
+          "required": [
+            "hits"
+          ],
+          "title": "TaskHits"
+        }
+      },
+      "x-phone": true
     },
     {
       "name": "task.set",

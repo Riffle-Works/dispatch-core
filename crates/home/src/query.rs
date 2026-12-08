@@ -21,7 +21,9 @@ use serde_json::Value;
 
 pub use arrange::{Dir, Group, Sort};
 pub use filter::{All, Any, Cond, Filter, Not, Op};
-pub use subject::{Facts, Hit, Live, Scope, Subject, VIRTUAL, Val, day_of, relative_day, value};
+pub use subject::{
+    Facts, Hit, Live, Scope, Subject, VIRTUAL, Val, day_of, relative_day, text_of, value,
+};
 pub use words::parse as parse_words;
 
 /// What to find and how to lay it out. Saved views store this.

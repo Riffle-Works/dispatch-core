@@ -13,6 +13,8 @@ use crate::homes::Homes;
 
 pub struct Core {
     pub kernel: Kernel,
+    /// The same boards the table's methods use, for writes no method makes.
+    pub board: crate::methods::task::board::Board,
     _dir: tempfile::TempDir,
     folders: Vec<tempfile::TempDir>,
 }
@@ -28,12 +30,18 @@ impl Core {
         };
         let kernel = Kernel::in_memory(
             info,
-            crate::methods::table_with(homes),
+            crate::methods::table_with(homes.clone()),
             EventConfig::default(),
         )
         .unwrap();
+        let board = crate::methods::task::board::Board {
+            homes,
+            links: crate::links::Links::new(&dir.path().join("links")),
+            sessions: sessions::Sessions::new("me".into(), sessions::STALL_AFTER),
+        };
         let mut core = Core {
             kernel,
+            board,
             _dir: dir,
             folders: Vec::new(),
         };
@@ -53,6 +61,15 @@ impl Core {
     pub fn call(&self, method: &str, params: Value) -> Value {
         self.try_call(method, params)
             .unwrap_or_else(|e| panic!("{method}: {}", e.message))
+    }
+
+    /// A `Ctx` for calling module functions directly, as the operator.
+    pub fn ctx(&self) -> kernel::methods::Ctx<'_> {
+        kernel::methods::Ctx {
+            caller: Caller::new(Transport::InProcess),
+            kernel: &self.kernel,
+            stream: None,
+        }
     }
 
     pub fn try_call(&self, method: &str, params: Value) -> Result<Value, RpcError> {

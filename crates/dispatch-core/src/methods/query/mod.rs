@@ -1,4 +1,6 @@
-//! `task.query`: filter, group and order tasks, in one project or all.
+//! `task.query`: filter, group and order tasks, in one project or all;
+//! `task.search` and `search`: find them, and docs, projects and people, by
+//! words.
 //!
 //! The language is `home::query`'s; this module reads the boards, resolves
 //! `me` and renders the answer. Saved views run through `run`.
@@ -7,8 +9,11 @@
 
 mod render;
 pub(crate) mod run;
+mod search;
 #[cfg(test)]
-mod tests;
+mod search_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 
 use home::query::{Filter, Query, Sort};
 use kernel::methods::{Access, MethodTable, method};
@@ -115,4 +120,5 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         .render(render::answer),
     );
     table.open_to_phone("task.query");
+    search::register(table, board);
 }
