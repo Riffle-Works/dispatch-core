@@ -156,21 +156,44 @@ impl Local for BoardLocal<'_> {
     }
 }
 
-/// Every `external` link the other projects on this core hold, so a second
-/// project connected to the same team never copies their issues again.
+/// The `external` links the sync wrote in other projects on this core that
+/// are connected to the same service, team and repository as `linked`, so a
+/// second connection to one team never copies the first one's issues again.
 pub fn links_elsewhere(
     board: &Board,
     ctx: &Ctx<'_>,
-    project: &Project,
+    linked: &super::store::Linked,
 ) -> BTreeMap<String, String> {
-    let Ok(projects) = ctx.kernel.read(crate::methods::project::all) else {
+    let same = |l: &super::store::Linked| {
+        l.project != linked.project
+            && l.provider == linked.provider
+            && l.settings.team == linked.settings.team
+            && l.settings.repo == linked.settings.repo
+    };
+    let Ok(others) = ctx.kernel.read(|conn| {
+        let peers: Vec<String> = super::store::list(conn, None)?
+            .into_iter()
+            .filter(|l| same(l))
+            .map(|l| l.project)
+            .collect();
+        Ok(crate::methods::project::all(conn)?
+            .into_iter()
+            .filter(|p| peers.contains(&p.id))
+            .collect::<Vec<_>>())
+    }) else {
         return BTreeMap::new();
     };
     let mut links = BTreeMap::new();
-    for other in projects.iter().filter(|p| p.id != project.id) {
+    for other in &others {
         let _ = board.read_replica(other, |log| {
             for t in log.state().tasks.values().filter(|t| !t.removed) {
-                if let Some(ext) = t.fields.get("external").and_then(|f| f.value.as_str()) {
+                let Some(field) = t.fields.get("external") else {
+                    continue;
+                };
+                if field.actor != ACTOR {
+                    continue;
+                }
+                if let Some(ext) = field.value.as_str() {
                     links.insert(ext.to_owned(), other.id.clone());
                 }
             }

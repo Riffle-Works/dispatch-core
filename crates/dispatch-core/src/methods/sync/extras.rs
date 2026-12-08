@@ -167,7 +167,7 @@ pub fn import_with(
         ctx,
         project,
         model: &model,
-        elsewhere: super::local::links_elsewhere(board, ctx, project),
+        elsewhere: super::local::links_elsewhere(board, ctx, linked),
     };
     let now = kernel::now_ms();
     let containers = match remote.workspace {
