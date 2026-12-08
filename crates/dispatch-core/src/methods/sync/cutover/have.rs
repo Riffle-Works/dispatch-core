@@ -45,6 +45,7 @@ pub fn have(
                     .into_iter()
                     .map(|(handle, p)| HavePerson {
                         handle,
+                        name: p.name,
                         email: p.email,
                         linear: p.linear,
                     })

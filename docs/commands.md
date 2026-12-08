@@ -64,6 +64,7 @@ Commands:
   dispatch-core gateway register          Say who the calling session's gateway speaks for.
   dispatch-core gateway remove            Take a gateway away, with its names and what they were allowed. Mail to them is refused from then on; what was already delivered stays where it is. Every `message.policy` entry for `ext:<gateway>/...` goes too, so whoever is given the name next wakes nobody until the operator allows it again.
   dispatch-core gateway report            Say how a gateway you hold stands with the far side it connects to.
+  dispatch-core import csv                Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.
   dispatch-core initiative tree           Initiatives nested up to five levels, each with its projects and the progress of every task under it.
   dispatch-core integrate connect         Connect a project to Linear or GitHub Issues.
   dispatch-core integrate disconnect      Forget a project's connection, its token included.
@@ -1245,6 +1246,21 @@ Calls `gateway.report`. Add --json for the raw result.
 Usage: dispatch-core help [<command>...]
 
 List every command, or show one command's help.
+```
+
+## `dispatch-core import csv`
+
+```text
+Usage: dispatch-core import csv <file> [--project <string>] [--dry-run]
+
+Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.
+
+Inputs:
+  --project        optional. 
+  <file>           required. The CSV file.
+  --dry-run        optional. Read the file and answer what would come over, changing nothing.
+
+Calls `import.csv`. Add --json for the raw result.
 ```
 
 ## `dispatch-core initiative tree`

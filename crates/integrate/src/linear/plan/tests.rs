@@ -23,6 +23,7 @@ fn board(key: &str) -> Have {
         people: vec![HavePerson {
             handle: "wyat".into(),
             email: Some("WYAT@example.com".into()),
+            name: None,
             linear: None,
         }],
         tasks: vec![HaveTask {
@@ -62,6 +63,7 @@ fn applied(mut have: Have, plan: &Plan) -> Have {
                 } else {
                     have.people.push(HavePerson {
                         handle: handle.clone(),
+                        name: params["name"].as_str().map(str::to_owned),
                         email: params["email"].as_str().map(str::to_owned),
                         linear: params["linear"].as_str().map(str::to_owned),
                     });

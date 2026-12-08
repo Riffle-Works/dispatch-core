@@ -27,7 +27,6 @@ use serde_json::{Value, json};
 use super::export::Export;
 use crate::merge::Values;
 
-pub use issues::{external, linear_of, task_id};
 use people::people;
 
 /// A status as `project.statuses.set` takes it.
@@ -47,6 +46,7 @@ pub struct Status {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HavePerson {
     pub handle: String,
+    pub name: Option<String>,
     pub email: Option<String>,
     pub linear: Option<String>,
 }
@@ -231,7 +231,7 @@ fn labels(export: &Export, have: &Have, out: &mut Plan) {
             h.id.clone()
         } else {
             planned += 1;
-            let id = format!("l-lin-{}", l.id);
+            let id = export.label_of(&l.id);
             let mut params = json!({ "id": id, "name": l.name });
             if l.is_group {
                 // A Linear group lets an issue carry one of its labels.

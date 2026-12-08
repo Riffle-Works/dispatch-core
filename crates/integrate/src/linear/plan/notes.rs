@@ -25,8 +25,14 @@ pub(super) fn links(export: &Export, ids: &Ids<'_>, out: &mut Plan) {
             .flatten()
             .filter_map(|l| l["url"].as_str().map(str::to_owned))
             .collect();
-        let own = (!issue.url.is_empty())
-            .then(|| (issue.url.clone(), format!("Linear {}", issue.identifier)));
+        let own = (!issue.url.is_empty()).then(|| {
+            let title = if export.is_linear() {
+                format!("Linear {}", issue.identifier)
+            } else {
+                issue.identifier.clone()
+            };
+            (issue.url.clone(), title)
+        });
         let all = own.into_iter().chain(
             issue
                 .attachments
@@ -88,7 +94,7 @@ pub(super) fn comments(
             let mut entry = json!({
                 "body": c.body,
                 "author": author,
-                "source": "linear",
+                "source": export.source_word(),
                 "external": ext,
                 "untrusted": true,
                 "at": c.created_at,

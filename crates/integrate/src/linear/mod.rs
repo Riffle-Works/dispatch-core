@@ -6,6 +6,7 @@
 //! it is an error), the assignee is a user id, and `container` becomes the
 //! issue's project and milestone.
 
+pub mod csv;
 pub mod export;
 pub mod plan;
 pub mod workspace;

@@ -13,6 +13,7 @@
 //! its issue. `linear.open` turns a pasted Linear link or key into the task.
 
 mod apply;
+mod csv;
 mod have;
 #[cfg(test)]
 mod team;
@@ -276,6 +277,7 @@ fn open(board: &Board, ctx: &Ctx<'_>, p: &OpenParams) -> Result<Option<Opened>, 
 }
 
 pub fn register(table: &mut MethodTable, board: &Board) {
+    csv::register(table, board);
     let b = board.clone();
     table.add(
         method(

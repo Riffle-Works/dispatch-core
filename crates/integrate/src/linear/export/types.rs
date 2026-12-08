@@ -18,6 +18,56 @@ pub struct Export {
     /// A nested list (comments, relations) stopped at a page: what was
     /// read is imported and the report says so.
     pub truncated: Vec<String>,
+    /// Where it was read from when not Linear's API: `csv`. Such issues
+    /// are linked as `csv:<id>`, so the Linear sync never pairs them, and
+    /// their people carry no Linear id.
+    pub source: Option<String>,
+}
+
+impl Export {
+    /// Read from Linear's API, whose ids the sync pairs on.
+    pub fn is_linear(&self) -> bool {
+        self.source.is_none()
+    }
+
+    /// The word before an issue's id in its task's `external`.
+    pub fn source_word(&self) -> &str {
+        self.source.as_deref().unwrap_or("linear")
+    }
+
+    /// A task's `external` for an issue of this export.
+    pub fn external_of(&self, issue_id: &str) -> String {
+        format!("{}:{issue_id}", self.source_word())
+    }
+
+    /// The id a new task for an issue (or initiative) of this export takes.
+    pub fn task_of(&self, issue_id: &str) -> String {
+        if self.is_linear() {
+            return format!("lin-{issue_id}");
+        }
+        format!("{}-{}", self.source_word(), slug(issue_id))
+    }
+
+    /// The id a new label of this export takes.
+    pub fn label_of(&self, label_id: &str) -> String {
+        if self.is_linear() {
+            return format!("l-lin-{label_id}");
+        }
+        format!("l-{}-{}", self.source_word(), slug(label_id))
+    }
+}
+
+/// Lower case letters, digits and `-`, from any text.
+fn slug(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -1,4 +1,5 @@
-//! People by email, then by Linear id: each Linear member is a person here.
+//! People by email, then by Linear id (or, from a file, by name): each
+//! member is a person here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,11 +30,20 @@ fn handle_from(email: &str, name: &str) -> String {
     let h = h
         .trim_matches(|c: char| !c.is_ascii_alphanumeric())
         .to_owned();
-    if h.is_empty() { "person".into() } else { h }
+    // A handle is at most 39 characters.
+    let h: String = h.chars().take(39).collect();
+    let h = h.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+    if h.is_empty() {
+        "person".into()
+    } else {
+        h.to_owned()
+    }
 }
 
 /// People by email (then by Linear id): each Linear member is a person
-/// here, its handle answered by Linear user id.
+/// here, its handle answered by Linear user id. From a file there is no
+/// Linear id: a person is matched by email, then by name, and no
+/// `linear` is set.
 pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<String, String> {
     let mut by_user = BTreeMap::new();
     let mut taken: BTreeSet<String> = have.people.iter().map(|p| p.handle.clone()).collect();
@@ -45,19 +55,27 @@ pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<S
                     .as_deref()
                     .is_some_and(|e| e.eq_ignore_ascii_case(&p.email))
         };
-        let found = have.people.iter().find(same_email).or_else(|| {
-            have.people
-                .iter()
-                .find(|h| h.linear.as_deref() == Some(p.id.as_str()))
-        });
         let name = if p.name.is_empty() {
             &p.display_name
         } else {
             &p.name
         };
+        let linear = export.is_linear();
+        let found = have.people.iter().find(same_email).or_else(|| {
+            have.people.iter().find(|h| {
+                if linear {
+                    h.linear.as_deref() == Some(p.id.as_str())
+                } else {
+                    !name.is_empty()
+                        && h.name
+                            .as_deref()
+                            .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                }
+            })
+        });
         let handle = if let Some(h) = found {
             present += 1;
-            if h.linear.as_deref() != Some(p.id.as_str()) {
+            if linear && h.linear.as_deref() != Some(p.id.as_str()) {
                 planned += 1;
                 out.steps.push(Step::Person {
                     handle: h.handle.clone(),
@@ -76,7 +94,10 @@ pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<S
             }
             taken.insert(handle.clone());
             planned += 1;
-            let mut params = json!({ "handle": handle, "name": name, "linear": p.id });
+            let mut params = json!({ "handle": handle, "name": name });
+            if linear {
+                params["linear"] = Value::from(p.id.as_str());
+            }
             if !p.email.is_empty() {
                 params["email"] = Value::from(p.email.as_str());
             }
@@ -94,7 +115,9 @@ pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<S
             });
             handle
         };
-        out.people.insert(handle.clone(), p.id.clone());
+        if linear {
+            out.people.insert(handle.clone(), p.id.clone());
+        }
         by_user.insert(p.id.clone(), handle);
     }
     out.count("people", export.people.len(), present, planned);

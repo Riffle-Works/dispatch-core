@@ -11,21 +11,6 @@ use crate::linear::export::{Export, Issue};
 use crate::map::priority_to_local;
 use crate::merge::Values;
 
-/// A task's `external` for a Linear issue: what the sync pairs on.
-pub fn external(issue_id: &str) -> String {
-    format!("linear:{issue_id}")
-}
-
-/// The Linear issue id a task's `external` names.
-pub fn linear_of(external: &str) -> Option<&str> {
-    external.strip_prefix("linear:")
-}
-
-/// The id a new task for a Linear issue (or initiative) takes.
-pub fn task_id(linear_id: &str) -> String {
-    format!("lin-{linear_id}")
-}
-
 fn initiative_external(id: &str) -> String {
     format!("linear-initiative:{id}")
 }
@@ -86,7 +71,7 @@ pub(super) fn plan(
     };
     let (mut present, mut planned) = (0, 0);
     for issue in &export.issues {
-        let ext = external(&issue.id);
+        let ext = export.external_of(&issue.id);
         if let Some(t) = have.task_by_external(&ext) {
             present += 1;
             ids.issues.insert(issue.id.clone(), t.id.clone());
@@ -94,10 +79,10 @@ pub(super) fn plan(
             out.skipped.push(issue.identifier.clone());
         } else {
             planned += 1;
-            let id = task_id(&issue.id);
+            let id = export.task_of(&issue.id);
             out.steps.push(Step::Create {
                 id: id.clone(),
-                params: create_params(issue, &id, &have.key, &export.key, people),
+                params: create_params(issue, &id, &ext, &have.key, people),
             });
             ids.issues.insert(issue.id.clone(), id);
         }
@@ -142,19 +127,23 @@ pub(super) fn plan(
 fn create_params(
     issue: &Issue,
     id: &str,
+    external: &str,
     project_key: &str,
-    linear_key: &str,
     people: &BTreeMap<String, String>,
 ) -> Value {
     let mut labels: Vec<String> = issue.labels.iter().map(|l| l.to_lowercase()).collect();
     labels.sort();
     labels.dedup();
     let handle = |user: &Option<String>| user.as_ref().and_then(|u| people.get(u)).cloned();
-    let mut fields = json!({ "external": external(&issue.id) });
+    let mut fields = json!({ "external": external });
     if issue.number > 0 {
         fields["number"] = Value::from(issue.number);
     }
-    if !project_key.eq_ignore_ascii_case(linear_key) && !issue.identifier.is_empty() {
+    let own = issue
+        .identifier
+        .rsplit_once('-')
+        .is_some_and(|(key, _)| key.eq_ignore_ascii_case(project_key));
+    if !own && !issue.identifier.is_empty() {
         // `DIS-12` still finds the task when the project's key differs.
         fields["movedFrom"] = json!([issue.identifier]);
     }
@@ -195,7 +184,7 @@ fn initiatives(export: &Export, have: &Have, out: &mut Plan) -> Vec<(String, Str
             t.id.clone()
         } else {
             planned += 1;
-            let id = task_id(&format!("initiative-{}", i.id));
+            let id = export.task_of(&format!("initiative-{}", i.id));
             out.steps.push(Step::Create {
                 id: id.clone(),
                 params: json!({

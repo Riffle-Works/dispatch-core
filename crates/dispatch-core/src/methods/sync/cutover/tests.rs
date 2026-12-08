@@ -233,3 +233,36 @@ fn a_cutover_imports_everything_then_stops_syncing() {
         "the Linear key still opens it"
     );
 }
+
+#[test]
+fn a_csv_comes_over_once_with_its_keys() {
+    let core = Core::new();
+    let file = core.folder.path().join("jira.csv");
+    std::fs::write(
+        &file,
+        "Issue key,Summary,Status,Priority,Assignee,Labels,Parent\n\
+         DIS-5,Crash on start,In Progress,Highest,ada@example.com,api,\n\
+         DIS-6,Find the cause,To Do,,Ada,,DIS-5\n",
+    )
+    .unwrap();
+    let params = json!({ "project": "dis", "file": file });
+    let dry = core.call(
+        "import.csv",
+        json!({ "dryRun": true, "project": "dis", "file": file }),
+    );
+    assert_eq!(dry["counts"]["issues"]["planned"], 2, "{dry}");
+    assert!(core.tasks().is_empty(), "a dry run changes nothing");
+
+    let first = core.call("import.csv", params.clone());
+    assert_eq!(first["applied"]["errors"], json!([]), "{first}");
+    assert_eq!(first["remaining"], 0);
+    let crash = core.task("csv-dis-5");
+    assert_eq!(crash["key"], "DIS-5", "{crash}");
+    assert_eq!(crash["fields"]["external"], "csv:DIS-5");
+    assert_eq!(crash["fields"]["priority"], "urgent");
+    assert_eq!(core.task("csv-dis-6")["fields"]["parent"], "csv-dis-5");
+
+    let again = core.call("import.csv", params);
+    assert_eq!(again["applied"]["done"], 0, "{again}");
+    assert_eq!(core.tasks().len(), 2);
+}

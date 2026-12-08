@@ -10142,6 +10142,122 @@
       }
     },
     {
+      "name": "import.csv",
+      "summary": "Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.",
+      "description": "Bring a tracker's CSV export onto the board: Linear's, Jira's, or any file with a title column. Keys such as ENG-12 keep their numbers; people come by email or name, with labels, statuses, estimates, due dates and parents. Running it again makes nothing new. --dry-run reads the file and changes nothing.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The CSV file."
+          }
+        },
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Read the file and answer what would come over, changing nothing.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "linear": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "In Linear."
+                  },
+                  "present": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Already on the board."
+                  },
+                  "planned": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0,
+                    "description": "Planned now."
+                  }
+                },
+                "required": [
+                  "linear",
+                  "present",
+                  "planned"
+                ]
+              },
+              "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `links`): how\nmany the file has, how many the board held, and how many came over."
+            },
+            "applied": {
+              "type": "object",
+              "properties": {
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "Steps carried out."
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Each step that failed, and why. The rest still ran."
+                }
+              },
+              "required": [
+                "done",
+                "errors"
+              ],
+              "description": "What applying a plan did."
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Rows left out, and why."
+            },
+            "remaining": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Steps a fresh plan still finds afterwards: 0 when all came over."
+            }
+          },
+          "required": [
+            "counts",
+            "applied",
+            "skipped",
+            "remaining"
+          ],
+          "title": "CsvImported"
+        }
+      }
+    },
+    {
       "name": "initiative.tree",
       "summary": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
       "description": "Initiatives nested up to five levels, each with its projects and the progress of every task under it.",
