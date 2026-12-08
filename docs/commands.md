@@ -163,6 +163,8 @@ Commands:
   dispatch-core project list            List registered projects.
   dispatch-core project remove          Unregister a project. Its folder is left untouched.
   dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
+  dispatch-core project statuses get    The project's statuses in order, with each one's type, colour and description.
+  dispatch-core project statuses set    Set the project's statuses: names, types, order, colours and descriptions.
   dispatch-core run decide              Decide a tool call the run's agent wants to make.
   dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
@@ -2726,6 +2728,35 @@ Inputs:
   --team           required. 
 
 Calls `project.share`. Add --json for the raw result.
+```
+
+## `dispatch-core project statuses get`
+
+```text
+Usage: dispatch-core project statuses get [--project <string>]
+
+The project's statuses in order, with each one's type, colour and description.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `project.statuses.get`. Add --json for the raw result.
+```
+
+## `dispatch-core project statuses set`
+
+```text
+Usage: dispatch-core project statuses set [--project <string>] --statuses <array>
+
+Set the project's statuses: names, types, order, colours and descriptions.
+
+Writes the `statuses:` block of `.dispatch/config.yml` and commits nothing. A status a task is in cannot be removed.
+
+Inputs:
+  --project        optional. 
+  --statuses       required. Every status, in order (or with `position`). A status left out is removed, which is refused while a task is in it.
+
+Calls `project.statuses.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run decide`

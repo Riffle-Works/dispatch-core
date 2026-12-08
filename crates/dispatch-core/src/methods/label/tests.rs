@@ -1,4 +1,5 @@
-//! Lane D through the API, in process: labels and groups (D1).
+//! Lane D through the API, in process: labels and groups (D1), and the
+//! project's statuses (D2).
 
 use std::sync::Arc;
 
@@ -159,4 +160,68 @@ fn merging_and_renaming_relabel_every_task() {
     assert_eq!(shown["labels"], json!([]));
     let all = core.call("label.list", json!({ "archived": true }));
     assert_eq!(all["labels"][0]["archived"], true);
+}
+
+#[test]
+fn statuses_are_read_set_in_order_and_kept_while_tasks_use_them() {
+    let core = Core::new();
+    let config = core.folder.path().join(".dispatch").join("config.yml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(
+        &config,
+        "# kept\nstatuses:\n  - ready\n  - working\n  - landed\nplanning:\n  capacity: 2\n",
+    )
+    .unwrap();
+    let before = core.call("project.statuses.get", json!({}));
+    assert_eq!(before["statuses"][1]["name"], "working");
+    assert_eq!(before["statuses"][1]["type"], "started");
+    assert_eq!(before["statuses"][1]["position"], 1);
+
+    core.call(
+        "task.create",
+        json!({ "title": "t", "id": "t-1", "status": "working" }),
+    );
+    let removing = core
+        .try_call(
+            "project.statuses.set",
+            json!({ "statuses": [
+                { "name": "ready", "type": "unstarted" },
+                { "name": "landed", "type": "completed" },
+            ] }),
+        )
+        .unwrap_err();
+    assert_eq!(removing.kind, ErrorKind::InvalidParams);
+    assert!(removing.message.contains("t-1"), "{}", removing.message);
+
+    let after = core.call(
+        "project.statuses.set",
+        json!({ "statuses": [
+            { "name": "landed", "type": "completed", "position": 3 },
+            { "name": "ready", "type": "unstarted", "color": "#999999", "position": 0 },
+            { "name": "review", "type": "started", "position": 2 },
+            { "name": "working", "type": "started", "position": 1 },
+        ] }),
+    );
+    let names: Vec<&str> = after["statuses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["ready", "working", "review", "landed"]);
+    assert_eq!(after["statuses"][0]["color"], "#999999");
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.starts_with("# kept\n"), "{text}");
+    assert!(text.ends_with("planning:\n  capacity: 2\n"), "{text}");
+
+    let dup = core
+        .try_call(
+            "project.statuses.set",
+            json!({ "statuses": [
+                { "name": "working", "type": "started" },
+                { "name": "Working", "type": "started" },
+            ] }),
+        )
+        .unwrap_err();
+    assert_eq!(dup.kind, ErrorKind::InvalidParams);
 }

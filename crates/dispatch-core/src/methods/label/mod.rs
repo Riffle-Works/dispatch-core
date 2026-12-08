@@ -3,9 +3,12 @@
 //! are `home::labels`. Tasks keep labels as names, so a rename or a merge
 //! relabels every task that carries the old name, through `task.set`.
 //!
-//! Owned by lane D (D1) of `docs/plans/2026-12-06-linear-parity.md`.
+//! Also the project's statuses (D2): `statuses`.
+//!
+//! Owned by lane D (D1, D2) of `docs/plans/2026-12-06-linear-parity.md`.
 //! A collection changes only through `methods::collection::write`.
 
+mod statuses;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -362,4 +365,5 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         .access(Access::Session),
     );
     table.open_to_phone("label.list");
+    statuses::register(table, board);
 }
