@@ -189,10 +189,13 @@ Commands:
   dispatch-core sync role               Which core syncs this project with Linear or GitHub.
   dispatch-core sync take               Make this core the one that syncs the project.
   dispatch-core task append             Append a record to a task: a comment, finding, ledger entry or evidence.
+  dispatch-core task attach             Attach a file to a task; refer to it in Markdown as `asset:<name>`.
   dispatch-core task claim              Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment            Comment on a task.
   dispatch-core task create             Create a task.
+  dispatch-core task detach             Take a file off a task. Its bytes stay with the core.
   dispatch-core task get                Show a task, with its records.
+  dispatch-core task link               Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.
   dispatch-core task list               List tasks, open ones unless --all.
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
   dispatch-core task release            Release a claim. Only its holder can.
@@ -3116,6 +3119,24 @@ Inputs:
 Calls `task.append`. Add --json for the raw result.
 ```
 
+## `dispatch-core task attach`
+
+```text
+Usage: dispatch-core task attach <id> <file> [--project <string>] [--title <string>]
+
+Attach a file to a task; refer to it in Markdown as `asset:<name>`.
+
+The core keeps the bytes beside the project's log, named by their hash, so the same file twice is kept once. A file is at most 25 MiB; a task holds at most 100 files and 256 MiB.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The task's id.
+  <file>           required. The file to attach. Refer to it in Markdown as `asset:<name>`.
+  --title          optional. What to call it; its file name unless given.
+
+Calls `task.attach`. Add --json for the raw result.
+```
+
 ## `dispatch-core task claim`
 
 ```text
@@ -3179,6 +3200,21 @@ Inputs:
 Calls `task.create`. Add --json for the raw result.
 ```
 
+## `dispatch-core task detach`
+
+```text
+Usage: dispatch-core task detach <id> <name> [--project <string>]
+
+Take a file off a task. Its bytes stay with the core.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <name>           required. The file's name, as `task.attach` gave it (`asset:` may lead).
+
+Calls `task.detach`. Add --json for the raw result.
+```
+
 ## `dispatch-core task get`
 
 ```text
@@ -3191,6 +3227,23 @@ Inputs:
   <id>             required. 
 
 Calls `task.get`. Add --json for the raw result.
+```
+
+## `dispatch-core task link`
+
+```text
+Usage: dispatch-core task link <id> <url> [--project <string>] [--title <string>] [--remove]
+
+Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.
+
+Inputs:
+  --project        optional. 
+  <id>             required. 
+  <url>            required. An http or https URL.
+  --title          optional. 
+  --remove         optional. Take the link off instead.
+
+Calls `task.link`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task list`

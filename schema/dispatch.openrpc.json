@@ -36244,6 +36244,137 @@
       }
     },
     {
+      "name": "task.attach",
+      "summary": "Attach a file to a task; refer to it in Markdown as `asset:<name>`.",
+      "description": "Attach a file to a task; refer to it in Markdown as `asset:<name>`.\n\nThe core keeps the bytes beside the project's log, named by their hash, so the same file twice is kept once. A file is at most 25 MiB; a task holds at most 100 files and 256 MiB.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id."
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file to attach. Refer to it in Markdown as `asset:<name>`."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call it; its file name unless given."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The file's name: refer to it as `asset:<name>`."
+            },
+            "task": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Every field's value, by name."
+                },
+                "revs": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "entry": true,
+                      "actor": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "seq",
+                      "kind",
+                      "entry",
+                      "actor",
+                      "atMs"
+                    ]
+                  },
+                  "description": "Appended records, oldest first. Empty in lists."
+                },
+                "pending": {
+                  "type": "boolean",
+                  "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "fields",
+                "revs",
+                "records",
+                "pending"
+              ],
+              "description": "A task as the API shows it."
+            }
+          },
+          "required": [
+            "name",
+            "task"
+          ],
+          "title": "Attached"
+        }
+      }
+    },
+    {
       "name": "task.claim",
       "summary": "Claim a task for a holder, declaring the paths it expects to change.",
       "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
@@ -36696,6 +36827,112 @@
       "x-phone": true
     },
     {
+      "name": "task.detach",
+      "summary": "Take a file off a task. Its bytes stay with the core.",
+      "description": "Take a file off a task. Its bytes stay with the core.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file's name, as `task.attach` gave it (`asset:` may lead)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
+    },
+    {
       "name": "task.get",
       "summary": "Show a task, with its records.",
       "description": "Show a task, with its records.",
@@ -36793,6 +37030,131 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.link",
+      "summary": "Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.",
+      "description": "Link a URL to a task, with a title. The same URL twice keeps one; `--remove` takes it off.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "An http or https URL."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Take the link off instead.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
+        }
+      }
     },
     {
       "name": "task.list",
