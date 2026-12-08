@@ -158,6 +158,11 @@ fn list(board: &Board, ctx: &Ctx<'_>, project: &str, task: &str) -> Result<Follo
 }
 
 fn remind(board: &Board, ctx: &Ctx<'_>, p: &RemindParams) -> Result<Reminded, RpcError> {
+    if p.at_ms < 0 {
+        return Err(RpcError::invalid_params(
+            "`atMs` is a time since the epoch, not before it",
+        ));
+    }
     let project = Board::project(ctx, &p.project)?;
     let who = who_or_me(ctx, p.who.as_deref())?;
     change(board, ctx, &project, &p.id, "reminders", |state| {
