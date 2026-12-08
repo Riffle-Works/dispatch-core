@@ -146,7 +146,9 @@ fn what_the_overseer_starts_on_its_own_asks_first_unless_granted() {
         ] }], "work": [{ "say": "ok" }] }),
     );
     fail_a_run(&repo, "First");
-    let asked = wait_action(&repo, |a| a["kind"] == "create-task");
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "create-task" && a["gate"].is_string()
+    });
     assert_eq!(asked["state"], "queued", "{asked}");
     let gate = asked["gate"].as_str().unwrap().to_owned();
     assert!(titled(&repo, "Look into the failure").is_none(), "not made");
