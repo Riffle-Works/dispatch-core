@@ -156,6 +156,10 @@ fn move_task(board: &Board, ctx: &Ctx<'_>, p: &MoveParams) -> Result<Moved, RpcE
             Ok(plan(state, &key, &root, &target, &mut new_id))
         })
     })?;
+    // Every task that moves must be one the caller may change.
+    for a in &adoptions {
+        board.check_holds(ctx, &from, &a.old)?;
+    }
     let mut ids = BTreeMap::new();
     for a in &adoptions {
         let command = Command::Adopt {
