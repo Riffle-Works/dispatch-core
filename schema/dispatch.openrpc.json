@@ -6020,6 +6020,384 @@
       "x-phone": true
     },
     {
+      "name": "favorite.add",
+      "summary": "Favourite a task, project, view or doc, or make a folder.",
+      "description": "Favourite a task, project, view or doc, or make a folder.\n\nFavourites are yours and follow you to your other machines. Adding one you have returns it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`task`, `project`, `view`, `doc` or `folder`."
+          }
+        },
+        {
+          "name": "target",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The task, project, view or doc id; none for a folder."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project a task, doc or team view is in. The CLI fills in the\nworking directory."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A folder's name, or a label."
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it in this folder (a favourite id)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
+    },
+    {
+      "name": "favorite.list",
+      "summary": "Your favourites, folder by folder, in order.",
+      "description": "Your favourites, folder by folder, in order.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "favorites": {
+              "type": "array",
+              "items": {
+                "description": "One favourite.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`task`, `project`, `view`, `doc` or `folder`.",
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "The task, project, view or doc it points at; none for a folder.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "description": "The project a task, doc or team view is in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A folder's name, or a label for the favourite.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folder": {
+                    "description": "The folder it is in; none at the top level.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "order": {
+                    "description": "Its place among its folder's favourites, smallest first.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "order"
+                ]
+              },
+              "description": "The top level in order, each folder followed by its own."
+            }
+          },
+          "required": [
+            "favorites"
+          ],
+          "title": "FavoriteList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "favorite.move",
+      "summary": "Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.",
+      "description": "Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it just before this favourite."
+          }
+        },
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it just after this favourite."
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Move it into this folder; empty for the top level."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rename it (a folder's name, or a label)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
+    },
+    {
+      "name": "favorite.remove",
+      "summary": "Remove a favourite. A folder's favourites move to the top.",
+      "description": "Remove a favourite. A folder's favourites move to the top.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
+    },
+    {
       "name": "file.read",
       "summary": "Read a text file on this machine.",
       "description": "Read a text file on this machine.",

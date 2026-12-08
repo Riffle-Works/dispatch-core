@@ -35,6 +35,10 @@ Commands:
   dispatch-core doc shareLinear         Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
   dispatch-core doc status              Accept, reopen, archive or restore a doc. Only a person can.
   dispatch-core events subscribe        Follow every change: a snapshot now, then each event in order.
+  dispatch-core favorite add            Favourite a task, project, view or doc, or make a folder.
+  dispatch-core favorite list           Your favourites, folder by folder, in order.
+  dispatch-core favorite move           Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.
+  dispatch-core favorite remove         Remove a favourite. A folder's favourites move to the top.
   dispatch-core file read               Read a text file on this machine.
   dispatch-core file write              Write a text file on this machine.
   dispatch-core gate answer             Decide a gate: answer it with one of its choices.
@@ -732,6 +736,65 @@ Inputs:
   --snapshot       optional. `false` to skip the snapshot: every part comes back empty and only `seq` is real. For a client that reads what it shows with its own calls and wants only to hear what changed (a phone on a slow link).
 
 Calls `events.subscribe`. Add --json for the raw result.
+```
+
+## `dispatch-core favorite add`
+
+```text
+Usage: dispatch-core favorite add <kind> [<target>] [--project <string>] [--name <string>] [--folder <string>]
+
+Favourite a task, project, view or doc, or make a folder.
+
+Favourites are yours and follow you to your other machines. Adding one you have returns it.
+
+Inputs:
+  <kind>           required. `task`, `project`, `view`, `doc` or `folder`.
+  <target>         optional. The task, project, view or doc id; none for a folder.
+  --project        optional. The project a task, doc or team view is in. The CLI fills in the working directory.
+  --name           optional. A folder's name, or a label.
+  --folder         optional. Put it in this folder (a favourite id).
+
+Calls `favorite.add`. Add --json for the raw result.
+```
+
+## `dispatch-core favorite list`
+
+```text
+Usage: dispatch-core favorite list
+
+Your favourites, folder by folder, in order.
+
+Calls `favorite.list`. Add --json for the raw result.
+```
+
+## `dispatch-core favorite move`
+
+```text
+Usage: dispatch-core favorite move <id> [--before <string>] [--after <string>] [--folder <string>] [--name <string>]
+
+Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.
+
+Inputs:
+  <id>             required. 
+  --before         optional. Put it just before this favourite.
+  --after          optional. Put it just after this favourite.
+  --folder         optional. Move it into this folder; empty for the top level.
+  --name           optional. Rename it (a folder's name, or a label).
+
+Calls `favorite.move`. Add --json for the raw result.
+```
+
+## `dispatch-core favorite remove`
+
+```text
+Usage: dispatch-core favorite remove <id>
+
+Remove a favourite. A folder's favourites move to the top.
+
+Inputs:
+  <id>             required. 
+
+Calls `favorite.remove`. Add --json for the raw result.
 ```
 
 ## `dispatch-core file read`
