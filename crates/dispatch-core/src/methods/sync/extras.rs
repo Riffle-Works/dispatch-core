@@ -86,6 +86,7 @@ pub fn export_with(
         ctx,
         project,
         model: &model,
+        elsewhere: std::collections::BTreeMap::new(),
     };
     let capacity = export::capacity(&workspace.counts().map_err(|e| failed(&e))?, p.limit);
     let tasks = tasks_of(&mut local)?;
@@ -166,6 +167,7 @@ pub fn import_with(
         ctx,
         project,
         model: &model,
+        elsewhere: super::local::links_elsewhere(board, ctx, project),
     };
     let now = kernel::now_ms();
     let containers = match remote.workspace {
@@ -209,6 +211,7 @@ pub fn coverage_of(
         ctx,
         project,
         model: &model,
+        elsewhere: std::collections::BTreeMap::new(),
     };
     let tasks = tasks_of(&mut local)?;
     Ok(export::coverage(

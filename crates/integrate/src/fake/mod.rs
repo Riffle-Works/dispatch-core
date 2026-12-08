@@ -252,6 +252,8 @@ pub struct FakeBoard {
     pub tasks: BTreeMap<String, LocalTask>,
     pub notes: Vec<(String, String)>,
     pub now: i64,
+    /// Links other projects on the same core hold: external to project id.
+    pub elsewhere: BTreeMap<String, String>,
 }
 
 impl FakeBoard {
@@ -310,6 +312,10 @@ impl FakeBoard {
 }
 
 impl Local for FakeBoard {
+    fn linked_elsewhere(&mut self, external: &str) -> Option<String> {
+        self.elsewhere.get(external).cloned()
+    }
+
     fn tasks(&mut self) -> std::result::Result<Vec<LocalTask>, String> {
         Ok(self.tasks.values().cloned().collect())
     }

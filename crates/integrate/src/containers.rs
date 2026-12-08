@@ -340,6 +340,13 @@ impl<L: Local> Containers<'_, L> {
     }
 
     fn create_local(&mut self, tasks: &[LocalTask], c: &Container, s: &mut ContainerSummary) {
+        if self
+            .local
+            .linked_elsewhere(&c.kind.external(&c.id))
+            .is_some()
+        {
+            return;
+        }
         let mut fields = c.values.clone();
         fields.insert("kind".into(), Value::from(c.kind.task_kind()));
         fields.insert("external".into(), Value::from(c.kind.external(&c.id)));

@@ -64,6 +64,11 @@ pub trait Local {
     fn comment(&mut self, id: &str, comment: &Incoming) -> Result<(), String>;
     /// A line on the task's history (a conflict, say).
     fn note(&mut self, id: &str, text: &str) -> Result<(), String>;
+    /// The other project on this core whose task already links `external`,
+    /// so two projects on one team never both copy an issue.
+    fn linked_elsewhere(&mut self, _external: &str) -> Option<String> {
+        None
+    }
 }
 
 /// What a pass did.
@@ -304,6 +309,15 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             match found {
                 Some(task) => self.reconcile(&task, issue, s, done)?,
                 None if !issue.archived => {
+                    if let Some(project) = self.local.linked_elsewhere(&ext) {
+                        s.unmapped.push(Unmapped {
+                            task: issue.key.clone(),
+                            field: "project".into(),
+                            value: format!("already linked in {project}"),
+                            direction: "pull".into(),
+                        });
+                        continue;
+                    }
                     self.create_local(issue, s, done)?;
                     tasks = self.tasks(s)?;
                 }

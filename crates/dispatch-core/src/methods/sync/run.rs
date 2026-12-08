@@ -131,6 +131,7 @@ pub fn pass_with(
         ctx,
         project,
         model: &model,
+        elsewhere: super::local::links_elsewhere(board, ctx, project),
     };
     let now = kernel::now_ms();
     let containers = match remote.workspace {
@@ -232,6 +233,7 @@ pub fn pass(
                     ctx,
                     project,
                     model: &model,
+                    elsewhere: std::collections::BTreeMap::new(),
                 };
                 review_pulls(&client, &mut local, &model, kernel::now_ms(), &mut summary);
             }

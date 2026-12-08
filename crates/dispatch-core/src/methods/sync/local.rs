@@ -1,6 +1,8 @@
 //! A project's board as the sync's [`Local`]: reads the line's tasks and
 //! writes through home's rules as the sync's own actor, never as a person.
 
+use std::collections::BTreeMap;
+
 use home::model::{self, StatusModel};
 use home::{Ack, Command};
 use integrate::engine::{Incoming, Local, LocalComment, LocalTask};
@@ -19,6 +21,8 @@ pub struct BoardLocal<'a> {
     pub ctx: &'a Ctx<'a>,
     pub project: &'a Project,
     pub model: &'a StatusModel,
+    /// Links other projects on this core hold: external to project id.
+    pub elsewhere: BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for BoardLocal<'_> {
@@ -58,6 +62,10 @@ fn comment(task: &str, record: &home::Record) -> LocalComment {
 }
 
 impl Local for BoardLocal<'_> {
+    fn linked_elsewhere(&mut self, external: &str) -> Option<String> {
+        self.elsewhere.get(external).cloned()
+    }
+
     fn tasks(&mut self) -> Result<Vec<LocalTask>, String> {
         self.board
             .read_replica(self.project, |log| {
@@ -146,4 +154,28 @@ impl Local for BoardLocal<'_> {
         })
         .map(|_| ())
     }
+}
+
+/// Every `external` link the other projects on this core hold, so a second
+/// project connected to the same team never copies their issues again.
+pub fn links_elsewhere(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+) -> BTreeMap<String, String> {
+    let Ok(projects) = ctx.kernel.read(crate::methods::project::all) else {
+        return BTreeMap::new();
+    };
+    let mut links = BTreeMap::new();
+    for other in projects.iter().filter(|p| p.id != project.id) {
+        let _ = board.read_replica(other, |log| {
+            for t in log.state().tasks.values().filter(|t| !t.removed) {
+                if let Some(ext) = t.fields.get("external").and_then(|f| f.value.as_str()) {
+                    links.insert(ext.to_owned(), other.id.clone());
+                }
+            }
+            Ok(())
+        });
+    }
+    links
 }

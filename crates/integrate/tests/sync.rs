@@ -141,6 +141,26 @@ fn the_first_pass_links_without_copying_anything() {
 }
 
 #[test]
+fn an_issue_another_project_here_links_is_not_copied_again() {
+    let mut w = World::linked(Provider::Linear);
+    w.tracker_later();
+    let values: Values = serde_json::from_value(json!({"title": "Theirs"})).unwrap();
+    let id = w.tracker.open(values);
+    w.board
+        .elsewhere
+        .insert(format!("linear:{id}"), "p-other".into());
+    let s = w.pass(false);
+    assert_eq!(s.created_local, 0, "{s:?}");
+    assert!(w.board.tasks.is_empty());
+    assert!(
+        s.unmapped
+            .iter()
+            .any(|u| u.field == "project" && u.value.contains("p-other")),
+        "{s:?}"
+    );
+}
+
+#[test]
 fn an_issue_opened_on_the_service_becomes_a_task_once() {
     let mut w = World::linked(Provider::Linear);
     w.tracker_later();

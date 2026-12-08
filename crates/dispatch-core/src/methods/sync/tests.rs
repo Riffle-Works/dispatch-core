@@ -205,6 +205,7 @@ fn a_review_task_retires_only_when_its_pull_request_is_confirmed_closed() {
         ctx: &ctx,
         project: &project,
         model: &model,
+        elsewhere: std::collections::BTreeMap::new(),
     };
     let open = r#"[{"number":4,"title":"Fix","state":"open","user":{"login":"octocat"}}]"#;
     let mut s = integrate::engine::Summary::default();
