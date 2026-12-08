@@ -167,3 +167,26 @@ fn a_thread_is_added_replied_edited_resolved_and_listed() {
         .unwrap_err();
     assert_eq!(gone.kind, ErrorKind::InvalidParams);
 }
+
+// F3: people react to comments and tasks.
+#[test]
+fn a_reaction_toggles_on_and_off() {
+    let core = Core::new();
+    let task = core.task("t", "");
+    let target = format!("task:{task}");
+    let on = core.call(
+        "reaction.toggle",
+        json!({ "project": "demo", "target": target, "emoji": "👍" }),
+    );
+    assert_eq!(on["reactions"]["👍"].as_array().unwrap().len(), 1);
+    let listed = core.call(
+        "reaction.list",
+        json!({ "project": "demo", "target": target }),
+    );
+    assert_eq!(listed["reactions"], on["reactions"]);
+    let off = core.call(
+        "reaction.toggle",
+        json!({ "project": "demo", "target": target, "emoji": "👍" }),
+    );
+    assert_eq!(off["reactions"], json!({}));
+}

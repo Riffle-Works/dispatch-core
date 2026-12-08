@@ -163,3 +163,63 @@ fn a_comment_is_checked() {
         Some(Why::Conflict)
     );
 }
+
+fn toggle(line: &mut Line, actor: &str, target: &str, emoji: &str) -> Option<Why> {
+    let ack = line.send(
+        actor,
+        &Command::Collection {
+            kind: comments::REACTION.into(),
+            id: target.into(),
+            op: json!({ "op": "toggle", "emoji": emoji }),
+        },
+    );
+    match ack {
+        Ack::Applied { .. } => None,
+        Ack::Refused(Refusal::Collection { cause, .. }) => Some(cause),
+        other => panic!("{other:?}"),
+    }
+}
+
+// F3, test first: toggling twice removes the reaction.
+#[test]
+fn toggling_a_reaction_twice_removes_it() {
+    let mut line = Line::new();
+    line.add("human:a", "cm-1", "root", None);
+    assert_eq!(toggle(&mut line, "human:a", "comment:cm-1", "👍"), None);
+    assert_eq!(toggle(&mut line, "human:b", "comment:cm-1", "👍"), None);
+    assert_eq!(toggle(&mut line, "human:b", "task:t-000001", "🎉"), None);
+    let on = comments::reactions(line.log.state(), "comment:cm-1");
+    assert_eq!(on["👍"], vec!["human:a".to_owned(), "human:b".to_owned()]);
+    assert_eq!(toggle(&mut line, "human:a", "comment:cm-1", "👍"), None);
+    assert_eq!(toggle(&mut line, "human:b", "comment:cm-1", "👍"), None);
+    assert!(comments::reactions(line.log.state(), "comment:cm-1").is_empty());
+    assert_eq!(
+        comments::reactions(line.log.state(), "task:t-000001")["🎉"],
+        vec!["human:b".to_owned()]
+    );
+}
+
+#[test]
+fn a_reaction_needs_a_target_and_an_emoji() {
+    let mut line = Line::new();
+    assert_eq!(
+        toggle(&mut line, "human:a", "comment:cm-9", "👍"),
+        Some(Why::NotFound)
+    );
+    assert_eq!(
+        toggle(&mut line, "human:a", "task:t-nope", "👍"),
+        Some(Why::NotFound)
+    );
+    assert_eq!(
+        toggle(&mut line, "human:a", "doc:x", "👍"),
+        Some(Why::Invalid)
+    );
+    assert_eq!(
+        toggle(&mut line, "human:a", "task:t-000001", "two words"),
+        Some(Why::Invalid)
+    );
+    assert_eq!(
+        toggle(&mut line, "human:a", "task:t-000001", ""),
+        Some(Why::Invalid)
+    );
+}

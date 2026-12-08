@@ -1,4 +1,5 @@
-//! Comment threads (F1), as the `comment` collection's pure rules.
+//! Comment threads (F1) and reactions (F3), as the `comment` and
+//! `reaction` collections' pure rules.
 //!
 //! A comment is on one task, by its author (the command's actor), and is
 //! either a thread's root or a reply to one: a reply to a reply joins its
@@ -22,11 +23,18 @@ use crate::rules::Board;
 /// The kind holding comments.
 pub const COMMENT: &str = "comment";
 
-pub const KINDS: &[Kind] = &[Kind {
-    name: COMMENT,
-    lane: "F",
-    decide,
-}];
+pub const KINDS: &[Kind] = &[
+    Kind {
+        name: COMMENT,
+        lane: "F",
+        decide,
+    },
+    Kind {
+        name: REACTION,
+        lane: "F",
+        decide: decide_reaction,
+    },
+];
 
 /// The longest body a comment holds, in bytes.
 pub const MAX_BODY: usize = 64 * 1024;
@@ -225,4 +233,79 @@ fn decide(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Ref
         return Ok(Change::Unchanged);
     }
     Ok(Change::Put(value))
+}
+
+/// The kind holding reactions (F3): one item per thing reacted to, named
+/// `task:<id>`, `comment:<id>` or `update:<id>`.
+pub const REACTION: &str = "reaction";
+
+/// Who reacted with what: each emoji to its actors, sorted.
+pub type Reactions = std::collections::BTreeMap<String, Vec<String>>;
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
+enum ReactionOp {
+    /// Add the actor's reaction, or take it away if they had it.
+    Toggle { emoji: String },
+}
+
+/// The reactions on `target` (`task:<id>`, `comment:<id>`, `update:<id>`).
+pub fn reactions(board: &Board, target: &str) -> Reactions {
+    board
+        .collections
+        .get(REACTION)
+        .and_then(|items| items.get(target))
+        .filter(|item| !item.removed)
+        .and_then(|item| serde_json::from_value(item.value["reactions"].clone()).ok())
+        .unwrap_or_default()
+}
+
+fn target_exists(board: &Board, target: &str) -> Result<(), Refuse> {
+    let missing = || Refuse::not_found(format!("nothing to react to at `{target}`"));
+    match target.split_once(':') {
+        Some(("task", id)) => board.live(id).map(|_| ()).ok_or_else(missing),
+        Some(("comment", id)) => get(board, id)
+            .filter(|c| !c.deleted)
+            .map(|_| ())
+            .ok_or_else(missing),
+        Some(("update", id)) => board
+            .collections
+            .get("update")
+            .and_then(|items| items.get(id))
+            .filter(|item| !item.removed)
+            .map(|_| ())
+            .ok_or_else(missing),
+        _ => Err(Refuse::invalid(
+            "a reaction is on `task:<id>`, `comment:<id>` or `update:<id>`",
+        )),
+    }
+}
+
+fn decide_reaction(at: &At<'_>, current: Option<&Item>, op: &Value) -> Result<Change, Refuse> {
+    let ReactionOp::Toggle { emoji } = serde_json::from_value(op.clone())
+        .map_err(|e| Refuse::invalid(format!("not a reaction op: {e}")))?;
+    if emoji.is_empty()
+        || emoji.len() > 32
+        || emoji.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(Refuse::invalid(
+            "an emoji is one short token: no spaces, at most 32 bytes",
+        ));
+    }
+    target_exists(at.board, at.id)?;
+    let mut held: Reactions = current
+        .and_then(|item| serde_json::from_value(item.value["reactions"].clone()).ok())
+        .unwrap_or_default();
+    let actor = at.stamp.actor.clone();
+    let who = held.entry(emoji.clone()).or_default();
+    if let Some(i) = who.iter().position(|a| *a == actor) {
+        who.remove(i);
+    } else {
+        who.push(actor);
+        who.sort();
+    }
+    if who.is_empty() {
+        held.remove(&emoji);
+    }
+    Ok(Change::Put(serde_json::json!({ "reactions": held })))
 }

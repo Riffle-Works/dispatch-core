@@ -6,6 +6,7 @@
 //! `methods::collection::write`.
 
 mod mention;
+mod reaction;
 #[cfg(test)]
 mod tests;
 mod thread;
@@ -18,4 +19,5 @@ use crate::methods::task::board::Board;
 pub fn register(table: &mut MethodTable, board: &Board) {
     mention::register(table, board);
     thread::register(table, board);
+    reaction::register(table, board);
 }

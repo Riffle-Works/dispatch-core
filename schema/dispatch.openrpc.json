@@ -27309,6 +27309,113 @@
       }
     },
     {
+      "name": "reaction.list",
+      "summary": "The reactions on a task, comment or update, and who made each.",
+      "description": "The reactions on a task, comment or update, and who made each.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string"
+            },
+            "reactions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Each emoji to who reacted with it."
+            }
+          },
+          "required": [
+            "target",
+            "reactions"
+          ],
+          "title": "On"
+        }
+      }
+    },
+    {
+      "name": "reaction.toggle",
+      "summary": "React to a task, comment or update with an emoji; the same again takes it back.",
+      "description": "React to a task, comment or update with an emoji; the same again takes it back.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`task:<id>`, `comment:<id>` or `update:<id>`."
+          }
+        },
+        {
+          "name": "emoji",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One emoji, or a short code such as `:+1:`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string"
+            },
+            "reactions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Each emoji to who reacted with it."
+            }
+          },
+          "required": [
+            "target",
+            "reactions"
+          ],
+          "title": "On"
+        }
+      }
+    },
+    {
       "name": "run.decide",
       "summary": "Decide a tool call the run's agent wants to make.",
       "description": "Decide a tool call the run's agent wants to make.\n\nAllows, denies, has no opinion, or asks a person through a gate and answers `wait`; call again with the gate once it is answered.",

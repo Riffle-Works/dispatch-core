@@ -171,6 +171,8 @@ Commands:
   dispatch-core project remove          Unregister a project. Its folder is left untouched.
   dispatch-core project setPrivate      Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
   dispatch-core project share           Share a project into a team: its board moves, sealed, to the team's home.
+  dispatch-core reaction list           The reactions on a task, comment or update, and who made each.
+  dispatch-core reaction toggle         React to a task, comment or update with an emoji; the same again takes it back.
   dispatch-core run decide              Decide a tool call the run's agent wants to make.
   dispatch-core run diff                A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run finish              Say the run's current agent phase is over.
@@ -2853,6 +2855,35 @@ Inputs:
   --team           required. 
 
 Calls `project.share`. Add --json for the raw result.
+```
+
+## `dispatch-core reaction list`
+
+```text
+Usage: dispatch-core reaction list <target> [--project <string>]
+
+The reactions on a task, comment or update, and who made each.
+
+Inputs:
+  --project        optional. 
+  <target>         required. 
+
+Calls `reaction.list`. Add --json for the raw result.
+```
+
+## `dispatch-core reaction toggle`
+
+```text
+Usage: dispatch-core reaction toggle <target> <emoji> [--project <string>]
+
+React to a task, comment or update with an emoji; the same again takes it back.
+
+Inputs:
+  --project        optional. 
+  <target>         required. `task:<id>`, `comment:<id>` or `update:<id>`.
+  <emoji>          required. One emoji, or a short code such as `:+1:`.
+
+Calls `reaction.toggle`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run decide`
