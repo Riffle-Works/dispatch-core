@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::board::{Board, applied, cid_or_new, put, random_hex, refused};
 use super::links;
+use super::relations;
 use super::types::{CreateParams, Created, ListParams, SetParams, SetResult, TaskView};
 use crate::homes::status_model;
 use crate::methods::import::{ImportParams, Imported};
@@ -28,6 +29,7 @@ pub fn create(board: &Board, ctx: &Ctx<'_>, p: CreateParams) -> Result<Created, 
     put(&mut fields, "writes", p.writes);
     put(&mut fields, "assignee", p.assignee);
     resolve_status(&mut fields, &model);
+    relations::close_duplicate(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
     board.resolve_links(ctx, &project, &mut fields)?;
     check_links(board, ctx, &project, &fields, None)?;
@@ -76,6 +78,7 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
         ));
     }
     resolve_status(&mut fields, &model);
+    relations::close_duplicate(&mut fields, &model);
     model::validate(&fields, &model).map_err(|e| RpcError::invalid_params(e.to_string()))?;
     board.resolve_links(ctx, &project, &mut fields)?;
     check_links(board, ctx, &project, &fields, Some(&id))?;
@@ -85,6 +88,9 @@ pub fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<SetResult, RpcE
         base: p.base.unwrap_or_default(),
     };
     let (_, stale) = applied(board.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
+    if command_sets_status(&command) {
+        relations::after_set(board, ctx, &project, &model, &id)?;
+    }
     Ok(SetResult {
         task: board.task(ctx, &project, &id)?,
         stale,
@@ -105,6 +111,10 @@ fn number_older_tasks(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result
     Ok(())
 }
 
+fn command_sets_status(command: &Command) -> bool {
+    matches!(command, Command::Set { fields, .. } if fields.contains_key("status"))
+}
+
 /// A status given as a common word (`in progress`) becomes the project's own.
 fn resolve_status(fields: &mut model::Fields, model: &model::StatusModel) {
     if let Some(Value::String(status)) = fields.get_mut("status") {
@@ -120,7 +130,7 @@ fn check_links(
     fields: &model::Fields,
     own: Option<&str>,
 ) -> Result<(), RpcError> {
-    if !fields.contains_key("parent") && !fields.contains_key("blockedBy") {
+    if !links::LINKS.iter().any(|f| fields.contains_key(*f)) {
         return Ok(());
     }
     ctx.kernel.read(|conn| {

@@ -2948,6 +2948,36 @@
             "pending": {
               "type": "boolean",
               "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
             }
           },
           "required": [
@@ -4809,6 +4839,36 @@
                   "pending": {
                     "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
                   }
                 },
                 "required": [
@@ -36747,6 +36807,36 @@
                 "pending": {
                   "type": "boolean",
                   "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
                 }
               },
               "required": [
@@ -36866,6 +36956,36 @@
             "pending": {
               "type": "boolean",
               "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
             }
           },
           "required": [
@@ -37040,6 +37160,36 @@
                   "pending": {
                     "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
                   }
                 },
                 "required": [
@@ -37486,6 +37636,36 @@
                 "pending": {
                   "type": "boolean",
                   "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks this one blocks: those naming it in `blockedBy`."
+                },
+                "subIssues": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "done"
+                  ],
+                  "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
                 }
               },
               "required": [

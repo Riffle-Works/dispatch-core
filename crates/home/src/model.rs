@@ -227,6 +227,25 @@ impl StatusModel {
         matches!(self.kind_of(status), "completed" | "canceled")
     }
 
+    /// The status a task closes to as done: the landed role when it is a
+    /// completed status, else the first completed one.
+    pub fn completed(&self) -> &str {
+        self.of_kind(&self.roles.landed, "completed")
+    }
+
+    /// The status a task closes to as not done (a duplicate): the dropped
+    /// role when it is a canceled status, else the first canceled one.
+    pub fn canceled(&self) -> &str {
+        self.of_kind(&self.roles.dropped, "canceled")
+    }
+
+    fn of_kind<'a>(&'a self, role: &'a str, kind: &str) -> &'a str {
+        if self.kind_of(role) == kind {
+            return role;
+        }
+        self.first_of(kind).unwrap_or(role)
+    }
+
     pub fn is_unstarted(&self, status: &str) -> bool {
         self.kind_of(status) == "unstarted"
     }

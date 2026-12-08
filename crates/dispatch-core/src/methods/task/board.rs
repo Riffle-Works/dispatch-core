@@ -411,19 +411,16 @@ impl Board {
     pub fn task(&self, ctx: &Ctx<'_>, project: &Project, id: &str) -> Result<TaskView, RpcError> {
         let id = &self.resolve(ctx, project, id)?;
         let key = super::keys::project_key(project)?;
+        let model = crate::homes::status_model(std::path::Path::new(&project.path))?;
         ctx.kernel.read(|conn| {
             self.read(conn, project, |board, pending| {
                 let task = board
                     .live(id)
                     .ok_or_else(|| refused(Refusal::UnknownTask { id: id.to_owned() }))?;
-                Ok(view(
-                    &project.id,
-                    &key,
-                    id,
-                    task,
-                    true,
-                    pending.contains(id),
-                ))
+                Ok(
+                    view(&project.id, &key, id, task, true, pending.contains(id))
+                        .related(board, &model),
+                )
             })
         })
     }

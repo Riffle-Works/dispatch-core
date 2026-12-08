@@ -168,6 +168,19 @@ mod tests {
     }
 
     #[test]
+    fn a_set_never_moves_a_number() {
+        let mut board = Board::default();
+        run(&mut board, 1, "a", &create("t-1", json!({ "title": "T" })));
+        let set = Command::Set {
+            id: "t-1".into(),
+            fields: serde_json::from_value(json!({ "number": 9 })).unwrap(),
+            base: Default::default(),
+        };
+        run(&mut board, 2, "a", &set);
+        assert_eq!(number(&board, "t-1"), Some(1));
+    }
+
+    #[test]
     fn containers_get_no_number() {
         let mut board = Board::default();
         run(

@@ -30,6 +30,23 @@ pub struct TaskView {
     /// True when what is shown includes a change made here that the
     /// project's home (on another machine) has not sequenced yet.
     pub pending: bool,
+    /// The tasks this one blocks: those naming it in `blockedBy`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<String>,
+    /// Its sub-issues (tasks whose `parent` it is): how many, how many done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub_issues: Option<home::rules::relations::Progress>,
+}
+
+impl TaskView {
+    /// The same view with what is read from the rest of the board: the
+    /// tasks it blocks and its sub-issue progress.
+    #[must_use]
+    pub fn related(mut self, board: &home::Board, model: &home::model::StatusModel) -> TaskView {
+        self.blocks = home::rules::relations::blocks(board, &self.id);
+        self.sub_issues = home::rules::relations::progress(board, model, &self.id);
+        self
+    }
 }
 
 /// `key` is the project's key (`DIS`).
@@ -61,6 +78,8 @@ pub fn view(
             Vec::new()
         },
         pending,
+        blocks: Vec::new(),
+        sub_issues: None,
     }
 }
 

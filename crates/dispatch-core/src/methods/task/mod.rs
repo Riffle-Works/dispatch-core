@@ -11,6 +11,7 @@ mod caller;
 mod handlers;
 pub(crate) mod keys;
 mod links;
+mod relations;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -101,6 +102,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                             .filter(|(_, t)| !t.removed)
                             .map(|(id, t)| {
                                 view(&project.id, &key, id, t, false, pending.contains(id))
+                                    .related(state, &model)
                             })
                             .filter(|t| matches(t, &p, &model))
                             .collect())
@@ -378,13 +380,17 @@ fn register_events(table: &mut MethodTable, board: &Board) {
             // A broken config must not hide the board: such a project's
             // tasks show without keys.
             let key = keys::project_key(&project).unwrap_or_default();
+            let model = status_model(std::path::Path::new(&project.path)).unwrap_or_default();
             b.read(conn, &project, |state, pending| {
                 tasks.extend(
                     state
                         .tasks
                         .iter()
                         .filter(|(_, t)| !t.removed)
-                        .map(|(id, t)| view(&project.id, &key, id, t, true, pending.contains(id))),
+                        .map(|(id, t)| {
+                            view(&project.id, &key, id, t, true, pending.contains(id))
+                                .related(state, &model)
+                        }),
                 );
                 Ok(())
             })?;

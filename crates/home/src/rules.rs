@@ -16,6 +16,7 @@ use crate::model::Fields;
 use crate::paths::overlapping;
 
 pub mod numbers;
+pub mod relations;
 
 /// A field as the board holds it: its value and the seq that last set it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -645,8 +646,9 @@ impl Step<'_> {
             id: id.clone(),
             rev: self.stamp.seq,
             actor: self.stamp.actor.clone(),
-            fields,
+            fields: fields.clone(),
         });
+        self.follow(&id, &fields, &[]);
         Ack::Applied {
             seq: self.stamp.seq,
             renamed: (id != asked).then_some(id),
@@ -663,7 +665,8 @@ impl Step<'_> {
         };
         let mut fresh = Fields::new();
         let mut stale = BTreeMap::new();
-        for (name, value) in fields {
+        // A task's number is stamped once, at create; a set never moves it.
+        for (name, value) in fields.iter().filter(|(n, _)| *n != "number") {
             let held = task.fields.get(name);
             if let (Some(held), Some(seen)) = (held, base.get(name))
                 && held.rev > *seen
@@ -681,20 +684,9 @@ impl Step<'_> {
             }
             return Ack::Refused(Refusal::Stale { stale });
         }
-        fresh.insert("updated".into(), Value::from(iso(self.stamp.at_ms)));
-        let updates: Vec<(String, FieldState)> = fresh
-            .iter()
-            .map(|(k, v)| (k.clone(), self.field(v)))
-            .collect();
-        if let Some(task) = self.board.tasks.get_mut(id) {
-            task.fields.extend(updates);
-        }
-        self.events.push(HomeEvent::Changed {
-            id: id.to_owned(),
-            rev: self.stamp.seq,
-            actor: self.stamp.actor.clone(),
-            fields: fresh,
-        });
+        let related_before = relations::related_of(self.board, id);
+        self.touch(id, fresh.clone());
+        self.follow(id, &fresh, &related_before);
         Ack::Applied {
             seq: self.stamp.seq,
             renamed: None,

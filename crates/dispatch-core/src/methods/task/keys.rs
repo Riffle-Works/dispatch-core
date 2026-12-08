@@ -22,9 +22,6 @@ pub fn project_key(project: &Project) -> Result<String, RpcError> {
     })
 }
 
-/// Fields whose values name tasks, and so may be given as keys.
-const LINK_FIELDS: &[&str] = &["parent", "blockedBy", "relatedTo", "duplicateOf"];
-
 impl Board {
     /// The task id `text` names in `project`: an id as is, or a key such as
     /// `DIS-123`. Text that names neither is returned unchanged, so the
@@ -54,7 +51,7 @@ impl Board {
         project: &Project,
         fields: &mut Fields,
     ) -> Result<(), RpcError> {
-        for name in LINK_FIELDS {
+        for name in super::links::LINKS {
             match fields.get_mut(*name) {
                 Some(Value::String(id)) => *id = self.resolve(ctx, project, id)?,
                 Some(Value::Array(ids)) => {
