@@ -8365,7 +8365,7 @@
                     }
                   },
                   "truncated": {
-                    "description": "Sub-initiatives below the deepest level, not shown.",
+                    "description": "Sub-initiatives not shown: below the deepest level, or past the\nmost one tree shows.",
                     "type": "boolean"
                   }
                 },
@@ -8499,7 +8499,7 @@
                 },
                 "truncated": {
                   "type": "boolean",
-                  "description": "Sub-initiatives below the deepest level, not shown."
+                  "description": "Sub-initiatives not shown: below the deepest level, or past the\nmost one tree shows."
                 }
               },
               "required": [

@@ -6,7 +6,7 @@
 //! `initiatives` list names it; a project is under an initiative the same
 //! way. A task counts once however many paths lead to it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -30,18 +30,10 @@ pub struct Node {
     /// Every task under it, at any depth, each counted once.
     pub progress: Progress,
     pub children: Vec<Node>,
-    /// Sub-initiatives below the deepest level, not shown.
+    /// Sub-initiatives not shown: below the deepest level, or past the
+    /// most one tree shows.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
-}
-
-fn under(item: &Item, id: &str) -> bool {
-    item.parent.as_deref() == Some(id) || item.initiatives.iter().any(|i| i == id)
-}
-
-/// The items of `kind` directly under `id`, in id order.
-fn directly_under<'p>(plan: &'p Plan, id: &str, kind: &'p str) -> Vec<&'p Item> {
-    plan.of_kind(kind).filter(|i| under(i, id)).collect()
 }
 
 /// The initiatives a top-level view starts from: those under no other.
@@ -56,59 +48,136 @@ pub fn roots(plan: &Plan) -> Vec<&Item> {
         .collect()
 }
 
-/// `id` and everything under it, or `None` when it is no initiative.
-pub fn tree(plan: &Plan, id: &str) -> Option<Node> {
-    let item = plan.get(id).filter(|i| i.kind == "initiative")?;
-    let mut path = vec![id.to_owned()];
-    Some(node(plan, item, 1, &mut path).0)
+/// The most initiatives one tree shows: with several parents, the same
+/// initiative can sit under many others, and a tree that copied each path
+/// would grow as the fifth power of the board.
+pub const MAX_NODES: usize = 256;
+
+/// What is under what, read from the plan once.
+struct Index<'p> {
+    plan: &'p Plan,
+    /// Initiative id to the initiatives directly under it.
+    initiatives: BTreeMap<&'p str, Vec<&'p Item>>,
+    /// Initiative id to the projects directly under it.
+    projects: BTreeMap<&'p str, Vec<&'p Item>>,
+    /// Container id to the tasks whose nearest containers include it.
+    tasks: BTreeMap<&'p str, Vec<&'p str>>,
 }
 
-/// The node, and the ids of every task under it.
-fn node(
-    plan: &Plan,
-    item: &Item,
-    depth: usize,
-    path: &mut Vec<String>,
-) -> (Node, BTreeSet<String>) {
-    let mut tasks: BTreeSet<String> = plan
-        .tasks_in(&item.id)
-        .iter()
-        .map(|t| t.id.clone())
-        .collect();
-    let projects = directly_under(plan, &item.id, "project");
-    for p in &projects {
-        tasks.extend(plan.tasks_in(&p.id).iter().map(|t| t.id.clone()));
-    }
-    let mut children = Vec::new();
-    let mut truncated = false;
-    for child in directly_under(plan, &item.id, "initiative") {
-        // A loop through several parents is cut where it closes.
-        if path.contains(&child.id) {
-            continue;
+fn under<'a, 'p>(map: &'a BTreeMap<&'p str, Vec<&'p Item>>, id: &str) -> &'a [&'p Item] {
+    map.get(id).map_or(&[], Vec::as_slice)
+}
+
+impl<'p> Index<'p> {
+    fn new(plan: &'p Plan) -> Index<'p> {
+        let mut index = Index {
+            plan,
+            initiatives: BTreeMap::new(),
+            projects: BTreeMap::new(),
+            tasks: BTreeMap::new(),
+        };
+        for item in plan.items.values() {
+            let map = match item.kind.as_str() {
+                "initiative" => &mut index.initiatives,
+                "project" => &mut index.projects,
+                "task" => {
+                    for c in [&item.milestone, &item.project, &item.initiative]
+                        .into_iter()
+                        .flatten()
+                    {
+                        index.tasks.entry(c.as_str()).or_default().push(&item.id);
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            let parents: BTreeSet<&str> = item
+                .parent
+                .iter()
+                .chain(&item.initiatives)
+                .map(String::as_str)
+                .collect();
+            for parent in parents {
+                map.entry(parent).or_default().push(item);
+            }
         }
-        if depth == MAX_DEPTH {
-            truncated = true;
-            continue;
-        }
-        path.push(child.id.clone());
-        let (n, under) = node(plan, child, depth + 1, path);
-        path.pop();
-        tasks.extend(under);
-        children.push(n);
+        index
     }
-    let items: Vec<&Item> = tasks.iter().filter_map(|t| plan.get(t)).collect();
-    (
+
+    /// Every task under `id` to the deepest level, each initiative visited
+    /// once.
+    fn rolled(&self, id: &'p str) -> BTreeSet<&'p str> {
+        let mut seen: BTreeSet<&str> = BTreeSet::from([id]);
+        let mut level = vec![id];
+        let mut tasks = BTreeSet::new();
+        for depth in 1..=MAX_DEPTH {
+            let mut next = Vec::new();
+            for i in level {
+                let projects = under(&self.projects, i).iter().map(|p| p.id.as_str());
+                for c in std::iter::once(i).chain(projects) {
+                    tasks.extend(self.tasks.get(c).into_iter().flatten().copied());
+                }
+                if depth < MAX_DEPTH {
+                    for child in under(&self.initiatives, i) {
+                        if seen.insert(&child.id) {
+                            next.push(child.id.as_str());
+                        }
+                    }
+                }
+            }
+            level = next;
+        }
+        tasks
+    }
+
+    fn node(
+        &self,
+        item: &'p Item,
+        depth: usize,
+        path: &mut Vec<&'p str>,
+        budget: &mut usize,
+    ) -> Node {
+        *budget = budget.saturating_sub(1);
+        let tasks = self.rolled(&item.id);
+        let items: Vec<&Item> = tasks.iter().filter_map(|t| self.plan.get(t)).collect();
+        let mut children = Vec::new();
+        let mut truncated = false;
+        for child in under(&self.initiatives, &item.id) {
+            // A loop through several parents is cut where it closes.
+            if path.contains(&child.id.as_str()) {
+                continue;
+            }
+            if depth == MAX_DEPTH || *budget == 0 {
+                truncated = true;
+                continue;
+            }
+            path.push(&child.id);
+            children.push(self.node(child, depth + 1, path, budget));
+            path.pop();
+        }
         Node {
             id: item.id.clone(),
             title: item.title.clone(),
             depth,
-            projects: projects.iter().map(|p| p.id.clone()).collect(),
+            projects: under(&self.projects, &item.id)
+                .iter()
+                .map(|p| p.id.clone())
+                .collect(),
             progress: progress_of(&items),
             children,
             truncated,
-        },
-        tasks,
-    )
+        }
+    }
+}
+
+/// `id` and everything under it, or `None` when it is no initiative. At
+/// most `MAX_NODES` initiatives are shown; progress always counts every
+/// task under each one shown.
+pub fn tree(plan: &Plan, id: &str) -> Option<Node> {
+    let item = plan.get(id).filter(|i| i.kind == "initiative")?;
+    let index = Index::new(plan);
+    let mut budget = MAX_NODES;
+    Some(index.node(item, 1, &mut vec![item.id.as_str()], &mut budget))
 }
 
 #[cfg(test)]
@@ -147,6 +216,32 @@ mod tests {
             vec!["e-i1"]
         );
         assert_eq!(tree(&p, "e-p1"), None);
+    }
+
+    fn count(n: &Node) -> usize {
+        1 + n.children.iter().map(count).sum::<usize>()
+    }
+
+    #[test]
+    fn a_wide_web_of_parents_stays_within_the_node_cap() {
+        // Five levels of twelve, each under every one above: 12^5 paths.
+        let mut items = Vec::new();
+        for level in 0..5 {
+            for i in 0..12 {
+                let parents: Vec<String> = if level == 0 {
+                    vec!["e-top".into()]
+                } else {
+                    (0..12).map(|j| format!("e-{}-{j}", level - 1)).collect()
+                };
+                items.push(json!({ "id": format!("e-{level}-{i}"), "kind": "initiative", "initiatives": parents }));
+            }
+        }
+        items.push(json!({ "id": "e-top", "kind": "initiative" }));
+        items.push(json!({ "id": "t-1", "parent": "e-0-0" }));
+        let p = plan(&items);
+        let t = tree(&p, "e-top").unwrap();
+        assert!(count(&t) <= MAX_NODES);
+        assert_eq!(t.progress.total, 1);
     }
 
     #[test]
