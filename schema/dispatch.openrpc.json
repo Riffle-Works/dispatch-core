@@ -41419,6 +41419,624 @@
       }
     },
     {
+      "name": "template.create",
+      "summary": "Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month.",
+      "description": "Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "fields",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The new task's fields: `title` (`{date}` becomes the day it is made),\n`body`, `labels`, `priority`, `estimate`, any task field."
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "children",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": true,
+            "description": "Sub-tasks, each its fields (with a `title`)."
+          }
+        },
+        {
+          "name": "default",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "The template `template.use` takes when none is named.",
+            "default": false
+          }
+        },
+        {
+          "name": "schedule",
+          "required": false,
+          "schema": {
+            "description": "Make a task on a schedule: `{every: day|week|month, on?, start?}`.\n`on` is a weekday for a week, a day of the month for a month."
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id to use; default a new `tp-…`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fields": true,
+            "children": {
+              "type": "array",
+              "items": true
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "schedule": true,
+            "lastRun": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The last day the schedule made a task for."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "fields",
+            "children",
+            "default"
+          ],
+          "title": "TemplateEntry"
+        }
+      }
+    },
+    {
+      "name": "template.get",
+      "summary": "One template, by id or name; with none, the project's default.",
+      "description": "One template, by id or name; with none, the project's default.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template's id or name; leave out for the default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fields": true,
+            "children": {
+              "type": "array",
+              "items": true
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "schedule": true,
+            "lastRun": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The last day the schedule made a task for."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "fields",
+            "children",
+            "default"
+          ],
+          "title": "TemplateEntry"
+        }
+      }
+    },
+    {
+      "name": "template.list",
+      "summary": "The project's task templates, with each one's schedule if it recurs.",
+      "description": "The project's task templates, with each one's schedule if it recurs.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "templates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": true,
+                  "children": {
+                    "type": "array",
+                    "items": true
+                  },
+                  "default": {
+                    "type": "boolean"
+                  },
+                  "schedule": true,
+                  "lastRun": {
+                    "description": "The last day the schedule made a task for.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "fields",
+                  "children",
+                  "default"
+                ]
+              }
+            }
+          },
+          "required": [
+            "templates"
+          ],
+          "title": "TemplateList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "template.remove",
+      "summary": "Remove a template. Tasks made from it stay.",
+      "description": "Remove a template. Tasks made from it stay.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template's id or name; leave out for the default."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fields": true,
+            "children": {
+              "type": "array",
+              "items": true
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "schedule": true,
+            "lastRun": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The last day the schedule made a task for."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "fields",
+            "children",
+            "default"
+          ],
+          "title": "TemplateEntry"
+        }
+      }
+    },
+    {
+      "name": "template.run",
+      "summary": "Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.",
+      "description": "Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "made": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "template": {
+                    "description": "The template.",
+                    "type": "string"
+                  },
+                  "day": {
+                    "description": "The day it was made for.",
+                    "type": "string"
+                  },
+                  "task": {
+                    "description": "The task made.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template",
+                  "day",
+                  "task"
+                ]
+              }
+            }
+          },
+          "required": [
+            "made"
+          ],
+          "title": "Run"
+        }
+      }
+    },
+    {
+      "name": "template.set",
+      "summary": "Change a template. `schedule: null` stops it recurring.",
+      "description": "Change a template. `schedule: null` stops it recurring.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The template's id or name."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "children",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": true
+          }
+        },
+        {
+          "name": "default",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "schedule",
+          "required": false,
+          "schema": {
+            "description": "A new schedule, or `null` to stop it recurring.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fields": true,
+            "children": {
+              "type": "array",
+              "items": true
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "schedule": true,
+            "lastRun": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The last day the schedule made a task for."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "fields",
+            "children",
+            "default"
+          ],
+          "title": "TemplateEntry"
+        }
+      }
+    },
+    {
+      "name": "template.use",
+      "summary": "Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's.",
+      "description": "Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "template",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template's id or name; leave out for the default."
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new task's title, in place of the template's."
+          }
+        },
+        {
+          "name": "fields",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Fields laid over the template's."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put the new task under this one."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A command id; sending the same one again creates once."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "The task made."
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Its sub-tasks, in the template's order."
+            }
+          },
+          "required": [
+            "task",
+            "children"
+          ],
+          "title": "Used"
+        }
+      }
+    },
+    {
       "name": "terminal.attach",
       "summary": "Attach to a running terminal: see its screen, then everything it prints.",
       "description": "Attach to a running terminal: see its screen, then everything it prints.\n\nAnswers with an `attach` id, then sends notifications on this connection:\n\n- `terminal.output` `{attach, data, repaint}`: `data` is base64 bytes for your terminal. The first one is the current screen. `repaint: true` means you fell more than `backlog` bytes behind: the held output was dropped and this redraws the screen from scratch.\n- `terminal.closed` `{attach, reason, exitCode}`: `reason` is `detached` or `ended`. Nothing follows it.\n\nType with `terminal.input`, and send `terminal.resize` and `terminal.focus` as they change; the last viewer to act sets the terminal's size. With `window`, send `terminal.credit` for the bytes you have written out; output waits for credit. A stalled viewer never holds up the program or other viewers.\n\nNeeds a connection that can stream (the socket, `connect`, a WebSocket).",

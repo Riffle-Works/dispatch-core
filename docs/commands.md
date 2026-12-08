@@ -238,6 +238,13 @@ Commands:
   dispatch-core team remove             Remove a device. A new key is made for the rest; the removed device keeps what it had.
   dispatch-core team roster             A hosted team's signed device list.
   dispatch-core team takeInvite         Hand out a sealed invite, once.
+  dispatch-core template create         Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month.
+  dispatch-core template get            One template, by id or name; with none, the project's default.
+  dispatch-core template list           The project's task templates, with each one's schedule if it recurs.
+  dispatch-core template remove         Remove a template. Tasks made from it stay.
+  dispatch-core template run            Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.
+  dispatch-core template set            Change a template. `schedule: null` stops it recurring.
+  dispatch-core template use            Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's.
   dispatch-core terminal attach         Attach to a running terminal: see its screen, then everything it prints.
   dispatch-core terminal credit         Give an attachment with a `window` more credit.
   dispatch-core terminal detach         Detach from a terminal. Its program keeps running.
@@ -3910,6 +3917,118 @@ Inputs:
   --id             required. 
 
 Calls `team.takeInvite`. Add --json for the raw result.
+```
+
+## `dispatch-core template create`
+
+```text
+Usage: dispatch-core template create <name> [--project <string>] --fields <object> [--description <string>] [--children <array>] [--default] [--schedule <json>] [--id <string>]
+
+Save a task template: the new task's fields, its sub-tasks, whether it is the default, and a schedule to make one every day, week or month.
+
+Inputs:
+  --project        optional. 
+  <name>           required. 
+  --fields         required. The new task's fields: `title` (`{date}` becomes the day it is made), `body`, `labels`, `priority`, `estimate`, any task field.
+  --description    optional. 
+  --children       optional. Sub-tasks, each its fields (with a `title`).
+  --default        optional. The template `template.use` takes when none is named.
+  --schedule       optional. Make a task on a schedule: `{every: day|week|month, on?, start?}`. `on` is a weekday for a week, a day of the month for a month.
+  --id             optional. The id to use; default a new `tp-…`.
+
+Calls `template.create`. Add --json for the raw result.
+```
+
+## `dispatch-core template get`
+
+```text
+Usage: dispatch-core template get [<id>] [--project <string>]
+
+One template, by id or name; with none, the project's default.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. The template's id or name; leave out for the default.
+
+Calls `template.get`. Add --json for the raw result.
+```
+
+## `dispatch-core template list`
+
+```text
+Usage: dispatch-core template list [--project <string>]
+
+The project's task templates, with each one's schedule if it recurs.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `template.list`. Add --json for the raw result.
+```
+
+## `dispatch-core template remove`
+
+```text
+Usage: dispatch-core template remove [<id>] [--project <string>]
+
+Remove a template. Tasks made from it stay.
+
+Inputs:
+  --project        optional. 
+  <id>             optional. The template's id or name; leave out for the default.
+
+Calls `template.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core template run`
+
+```text
+Usage: dispatch-core template run [--project <string>]
+
+Make now the recurring tasks that are due, as the daily timer does. A schedule makes one task per day it falls on, however often this runs.
+
+Inputs:
+  --project        optional. The project: its id, name or folder. The CLI fills in the working directory.
+
+Calls `template.run`. Add --json for the raw result.
+```
+
+## `dispatch-core template set`
+
+```text
+Usage: dispatch-core template set <id> [--project <string>] [--name <string>] [--fields <object>] [--description <string>] [--children <array>] [--default] [--schedule <json>]
+
+Change a template. `schedule: null` stops it recurring.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The template's id or name.
+  --name           optional. 
+  --fields         optional. 
+  --description    optional. 
+  --children       optional. 
+  --default        optional. 
+  --schedule       optional. A new schedule, or `null` to stop it recurring.
+
+Calls `template.set`. Add --json for the raw result.
+```
+
+## `dispatch-core template use`
+
+```text
+Usage: dispatch-core template use [<template>] [--project <string>] [--title <string>] [--fields <object>] [--parent <string>] [--cid <string>]
+
+Create a task, and its sub-tasks, from a template (the default when none is named). `title` and `fields` override the template's.
+
+Inputs:
+  --project        optional. 
+  <template>       optional. The template's id or name; leave out for the default.
+  --title          optional. The new task's title, in place of the template's.
+  --fields         optional. Fields laid over the template's.
+  --parent         optional. Put the new task under this one.
+  --cid            optional. A command id; sending the same one again creates once.
+
+Calls `template.use`. Add --json for the raw result.
 ```
 
 ## `dispatch-core terminal attach`
