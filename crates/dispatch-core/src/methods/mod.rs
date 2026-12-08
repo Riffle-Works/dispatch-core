@@ -22,7 +22,7 @@ pub(crate) mod task;
 // Lane A owns `task/`; J and N live in `integrate`.
 mod attach;
 mod comment;
-mod cycle;
+pub(crate) mod cycle;
 mod favorite;
 mod label;
 mod notification;

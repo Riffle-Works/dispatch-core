@@ -112,7 +112,11 @@ fn a_write_is_announced_listed_and_in_the_snapshot() {
 #[test]
 fn a_removed_item_leaves_the_list_and_the_snapshot() {
     let core = Core::new();
-    core.write("cycle", "c-1", json!({ "op": "put", "value": {} }))
+    core.write(
+        "cycle",
+        "c-1",
+        json!({ "op": "put", "value": { "number": 1, "start": "2026-12-07", "end": "2026-12-20" } }),
+    )
         .unwrap();
     let gone = core
         .write("cycle", "c-1", json!({ "op": "remove" }))

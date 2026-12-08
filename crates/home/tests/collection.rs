@@ -148,7 +148,7 @@ fn a_patch_merges_and_the_same_value_changes_nothing() {
 #[test]
 fn a_removed_item_stays_as_a_tombstone_and_refuses_late_writes() {
     let mut line = Line::new();
-    line.op("cycle", "c-1", json!({ "op": "put", "value": { "n": 1 } }));
+    line.op("cycle", "c-1", json!({ "op": "put", "value": { "number": 1, "start": "2026-12-07", "end": "2026-12-20" } }));
     assert_eq!(
         line.op("cycle", "c-1", json!({ "op": "remove" })),
         applied(2)
@@ -159,7 +159,7 @@ fn a_removed_item_stays_as_a_tombstone_and_refuses_late_writes() {
         line.events.last(),
         Some(HomeEvent::Collection { item, .. }) if item.removed
     ));
-    let late = line.op("cycle", "c-1", json!({ "op": "put", "value": { "n": 2 } }));
+    let late = line.op("cycle", "c-1", json!({ "op": "put", "value": { "number": 1, "start": "2026-12-07", "end": "2026-12-20" } }));
     assert_eq!(why(&late), Why::NotFound);
 }
 
