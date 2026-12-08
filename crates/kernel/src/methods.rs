@@ -46,6 +46,10 @@ pub enum Tier {
     /// pocket. Only the methods the table opens to phones, whatever their
     /// access; inside one it is the operator.
     Phone(i64),
+    /// A personal API token, by its row number: a person's script. The
+    /// operator's methods, as far as the token's scope allows; the table
+    /// asks its token check on every call.
+    Token(i64),
 }
 
 /// The tier a method needs.
@@ -107,11 +111,19 @@ impl Caller {
         }
     }
 
+    /// A personal API token with row number `n`.
+    pub fn token(transport: Transport, n: i64) -> Self {
+        Caller {
+            transport,
+            tier: Tier::Token(n),
+        }
+    }
+
     /// The session's row number, when the caller is one.
     pub fn session_row(self) -> Option<i64> {
         match self.tier {
             Tier::Session(n) => Some(n),
-            Tier::Operator | Tier::Anonymous | Tier::Phone(_) => None,
+            Tier::Operator | Tier::Anonymous | Tier::Phone(_) | Tier::Token(_) => None,
         }
     }
 
@@ -119,7 +131,8 @@ impl Caller {
     /// is decided by the method, not its access: see [`MethodTable::call`].
     pub fn may(self, access: Access) -> bool {
         match self.tier {
-            Tier::Operator => true,
+            // A token is then held to its scope: see [`MethodTable::call`].
+            Tier::Operator | Tier::Token(_) => true,
             Tier::Session(_) => {
                 matches!(access, Access::Public | Access::Session | Access::Overseer)
             }
@@ -336,6 +349,10 @@ where
 /// Whether the session with this row number holds the Overseer's role.
 pub type RoleCheck = Box<dyn Fn(&Ctx<'_>, i64) -> bool + Send + Sync>;
 
+/// Whether the personal API token with this row number may call this
+/// method now: `Ok`, or why not.
+pub type TokenCheck = Box<dyn Fn(&Ctx<'_>, i64, &MethodDef) -> Result<(), RpcError> + Send + Sync>;
+
 /// Every method, event and snapshot part, by name, and the migrations the
 /// modules behind them need. A module adds all of its parts here.
 #[derive(Default)]
@@ -346,6 +363,8 @@ pub struct MethodTable {
     migrations: Vec<crate::store::Migration>,
     /// Which session is the Overseer's; none when no module says.
     overseer: Option<RoleCheck>,
+    /// What a personal API token may call; with none, a token calls nothing.
+    token: Option<TokenCheck>,
 }
 
 impl fmt::Debug for MethodTable {
@@ -463,6 +482,11 @@ impl MethodTable {
         self.overseer = Some(check);
     }
 
+    /// Say what a personal API token may call ([`Tier::Token`]).
+    pub fn set_token_check(&mut self, check: TokenCheck) {
+        self.token = Some(check);
+    }
+
     /// Whether a session caller may call a method that needs `access`
     /// beyond what its tier allows: the Overseer's role.
     fn holds_role(&self, ctx: &Ctx<'_>, access: Access) -> bool {
@@ -521,6 +545,17 @@ impl MethodTable {
                     format!("a session may not call `{method}`; it needs the operator"),
                 ),
             });
+        }
+        if let Tier::Token(n) = ctx.caller.tier {
+            match &self.token {
+                Some(check) => check(ctx, n, def)?,
+                None => {
+                    return Err(RpcError::new(
+                        ErrorKind::Forbidden,
+                        "this core takes no personal API tokens",
+                    ));
+                }
+            }
         }
         if !self.holds_role(ctx, def.access) {
             return Err(RpcError::new(

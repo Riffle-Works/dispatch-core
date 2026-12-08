@@ -19,6 +19,9 @@ pub fn principal(ctx: &Ctx<'_>) -> String {
     match ctx.caller.tier {
         // A phone is its person's, deciding from a pocket.
         Tier::Operator | Tier::Phone(_) => operator_actor(),
+        // A personal API token is a script: never a person deciding, so
+        // what it writes is treated as an agent's.
+        Tier::Token(id) => format!("agent:token-{id}"),
         Tier::Session(row) => format!("session:{row}"),
         Tier::Anonymous => "anonymous".into(),
     }
@@ -35,8 +38,8 @@ pub fn operator_actor() -> String {
 pub fn me_actor(ctx: &Ctx<'_>) -> Result<String, RpcError> {
     match ctx.caller.tier {
         Tier::Operator | Tier::Phone(_) => Ok(operator_actor()),
-        Tier::Session(_) | Tier::Anonymous => Err(RpcError::invalid_params(
-            "`me` is a person, and a session is not one: name the person by handle",
+        Tier::Session(_) | Tier::Anonymous | Tier::Token(_) => Err(RpcError::invalid_params(
+            "`me` is a person, and a session or a token is not one: name the person by handle",
         )),
     }
 }
@@ -283,5 +286,21 @@ mod tests {
         };
         assert_eq!(principal(&ctx), "session:7");
         assert!(!principal(&ctx).starts_with("human:"));
+    }
+
+    #[test]
+    fn a_personal_token_is_never_a_person() {
+        let kernel = crate::methods::api();
+        let ctx = Ctx {
+            caller: Caller {
+                transport: Transport::Socket,
+                tier: Tier::Token(3),
+            },
+            kernel,
+            stream: None,
+        };
+        assert_eq!(principal(&ctx), "agent:token-3");
+        assert!(me_actor(&ctx).is_err());
+        assert!(!is_session(&ctx));
     }
 }
