@@ -49,8 +49,8 @@ fn seeded() -> Core {
         &core.ctx(),
         &demo,
         "person",
-        "u-ana",
-        json!({ "op": "put", "value": { "name": "Ana Login", "email": "ana@example.com" } }),
+        "ana",
+        json!({ "op": "put", "value": { "handle": "ana", "name": "Ana Login", "email": "ana@example.com" } }),
     )
     .unwrap();
     core
