@@ -415,6 +415,500 @@
       }
     },
     {
+      "name": "comment.add",
+      "summary": "Comment on a task, or reply to a comment (the reply joins its root's thread).",
+      "description": "Comment on a task, or reply to a comment (the reply joins its root's thread).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task commented on."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        },
+        {
+          "name": "replyTo",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The comment this replies to; a reply joins its root's thread."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.delete",
+      "summary": "Delete your comment. Its replies stay, under an empty root.",
+      "description": "Delete your comment. Its replies stay, under an empty root.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.edit",
+      "summary": "Change your comment's text. The log keeps what it said before.",
+      "description": "Change your comment's text. The log keeps what it said before.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The comment."
+          }
+        },
+        {
+          "name": "body",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
+      "name": "comment.list",
+      "summary": "A task's comments as threads: roots oldest first, each with its replies.",
+      "description": "A task's comments as threads: roots oldest first, each with its replies.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "threads": {
+              "type": "array",
+              "items": {
+                "description": "A root comment and its replies, oldest first.",
+                "type": "object",
+                "properties": {
+                  "root": {
+                    "description": "A comment and its place on the line.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "task": {
+                        "type": "string"
+                      },
+                      "body": {
+                        "description": "Markdown; empty once deleted.",
+                        "type": "string"
+                      },
+                      "author": {
+                        "description": "Who wrote it: the actor that added it.",
+                        "type": "string"
+                      },
+                      "replyTo": {
+                        "description": "The root of the thread it replies to.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "edited": {
+                        "type": "boolean"
+                      },
+                      "deleted": {
+                        "type": "boolean"
+                      },
+                      "resolved": {
+                        "description": "On a root: the thread is resolved.",
+                        "type": "boolean"
+                      },
+                      "createdMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "task",
+                      "body",
+                      "author",
+                      "createdMs",
+                      "updatedMs"
+                    ]
+                  },
+                  "replies": {
+                    "type": "array",
+                    "items": {
+                      "description": "A comment and its place on the line.",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "task": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "description": "Markdown; empty once deleted.",
+                          "type": "string"
+                        },
+                        "author": {
+                          "description": "Who wrote it: the actor that added it.",
+                          "type": "string"
+                        },
+                        "replyTo": {
+                          "description": "The root of the thread it replies to.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "edited": {
+                          "type": "boolean"
+                        },
+                        "deleted": {
+                          "type": "boolean"
+                        },
+                        "resolved": {
+                          "description": "On a root: the thread is resolved.",
+                          "type": "boolean"
+                        },
+                        "createdMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "updatedMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "task",
+                        "body",
+                        "author",
+                        "createdMs",
+                        "updatedMs"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "root",
+                  "replies"
+                ]
+              },
+              "description": "Root comments oldest first, each with its replies oldest first."
+            }
+          },
+          "required": [
+            "threads"
+          ],
+          "title": "Threads"
+        }
+      }
+    },
+    {
+      "name": "comment.resolve",
+      "summary": "Resolve a thread at its root comment, or reopen it with `resolved: false`.",
+      "description": "Resolve a thread at its root comment, or reopen it with `resolved: false`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The thread's root comment."
+          }
+        },
+        {
+          "name": "resolved",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` reopens it. Defaults to `true`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string",
+              "description": "Markdown; empty once deleted."
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote it: the actor that added it."
+            },
+            "replyTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The root of the thread it replies to."
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "resolved": {
+              "type": "boolean",
+              "description": "On a root: the thread is resolved."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "task",
+            "body",
+            "author"
+          ],
+          "description": "One comment, as the line holds it.",
+          "title": "CommentView"
+        }
+      }
+    },
+    {
       "name": "core.auth",
       "summary": "Act as the operator from now on, on this connection.",
       "description": "Act as the operator from now on, on this connection.\n\nPresent the token in `operator.token` in the core's state directory. A connection starts with no tier at all: it may only prove who it is. The CLI does this for you.",
@@ -7068,6 +7562,384 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "favorite.add",
+      "summary": "Favourite a task, project, view or doc, or make a folder.",
+      "description": "Favourite a task, project, view or doc, or make a folder.\n\nFavourites are yours and follow you to your other machines. Adding one you have returns it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`task`, `project`, `view`, `doc` or `folder`."
+          }
+        },
+        {
+          "name": "target",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The task, project, view or doc id; none for a folder."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project a task, doc or team view is in. The CLI fills in the\nworking directory."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A folder's name, or a label."
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it in this folder (a favourite id)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
+    },
+    {
+      "name": "favorite.list",
+      "summary": "Your favourites, folder by folder, in order.",
+      "description": "Your favourites, folder by folder, in order.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "favorites": {
+              "type": "array",
+              "items": {
+                "description": "One favourite.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`task`, `project`, `view`, `doc` or `folder`.",
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "The task, project, view or doc it points at; none for a folder.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "project": {
+                    "description": "The project a task, doc or team view is in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "A folder's name, or a label for the favourite.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folder": {
+                    "description": "The folder it is in; none at the top level.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "order": {
+                    "description": "Its place among its folder's favourites, smallest first.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "order"
+                ]
+              },
+              "description": "The top level in order, each folder followed by its own."
+            }
+          },
+          "required": [
+            "favorites"
+          ],
+          "title": "FavoriteList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "favorite.move",
+      "summary": "Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.",
+      "description": "Reorder a favourite (before or after another; to the end with neither), move it into or out of a folder, or rename a folder.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it just before this favourite."
+          }
+        },
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Put it just after this favourite."
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Move it into this folder; empty for the top level."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rename it (a folder's name, or a label)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
+    },
+    {
+      "name": "favorite.remove",
+      "summary": "Remove a favourite. A folder's favourites move to the top.",
+      "description": "Remove a favourite. A folder's favourites move to the top.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "description": "`task`, `project`, `view`, `doc` or `folder`."
+            },
+            "target": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task, project, view or doc it points at; none for a folder."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project a task, doc or team view is in."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A folder's name, or a label for the favourite."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it is in; none at the top level."
+            },
+            "order": {
+              "type": "number",
+              "format": "double",
+              "description": "Its place among its folder's favourites, smallest first."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "order"
+          ],
+          "description": "One favourite.",
+          "title": "Favorite"
+        }
+      }
     },
     {
       "name": "file.read",
@@ -15589,6 +16461,214 @@
       }
     },
     {
+      "name": "mention.backlinks",
+      "summary": "Where a task, person or doc is mentioned in a project: task bodies, titles and comments.",
+      "description": "Where a task, person or doc is mentioned in a project: task bodies, titles and comments.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A task id (`t-…`), key (`DIS-123`), person (`@handle`) or doc\n(`doc:<slug>`)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "backlinks": {
+              "type": "array",
+              "items": {
+                "description": "Where a target is mentioned: a task's body or title, or one of its\ncomments (`seq:<n>` for one appended as a task record).",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string"
+                  },
+                  "comment": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "description": "The mentioning task's title.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task",
+                  "title"
+                ]
+              },
+              "description": "Where the target is mentioned: task bodies and titles, and comments."
+            }
+          },
+          "required": [
+            "backlinks"
+          ],
+          "title": "Backlinks"
+        }
+      }
+    },
+    {
+      "name": "mention.parse",
+      "summary": "What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.",
+      "description": "What a Markdown text mentions: people (`@handle`), tasks (`t-…`, `DIS-123`) and docs (`doc:<slug>`). Code mentions nothing.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Markdown. Code spans and fenced blocks mention nothing."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project whose people `@handle`s are checked against."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "mentions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "mention": {
+                    "description": "One thing a text names.",
+                    "oneOf": [
+                      {
+                        "description": "`@handle`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "person"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "A task id: `t-` (or `e-` for a project, milestone or initiative)\nand hex.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "task"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "A task key, `DIS-123`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "key"
+                          },
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "prefix": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "integer",
+                                "format": "uint64",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "prefix",
+                              "number"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      },
+                      {
+                        "description": "`doc:<slug>`.",
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "doc"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "value"
+                        ]
+                      }
+                    ]
+                  },
+                  "known": {
+                    "description": "For a person: whether they are one of the project's people.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "mention"
+                ]
+              }
+            }
+          },
+          "required": [
+            "mentions"
+          ],
+          "title": "Parsed"
+        }
+      }
+    },
+    {
       "name": "message.inbox",
       "summary": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
       "description": "Read an inbox, newest first. With `waitMs` and nothing to return, the call is held until mail comes or the time is up: a program reads its mail in a loop of held calls, with no polling.",
@@ -17741,6 +18821,878 @@
             "children"
           ],
           "title": "Progress"
+        }
+      }
+    },
+    {
+      "name": "notification.archive",
+      "summary": "Archive a notification, or bring it back with `archived: false`.",
+      "description": "Archive a notification, or bring it back with `archived: false`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` brings it back. Defaults to `true`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.delete",
+      "summary": "Delete a notification. Its cause never notifies you again.",
+      "description": "Delete a notification. Its cause never notifies you again.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.deliver",
+      "summary": "Hand your fresh notifications to the desktop and your phone, each once.",
+      "description": "Hand your fresh notifications to the desktop and your phone, each once.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "desktop": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              }
+            },
+            "phone": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              }
+            }
+          },
+          "required": [
+            "desktop",
+            "phone"
+          ],
+          "title": "Delivery"
+        }
+      }
+    },
+    {
+      "name": "notification.list",
+      "summary": "Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.",
+      "description": "Your inbox: assigned, mentioned, commented, status changes, due dates and reminders, newest first.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's."
+          }
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "Why something is in the inbox.",
+              "oneOf": [
+                {
+                  "description": "A task was assigned to you.",
+                  "type": "string",
+                  "const": "assigned"
+                },
+                {
+                  "description": "You were mentioned in a task or a comment.",
+                  "type": "string",
+                  "const": "mentioned"
+                },
+                {
+                  "description": "Someone commented on a task you follow.",
+                  "type": "string",
+                  "const": "commented"
+                },
+                {
+                  "description": "A task you follow changed status.",
+                  "type": "string",
+                  "const": "status"
+                },
+                {
+                  "description": "A task assigned to you is due within a day.",
+                  "type": "string",
+                  "const": "dueSoon"
+                },
+                {
+                  "description": "A task assigned to you is past its due date.",
+                  "type": "string",
+                  "const": "overdue"
+                },
+                {
+                  "description": "A reminder you set came due.",
+                  "type": "string",
+                  "const": "reminder"
+                }
+              ]
+            },
+            "description": "Only these kinds."
+          }
+        },
+        {
+          "name": "unread",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only unread ones."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include archived ones."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "notifications": {
+              "type": "array",
+              "items": {
+                "description": "One notification as your inbox shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Stable: the same cause is always the same id.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "The task's title.",
+                    "type": "string"
+                  },
+                  "actor": {
+                    "description": "Who caused it, when someone did.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "detail": {
+                    "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "read": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "kind",
+                  "task",
+                  "title",
+                  "atMs",
+                  "read",
+                  "archived"
+                ]
+              },
+              "description": "Newest first."
+            },
+            "unread": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many shown are unread."
+            }
+          },
+          "required": [
+            "notifications",
+            "unread"
+          ],
+          "title": "Inbox"
+        }
+      }
+    },
+    {
+      "name": "notification.read",
+      "summary": "Mark a notification read.",
+      "description": "Mark a notification read.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.readAll",
+      "summary": "Mark every notification in your inbox read.",
+      "description": "Mark every notification in your inbox read.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.setSettings",
+      "summary": "Choose where one kind of notification goes.",
+      "description": "Choose where one kind of notification goes.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "assigned",
+                "description": "A task was assigned to you."
+              },
+              {
+                "type": "string",
+                "const": "mentioned",
+                "description": "You were mentioned in a task or a comment."
+              },
+              {
+                "type": "string",
+                "const": "commented",
+                "description": "Someone commented on a task you follow."
+              },
+              {
+                "type": "string",
+                "const": "status",
+                "description": "A task you follow changed status."
+              },
+              {
+                "type": "string",
+                "const": "dueSoon",
+                "description": "A task assigned to you is due within a day."
+              },
+              {
+                "type": "string",
+                "const": "overdue",
+                "description": "A task assigned to you is past its due date."
+              },
+              {
+                "type": "string",
+                "const": "reminder",
+                "description": "A reminder you set came due."
+              }
+            ],
+            "description": "The kind to change."
+          }
+        },
+        {
+          "name": "desktop",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Show it on this machine's desktop. Unchanged when absent."
+          }
+        },
+        {
+          "name": "phone",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Push it to your paired phone. Unchanged when absent."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "items": {
+                "description": "Where one kind goes.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "desktop": {
+                    "type": "boolean"
+                  },
+                  "phone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "desktop",
+                  "phone"
+                ]
+              },
+              "description": "Every kind, with where it goes."
+            }
+          },
+          "required": [
+            "kinds"
+          ],
+          "title": "SettingsView"
+        }
+      }
+    },
+    {
+      "name": "notification.settings",
+      "summary": "Where each kind of notification goes: the desktop, your phone, both or neither.",
+      "description": "Where each kind of notification goes: the desktop, your phone, both or neither.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "type": "array",
+              "items": {
+                "description": "Where one kind goes.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "Why something is in the inbox.",
+                    "oneOf": [
+                      {
+                        "description": "A task was assigned to you.",
+                        "type": "string",
+                        "const": "assigned"
+                      },
+                      {
+                        "description": "You were mentioned in a task or a comment.",
+                        "type": "string",
+                        "const": "mentioned"
+                      },
+                      {
+                        "description": "Someone commented on a task you follow.",
+                        "type": "string",
+                        "const": "commented"
+                      },
+                      {
+                        "description": "A task you follow changed status.",
+                        "type": "string",
+                        "const": "status"
+                      },
+                      {
+                        "description": "A task assigned to you is due within a day.",
+                        "type": "string",
+                        "const": "dueSoon"
+                      },
+                      {
+                        "description": "A task assigned to you is past its due date.",
+                        "type": "string",
+                        "const": "overdue"
+                      },
+                      {
+                        "description": "A reminder you set came due.",
+                        "type": "string",
+                        "const": "reminder"
+                      }
+                    ]
+                  },
+                  "desktop": {
+                    "type": "boolean"
+                  },
+                  "phone": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "desktop",
+                  "phone"
+                ]
+              },
+              "description": "Every kind, with where it goes."
+            }
+          },
+          "required": [
+            "kinds"
+          ],
+          "title": "SettingsView"
+        }
+      }
+    },
+    {
+      "name": "notification.snooze",
+      "summary": "Hide a notification until a time; it comes back unread then.",
+      "description": "Hide a notification until a time; it comes back unread then.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "untilMs",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Until when, in ms since the epoch."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "notification.unread",
+      "summary": "Mark a notification unread.",
+      "description": "Mark a notification unread.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The notification."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
         }
       }
     },
@@ -22658,6 +24610,1195 @@
       }
     },
     {
+      "name": "person.get",
+      "summary": "Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.",
+      "description": "Find a person by any name they go by: handle, `@handle`, `human:<handle>`, email, GitHub login, Linear id, or `me`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a\nGitHub login, a Linear id, or `me`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "handle": {
+              "type": "string",
+              "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The name shown for them."
+            },
+            "avatar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "An `https://` image, or an `asset:` name."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "human",
+                "agent"
+              ],
+              "description": "A person, or an agent that is assigned work like one.",
+              "default": "human"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner"
+              ],
+              "description": "What a person may do in a project, least to most.",
+              "default": "member"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Their devices' key ids in the team."
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+            },
+            "github": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their GitHub login."
+            },
+            "linear": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their Linear user id."
+            },
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The seq that last changed them."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "project",
+            "handle",
+            "rev",
+            "updatedMs"
+          ],
+          "description": "One of a project's people.",
+          "title": "PersonView"
+        }
+      }
+    },
+    {
+      "name": "person.invite",
+      "summary": "Add a person to a project. In a team, also make the one-time link their first device joins with.",
+      "description": "Add a person to a project. In a team, also make the one-time link their first device joins with.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "handle",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Their handle: lower case letters, digits, `.`, `_` and `-`."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "avatar",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` image, or an `asset:` name."
+          }
+        },
+        {
+          "name": "email",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "human",
+              "agent",
+              null
+            ],
+            "description": "`human` or `agent`."
+          }
+        },
+        {
+          "name": "role",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "guest",
+              "member",
+              "admin",
+              "owner",
+              null
+            ],
+            "description": "`owner`, `admin`, `member` (the default) or `guest`. Only an owner or\nadmin sets it, and only an owner makes or changes an owner."
+          }
+        },
+        {
+          "name": "github",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their GitHub login."
+          }
+        },
+        {
+          "name": "linear",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their Linear user id."
+          }
+        },
+        {
+          "name": "devices",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Their devices' key ids, all of them."
+          }
+        },
+        {
+          "name": "aliases",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The actors they also write as, such as `human:<os user>`."
+          }
+        },
+        {
+          "name": "hours",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "How long the device invite works, in hours (default 72)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name shown for them."
+                },
+                "avatar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An `https://` image, or an `asset:` name."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "human",
+                    "agent"
+                  ],
+                  "description": "A person, or an agent that is assigned work like one.",
+                  "default": "human"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "member",
+                    "admin",
+                    "owner"
+                  ],
+                  "description": "What a person may do in a project, least to most.",
+                  "default": "member"
+                },
+                "devices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Their devices' key ids in the team."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+                },
+                "github": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their GitHub login."
+                },
+                "linear": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their Linear user id."
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "The seq that last changed them."
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "handle",
+                "rev",
+                "updatedMs"
+              ],
+              "description": "One of a project's people."
+            },
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project's team, when it is in one."
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The one-time link their first device joins the team with."
+            },
+            "inviteError": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why no link was made, when the project is in a team."
+            }
+          },
+          "required": [
+            "person"
+          ],
+          "title": "Invited"
+        }
+      }
+    },
+    {
+      "name": "person.list",
+      "summary": "List a project's people: members and agents, with their names and ids.",
+      "description": "List a project's people: members and agents, with their names and ids.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Project id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "people": {
+              "type": "array",
+              "items": {
+                "description": "One of a project's people.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "description": "Their id: lower case letters, digits, `.`, `_` and `-`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The name shown for them.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "avatar": {
+                    "description": "An `https://` image, or an `asset:` name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "kind": {
+                    "description": "A person, or an agent that is assigned work like one.",
+                    "type": "string",
+                    "enum": [
+                      "human",
+                      "agent"
+                    ],
+                    "default": "human"
+                  },
+                  "role": {
+                    "description": "What a person may do in a project, least to most.",
+                    "type": "string",
+                    "enum": [
+                      "guest",
+                      "member",
+                      "admin",
+                      "owner"
+                    ],
+                    "default": "member"
+                  },
+                  "devices": {
+                    "description": "Their devices' key ids in the team.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "aliases": {
+                    "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "github": {
+                    "description": "Their GitHub login.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "linear": {
+                    "description": "Their Linear user id.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rev": {
+                    "description": "The seq that last changed them.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "handle",
+                  "rev",
+                  "updatedMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "people"
+          ],
+          "title": "PeopleList"
+        }
+      }
+    },
+    {
+      "name": "person.me",
+      "summary": "Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.",
+      "description": "Where you stand in a project: your person and role, if you are one of its people. A session sees the person it works for.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Project id or name."
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project's id, read from its line alone: what the core's own\naccess check asks with, in process only."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "person": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name shown for them."
+                },
+                "avatar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An `https://` image, or an `asset:` name."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "human",
+                    "agent"
+                  ],
+                  "description": "A person, or an agent that is assigned work like one.",
+                  "default": "human"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "member",
+                    "admin",
+                    "owner"
+                  ],
+                  "description": "What a person may do in a project, least to most.",
+                  "default": "member"
+                },
+                "devices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Their devices' key ids in the team."
+                },
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+                },
+                "github": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their GitHub login."
+                },
+                "linear": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their Linear user id."
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "The seq that last changed them."
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "handle",
+                "rev",
+                "updatedMs"
+              ],
+              "description": "The operator, when they are one of the project's people."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner",
+                null
+              ],
+              "description": "Their role, when they are one of its people."
+            },
+            "directory": {
+              "type": "boolean",
+              "description": "Whether the project lists any people."
+            },
+            "managed": {
+              "type": "boolean",
+              "description": "Whether any of its people is an owner or admin."
+            },
+            "private": {
+              "type": "boolean",
+              "description": "Whether the project is private: shut to anyone not one of its people."
+            }
+          },
+          "required": [
+            "project",
+            "directory",
+            "managed",
+            "private"
+          ],
+          "description": "Where the operator stands in a project. A session sees the person it\nworks for.",
+          "title": "MeView"
+        }
+      }
+    },
+    {
+      "name": "person.remove",
+      "summary": "Remove a person from a project, and each of their devices from its team.",
+      "description": "Remove a person from a project, and each of their devices from its team.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A handle (`wyat`, `@wyat`), an actor (`human:wyat`), an email, a\nGitHub login, a Linear id, or `me`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "device": {
+                    "type": "string"
+                  },
+                  "removed": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "device",
+                  "removed"
+                ]
+              },
+              "description": "Each of their devices, and whether it left the team."
+            }
+          },
+          "required": [
+            "handle",
+            "devices"
+          ],
+          "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "person.set",
+      "summary": "Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.",
+      "description": "Change a person's name, avatar, email, kind, logins, devices or aliases. An empty text clears a field.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "who",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "avatar",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` image, or an `asset:` name."
+          }
+        },
+        {
+          "name": "email",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "kind",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "human",
+              "agent",
+              null
+            ],
+            "description": "`human` or `agent`."
+          }
+        },
+        {
+          "name": "role",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "guest",
+              "member",
+              "admin",
+              "owner",
+              null
+            ],
+            "description": "`owner`, `admin`, `member` (the default) or `guest`. Only an owner or\nadmin sets it, and only an owner makes or changes an owner."
+          }
+        },
+        {
+          "name": "github",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their GitHub login."
+          }
+        },
+        {
+          "name": "linear",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their Linear user id."
+          }
+        },
+        {
+          "name": "devices",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Their devices' key ids, all of them."
+          }
+        },
+        {
+          "name": "aliases",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The actors they also write as, such as `human:<os user>`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "handle": {
+              "type": "string",
+              "description": "Their id: lower case letters, digits, `.`, `_` and `-`."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The name shown for them."
+            },
+            "avatar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "An `https://` image, or an `asset:` name."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "human",
+                "agent"
+              ],
+              "description": "A person, or an agent that is assigned work like one.",
+              "default": "human"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "guest",
+                "member",
+                "admin",
+                "owner"
+              ],
+              "description": "What a person may do in a project, least to most.",
+              "default": "member"
+            },
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Their devices' key ids in the team."
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Who else they act as in the log, such as `human:<os user>` on a\nmachine whose user name is not their handle."
+            },
+            "github": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their GitHub login."
+            },
+            "linear": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Their Linear user id."
+            },
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The seq that last changed them."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "project",
+            "handle",
+            "rev",
+            "updatedMs"
+          ],
+          "description": "One of a project's people.",
+          "title": "PersonView"
+        }
+      }
+    },
+    {
+      "name": "personal.merge",
+      "summary": "Take personal records from another of your machines, keeping the later of each.",
+      "description": "Take personal records from another of your machines, keeping the later of each.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "records",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One personal record.",
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "description": "`view` or `favorite`.",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "value": true,
+                "updatedMs": {
+                  "description": "When it last changed, on the machine that changed it.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "removed": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "value",
+                "updatedMs"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "applied": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many were newer than what this machine held."
+            }
+          },
+          "required": [
+            "applied"
+          ],
+          "title": "Merged"
+        }
+      }
+    },
+    {
+      "name": "personal.records",
+      "summary": "Your personal records on this machine, removals too: what another of your machines pulls.",
+      "description": "Your personal records on this machine, removals too: what another of your machines pulls.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these kinds; default all."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One personal record.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "`view` or `favorite`.",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "value": true,
+                  "updatedMs": {
+                    "description": "When it last changed, on the machine that changed it.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "removed": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "value",
+                  "updatedMs"
+                ]
+              },
+              "description": "Tombstones included."
+            }
+          },
+          "required": [
+            "records"
+          ],
+          "title": "Records"
+        }
+      }
+    },
+    {
+      "name": "personal.sync",
+      "summary": "Exchange personal views and favourites with your other machines that are up now.",
+      "description": "Exchange personal views and favourites with your other machines that are up now.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "machines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The machines records were exchanged with."
+            },
+            "pulled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many records from them were newer here."
+            },
+            "unreachable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Machines that were up but did not answer."
+            }
+          },
+          "required": [
+            "machines",
+            "pulled",
+            "unreachable"
+          ],
+          "title": "Synced"
+        }
+      }
+    },
+    {
       "name": "phone.list",
       "summary": "List paired phones and the link to the relay.",
       "description": "List paired phones and the link to the relay.",
@@ -27204,6 +30345,49 @@
       }
     },
     {
+      "name": "project.setPrivate",
+      "summary": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",
+      "description": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "private",
+          "required": true,
+          "schema": {
+            "type": "boolean",
+            "description": "Whether only the project's people may see it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "private": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "project",
+            "private"
+          ],
+          "title": "Privacy"
+        }
+      }
+    },
+    {
       "name": "project.share",
       "summary": "Share a project into a team: its board moves, sealed, to the team's home.",
       "description": "Share a project into a team: its board moves, sealed, to the team's home.",
@@ -27481,6 +30665,113 @@
             "file"
           ],
           "title": "Statuses"
+        }
+      }
+    },
+    {
+      "name": "reaction.list",
+      "summary": "The reactions on a task, comment or update, and who made each.",
+      "description": "The reactions on a task, comment or update, and who made each.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string"
+            },
+            "reactions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Each emoji to who reacted with it."
+            }
+          },
+          "required": [
+            "target",
+            "reactions"
+          ],
+          "title": "On"
+        }
+      }
+    },
+    {
+      "name": "reaction.toggle",
+      "summary": "React to a task, comment or update with an emoji; the same again takes it back.",
+      "description": "React to a task, comment or update with an emoji; the same again takes it back.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`task:<id>`, `comment:<id>` or `update:<id>`."
+          }
+        },
+        {
+          "name": "emoji",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One emoji, or a short code such as `:+1:`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "target": {
+              "type": "string"
+            },
+            "reactions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Each emoji to who reacted with it."
+            }
+          },
+          "required": [
+            "target",
+            "reactions"
+          ],
+          "title": "On"
         }
       }
     },
@@ -35636,6 +38927,117 @@
       }
     },
     {
+      "name": "search",
+      "summary": "Search tasks, docs, projects and people in every project you can read, in one ranked list.",
+      "description": "Search tasks, docs, projects and people in every project you can read, in one ranked list.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Words, a key (`DIS-123`) or an id."
+          }
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these kinds: `task`, `doc`, `project`, `person`. Default: all."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many (default 20)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hits": {
+              "type": "array",
+              "items": {
+                "description": "One thing `search` found.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "`task`, `doc`, `project` or `person`.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "description": "The project it is in; a project's own id for a project.",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "description": "Where in a doc it matched, or a task's status.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "score": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "matched": {
+                    "description": "Where the best match was.",
+                    "type": "string",
+                    "enum": [
+                      "key",
+                      "title",
+                      "body",
+                      "comment"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "project",
+                  "id",
+                  "title",
+                  "score",
+                  "matched"
+                ]
+              },
+              "description": "Best first."
+            }
+          },
+          "required": [
+            "hits"
+          ],
+          "title": "FoundList"
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "session.auth",
       "summary": "Act as a session from now on, on this connection.",
       "description": "Act as a session from now on, on this connection.\n\nPresent the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.",
@@ -39531,6 +42933,515 @@
       }
     },
     {
+      "name": "task.query",
+      "summary": "Find tasks with Linear's filters, sorted and grouped, with counts.",
+      "description": "Find tasks with Linear's filters, sorted and grouped, with counts.\n\nWrite the filter as words (`q`) or as a tree (`filter`); both together must hold. `me` is you. Archived tasks are left out unless `archived`.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory; left out, or with `everywhere`, every project you can read."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Query every project you can read, whatever `project` says.",
+            "default": false
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The filter as words: `status:working assignee:me -label:bug\npriority:urgent,high due<+7d has:estimate is:blocked \"login page\"`."
+          }
+        },
+        {
+          "name": "filter",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "and": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/Filter"
+                        }
+                      }
+                    },
+                    "required": [
+                      "and"
+                    ],
+                    "description": "Every filter matches."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "or": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/Filter"
+                        }
+                      }
+                    },
+                    "required": [
+                      "or"
+                    ],
+                    "description": "At least one filter matches."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "not": {
+                        "$ref": "#/$defs/Filter"
+                      }
+                    },
+                    "required": [
+                      "not"
+                    ],
+                    "description": "The filter does not match."
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                      },
+                      "op": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "is",
+                              "isNot",
+                              "notEmpty",
+                              "notContains",
+                              "lt",
+                              "lte",
+                              "gt",
+                              "gte"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "anyOf",
+                            "description": "`value` is a list; any of it."
+                          },
+                          {
+                            "type": "string",
+                            "const": "noneOf",
+                            "description": "`value` is a list; none of it."
+                          },
+                          {
+                            "type": "string",
+                            "const": "allOf",
+                            "description": "`value` is a list; all of it (labels)."
+                          },
+                          {
+                            "type": "string",
+                            "const": "empty",
+                            "description": "Null, blank, `none` or an empty list."
+                          },
+                          {
+                            "type": "string",
+                            "const": "contains",
+                            "description": "Every word of `value` appears, ignoring case."
+                          },
+                          {
+                            "type": "string",
+                            "const": "between",
+                            "description": "`value` is `[from, to]`, both included."
+                          }
+                        ],
+                        "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                      },
+                      "value": {
+                        "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "op"
+                    ],
+                    "description": "One condition on one field."
+                  }
+                ],
+                "description": "A filter: a condition, or conditions joined."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filter as a tree: `{\"field\",\"op\",\"value\"}` conditions under\n`{\"and\": [...]}`, `{\"or\": [...]}` and `{\"not\": ...}`. Ops: is, isNot,\nanyOf, noneOf, allOf, empty, notEmpty, contains, notContains, lt,\nlte, gt, gte, between."
+          }
+        },
+        {
+          "name": "sort",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "One sort key.",
+              "type": "object",
+              "properties": {
+                "field": {
+                  "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                  "type": "string"
+                },
+                "dir": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "default": "asc"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "field"
+              ]
+            },
+            "description": "Sort keys, first first: `[{\"field\": \"priority\"}, {\"field\":\n\"dueDate\", \"dir\": \"desc\"}]`."
+          }
+        },
+        {
+          "name": "group",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Group on a field: `status`, `priority`, `assignee`, `labels`, ..."
+          }
+        },
+        {
+          "name": "subGroup",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Split each group on another field."
+          }
+        },
+        {
+          "name": "emptyGroups",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "List groups no task falls in (each status, each priority).",
+            "default": false
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived tasks.",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many tasks; counts still take every match."
+          }
+        },
+        {
+          "name": "format",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "json",
+              "csv",
+              null
+            ],
+            "description": "`csv` adds the tasks as CSV (and prints only that)."
+          }
+        },
+        {
+          "name": "columns",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The CSV's columns: any field a filter may name. Default: id, title,\nstatus, priority, assignee, labels, dueDate, estimate."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "The matching tasks in order, at most `limit` of them."
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks matched, the limit aside."
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "description": "One group of tasks: those whose `field` holds `key`.",
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "description": "How many matching tasks are in the group, the limit aside.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "rows": {
+                    "description": "The group's tasks, as indexes into the answer's `tasks`, in order.",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "subGroups": {
+                    "description": "The group split by `subGroup`, when one was asked for.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Group"
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "rows"
+                ]
+              },
+              "description": "The groups, when the query groups; each lists its tasks as indexes\ninto `tasks`."
+            },
+            "csv": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The tasks as CSV, when `format` is `csv`."
+            }
+          },
+          "required": [
+            "tasks",
+            "total",
+            "groups"
+          ],
+          "description": "What `task.query` answers.",
+          "title": "Answer",
+          "$defs": {
+            "Group": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...)."
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "How many matching tasks are in the group, the limit aside."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "description": "The group's tasks, as indexes into the answer's `tasks`, in order."
+                },
+                "subGroups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Group"
+                  },
+                  "description": "The group split by `subGroup`, when one was asked for."
+                }
+              },
+              "required": [
+                "count",
+                "rows"
+              ],
+              "description": "One group of tasks: those whose `field` holds `key`."
+            }
+          }
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "task.release",
       "summary": "Release a claim. Only its holder can.",
       "description": "Release a claim. Only its holder can.",
@@ -39586,6 +43497,108 @@
             "holder"
           ],
           "title": "Released"
+        }
+      }
+    },
+    {
+      "name": "task.remind",
+      "summary": "Remind someone (you, by default) of a task at a time; it lands in their inbox then.",
+      "description": "Remind someone (you, by default) of a task at a time; it lands in their inbox then.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "atMs",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in ms since the epoch."
+          }
+        },
+        {
+          "name": "note",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to remind you of."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose reminder: a handle, `@handle` or actor. Defaults to you."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "reminders": {
+              "type": "array",
+              "items": {
+                "description": "One reminder in a task's `reminders` field.",
+                "type": "object",
+                "properties": {
+                  "who": {
+                    "description": "Whose it is: a person's key.",
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "who",
+                  "atMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "reminders"
+          ],
+          "title": "Reminded"
         }
       }
     },
@@ -39792,6 +43805,216 @@
           "title": "TaskView"
         }
       }
+    },
+    {
+      "name": "task.search",
+      "summary": "Search tasks by words, a key or an id, best first.",
+      "description": "Search tasks by words, a key or an id, best first.\n\nA key or id typed exactly comes first; then title words, body, comments.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory; left out, or with `everywhere`, every project you can read."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Search every project you can read.",
+            "default": false
+          }
+        },
+        {
+          "name": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Words, a key (`DIS-123`, `#123`) or an id."
+          }
+        },
+        {
+          "name": "archived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Include archived tasks.",
+            "default": false
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many (default 20)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "hits": {
+              "type": "array",
+              "items": {
+                "description": "A score, and where it came from.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "A task as the API shows it.",
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "fields": {
+                        "description": "Every field's value, by name.",
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "revs": {
+                        "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        }
+                      },
+                      "records": {
+                        "description": "Appended records, oldest first. Empty in lists.",
+                        "type": "array",
+                        "items": {
+                          "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                          "type": "object",
+                          "properties": {
+                            "seq": {
+                              "type": "integer",
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "entry": true,
+                            "actor": {
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "seq",
+                            "kind",
+                            "entry",
+                            "actor",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "pending": {
+                        "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                        "type": "boolean"
+                      },
+                      "blocks": {
+                        "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "subIssues": {
+                        "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "total": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          },
+                          "done": {
+                            "type": "integer",
+                            "format": "uint",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "done"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "id",
+                      "fields",
+                      "revs",
+                      "records",
+                      "pending"
+                    ]
+                  },
+                  "score": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "matched": {
+                    "description": "Where the best match was.",
+                    "type": "string",
+                    "enum": [
+                      "key",
+                      "title",
+                      "body",
+                      "comment"
+                    ]
+                  }
+                },
+                "required": [
+                  "task",
+                  "score",
+                  "matched"
+                ]
+              },
+              "description": "Best first."
+            }
+          },
+          "required": [
+            "hits"
+          ],
+          "title": "TaskHits"
+        }
+      },
+      "x-phone": true
     },
     {
       "name": "task.set",
@@ -40253,6 +44476,118 @@
       }
     },
     {
+      "name": "task.subscribe",
+      "summary": "Follow a task, to hear of its comments and status changes.",
+      "description": "Follow a task, to hear of its comments and status changes.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who: a handle, `@handle` or actor. Defaults to you; a session names\nthe person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
+        }
+      }
+    },
+    {
+      "name": "task.subscribers",
+      "summary": "Everyone following a task.",
+      "description": "Everyone following a task.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
+        }
+      }
+    },
+    {
       "name": "task.tidy",
       "summary": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).",
       "description": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).\n\nThe core does this once a day by itself.",
@@ -40368,6 +44703,68 @@
             "tasks"
           ],
           "title": "TrashList"
+        }
+      }
+    },
+    {
+      "name": "task.unsubscribe",
+      "summary": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
+      "description": "Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task."
+          }
+        },
+        {
+          "name": "who",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who: a handle, `@handle` or actor. Defaults to you; a session names\nthe person."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "subscribers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Everyone following, by key: who made it, is assigned, commented,\nwas mentioned or chose to follow, less who chose to stop."
+            }
+          },
+          "required": [
+            "project",
+            "task",
+            "subscribers"
+          ],
+          "title": "Followers"
         }
       }
     },
@@ -44044,6 +48441,1209 @@
           "title": "Sent"
         }
       }
+    },
+    {
+      "name": "view.create",
+      "summary": "Save a view: a name and a `task.query` query, with how to show it.",
+      "description": "Save a view: a name and a `task.query` query, with how to show it.\n\nA personal view (the default) is yours and follows you to your other machines; a team view is in the project for every teammate.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project: its id, name or folder. The CLI fills in the working\ndirectory. A team view needs one; a personal view without one (or\nwith `everywhere`) runs over every project."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "A personal view runs over every project you can read.",
+            "default": false
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "personal",
+                    "description": "Yours: on your machines only."
+                  },
+                  {
+                    "type": "string",
+                    "const": "team",
+                    "description": "The project's: every teammate's."
+                  }
+                ],
+                "description": "Who sees a view."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`personal` (the default) or `team`."
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The filter as words, as `task.query` takes it."
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "filter": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "and": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "description": "Every filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "or": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "description": "At least one filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "not": {
+                            "$ref": "#/$defs/Filter"
+                          }
+                        },
+                        "required": [
+                          "not"
+                        ],
+                        "description": "The filter does not match."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                          },
+                          "op": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "is",
+                                  "isNot",
+                                  "notEmpty",
+                                  "notContains",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "anyOf",
+                                "description": "`value` is a list; any of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "noneOf",
+                                "description": "`value` is a list; none of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "allOf",
+                                "description": "`value` is a list; all of it (labels)."
+                              },
+                              {
+                                "type": "string",
+                                "const": "empty",
+                                "description": "Null, blank, `none` or an empty list."
+                              },
+                              {
+                                "type": "string",
+                                "const": "contains",
+                                "description": "Every word of `value` appears, ignoring case."
+                              },
+                              {
+                                "type": "string",
+                                "const": "between",
+                                "description": "`value` is `[from, to]`, both included."
+                              }
+                            ],
+                            "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                          },
+                          "value": {
+                            "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "op"
+                        ],
+                        "description": "One condition on one field."
+                      }
+                    ],
+                    "description": "A filter: a condition, or conditions joined."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filter tree: `{\"field\", \"op\", \"value\"}`, or `{\"and\": [...]}`,\n`{\"or\": [...]}`, `{\"not\": ...}`."
+              },
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The filter as words, joined to `filter` by AND:\n`status:working assignee:me -label:bug due<+7d is:blocked login`."
+              },
+              "sort": {
+                "type": "array",
+                "items": {
+                  "description": "One sort key.",
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                      "type": "string"
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ],
+                      "default": "asc"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "field"
+                  ]
+                },
+                "description": "Sort keys, first first. Ties fall to manual order, then age."
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Group on this field (`status`, `assignee`, `labels`, `priority`, ...)."
+              },
+              "subGroup": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Split each group on this field."
+              },
+              "emptyGroups": {
+                "type": "boolean",
+                "description": "List groups no task falls in (each status, each priority, ...)."
+              },
+              "archived": {
+                "type": "boolean",
+                "description": "Include archived tasks (left out by default)."
+              }
+            },
+            "description": "The whole query: filter, sort, group, sub-group, ... as `task.query`\ntakes them. `q` replaces its words."
+          }
+        },
+        {
+          "name": "display",
+          "required": false,
+          "schema": {
+            "description": "How to show it (list or board, properties shown, ...): the app's own\nJSON object."
+          }
+        },
+        {
+          "name": "icon",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id to use; default a new `v-…`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
+    },
+    {
+      "name": "view.get",
+      "summary": "Show one view.",
+      "description": "Show one view.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.list",
+      "summary": "Your views: the project's team views (every project's when none is named) and your personal ones.",
+      "description": "Your views: the project's team views (every project's when none is named) and your personal ones.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Team views of this project only; default every project's."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "type": "array",
+              "items": {
+                "description": "One view.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "description": "Who sees a view.",
+                    "oneOf": [
+                      {
+                        "description": "Yours: on your machines only.",
+                        "type": "string",
+                        "const": "personal"
+                      },
+                      {
+                        "description": "The project's: every teammate's.",
+                        "type": "string",
+                        "const": "team"
+                      }
+                    ]
+                  },
+                  "project": {
+                    "description": "The project it runs over; none for a personal view over every one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Everything saved: name, query, display, owner, icon, colour."
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "scope",
+                  "name",
+                  "value",
+                  "updatedMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "views"
+          ],
+          "title": "ViewList"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.remove",
+      "summary": "Remove a view.",
+      "description": "Remove a view.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
+    },
+    {
+      "name": "view.run",
+      "summary": "Run a saved view: its tasks, groups and counts, as `task.query` answers.",
+      "description": "Run a saved view: its tasks, groups and counts, as `task.query` answers.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "At most this many tasks; counts still take every match."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              },
+              "description": "The matching tasks in order, at most `limit` of them."
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many tasks matched, the limit aside."
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "description": "One group of tasks: those whose `field` holds `key`.",
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "description": "How many matching tasks are in the group, the limit aside.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "rows": {
+                    "description": "The group's tasks, as indexes into the answer's `tasks`, in order.",
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    }
+                  },
+                  "subGroups": {
+                    "description": "The group split by `subGroup`, when one was asked for.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Group"
+                    }
+                  }
+                },
+                "required": [
+                  "count",
+                  "rows"
+                ]
+              },
+              "description": "The groups, when the query groups; each lists its tasks as indexes\ninto `tasks`."
+            },
+            "csv": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The tasks as CSV, when `format` is `csv`."
+            }
+          },
+          "required": [
+            "tasks",
+            "total",
+            "groups"
+          ],
+          "description": "What `task.query` answers.",
+          "title": "Answer",
+          "$defs": {
+            "Group": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value grouped on; null for tasks with none (no labels, no\nassignee set, ...)."
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "How many matching tasks are in the group, the limit aside."
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "description": "The group's tasks, as indexes into the answer's `tasks`, in order."
+                },
+                "subGroups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Group"
+                  },
+                  "description": "The group split by `subGroup`, when one was asked for."
+                }
+              },
+              "required": [
+                "count",
+                "rows"
+              ],
+              "description": "One group of tasks: those whose `field` holds `key`."
+            }
+          }
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "view.set",
+      "summary": "Change a view's name, query or display.",
+      "description": "Change a view's name, query or display.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to look for a team view; default every project."
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "q",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New words for the query's filter."
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "filter": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "and": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "and"
+                        ],
+                        "description": "Every filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "or": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/Filter"
+                            }
+                          }
+                        },
+                        "required": [
+                          "or"
+                        ],
+                        "description": "At least one filter matches."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "not": {
+                            "$ref": "#/$defs/Filter"
+                          }
+                        },
+                        "required": [
+                          "not"
+                        ],
+                        "description": "The filter does not match."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "description": "A task field (`status`, `labels`, `dueDate`, ...) or one a query\nworks out: `id`, `project`, `statusType`, `blocked`, `blocking`,\n`hasSubIssues`, `ancestors` (everything above through `parent` and\n`milestone`), `content` (title, body and comments) or `manual`."
+                          },
+                          "op": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "is",
+                                  "isNot",
+                                  "notEmpty",
+                                  "notContains",
+                                  "lt",
+                                  "lte",
+                                  "gt",
+                                  "gte"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "const": "anyOf",
+                                "description": "`value` is a list; any of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "noneOf",
+                                "description": "`value` is a list; none of it."
+                              },
+                              {
+                                "type": "string",
+                                "const": "allOf",
+                                "description": "`value` is a list; all of it (labels)."
+                              },
+                              {
+                                "type": "string",
+                                "const": "empty",
+                                "description": "Null, blank, `none` or an empty list."
+                              },
+                              {
+                                "type": "string",
+                                "const": "contains",
+                                "description": "Every word of `value` appears, ignoring case."
+                              },
+                              {
+                                "type": "string",
+                                "const": "between",
+                                "description": "`value` is `[from, to]`, both included."
+                              }
+                            ],
+                            "description": "How a condition compares. On a list field (`labels`), `is` means the\nlist holds the value."
+                          },
+                          "value": {
+                            "description": "What to compare with. `me` names the caller. Dates may be relative:\n`today`, `-7d`, `+2w`, `1m`."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "op"
+                        ],
+                        "description": "One condition on one field."
+                      }
+                    ],
+                    "description": "A filter: a condition, or conditions joined."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filter tree: `{\"field\", \"op\", \"value\"}`, or `{\"and\": [...]}`,\n`{\"or\": [...]}`, `{\"not\": ...}`."
+              },
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The filter as words, joined to `filter` by AND:\n`status:working assignee:me -label:bug due<+7d is:blocked login`."
+              },
+              "sort": {
+                "type": "array",
+                "items": {
+                  "description": "One sort key.",
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "description": "Any field a filter may name. `priority` sorts urgent first and none\nlast; `status` in the project's order; `manual` by `sortOrder`.",
+                      "type": "string"
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ],
+                      "default": "asc"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "field"
+                  ]
+                },
+                "description": "Sort keys, first first. Ties fall to manual order, then age."
+              },
+              "group": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Group on this field (`status`, `assignee`, `labels`, `priority`, ...)."
+              },
+              "subGroup": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Split each group on this field."
+              },
+              "emptyGroups": {
+                "type": "boolean",
+                "description": "List groups no task falls in (each status, each priority, ...)."
+              },
+              "archived": {
+                "type": "boolean",
+                "description": "Include archived tasks (left out by default)."
+              }
+            },
+            "description": "A new query."
+          }
+        },
+        {
+          "name": "display",
+          "required": false,
+          "schema": true
+        },
+        {
+          "name": "icon",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "color",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "personal",
+                  "description": "Yours: on your machines only."
+                },
+                {
+                  "type": "string",
+                  "const": "team",
+                  "description": "The project's: every teammate's."
+                }
+              ],
+              "description": "Who sees a view."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project it runs over; none for a personal view over every one."
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "description": "Everything saved: name, query, display, owner, icon, colour."
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "scope",
+            "name",
+            "value",
+            "updatedMs"
+          ],
+          "description": "One view.",
+          "title": "ViewEntry"
+        }
+      }
     }
   ],
   "x-events": [
@@ -45284,6 +50884,283 @@
       }
     },
     {
+      "name": "notification.changed",
+      "summary": "Someone read, snoozed, archived or deleted one of their notifications.",
+      "description": "Someone read, snoozed, archived or deleted one of their notifications.",
+      "apply": "Read the person's inbox again with `notification.list`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "project",
+          "id"
+        ],
+        "description": "A mark changed on one of your notifications.",
+        "title": "NotificationChanged"
+      }
+    },
+    {
+      "name": "notification.desktop",
+      "summary": "Notifications to show on this machine's desktop.",
+      "description": "Notifications to show on this machine's desktop.",
+      "apply": "Show each as an OS notification; nothing in the snapshot changes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "description": "One notification as your inbox shows it.",
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Stable: the same cause is always the same id.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Why something is in the inbox.",
+                  "oneOf": [
+                    {
+                      "description": "A task was assigned to you.",
+                      "type": "string",
+                      "const": "assigned"
+                    },
+                    {
+                      "description": "You were mentioned in a task or a comment.",
+                      "type": "string",
+                      "const": "mentioned"
+                    },
+                    {
+                      "description": "Someone commented on a task you follow.",
+                      "type": "string",
+                      "const": "commented"
+                    },
+                    {
+                      "description": "A task you follow changed status.",
+                      "type": "string",
+                      "const": "status"
+                    },
+                    {
+                      "description": "A task assigned to you is due within a day.",
+                      "type": "string",
+                      "const": "dueSoon"
+                    },
+                    {
+                      "description": "A task assigned to you is past its due date.",
+                      "type": "string",
+                      "const": "overdue"
+                    },
+                    {
+                      "description": "A reminder you set came due.",
+                      "type": "string",
+                      "const": "reminder"
+                    }
+                  ]
+                },
+                "task": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The task's title.",
+                  "type": "string"
+                },
+                "actor": {
+                  "description": "Who caused it, when someone did.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "atMs": {
+                  "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "detail": {
+                  "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "snoozedUntilMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "kind",
+                "task",
+                "title",
+                "atMs",
+                "read",
+                "archived"
+              ]
+            }
+          }
+        },
+        "required": [
+          "person",
+          "notifications"
+        ],
+        "description": "What one delivery handed to each channel.",
+        "title": "Delivered"
+      }
+    },
+    {
+      "name": "notification.phone",
+      "summary": "Notifications to push to the person's paired phone.",
+      "description": "Notifications to push to the person's paired phone.",
+      "apply": "Push each to the phone; nothing in the snapshot changes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "notifications": {
+            "type": "array",
+            "items": {
+              "description": "One notification as your inbox shows it.",
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Stable: the same cause is always the same id.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Why something is in the inbox.",
+                  "oneOf": [
+                    {
+                      "description": "A task was assigned to you.",
+                      "type": "string",
+                      "const": "assigned"
+                    },
+                    {
+                      "description": "You were mentioned in a task or a comment.",
+                      "type": "string",
+                      "const": "mentioned"
+                    },
+                    {
+                      "description": "Someone commented on a task you follow.",
+                      "type": "string",
+                      "const": "commented"
+                    },
+                    {
+                      "description": "A task you follow changed status.",
+                      "type": "string",
+                      "const": "status"
+                    },
+                    {
+                      "description": "A task assigned to you is due within a day.",
+                      "type": "string",
+                      "const": "dueSoon"
+                    },
+                    {
+                      "description": "A task assigned to you is past its due date.",
+                      "type": "string",
+                      "const": "overdue"
+                    },
+                    {
+                      "description": "A reminder you set came due.",
+                      "type": "string",
+                      "const": "reminder"
+                    }
+                  ]
+                },
+                "task": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The task's title.",
+                  "type": "string"
+                },
+                "actor": {
+                  "description": "Who caused it, when someone did.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "atMs": {
+                  "description": "When it happened or came due, in ms since the epoch; 0 when the log\nno longer says.",
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "detail": {
+                  "description": "The new status, the comment's text, the due date or the reminder's\nnote.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "snoozedUntilMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "kind",
+                "task",
+                "title",
+                "atMs",
+                "read",
+                "archived"
+              ]
+            }
+          }
+        },
+        "required": [
+          "person",
+          "notifications"
+        ],
+        "description": "What one delivery handed to each channel.",
+        "title": "Delivered"
+      }
+    },
+    {
       "name": "overseer.action",
       "summary": "An action the Overseer asked for was taken, denied or refused.",
       "description": "An action the Overseer asked for was taken, denied or refused.",
@@ -45864,6 +51741,42 @@
         ],
         "description": "What `overseer.request` carries.",
         "title": "RequestEvent"
+      }
+    },
+    {
+      "name": "personal.changed",
+      "summary": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
+      "description": "One of your personal records (a view, a favourite) changed here or arrived from another of your machines.",
+      "apply": "Replace the record {kind, id}; drop it when `removed`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`view` or `favorite`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "value": true,
+          "updatedMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it last changed, on the machine that changed it."
+          },
+          "removed": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "value",
+          "updatedMs"
+        ],
+        "description": "One personal record.",
+        "title": "Record"
       }
     },
     {
