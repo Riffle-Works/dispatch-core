@@ -1,13 +1,14 @@
 //! Cycles: `cycle.list`, `cycle.get`, `cycle.current`, `cycle.set`,
-//! `cycle.assign`, and `cycle.advance` over the `cycle`
+//! `cycle.assign`, `cycle.advance` and `cycle.stats` over the `cycle`
 //! collection, whose rules and schedule are `home::cycles`. The core's daily
 //! timer calls `run_daily`, which makes and closes cycles as the project's
 //! `cycles:` config says and rolls unfinished tasks forward.
 //!
-//! Owned by lane H (H1) of `docs/plans/2026-12-06-linear-parity.md`.
+//! Owned by lane H (H1, H2) of `docs/plans/2026-12-06-linear-parity.md`.
 //! A collection changes only through `methods::collection::write`.
 
 mod daily;
+mod stats;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -264,6 +265,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         .access(Access::Session),
     );
     daily::register(table, board);
+    stats::register(table, board);
     table.open_to_phone("cycle.list");
     table.open_to_phone("cycle.current");
 }

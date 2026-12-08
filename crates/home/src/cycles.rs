@@ -12,6 +12,7 @@
 //! Owned by lane H (H1, H2) of `docs/plans/2026-12-06-linear-parity.md`.
 
 mod schedule;
+pub mod stats;
 
 use serde_json::{Map, Value};
 

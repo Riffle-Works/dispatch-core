@@ -1,5 +1,6 @@
 //! Lane H through the API, in process: the timer makes and closes cycles
-//! and rolls unfinished tasks forward (H1).
+//! and rolls unfinished tasks forward (H1); `cycle.stats` replays the log
+//! (H2).
 
 use std::sync::Arc;
 
@@ -150,7 +151,7 @@ fn a_closed_cycle_rolls_its_unfinished_tasks_into_the_next() {
 }
 
 #[test]
-fn assign_takes_a_number_or_current() {
+fn assign_takes_a_number_or_current_and_stats_replay_the_day() {
     let core = Core::new(TWO_WEEKS);
     core.advance(today());
     for id in ["t-1", "t-2", "t-3"] {
@@ -169,6 +170,14 @@ fn assign_takes_a_number_or_current() {
         .try_call("cycle.assign", json!({ "task": "t-1", "cycle": 99 }))
         .unwrap_err();
     assert_eq!(missing.kind, ErrorKind::NotFound);
+
+    let stats = core.call("cycle.stats", json!({ "cycle": "current" }));
+    let last = stats["days"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["date"], home::cycles::iso(today()).as_str());
+    assert_eq!(last["scope"], 2);
+    assert_eq!(last["completed"], 1);
+    assert_eq!(last["completedPoints"], 3.0);
+    assert_eq!(stats["cycle"]["completed"], 1);
 
     core.call("cycle.assign", json!({ "task": "t-1" }));
     assert!(core.cycle_of("t-1").is_null());

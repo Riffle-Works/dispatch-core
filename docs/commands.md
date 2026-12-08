@@ -21,6 +21,7 @@ Commands:
   dispatch-core cycle get               One cycle (by number, id, or `current`, `next` or `previous`) with its tasks' ids. Null when there is no such cycle.
   dispatch-core cycle list              The project's cycles in order, each with its days, whether it is past, current or upcoming, and how many of its tasks are started and completed.
   dispatch-core cycle set               Name or describe a cycle (an empty text clears it).
+  dispatch-core cycle stats             A cycle's burn-up: for each day so far, its scope and how many of its tasks were started and completed (in tasks and estimate points), from the project's history.
   dispatch-core discord disconnect      Stop the built-in Discord gateway and forget its token and settings.
   dispatch-core discord reload          Start the built-in Discord gateway again from its settings.
   dispatch-core discord status          Where the built-in Discord gateway stands.
@@ -478,6 +479,20 @@ Inputs:
   --description    optional. 
 
 Calls `cycle.set`. Add --json for the raw result.
+```
+
+## `dispatch-core cycle stats`
+
+```text
+Usage: dispatch-core cycle stats <cycle> [--project <string>]
+
+A cycle's burn-up: for each day so far, its scope and how many of its tasks were started and completed (in tasks and estimate points), from the project's history.
+
+Inputs:
+  --project        optional. 
+  <cycle>          required. A cycle: its number, its id, or `current`, `next` or `previous`.
+
+Calls `cycle.stats`. Add --json for the raw result.
 ```
 
 ## `dispatch-core discord connect`

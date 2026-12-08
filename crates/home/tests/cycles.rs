@@ -1,6 +1,8 @@
-//! The cycle schedule, from values (lane H).
+//! The cycle schedule and burn-up, from values (lane H).
 
+use home::cycles::stats::{Step, burn_up};
 use home::cycles::{Schedule, Span, Weekday, day, iso, plan};
+use home::model::StatusModel;
 use serde_json::{Value, json};
 
 fn schedule(config: &Value) -> Schedule {
@@ -79,4 +81,58 @@ fn ended_cycles_close_and_missed_ones_are_skipped() {
     assert!(first.holds(d("2027-03-10")), "{first:?}");
     assert_eq!(first.start.weekday(), Weekday::Monday);
     assert_eq!(p.into, Some(3));
+}
+
+#[test]
+fn the_burn_up_counts_each_day_from_the_log() {
+    let span = Span {
+        number: 4,
+        start: d("2026-12-07"),
+        end: d("2026-12-20"),
+        closed: false,
+    };
+    let ms = |date: &str, hour: i64| {
+        d(date).midnight().assume_utc().unix_timestamp() * 1000 + hour * 3_600_000
+    };
+    let f = |v: Value| v.as_object().unwrap().clone();
+    let (a, b, c, done) = (
+        f(json!({ "cycle": 4, "status": "ready", "estimate": 2 })),
+        f(json!({ "cycle": 4, "status": "working" })),
+        f(json!({ "cycle": 5 })),
+        f(json!({ "status": "landed" })),
+    );
+    let steps = [
+        Step::Fields {
+            at_ms: ms("2026-12-06", 9),
+            task: "t-1",
+            fields: &a,
+        },
+        Step::Fields {
+            at_ms: ms("2026-12-07", 9),
+            task: "t-2",
+            fields: &b,
+        },
+        Step::Fields {
+            at_ms: ms("2026-12-07", 9),
+            task: "t-3",
+            fields: &c,
+        },
+        Step::Fields {
+            at_ms: ms("2026-12-08", 9),
+            task: "t-1",
+            fields: &done,
+        },
+        Step::Removed {
+            at_ms: ms("2026-12-09", 9),
+            task: "t-2",
+        },
+    ];
+    let model = StatusModel::default();
+    let days = burn_up(&steps, &span, d("2026-12-09"), &model);
+    let rows: Vec<(usize, usize, usize, f64)> = days
+        .iter()
+        .map(|x| (x.scope, x.started, x.completed, x.completed_points))
+        .collect();
+    assert_eq!(rows, [(2, 1, 0, 0.0), (2, 1, 1, 2.0), (1, 0, 1, 2.0)]);
+    assert_eq!(days[2].date, "2026-12-09");
 }
