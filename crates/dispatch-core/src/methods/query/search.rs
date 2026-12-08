@@ -91,11 +91,12 @@ fn task_search(board: &Board, ctx: &Ctx<'_>, p: &TaskSearchParams) -> Result<Tas
     let terms = Terms::new(&p.query);
     let mut hits = Vec::new();
     for project in readable(ctx, &over(p.project.as_deref(), p.everywhere))? {
+        let key = crate::methods::task::keys::project_key(&project)?;
         ctx.kernel.read(|conn| {
             board.read(conn, &project, |state, waiting| {
                 for (id, s) in tasks(state, &terms, p.archived) {
                     if let Some(t) = state.live(&id) {
-                        let task = view(&project.id, &id, t, false, waiting.contains(&id));
+                        let task = view(&project.id, &key, &id, t, false, waiting.contains(&id));
                         hits.push(TaskHit { task, score: s });
                     }
                 }

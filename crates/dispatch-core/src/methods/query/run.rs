@@ -70,7 +70,12 @@ pub fn run(
     let mut hits = Vec::new();
     let mut statuses: Vec<String> = Vec::new();
     let mut pending = std::collections::BTreeSet::new();
+    let mut keys = std::collections::BTreeMap::new();
     for project in readable(ctx, over)? {
+        keys.insert(
+            project.id.clone(),
+            crate::methods::task::keys::project_key(&project)?,
+        );
         let model: StatusModel = status_model(std::path::Path::new(&project.path))?;
         for name in model.names() {
             if !statuses.iter().any(|s| s == name) {
@@ -96,7 +101,8 @@ pub fn run(
         .iter()
         .map(|h| {
             let waiting = pending.contains(&(h.project.clone(), h.id.clone()));
-            view(&h.project, &h.id, &h.task, false, waiting)
+            let key = keys.get(&h.project).map_or("", String::as_str);
+            view(&h.project, key, &h.id, &h.task, false, waiting)
         })
         .collect();
     let answer = Answer {
