@@ -13,6 +13,7 @@ use crate::homes::Homes;
 mod keys;
 mod many;
 mod relations;
+mod trash;
 
 pub struct Core {
     pub kernel: Kernel,

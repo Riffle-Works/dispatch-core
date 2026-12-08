@@ -28,6 +28,10 @@ fn taken(board: &Board, number: u64) -> bool {
         .tasks
         .values()
         .any(|t| !t.removed && t.value("number").and_then(Value::as_u64) == Some(number))
+        || board
+            .trash
+            .values()
+            .any(|t| t.task.value("number").and_then(Value::as_u64) == Some(number))
 }
 
 /// The next number this board gives.
@@ -174,7 +178,7 @@ mod tests {
         let set = Command::Set {
             id: "t-1".into(),
             fields: serde_json::from_value(json!({ "number": 9 })).unwrap(),
-            base: Default::default(),
+            base: std::collections::BTreeMap::default(),
         };
         run(&mut board, 2, "a", &set);
         assert_eq!(number(&board, "t-1"), Some(1));

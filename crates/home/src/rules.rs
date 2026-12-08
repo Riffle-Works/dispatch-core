@@ -18,6 +18,7 @@ use crate::paths::overlapping;
 mod many;
 pub mod numbers;
 pub mod relations;
+pub mod trash;
 
 /// A field as the board holds it: its value and the seq that last set it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -134,6 +135,10 @@ pub struct Board {
     /// The highest task number given: the next create takes the one after.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub numbers: u64,
+    /// Removed tasks kept for thirty days so they can be restored; see
+    /// `trash`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trash: BTreeMap<String, trash::Trashed>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -269,6 +274,19 @@ pub enum Command {
         ids: Vec<String>,
         fields: Fields,
     },
+    /// Move a task to the trash, from which it can be restored.
+    Trash {
+        id: String,
+    },
+    /// Bring a trashed task back as it was.
+    Restore {
+        id: String,
+    },
+    /// Purge what was trashed before `before_ms` (decided by the caller from
+    /// its clock, so every replay purges the same).
+    Purge {
+        before_ms: i64,
+    },
 }
 
 impl Command {
@@ -283,6 +301,9 @@ impl Command {
             Command::Collection { .. } => crate::collection::COLLECTION_RULES,
             Command::Number {} => numbers::NUMBER_RULES,
             Command::SetMany { .. } => many::SET_MANY_RULES,
+            Command::Trash { .. } | Command::Restore { .. } | Command::Purge { .. } => {
+                trash::TRASH_RULES
+            }
             Command::AsLead { command, .. } => command.rules(),
             _ => 2,
         }
@@ -598,6 +619,9 @@ impl Step<'_> {
             Command::Clear { .. } => applied(head(self.stamp)),
             Command::Number {} => self.number(),
             Command::SetMany { ids, fields } => self.set_many(ids, fields),
+            Command::Trash { id } => self.trash(id),
+            Command::Restore { id } => self.restore(id),
+            Command::Purge { before_ms } => self.purge(*before_ms),
             Command::Collection { kind, id, op } => {
                 crate::collection::apply(self.board, self.stamp, (kind, id, op), &mut self.events)
             }
@@ -628,7 +652,7 @@ impl Step<'_> {
     fn create(&mut self, asked: &str, fields: &Fields) -> Ack {
         let mut id = asked.to_owned();
         let mut attempt = 0;
-        while self.board.tasks.contains_key(&id) {
+        while self.board.tasks.contains_key(&id) || self.board.trash.contains_key(&id) {
             id = mint(asked, &self.stamp.cid, attempt);
             attempt += 1;
         }

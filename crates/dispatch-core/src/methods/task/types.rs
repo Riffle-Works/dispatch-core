@@ -178,7 +178,11 @@ pub struct AppendParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct RemoveParams {
     pub project: String,
+    /// The task's id or key (`DIS-123`).
     pub id: String,
+    /// Remove it for good instead of moving it to the trash.
+    #[serde(default)]
+    pub purge: bool,
     pub cid: Option<String>,
 }
 

@@ -198,9 +198,12 @@ Commands:
   dispatch-core task next               What to work on next: ready, unblocked, unclaimed work, best first.
   dispatch-core task number             Give every task without a number one, oldest first, so each has a key.
   dispatch-core task release            Release a claim. Only its holder can.
-  dispatch-core task remove             Remove a task. Its id is never reused.
+  dispatch-core task remove             Remove a task to the trash, where it can be restored for thirty days.
+  dispatch-core task restore            Bring a task back from the trash, as it was.
   dispatch-core task set                Change a task's fields.
   dispatch-core task setMany            Set the same fields on many tasks, all or none.
+  dispatch-core task tidy               Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).
+  dispatch-core task trash              List the trash: removed tasks that can still be restored, newest first.
   dispatch-core team append             Add a signed entry to a hosted team's device list.
   dispatch-core team depart             Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
   dispatch-core team departures         Devices a server says have left a team, and what was decided.
@@ -3286,16 +3289,36 @@ Calls `task.release`. Add --json for the raw result.
 ## `dispatch-core task remove`
 
 ```text
-Usage: dispatch-core task remove <id> [--project <string>] [--cid <string>]
+Usage: dispatch-core task remove <id> [--project <string>] [--purge] [--cid <string>]
 
-Remove a task. Its id is never reused.
+Remove a task to the trash, where it can be restored for thirty days.
+
+With `--purge` it is removed for good. Its id is never reused.
 
 Inputs:
   --project        optional. 
-  <id>             required. 
+  <id>             required. The task's id or key (`DIS-123`).
+  --purge          optional. Remove it for good instead of moving it to the trash.
   --cid            optional. 
 
 Calls `task.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core task restore`
+
+```text
+Usage: dispatch-core task restore <id> [--project <string>] [--cid <string>]
+
+Bring a task back from the trash, as it was.
+
+The trash keeps a removed task for thirty days.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The trashed task's id or key (`DIS-123`).
+  --cid            optional. 
+
+Calls `task.restore`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task set`
@@ -3341,6 +3364,34 @@ Inputs:
   --cid            optional. 
 
 Calls `task.setMany`. Add --json for the raw result.
+```
+
+## `dispatch-core task tidy`
+
+```text
+Usage: dispatch-core task tidy [--project <string>]
+
+Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).
+
+The core does this once a day by itself.
+
+Inputs:
+  --project        optional. 
+
+Calls `task.tidy`. Add --json for the raw result.
+```
+
+## `dispatch-core task trash`
+
+```text
+Usage: dispatch-core task trash [--project <string>]
+
+List the trash: removed tasks that can still be restored, newest first.
+
+Inputs:
+  --project        optional. 
+
+Calls `task.trash`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team append`

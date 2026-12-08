@@ -16,7 +16,10 @@ mod relations;
 mod render;
 #[cfg(test)]
 mod tests;
+mod trash;
 pub(crate) mod types;
+
+pub use trash::run_daily;
 
 use std::sync::Arc;
 
@@ -70,6 +73,7 @@ pub fn register(
     register_claims(table, &board);
     keys::register(table, &board);
     many::register(table, &board);
+    trash::register(table, &board);
     board
 }
 
@@ -209,16 +213,17 @@ fn register_edits(table: &mut MethodTable, board: &Board) {
         table,
         method(
             "task.remove",
-            "Remove a task. Its id is never reused.",
+            "Remove a task to the trash, where it can be restored for thirty days.\n\nWith \
+             `--purge` it is removed for good. Its id is never reused.",
             move |ctx, p: RemoveParams| {
                 let project = Board::project(ctx, &p.project)?;
                 let id = b.resolve(ctx, &project, &p.id)?;
-                applied(b.submit(
-                    ctx,
-                    &project,
-                    &cid_or_new(p.cid),
-                    &Command::Remove { id: id.clone() },
-                )?)?;
+                let command = if p.purge {
+                    Command::Remove { id: id.clone() }
+                } else {
+                    Command::Trash { id: id.clone() }
+                };
+                applied(b.submit(ctx, &project, &cid_or_new(p.cid), &command)?)?;
                 Ok(Removed { id })
             },
         )

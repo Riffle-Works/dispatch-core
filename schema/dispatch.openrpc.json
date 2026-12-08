@@ -37419,8 +37419,8 @@
     },
     {
       "name": "task.remove",
-      "summary": "Remove a task. Its id is never reused.",
-      "description": "Remove a task. Its id is never reused.",
+      "summary": "Remove a task to the trash, where it can be restored for thirty days.",
+      "description": "Remove a task to the trash, where it can be restored for thirty days.\n\nWith `--purge` it is removed for good. Its id is never reused.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -37435,7 +37435,17 @@
           "name": "id",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "description": "The task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "purge",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Remove it for good instead of moving it to the trash.",
+            "default": false
           }
         },
         {
@@ -37462,6 +37472,152 @@
             "id"
           ],
           "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "task.restore",
+      "summary": "Bring a task back from the trash, as it was.",
+      "description": "Bring a task back from the trash, as it was.\n\nThe trash keeps a removed task for thirty days.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The trashed task's id or key (`DIS-123`)."
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys."
+            },
+            "fields": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Every field's value, by name."
+            },
+            "revs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              },
+              "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since."
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                "type": "object",
+                "properties": {
+                  "seq": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "entry": true,
+                  "actor": {
+                    "type": "string"
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "seq",
+                  "kind",
+                  "entry",
+                  "actor",
+                  "atMs"
+                ]
+              },
+              "description": "Appended records, oldest first. Empty in lists."
+            },
+            "pending": {
+              "type": "boolean",
+              "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet."
+            },
+            "blocks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks this one blocks: those naming it in `blockedBy`."
+            },
+            "subIssues": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "total",
+                "done"
+              ],
+              "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done."
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "fields",
+            "revs",
+            "records",
+            "pending"
+          ],
+          "description": "A task as the API shows it.",
+          "title": "TaskView"
         }
       }
     },
@@ -37921,6 +38077,125 @@
             "tasks"
           ],
           "title": "SetMany"
+        }
+      }
+    },
+    {
+      "name": "task.tidy",
+      "summary": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).",
+      "description": "Purge the trash after thirty days, archive closed tasks after `autoArchiveDays` and close work not started after `autoCloseStaleDays` (both in `.dispatch/config.yml`).\n\nThe core does this once a day by itself.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "purged": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Trashed tasks purged (trashed more than thirty days ago)."
+            },
+            "archived": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Closed tasks archived (`autoArchiveDays`)."
+            },
+            "closed": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Tasks not started closed as stale (`autoCloseStaleDays`)."
+            }
+          },
+          "required": [
+            "purged",
+            "archived",
+            "closed"
+          ],
+          "title": "Tidied"
+        }
+      }
+    },
+    {
+      "name": "task.trash",
+      "summary": "List the trash: removed tasks that can still be restored, newest first.",
+      "description": "List the trash: removed tasks that can still be restored, newest first.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A trashed task as a list shows it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "trashedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "trashedBy": {
+                    "type": "string"
+                  },
+                  "purgeAtMs": {
+                    "description": "When it is purged and can no longer be restored.",
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "trashedAtMs",
+                  "trashedBy",
+                  "purgeAtMs"
+                ]
+              },
+              "description": "Trashed tasks, newest first."
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "TrashList"
         }
       }
     },

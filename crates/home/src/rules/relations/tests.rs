@@ -41,7 +41,7 @@ impl B {
         self.run(&Command::Set {
             id: id.into(),
             fields: serde_json::from_value(fields).unwrap(),
-            base: Default::default(),
+            base: std::collections::BTreeMap::default(),
         });
     }
 
