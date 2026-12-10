@@ -80,3 +80,21 @@ fn a_jpeg_header_gives_its_size() {
     assert_eq!(image_size(&jpg), Some((1206, 2622)));
     assert_eq!(image_size(b"nope"), None);
 }
+
+#[test]
+fn a_build_folder_must_resolve_inside_the_root() {
+    let tmp = std::env::temp_dir().join(format!("sim-inside-{}", kernel::random_hex(4)));
+    let root = tmp.join("work");
+    std::fs::create_dir_all(root.join("App")).unwrap();
+    std::fs::create_dir_all(tmp.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(tmp.join("elsewhere"), root.join("link")).unwrap();
+    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap();
+    assert!(super::parse::inside(&real(&root.join("App")), &root));
+    assert!(super::parse::inside(&real(&root), &root));
+    assert!(
+        !super::parse::inside(&real(&root.join("link")), &root),
+        "a symlink out is outside"
+    );
+    assert!(!super::parse::inside(&real(&tmp.join("elsewhere")), &root));
+    std::fs::remove_dir_all(&tmp).unwrap();
+}

@@ -15,7 +15,7 @@ use std::process::{Command, Output};
 use std::time::Duration;
 
 use base64::Engine as _;
-use kernel::methods::{Access, MethodTable, method};
+use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -264,9 +264,10 @@ fn booted(asked: Option<&str>) -> Result<Device, RpcError> {
 
 fn idb_ui(udid: &str, args: &[&str]) -> Result<(), RpcError> {
     let idb = need_idb()?;
-    let mut all = vec!["ui"];
-    all.extend_from_slice(args);
-    all.extend_from_slice(&["--udid", udid]);
+    // The device first; `sim.type` puts `--` before its text, and points are never negative,
+    // so nothing an agent passes reads as a flag.
+    let mut all = vec!["ui", args[0], "--udid", udid];
+    all.extend_from_slice(&args[1..]);
     run(&idb.to_string_lossy(), &all).map(|_| ())
 }
 
@@ -344,9 +345,39 @@ fn boot(p: &BootParams) -> Result<Done, RpcError> {
     Ok(Done { udid: d.udid })
 }
 
-fn build(p: BuildParams) -> Result<Built, RpcError> {
+/// A build runs the project's own scripts in the core, outside an agent's
+/// sandbox: a session builds only inside its own folder, symlinks followed.
+fn check_folder(ctx: &Ctx<'_>, folder: &str) -> Result<PathBuf, RpcError> {
+    let real = std::fs::canonicalize(folder)
+        .map_err(|err| RpcError::invalid_params(format!("read {folder}: {err}")))?;
+    let Some(n) = ctx.caller.session_row() else {
+        return Ok(real);
+    };
+    let cwd = ctx.kernel.read(|c| {
+        c.query_row("SELECT cwd FROM sessions WHERE n = ?1", [n], |r| {
+            r.get::<_, Option<String>>(0)
+        })
+        .map_err(|err| RpcError::internal(format!("read the session: {err}")))
+    })?;
+    match cwd {
+        Some(c) if parse::inside(&real, Path::new(&c)) => Ok(real),
+        c => Err(RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "a session builds only inside its own folder ({})",
+                c.unwrap_or_default()
+            ),
+        )),
+    }
+}
+
+fn build(ctx: &Ctx<'_>, p: BuildParams) -> Result<Built, RpcError> {
+    let folder = check_folder(ctx, &p.folder)?;
+    if p.scheme.as_deref().is_some_and(|s| s.starts_with('-')) {
+        return Err(RpcError::invalid_params("a scheme can't start with `-`"));
+    }
     let d = booted(p.device.as_deref())?;
-    let folder = Path::new(&p.folder);
+    let folder = folder.as_path();
     let found = std::fs::read_dir(folder)
         .map_err(|err| RpcError::invalid_params(format!("read {}: {err}", p.folder)))?
         .filter_map(Result::ok)
@@ -461,8 +492,9 @@ pub fn register(table: &mut MethodTable) {
         method(
             "sim.build",
             "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with \
-             the `.app` to install and its bundle id. Takes as long as the build.",
-            |_, p: BuildParams| build(p),
+             the `.app` to install and its bundle id. Takes as long as the build. A session \
+             builds only inside its own folder.",
+            build,
         )
         .positional(&["folder"]),
     );
@@ -535,7 +567,10 @@ fn register_screen(
             "Tap a booted simulator's screen at a point (needs `idb`).",
             |_, p: TapParams| {
                 let d = booted(p.device.as_deref())?;
-                let (x, y) = (format!("{:.0}", p.x), format!("{:.0}", p.y));
+                let (x, y) = (
+                    format!("{:.0}", p.x.max(0.0)),
+                    format!("{:.0}", p.y.max(0.0)),
+                );
                 let mut args = vec!["tap", x.as_str(), y.as_str()];
                 let secs = p
                     .duration_ms
@@ -555,7 +590,7 @@ fn register_screen(
             "Swipe from one point to another (needs `idb`).",
             |_, p: SwipeParams| {
                 let d = booted(p.device.as_deref())?;
-                let n = |v: f64| format!("{v:.0}");
+                let n = |v: f64| format!("{:.0}", v.max(0.0));
                 let (x, y, x2, y2) = (n(p.x), n(p.y), n(p.x2), n(p.y2));
                 let secs = format!(
                     "{:.3}",
@@ -573,7 +608,7 @@ fn register_screen(
             "Type text into the focused field (needs `idb`).",
             |_, p: TypeParams| {
                 let d = booted(p.device.as_deref())?;
-                idb_ui(&d.udid, &["text", &p.text])?;
+                idb_ui(&d.udid, &["text", "--", &p.text])?;
                 Ok(Done { udid: d.udid })
             },
         )

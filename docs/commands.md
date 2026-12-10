@@ -248,7 +248,7 @@ Commands:
   dispatch-core session purpose           Say what a session is for.
   dispatch-core session whoami            Show the calling session.
   dispatch-core sim boot                  Boot a simulator and wait until it is ready (headless unless `window`).
-  dispatch-core sim build                 Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.
+  dispatch-core sim build                 Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.
   dispatch-core sim install               Install a built `.app` on a booted simulator.
   dispatch-core sim launch                Launch an installed app by its bundle id.
   dispatch-core sim list                  List the iOS simulators and their state, and whether tapping works (`idb`).
@@ -4121,7 +4121,7 @@ Calls `sim.boot`. Add --json for the raw result.
 ```text
 Usage: dispatch-core sim build <folder> [--device <string>] [--scheme <string>]
 
-Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.
+Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.
 
 Inputs:
   --device         optional. 

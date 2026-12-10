@@ -174,3 +174,8 @@ pub fn tail(text: &str, n: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
+
+/// Whether `path` is `root` or inside it, both already resolved.
+pub fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
+    std::fs::canonicalize(root).is_ok_and(|root| path.starts_with(root))
+}

@@ -43698,8 +43698,8 @@
     },
     {
       "name": "sim.build",
-      "summary": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.",
-      "description": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.",
+      "summary": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.",
+      "description": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
