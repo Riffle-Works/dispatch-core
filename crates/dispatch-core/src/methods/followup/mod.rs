@@ -6,6 +6,7 @@
 use kernel::methods::MethodTable;
 
 mod api;
+pub use api::drop_for_project;
 pub mod extract;
 pub mod scan;
 mod store;

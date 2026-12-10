@@ -211,7 +211,7 @@ Commands:
   dispatch-core project import            Copy a project's board from today's Dispatch.
   dispatch-core project link              Add a project whose home is on another of your machines.
   dispatch-core project list              List registered projects.
-  dispatch-core project remove            Unregister a project. Its folder is left untouched.
+  dispatch-core project remove            Unregister a project. Its folder is left untouched; its open follow-ups are dropped.
   dispatch-core project setPrivate        Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
   dispatch-core project share             Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core project statuses get      The project's statuses in order, with each one's type, colour and description.
@@ -3551,7 +3551,7 @@ Calls `project.list`. Add --json for the raw result.
 ```text
 Usage: dispatch-core project remove <project>
 
-Unregister a project. Its folder is left untouched.
+Unregister a project. Its folder is left untouched; its open follow-ups are dropped.
 
 Inputs:
   <project>        required. The project's id, name or path.
