@@ -9,6 +9,7 @@
 pub mod csv;
 pub mod export;
 pub mod plan;
+mod relations;
 pub mod workspace;
 
 use std::cell::RefCell;
@@ -18,10 +19,10 @@ use serde_json::{Value, json};
 
 use crate::http::{Http, Request};
 use crate::merge::Values;
-use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
+use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
 
 const API: &str = "https://api.linear.app/graphql";
-const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id }";
+const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } } inverseRelations(first: 25) { nodes { type issue { id } } }";
 /// Pages walked per pull, at 100 issues each.
 const MAX_PAGES: usize = 50;
 
@@ -66,6 +67,10 @@ pub(crate) fn issue(node: &Value) -> Issue {
         "container".into(),
         json!({ "project": node["project"]["id"], "milestone": node["projectMilestone"]["id"] }),
     );
+    values.insert("parent".into(), node["parent"]["id"].clone());
+    let (blocked_by, related_to) = relations::read(node);
+    values.insert("blockedBy".into(), Value::from(blocked_by));
+    values.insert("relatedTo".into(), Value::from(related_to));
     Issue {
         id: node["id"].as_str().unwrap_or("").to_owned(),
         key: node["identifier"].as_str().unwrap_or("").to_owned(),
@@ -222,6 +227,9 @@ impl<H: Http> Linear<H> {
                     input.insert("projectId".into(), value["project"].clone());
                     input.insert("projectMilestoneId".into(), value["milestone"].clone());
                 }
+                "parent" => {
+                    input.insert("parentId".into(), value.clone());
+                }
                 _ => {}
             }
         }
@@ -283,15 +291,28 @@ impl<H: Http> Tracker for Linear<H> {
             "mutation($i: IssueCreateInput!) {{ issueCreate(input: $i) {{ success issue {{ {ISSUE_FIELDS} }} }} }}"
         );
         let data = self.query(&q, &json!({ "i": input }))?;
-        Ok(issue(&data["issueCreate"]["issue"]))
+        let made = issue(&data["issueCreate"]["issue"]);
+        if self.relate(&made.id, values)? {
+            return self.fresh(&made.id);
+        }
+        Ok(made)
     }
 
     fn update(&self, id: &str, values: &Values) -> Result<Issue> {
-        let q = format!(
-            "mutation($id: String!, $i: IssueUpdateInput!) {{ issueUpdate(id: $id, input: $i) {{ success issue {{ {ISSUE_FIELDS} }} }} }}"
-        );
-        let data = self.query(&q, &json!({ "id": id, "i": self.input(values)? }))?;
-        Ok(issue(&data["issueUpdate"]["issue"]))
+        let input = self.input(values)?;
+        let mut out = None;
+        if input.as_object().is_some_and(|i| !i.is_empty()) {
+            let q = format!(
+                "mutation($id: String!, $i: IssueUpdateInput!) {{ issueUpdate(id: $id, input: $i) {{ success issue {{ {ISSUE_FIELDS} }} }} }}"
+            );
+            let data = self.query(&q, &json!({ "id": id, "i": input }))?;
+            out = Some(issue(&data["issueUpdate"]["issue"]));
+        }
+        let related = self.relate(id, values)?;
+        match out {
+            Some(i) if !related => Ok(i),
+            _ => self.fresh(id),
+        }
     }
 
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
@@ -322,6 +343,31 @@ impl<H: Http> Tracker for Linear<H> {
             body: body.to_owned(),
             author: "dispatch".into(),
         })
+    }
+
+    fn states(&self) -> Result<Vec<State>> {
+        let data = self.query(
+            "query($f: WorkflowStateFilter) { workflowStates(filter: $f, first: 250) { nodes { name type position } } }",
+            &json!({ "f": { "team": { "id": { "eq": self.team } } } }),
+        )?;
+        let mut nodes: Vec<&Value> = data["workflowStates"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .collect();
+        nodes.sort_by(|a, b| {
+            let p = |n: &Value| n["position"].as_f64().unwrap_or(0.0);
+            p(a).total_cmp(&p(b))
+        });
+        Ok(nodes
+            .into_iter()
+            .filter_map(|n| {
+                Some(State {
+                    name: n["name"].as_str()?.to_owned(),
+                    kind: n["type"].as_str()?.to_owned(),
+                })
+            })
+            .collect())
     }
 
     /// Make the labels the team lacks, by name, and say which were made.

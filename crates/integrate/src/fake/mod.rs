@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::engine::{Incoming, Local, LocalComment, LocalTask, iso};
 use crate::merge::{Values, millis};
-use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, Tracker, TrackerError};
+use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
 use crate::workspace::{Container, DocTarget, Document, Viewer};
 
 pub use workspace::FakeAs;
@@ -44,6 +44,8 @@ pub struct FakeTracker {
     /// Tokens the service refuses: every call acting as one of these
     /// fails as unauthorized.
     pub refuse: RefCell<BTreeSet<String>>,
+    /// The team's workflow states with their types.
+    pub states: RefCell<Vec<State>>,
 }
 
 impl FakeTracker {
@@ -68,6 +70,7 @@ impl FakeTracker {
             }),
             free: RefCell::new(Some(true)),
             refuse: RefCell::new(BTreeSet::new()),
+            states: RefCell::new(Vec::new()),
         }
     }
 
@@ -233,6 +236,10 @@ impl Tracker for FakeTracker {
         };
         list.push(c.clone());
         Ok(c)
+    }
+
+    fn states(&self) -> Result<Vec<State>> {
+        Ok(self.states.borrow().clone())
     }
 
     fn ensure_labels(&self, names: &[String]) -> Result<Vec<String>> {

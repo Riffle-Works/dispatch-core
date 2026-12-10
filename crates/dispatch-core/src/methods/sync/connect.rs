@@ -211,6 +211,7 @@ pub(super) fn connect_with(
             push_comments: p.push_comments,
             create_labels: p.create_labels.unwrap_or(true),
             containers: p.containers.unwrap_or(true),
+            state_types: Vec::new(),
         },
         interval_sec: p
             .interval_sec

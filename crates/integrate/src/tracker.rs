@@ -4,7 +4,9 @@
 //! Values cross this boundary in a canonical form both sides map to:
 //! `title` and `body` text, `status` (a Linear state name, or `open` or
 //! `closed` on GitHub), `priority` (Linear's 0 to 4), `labels` (sorted,
-//! lowercase names) and `assignee` (the remote user's id or login).
+//! lowercase names) and `assignee` (the remote user's id or login). On
+//! Linear also `parent` (the parent issue's id or null), `blockedBy` and
+//! `relatedTo` (sorted issue ids).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,7 +46,17 @@ impl Provider {
     /// The fields this service syncs.
     pub fn fields(self) -> &'static [&'static str] {
         match self {
-            Provider::Linear => &["title", "body", "status", "priority", "labels", "assignee"],
+            Provider::Linear => &[
+                "title",
+                "body",
+                "status",
+                "priority",
+                "labels",
+                "assignee",
+                "parent",
+                "blockedBy",
+                "relatedTo",
+            ],
             Provider::Github => &["title", "body", "status", "labels", "assignee"],
         }
     }
@@ -69,6 +81,15 @@ pub struct Issue {
     pub values: Values,
     /// Archived (Linear) or deleted from view.
     pub archived: bool,
+}
+
+/// A workflow state and its type (`backlog`, `unstarted`, `started`,
+/// `completed`, `canceled`, `triage`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct State {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
 }
 
 /// A comment on an issue.
@@ -143,6 +164,12 @@ pub trait Tracker {
     /// (GitHub makes them as it goes) makes none.
     fn ensure_labels(&self, names: &[String]) -> Result<Vec<String>> {
         let _ = names;
+        Ok(Vec::new())
+    }
+
+    /// The team's workflow states with their types, in the service's
+    /// order. A service without typed states has none.
+    fn states(&self) -> Result<Vec<State>> {
         Ok(Vec::new())
     }
 }

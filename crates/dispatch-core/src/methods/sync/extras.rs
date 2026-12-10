@@ -132,7 +132,9 @@ pub fn export_with(
         }
         containers = Some(cs);
     }
-    let summary = Pass {
+    let mut errors = Vec::new();
+    let mapping = super::run::mapping_for(linked, remote.tracker, &mut errors);
+    let mut summary = Pass {
         local: &mut local,
         tracker: remote.tracker,
         model: &model,
@@ -142,6 +144,7 @@ pub fn export_with(
         person: remote.person,
     }
     .export(&plan.issues);
+    summary.errors.extend(errors);
     ctx.kernel
         .write(|w| store::finish(w.conn(), linked, &summary, now))?;
     Ok(Exported {
@@ -182,16 +185,19 @@ pub fn import_with(
         ),
         _ => None,
     };
+    let mut errors = Vec::new();
+    let mapping = super::run::mapping_for(linked, remote.tracker, &mut errors);
     let mut summary = Pass {
         local: &mut local,
         tracker: remote.tracker,
         model: &model,
-        mapping: &linked.settings.mapping,
+        mapping: &mapping,
         state: &mut linked.state,
         now_ms: now,
         person: None,
     }
     .import();
+    summary.errors.extend(errors);
     summary.containers = containers;
     ctx.kernel
         .write(|w| store::finish(w.conn(), linked, &summary, now))?;

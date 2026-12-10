@@ -41,6 +41,11 @@ pub struct Mapping {
     /// `project` and `milestone` tasks, and each issue's place in them.
     #[serde(default)]
     pub containers: bool,
+    /// Linear: the team's states with their types, in Linear's order, as
+    /// read at the start of a pass. A status with no entry and no state of
+    /// its name maps to the first state of its type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_types: Vec<crate::tracker::State>,
 }
 
 /// A value that could not be mapped.
@@ -93,8 +98,28 @@ pub fn state_for(mapping: &Mapping, status: &str) -> Option<String> {
     })
 }
 
+/// The Linear state a status maps to, by name ([`state_for`]) or else by
+/// type: `draft` (backlog) to the team's first backlog state, `working`
+/// (started) to its first started one.
+pub fn state_of(mapping: &Mapping, model: &StatusModel, status: &str) -> Option<String> {
+    state_for(mapping, status).or_else(|| {
+        let kind = model
+            .statuses
+            .iter()
+            .find(|s| s.name == status)
+            .map(|s| s.kind.as_str())?;
+        mapping
+            .state_types
+            .iter()
+            .find(|s| s.kind == kind)
+            .map(|s| s.name.clone())
+    })
+}
+
 /// The status a Linear state maps to: a mapping entry naming it, else a
-/// status of the same name. `None` is unmapped.
+/// status of the same name, else by the state's type the status the board
+/// writes for it (`ready`, `working`, `landed`, `dropped`) or the first of
+/// that type. `None` is unmapped.
 pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option<String> {
     mapping
         .statuses
@@ -107,6 +132,25 @@ pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option
                 .iter()
                 .find(|s| s.name.eq_ignore_ascii_case(state))
                 .map(|s| s.name.clone())
+        })
+        .or_else(|| {
+            let kind = &mapping
+                .state_types
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(state))?
+                .kind;
+            let r = &model.roles;
+            [&r.ready, &r.dispatched, &r.landed, &r.dropped]
+                .into_iter()
+                .find(|role| model.kind_of(role) == kind)
+                .cloned()
+                .or_else(|| {
+                    model
+                        .statuses
+                        .iter()
+                        .find(|s| &s.kind == kind)
+                        .map(|s| s.name.clone())
+                })
         })
 }
 
@@ -143,7 +187,7 @@ pub fn to_remote(
             "open"
         }),
         Provider::Linear => {
-            state_for(mapping, status).map_or_else(|| unmapped("status", status), Value::from)
+            state_of(mapping, model, status).map_or_else(|| unmapped("status", status), Value::from)
         }
     };
     out.insert("status".into(), remote);

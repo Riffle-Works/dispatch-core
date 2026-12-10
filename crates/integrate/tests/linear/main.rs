@@ -5,6 +5,7 @@
 
 mod asked;
 mod passes;
+mod structure;
 
 use home::model::StatusModel;
 use integrate::containers::{ContainerSummary, Containers};

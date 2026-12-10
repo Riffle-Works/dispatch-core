@@ -277,15 +277,28 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         let Ok(tasks) = self.tasks(&mut s) else {
             return s;
         };
-        for id in ids {
-            let Some(task) = tasks.iter().find(|t| &t.id == id) else {
+        // Parents first, so a sub-issue is made under its parent's issue.
+        let mut order: Vec<&String> = ids.iter().collect();
+        order.sort_by_key(|id| {
+            tasks
+                .iter()
+                .find(|t| &t.id == *id)
+                .map_or(0, |t| crate::structure::depth(&tasks, t))
+        });
+        for id in order {
+            let Ok(now) = self.tasks(&mut s) else {
+                return s;
+            };
+            let Some(task) = now.iter().find(|t| &t.id == id) else {
                 s.errors.push(format!("{id}: no such task"));
                 continue;
             };
             if self.create_remote(task, &mut s).is_err() {
-                break;
+                return s;
             }
         }
+        // A blocker made after the task it blocks: send the relation now.
+        let _ = self.resend(&mut s, &mut BTreeSet::new(), Some(ids));
         s
     }
 
