@@ -7,32 +7,22 @@ use serde_json::Value;
 
 use crate::engine::{Halt, Local, LocalTask, Pass, Summary, outstanding};
 use crate::map::{Unmapped, to_local};
-use crate::merge::{
-    Action, Base, Decision, Input, UNMAPPED, Values, field_hash, merge_fields, next_base,
-};
+use crate::merge::{Action, Decision, Input, UNMAPPED, Values, merge_fields, next_base, seed};
 use crate::state::Conflict;
 use crate::structure;
 use crate::tracker::{Issue, Tracker};
 
-/// A base made before the structure fields synced, with them added: a
-/// task that has a parent or relations pushes them, one that has none
-/// takes Linear's.
-fn seeded(base: &Base, local: &Values, remote: &Values) -> Base {
-    let mut base = base.clone();
-    for field in structure::FIELDS {
-        if base.local.contains_key(*field) {
-            continue;
-        }
-        let (l, r) = if structure::empty(local.get(*field)) {
-            (field_hash(local.get(*field)), String::new())
-        } else {
-            (String::new(), field_hash(remote.get(*field)))
-        };
-        base.local.insert((*field).into(), l);
-        base.remote.insert((*field).into(), r);
-    }
-    base
-}
+/// Linear fields synced since bases were first made.
+const ADDED: &[&str] = &[
+    "parent",
+    "blockedBy",
+    "relatedTo",
+    "duplicateOf",
+    "estimate",
+    "dueDate",
+    "cycle",
+    "archived",
+];
 
 /// What the decisions come to.
 #[derive(Debug, Default)]
@@ -64,7 +54,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             .state
             .bases
             .get(&task.id)
-            .map(|b| seeded(b, &local, &remote));
+            .map(|b| seed(b, ADDED, &local, &remote));
         let decisions = merge_fields(&Input {
             fields: &fields,
             local: &local,
@@ -155,6 +145,18 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                             }
                             None
                         })
+                    } else if d.field == "archived" {
+                        let now = task.fields.get("archivedAt").is_some_and(|a| !a.is_null());
+                        let want = value.as_bool() == Some(true);
+                        if want != now {
+                            let at = if want {
+                                Value::from(crate::engine::iso(self.now_ms))
+                            } else {
+                                Value::Null
+                            };
+                            plan.patch.insert("archivedAt".into(), at);
+                        }
+                        Ok(None)
                     } else if structure::FIELDS.contains(&d.field.as_str()) {
                         let tasks = self.tasks(s)?;
                         let home = crate::containers::home(&tasks, remote.get("container"));

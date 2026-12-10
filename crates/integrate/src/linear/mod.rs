@@ -8,6 +8,7 @@
 
 pub mod csv;
 pub mod export;
+mod input;
 pub mod plan;
 mod relations;
 pub mod workspace;
@@ -22,7 +23,7 @@ use crate::merge::Values;
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
 
 const API: &str = "https://api.linear.app/graphql";
-const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } inverseRelations(first: 25) { nodes { type issue { id } } pageInfo { hasNextPage } }";
+const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority estimate dueDate cycle { number } state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } inverseRelations(first: 25) { nodes { type issue { id } } pageInfo { hasNextPage } }";
 /// Pages walked per pull, at 100 issues each.
 const MAX_PAGES: usize = 50;
 
@@ -34,6 +35,7 @@ pub struct Linear<H: Http> {
     /// Names to ids, read once per client.
     states: RefCell<Option<BTreeMap<String, String>>>,
     labels: RefCell<Option<BTreeMap<String, String>>>,
+    cycles: RefCell<Option<BTreeMap<u64, String>>>,
 }
 
 pub(crate) fn api(message: impl Into<String>) -> TrackerError {
@@ -68,9 +70,14 @@ pub(crate) fn issue(node: &Value) -> Issue {
         json!({ "project": node["project"]["id"], "milestone": node["projectMilestone"]["id"] }),
     );
     values.insert("parent".into(), node["parent"]["id"].clone());
-    let (blocked_by, related_to) = relations::read(node);
-    values.insert("blockedBy".into(), Value::from(blocked_by));
-    values.insert("relatedTo".into(), Value::from(related_to));
+    values.insert("estimate".into(), crate::map::number(node.get("estimate")));
+    values.insert("dueDate".into(), crate::map::day(node.get("dueDate")));
+    values.insert("cycle".into(), node["cycle"]["number"].clone());
+    values.insert(
+        "archived".into(),
+        Value::from(!node["archivedAt"].is_null()),
+    );
+    values.extend(relations::read(node));
     Issue {
         id: node["id"].as_str().unwrap_or("").to_owned(),
         key: node["identifier"].as_str().unwrap_or("").to_owned(),
@@ -92,6 +99,7 @@ impl<H: Http> Linear<H> {
             team: team.to_owned(),
             states: RefCell::new(None),
             labels: RefCell::new(None),
+            cycles: RefCell::new(None),
         }
     }
 
@@ -182,60 +190,6 @@ impl<H: Http> Linear<H> {
         *cache.borrow_mut() = Some(map.clone());
         Ok(map)
     }
-
-    /// Canonical values as Linear's issue input.
-    fn input(&self, values: &Values) -> Result<Value> {
-        let mut input = serde_json::Map::new();
-        for (field, value) in values {
-            match field.as_str() {
-                "title" => {
-                    input.insert("title".into(), value.clone());
-                }
-                "body" => {
-                    input.insert("description".into(), value.clone());
-                }
-                "priority" => {
-                    input.insert("priority".into(), value.clone());
-                }
-                "assignee" => {
-                    input.insert("assigneeId".into(), value.clone());
-                }
-                "status" => {
-                    let name = value.as_str().unwrap_or("").to_lowercase();
-                    let id =
-                        self.names("states")?.get(&name).cloned().ok_or_else(|| {
-                            api(format!("Linear has no state `{name}` in this team"))
-                        })?;
-                    input.insert("stateId".into(), Value::from(id));
-                }
-                "labels" => {
-                    let known = self.names("labels")?;
-                    let ids: Vec<String> = value
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(|n| {
-                            known
-                                .get(n)
-                                .cloned()
-                                .ok_or_else(|| api(format!("Linear has no label `{n}`")))
-                        })
-                        .collect::<Result<_>>()?;
-                    input.insert("labelIds".into(), Value::from(ids));
-                }
-                "container" => {
-                    input.insert("projectId".into(), value["project"].clone());
-                    input.insert("projectMilestoneId".into(), value["milestone"].clone());
-                }
-                "parent" => {
-                    input.insert("parentId".into(), value.clone());
-                }
-                _ => {}
-            }
-        }
-        Ok(Value::Object(input))
-    }
 }
 
 impl<H: Http> Tracker for Linear<H> {
@@ -293,7 +247,8 @@ impl<H: Http> Tracker for Linear<H> {
         );
         let data = self.query(&q, &json!({ "i": input }))?;
         let made = issue(&data["issueCreate"]["issue"]);
-        if self.relate(&made.id, values)? {
+        let related = self.relate(&made.id, values)?;
+        if self.archive(&made, values)? || related {
             return self.fresh(&made.id);
         }
         Ok(made)
@@ -310,10 +265,14 @@ impl<H: Http> Tracker for Linear<H> {
             out = Some(issue(&data["issueUpdate"]["issue"]));
         }
         let related = self.relate(id, values)?;
-        match out {
-            Some(i) if !related => Ok(i),
-            _ => self.fresh(id),
+        let now = match out {
+            Some(i) if !related => i,
+            _ => self.fresh(id)?,
+        };
+        if self.archive(&now, values)? {
+            return self.fresh(id);
         }
+        Ok(now)
     }
 
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
@@ -395,3 +354,5 @@ impl<H: Http> Tracker for Linear<H> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_parity;

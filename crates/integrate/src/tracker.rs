@@ -5,8 +5,10 @@
 //! `title` and `body` text, `status` (a Linear state name, or `open` or
 //! `closed` on GitHub), `priority` (Linear's 0 to 4), `labels` (sorted,
 //! lowercase names) and `assignee` (the remote user's id or login). On
-//! Linear also `parent` (the parent issue's id or null), `blockedBy` and
-//! `relatedTo` (sorted issue ids).
+//! Linear also `estimate` (a number or null), `dueDate` (`YYYY-MM-DD` or
+//! null), `cycle` (the cycle's number or null), `archived`, `parent` and
+//! `duplicateOf` (an issue id or null), `blockedBy` and `relatedTo`
+//! (sorted issue ids).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -53,9 +55,14 @@ impl Provider {
                 "priority",
                 "labels",
                 "assignee",
+                "estimate",
+                "dueDate",
+                "cycle",
+                "archived",
                 "parent",
                 "blockedBy",
                 "relatedTo",
+                "duplicateOf",
             ],
             Provider::Github => &["title", "body", "status", "labels", "assignee"],
         }

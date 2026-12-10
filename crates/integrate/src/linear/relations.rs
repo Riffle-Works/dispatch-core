@@ -30,8 +30,10 @@ fn nodes<'a>(node: &'a Value, side: &str) -> impl Iterator<Item = &'a Value> {
 fn edges(node: &Value) -> Vec<Edge> {
     let mut out = Vec::new();
     for r in nodes(node, "relations") {
-        if r["type"] == "related" {
-            out.push(("related", r["relatedIssue"]["id"].as_str(), r));
+        match r["type"].as_str() {
+            Some("related") => out.push(("related", r["relatedIssue"]["id"].as_str(), r)),
+            Some("duplicate") => out.push(("duplicate", r["relatedIssue"]["id"].as_str(), r)),
+            _ => {}
         }
     }
     for r in nodes(node, "inverseRelations") {
@@ -45,10 +47,10 @@ fn edges(node: &Value) -> Vec<Edge> {
         .filter_map(|(kind, other, r)| {
             Some(Edge {
                 id: r["id"].as_str().unwrap_or("").to_owned(),
-                field: if kind == "blocks" {
-                    "blockedBy"
-                } else {
-                    "relatedTo"
+                field: match kind {
+                    "blocks" => "blockedBy",
+                    "duplicate" => "duplicateOf",
+                    _ => "relatedTo",
                 },
                 other: other?.to_owned(),
             })
@@ -56,17 +58,35 @@ fn edges(node: &Value) -> Vec<Edge> {
         .collect()
 }
 
-/// An issue node's blockers and related issues, sorted.
-pub(super) fn read(node: &Value) -> (Vec<String>, Vec<String>) {
-    let (mut blocked, mut related) = (BTreeSet::new(), BTreeSet::new());
+/// An issue node's relations as values: `blockedBy` and `relatedTo`
+/// (sorted ids) and `duplicateOf` (an id or null).
+pub(super) fn read(node: &Value) -> Values {
+    let (mut blocked, mut related, mut original) = (BTreeSet::new(), BTreeSet::new(), None);
     for e in edges(node) {
-        if e.field == "blockedBy" {
-            blocked.insert(e.other);
-        } else {
-            related.insert(e.other);
+        match e.field {
+            "blockedBy" => {
+                blocked.insert(e.other);
+            }
+            "relatedTo" => {
+                related.insert(e.other);
+            }
+            _ => original = Some(e.other),
         }
     }
-    (blocked.into_iter().collect(), related.into_iter().collect())
+    let mut out = Values::new();
+    out.insert(
+        "blockedBy".into(),
+        Value::from(blocked.into_iter().collect::<Vec<_>>()),
+    );
+    out.insert(
+        "relatedTo".into(),
+        Value::from(related.into_iter().collect::<Vec<_>>()),
+    );
+    out.insert(
+        "duplicateOf".into(),
+        original.map_or(Value::Null, Value::from),
+    );
+    out
 }
 
 /// The relation lists a node holds only part of: those fields are not to
@@ -76,13 +96,17 @@ pub(super) fn truncated(node: &Value) -> Vec<String> {
         .iter()
         .any(|side| node[*side]["pageInfo"]["hasNextPage"] == true);
     if cut {
-        vec!["blockedBy".into(), "relatedTo".into()]
+        vec!["blockedBy".into(), "relatedTo".into(), "duplicateOf".into()]
     } else {
         Vec::new()
     }
 }
 
+/// A list's ids, or a single id as a list of one.
 fn ids(v: &Value) -> BTreeSet<String> {
+    if let Some(one) = v.as_str() {
+        return BTreeSet::from([one.to_owned()]);
+    }
     v.as_array()
         .into_iter()
         .flatten()
@@ -104,7 +128,7 @@ impl<H: Http> Linear<H> {
     /// (each list only when given), against its relations as they stand
     /// now. Says whether anything changed.
     pub(super) fn relate(&self, id: &str, values: &Values) -> Result<bool> {
-        let wanted: Vec<(&str, BTreeSet<String>)> = ["blockedBy", "relatedTo"]
+        let wanted: Vec<(&str, BTreeSet<String>)> = ["blockedBy", "relatedTo", "duplicateOf"]
             .into_iter()
             .filter_map(|f| values.get(f).map(|v| (f, ids(v))))
             .collect();
@@ -136,10 +160,14 @@ impl<H: Http> Linear<H> {
                 if have.iter().any(|e| e.field == *field && &e.other == other) {
                     continue;
                 }
-                let input = if *field == "blockedBy" {
-                    json!({ "issueId": other, "relatedIssueId": id, "type": "blocks" })
-                } else {
-                    json!({ "issueId": id, "relatedIssueId": other, "type": "related" })
+                let input = match *field {
+                    "blockedBy" => {
+                        json!({ "issueId": other, "relatedIssueId": id, "type": "blocks" })
+                    }
+                    "duplicateOf" => {
+                        json!({ "issueId": id, "relatedIssueId": other, "type": "duplicate" })
+                    }
+                    _ => json!({ "issueId": id, "relatedIssueId": other, "type": "related" }),
                 };
                 self.query(
                     "mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }",
@@ -240,7 +268,7 @@ mod tests {
         );
         let client = Linear::new(Canned::new([(200, page)]), "k", "team-1");
         let issue = client.changed_since(None).unwrap().remove(0);
-        assert_eq!(issue.truncated, ["blockedBy", "relatedTo"]);
+        assert_eq!(issue.truncated, ["blockedBy", "relatedTo", "duplicateOf"]);
 
         let have = r#"{"data":{"issue":{"relations":{"nodes":[],"pageInfo":{"hasNextPage":true}},"inverseRelations":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}"#;
         let client = Linear::new(Canned::new([(200, have)]), "k", "team-1");
