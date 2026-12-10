@@ -60,7 +60,7 @@ Commands:
   dispatch-core followup capture          File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
   dispatch-core followup done             Mark a follow-up done.
   dispatch-core followup list             Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.
-  dispatch-core followup promote          Make a follow-up a task in a project. The follow-up is tied to the task and marked done.
+  dispatch-core followup promote          Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
   dispatch-core followup set              Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task.
   dispatch-core gate answer               Decide a gate: answer it with one of its choices.
   dispatch-core gate ask                  Ask a person to decide something you cannot go on without.
@@ -1211,7 +1211,7 @@ Calls `followup.list`. Add --json for the raw result.
 ```text
 Usage: dispatch-core followup promote <id> <project> [--status <string>] [--priority <string>]
 
-Make a follow-up a task in a project. The follow-up is tied to the task and marked done.
+Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
 
 Inputs:
   <id>             required. 

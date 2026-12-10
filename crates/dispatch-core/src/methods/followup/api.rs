@@ -360,8 +360,9 @@ fn done(ctx: &Ctx<'_>, id: &str) -> Result<Followup, RpcError> {
     )
 }
 
-/// Make a follow-up a task: create it with `task.create` (as the person),
-/// tie the follow-up to it and mark the follow-up done.
+/// Make a follow-up a task: create it with `task.create`, tie the
+/// follow-up to it and mark the follow-up done. Only the person calls it
+/// (`Access::Operator`), so creating the task as them grants nothing.
 fn promote(ctx: &Ctx<'_>, p: &PromoteParams) -> Result<Value, RpcError> {
     let who = Who::of(ctx)?;
     let f = ctx.kernel.read(|conn| reach(conn, &who, &p.id))?;
@@ -523,10 +524,11 @@ pub(super) fn register(table: &mut MethodTable) {
         method(
             "followup.promote",
             "Make a follow-up a task in a project. The follow-up is tied to the task and marked \
-             done.",
+             done. The person's alone: the Overseer creates tasks through `overseer.createTask`, \
+             which asks its person, then ties the follow-up with `followup.set`.",
             |ctx, p: PromoteParams| promote(ctx, &p),
         )
-        .access(Access::Overseer)
+        .access(Access::Operator)
         .positional(&["id", "project"]),
     );
     table.add(

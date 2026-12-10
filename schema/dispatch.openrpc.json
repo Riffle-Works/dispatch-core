@@ -9129,10 +9129,10 @@
     },
     {
       "name": "followup.promote",
-      "summary": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done.",
-      "description": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done.",
+      "summary": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.",
+      "description": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.",
       "paramStructure": "by-name",
-      "x-access": "overseer",
+      "x-access": "operator",
       "params": [
         {
           "name": "id",

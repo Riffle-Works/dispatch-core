@@ -37,9 +37,11 @@ so the same list said again at the end of every turn is filed once.
 
 ## Methods
 
-All are on the session tier except `promote`, which is the person's, or the
-Overseer's: under the 2026-12-01 decision, agents ask for tasks through the
-Overseer.
+All are on the session tier except `promote`, which is the person's alone.
+Under the 2026-12-01 decision agents ask for tasks through the Overseer, and
+the Overseer creates them with `overseer.createTask`, which asks its person
+unless granted. A promote open to the Overseer would skip that consent, so
+the Overseer ties a follow-up to the task it made with `followup.set`.
 
 - `followup.add {title, body?, session?, run?, project?, task?}`
 - `followup.list {session?, run?, states?, all?}`: open and snoozed items

@@ -69,7 +69,6 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
     "mcp__dispatch__followup_done",
-    "mcp__dispatch__followup_promote",
 ];
 
 /// Whether the Overseer may call `tool` without anyone deciding.
