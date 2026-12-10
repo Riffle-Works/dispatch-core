@@ -138,6 +138,16 @@ fn for_runs() -> Vec<Tool> {
         method_tool("followup_list", "followup.list"),
         method_tool("followup_set", "followup.set"),
         method_tool("followup_done", "followup.done"),
+        method_tool("sim_list", "sim.list"),
+        method_tool("sim_boot", "sim.boot"),
+        method_tool("sim_build", "sim.build"),
+        method_tool("sim_install", "sim.install"),
+        method_tool("sim_launch", "sim.launch"),
+        method_tool("sim_openurl", "sim.openurl"),
+        sim_screenshot(),
+        method_tool("sim_tap", "sim.tap"),
+        method_tool("sim_swipe", "sim.swipe"),
+        method_tool("sim_type", "sim.type"),
         Tool {
             name: "inbox_read",
             description: "Read your unread mail, newest first, and mark it read. A message \
@@ -180,6 +190,29 @@ fn whoami(client: &mut Client) -> Result<Value, RpcError> {
     }))
 }
 
+/// `sim.screenshot` as an image the agent sees, with its size and scale as
+/// text (taps are in points: pixels over `scale`).
+fn sim_screenshot() -> Tool {
+    let def = method_tool("sim_screenshot", "sim.screenshot");
+    Tool {
+        call: Box::new(|client, input| {
+            let mut shot = client.call("sim.screenshot", &input)?;
+            let data = shot["data"].take();
+            let mime = shot["mimeType"].take();
+            if let Some(o) = shot.as_object_mut() {
+                o.remove("data");
+                o.remove("mimeType");
+            }
+            shot[IMAGE] = json!({ "data": data, "mimeType": mime });
+            Ok(shot)
+        }),
+        ..def
+    }
+}
+
+/// A result's key the MCP turns into an image content block.
+pub const IMAGE: &str = "mcpImage";
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -205,6 +238,14 @@ mod tests {
             "mcp__dispatch__task_set",
             "mcp__dispatch__task_claim",
             "mcp__dispatch__task_release",
+            "mcp__dispatch__sim_boot",
+            "mcp__dispatch__sim_build",
+            "mcp__dispatch__sim_install",
+            "mcp__dispatch__sim_launch",
+            "mcp__dispatch__sim_openurl",
+            "mcp__dispatch__sim_tap",
+            "mcp__dispatch__sim_swipe",
+            "mcp__dispatch__sim_type",
             runner::claude::PROMPT_TOOL,
         ];
         let given: BTreeSet<String> = super::for_runs()

@@ -43656,6 +43656,637 @@
       }
     },
     {
+      "name": "sim.boot",
+      "summary": "Boot a simulator and wait until it is ready (headless unless `window`).",
+      "description": "Boot a simulator and wait until it is ready (headless unless `window`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A device's name or UDID."
+          }
+        },
+        {
+          "name": "window",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Also open Simulator.app's window (default false: boots headless).",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.build",
+      "summary": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.",
+      "description": "Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "folder",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The folder with the `.xcodeproj` or `.xcworkspace`."
+          }
+        },
+        {
+          "name": "scheme",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scheme to build (default: the only one, or the folder's name).",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            },
+            "app": {
+              "type": "string",
+              "description": "The built `.app`."
+            },
+            "bundleId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "log": {
+              "type": "string",
+              "description": "The build log's last lines."
+            }
+          },
+          "required": [
+            "udid",
+            "app",
+            "log"
+          ],
+          "title": "Built"
+        }
+      }
+    },
+    {
+      "name": "sim.install",
+      "summary": "Install a built `.app` on a booted simulator.",
+      "description": "Install a built `.app` on a booted simulator.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "app",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The built `.app` bundle's path."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.launch",
+      "summary": "Launch an installed app by its bundle id.",
+      "description": "Launch an installed app by its bundle id.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "bundleId",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The app's bundle id."
+          }
+        },
+        {
+          "name": "args",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Arguments passed to the app.",
+            "default": []
+          }
+        },
+        {
+          "name": "relaunch",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Stop it first if it runs (default true).",
+            "default": true
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.list",
+      "summary": "List the iOS simulators and their state, and whether tapping works (`idb`).",
+      "description": "List the iOS simulators and their state, and whether tapping works (`idb`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A device's name (`iPhone 17 Pro`) or UDID. Default: the booted one.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "devices": {
+              "type": "array",
+              "items": {
+                "description": "One simulator.",
+                "type": "object",
+                "properties": {
+                  "udid": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`Booted`, `Shutdown`, …",
+                    "type": "string"
+                  },
+                  "runtime": {
+                    "description": "`iOS 26.4`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "udid",
+                  "name",
+                  "state",
+                  "runtime"
+                ]
+              }
+            },
+            "input": {
+              "type": "boolean",
+              "description": "Whether `idb` is installed: tapping, swiping and typing need it."
+            }
+          },
+          "required": [
+            "devices",
+            "input"
+          ],
+          "title": "DeviceList"
+        }
+      }
+    },
+    {
+      "name": "sim.openurl",
+      "summary": "Open a URL or deep link on a booted simulator.",
+      "description": "Open a URL or deep link on a booted simulator.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A URL or deep link."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.screenshot",
+      "summary": "A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points).",
+      "description": "A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "jpeg",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "JPEG instead of PNG: a third of the bytes, for a live view.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            },
+            "data": {
+              "type": "string",
+              "description": "The image, base64."
+            },
+            "mimeType": {
+              "type": "string",
+              "description": "`image/png` or `image/jpeg`."
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "In pixels."
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "scale": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "description": "Pixels per point, when `idb` says (taps are in points)."
+            }
+          },
+          "required": [
+            "udid",
+            "data",
+            "mimeType",
+            "width",
+            "height"
+          ],
+          "title": "Screenshot"
+        }
+      }
+    },
+    {
+      "name": "sim.shutdown",
+      "summary": "Shut a simulator down.",
+      "description": "Shut a simulator down.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A device's name (`iPhone 17 Pro`) or UDID. Default: the booted one.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.swipe",
+      "summary": "Swipe from one point to another (needs `idb`).",
+      "description": "Swipe from one point to another (needs `idb`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "x",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        {
+          "name": "y",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        {
+          "name": "x2",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        {
+          "name": "y2",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        {
+          "name": "durationMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How long the swipe takes (default 300).",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.tap",
+      "summary": "Tap a booted simulator's screen at a point (needs `idb`).",
+      "description": "Tap a booted simulator's screen at a point (needs `idb`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "x",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double",
+            "description": "From the left edge, in device points (a screenshot's pixels over its `scale`)."
+          }
+        },
+        {
+          "name": "y",
+          "required": true,
+          "schema": {
+            "type": "number",
+            "format": "double",
+            "description": "From the top edge, in device points."
+          }
+        },
+        {
+          "name": "durationMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Hold this long, for a long press.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
+      "name": "sim.type",
+      "summary": "Type text into the focused field (needs `idb`).",
+      "description": "Type text into the focused field (needs `idb`).",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "device",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Typed into the focused field."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "udid": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "udid"
+          ],
+          "title": "Done"
+        }
+      }
+    },
+    {
       "name": "slack.connect",
       "summary": "Turn messages in Slack channels into triage tasks in a project.",
       "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.",

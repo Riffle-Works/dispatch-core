@@ -57,6 +57,8 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
     "mcp__dispatch__followup_done",
+    "mcp__dispatch__sim_list",
+    "mcp__dispatch__sim_screenshot",
 ];
 
 /// A message to its person: allowed only with these arguments.

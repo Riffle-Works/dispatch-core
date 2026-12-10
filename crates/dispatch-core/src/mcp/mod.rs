@@ -241,11 +241,21 @@ impl Server {
             Ok(mut value) => {
                 // Words written outside this core reach the agent fenced,
                 // whichever tool carried them.
+                let image = value
+                    .as_object_mut()
+                    .and_then(|o| o.remove(tools::IMAGE))
+                    .map(|i| json!({ "type": "image", "data": i["data"], "mimeType": i["mimeType"] }));
                 messages::fence::fence_json(&mut value, &kernel::random_hex(4));
                 let mut result = json!({
                     "content": [{ "type": "text", "text": value.to_string() }],
                     "structuredContent": value,
                 });
+                if let Some(image) = image {
+                    result["content"]
+                        .as_array_mut()
+                        .expect("content is a list")
+                        .push(image);
+                }
                 // Mail waiting is news on every result but the ones that read it.
                 if !matches!(name, "whoami" | "inbox_read")
                     && let Ok(waiting) = client.call("message.unread", &json!({}))
