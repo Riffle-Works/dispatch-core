@@ -161,7 +161,7 @@ pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Hom
     table.add(
         method(
             "project.remove",
-            "Unregister a project. Its folder is left untouched.",
+            "Unregister a project. Its folder is left untouched; its open follow-ups are dropped.",
             move |ctx, p: RemoveParams| {
                 let removed = ctx.kernel.write(|w| remove(w, &p.project))?;
                 homes.close(&removed.id);
@@ -345,6 +345,9 @@ fn remove(w: &mut Write<'_>, key: &str) -> Result<Project, RpcError> {
     })?;
     w.conn()
         .execute("DELETE FROM projects WHERE id = ?1", [&project.id])?;
+    // Its tasks stay in its folder, but its open follow-ups have nowhere
+    // left to go: drop them.
+    super::followup::drop_for_project(w, &[&project.id, &project.name, &project.path])?;
     w.emit(
         "project.removed",
         &ProjectRemoved {

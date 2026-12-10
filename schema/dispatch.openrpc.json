@@ -32573,8 +32573,8 @@
     },
     {
       "name": "project.remove",
-      "summary": "Unregister a project. Its folder is left untouched.",
-      "description": "Unregister a project. Its folder is left untouched.",
+      "summary": "Unregister a project. Its folder is left untouched; its open follow-ups are dropped.",
+      "description": "Unregister a project. Its folder is left untouched; its open follow-ups are dropped.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [

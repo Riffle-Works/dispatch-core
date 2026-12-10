@@ -360,9 +360,39 @@ fn done(ctx: &Ctx<'_>, id: &str) -> Result<Followup, RpcError> {
     )
 }
 
+/// The task id and command id a promotion of follow-up `id` creates with.
+/// Fixed per follow-up, so a retry after the task was made but the
+/// follow-up not yet tied replays the same `task.create` instead of making
+/// a second task.
+pub(super) fn promotion_ids(id: &str) -> (String, String) {
+    let hex = id.strip_prefix("f-").unwrap_or(id);
+    (format!("t-{hex}"), format!("followup.promote:{id}"))
+}
+
+/// Drop the open and snoozed follow-ups of a project being removed, in the
+/// removal's own write. `keys` are the project's id, name and folder, as
+/// a follow-up may name it by any. Done ones keep their history.
+pub fn drop_for_project(w: &mut Write<'_>, keys: &[&str]) -> Result<usize, RpcError> {
+    let now = kernel::now_ms();
+    let open: Vec<Followup> = store::of_owner(w.conn(), &operator_actor())?
+        .into_iter()
+        .filter(|f| matches!(f.state, State::Open | State::Snoozed))
+        .filter(|f| f.project.as_deref().is_some_and(|p| keys.contains(&p)))
+        .collect();
+    for mut f in open.iter().cloned() {
+        f.state = State::Dropped;
+        f.snoozed_until_ms = None;
+        f.updated_ms = now;
+        file(w, &f, None)?;
+    }
+    Ok(open.len())
+}
+
 /// Make a follow-up a task: create it with `task.create`, tie the
 /// follow-up to it and mark the follow-up done. Only the person calls it
-/// (`Access::Operator`), so creating the task as them grants nothing.
+/// (`Access::Operator`), so creating the task as them grants nothing. The
+/// two steps write to different stores, so the create is made safe to
+/// retry (`promotion_ids`) rather than shared in one transaction.
 fn promote(ctx: &Ctx<'_>, p: &PromoteParams) -> Result<Value, RpcError> {
     let who = Who::of(ctx)?;
     let f = ctx.kernel.read(|conn| reach(conn, &who, &p.id))?;
@@ -381,7 +411,8 @@ fn promote(ctx: &Ctx<'_>, p: &PromoteParams) -> Result<Value, RpcError> {
         body.push_str(session);
         body.push_str("`.");
     }
-    let mut params = json!({ "project": p.project, "title": f.title });
+    let (task_id, cid) = promotion_ids(&f.id);
+    let mut params = json!({ "project": p.project, "title": f.title, "id": task_id, "cid": cid });
     if !body.is_empty() {
         params["body"] = json!(body);
     }

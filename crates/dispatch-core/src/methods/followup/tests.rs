@@ -279,3 +279,56 @@ fn the_sweep_captures_runs_final_messages_after_its_first_pass() {
     assert_eq!(f[0]["title"], "Rebase on main");
     assert_eq!(f[0]["session"], s.as_str());
 }
+
+#[test]
+fn a_promotion_retried_after_the_task_was_made_makes_no_second_task() {
+    let core = Core::new();
+    let f = core.call("followup.add", json!({ "title": "Ship the fix" }));
+    let id = f["id"].as_str().unwrap();
+    // The first attempt made the task, then failed before tying the
+    // follow-up: replay its `task.create` exactly.
+    let (task_id, cid) = super::api::promotion_ids(id);
+    core.call(
+        "task.create",
+        json!({ "project": "demo", "title": "Ship the fix", "id": task_id, "cid": cid }),
+    );
+    let out = core.call("followup.promote", json!({ "id": id, "project": "demo" }));
+    assert_eq!(out["task"]["id"], task_id.as_str());
+    assert_eq!(out["followup"]["task"], task_id.as_str());
+    assert_eq!(out["followup"]["state"], "done");
+    let tasks = core.call("task.list", json!({ "project": "demo" }));
+    assert_eq!(tasks["tasks"].as_array().unwrap().len(), 1, "{tasks:#}");
+}
+
+#[test]
+fn removing_a_project_drops_its_open_followups() {
+    let core = Core::new();
+    let project = core.call("project.list", json!({}))["projects"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let by_id = core.call("followup.add", json!({ "title": "a", "project": project }));
+    let by_name = core.call("followup.add", json!({ "title": "b", "project": "demo" }));
+    let finished = core.call("followup.add", json!({ "title": "c", "project": "demo" }));
+    core.call("followup.done", json!({ "id": finished["id"] }));
+    let elsewhere = core.call("followup.add", json!({ "title": "d", "project": "other" }));
+    let loose = core.call("followup.add", json!({ "title": "e" }));
+
+    core.call("project.remove", json!({ "project": "demo" }));
+
+    let all = core.call("followup.list", json!({ "all": true }));
+    let state = |f: &Value| {
+        all["followups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["id"] == f["id"])
+            .unwrap()["state"]
+            .clone()
+    };
+    assert_eq!(state(&by_id), "dropped");
+    assert_eq!(state(&by_name), "dropped");
+    assert_eq!(state(&finished), "done");
+    assert_eq!(state(&elsewhere), "open");
+    assert_eq!(state(&loose), "open");
+}
