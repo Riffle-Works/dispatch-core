@@ -8,6 +8,7 @@
 
 mod agents;
 mod ask;
+mod final_message;
 pub mod install;
 pub(crate) mod overseer_tools;
 mod run_tools;
@@ -267,7 +268,8 @@ fn error_result(text: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
 }
 
-/// `dispatch-core mcp hook <client> <event>`: print what the agent's hook
+/// `dispatch-core mcp hook <client> <event>`: at a turn's end, file the
+/// follow-ups in the final message; then print what the agent's hook
 /// should show about waiting mail, or nothing.
 pub fn hook(paths: &Paths, client_name: &str, event: &str) -> Result<(), RpcError> {
     let mut raw = String::new();
@@ -285,6 +287,15 @@ pub fn hook(paths: &Paths, client_name: &str, event: &str) -> Result<(), RpcErro
         let Some(key) = key else { return Ok(()) };
         json!({ "session": sessions::join::session_name(client_name, &key) })
     };
+    if matches!(event, "Stop" | "AfterAgent")
+        && let Some(text) =
+            final_message::final_message(&input, |p| std::fs::read_to_string(p).ok())
+    {
+        let mut capture = params.clone();
+        capture["text"] = Value::from(text);
+        // Filing follow-ups never holds up the turn's end.
+        let _ = client.call("followup.capture", &capture);
+    }
     let Ok(waiting) = client.call("message.unread", &params) else {
         return Ok(());
     };

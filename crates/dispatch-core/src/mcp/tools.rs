@@ -134,6 +134,10 @@ fn for_runs() -> Vec<Tool> {
         method_tool("memory_search", "memory.search"),
         method_tool("memory_read", "memory.get"),
         method_tool("memory_save", "memory.save"),
+        method_tool("followup_add", "followup.add"),
+        method_tool("followup_list", "followup.list"),
+        method_tool("followup_set", "followup.set"),
+        method_tool("followup_done", "followup.done"),
         Tool {
             name: "inbox_read",
             description: "Read your unread mail, newest first, and mark it read. A message \

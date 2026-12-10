@@ -56,6 +56,12 @@ Commands:
   dispatch-core favorite remove           Remove a favourite. A folder's favourites move to the top.
   dispatch-core file read                 Read a text file on this machine.
   dispatch-core file write                Write a text file on this machine.
+  dispatch-core followup add              File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
+  dispatch-core followup capture          File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+  dispatch-core followup done             Mark a follow-up done.
+  dispatch-core followup list             Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.
+  dispatch-core followup promote          Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
+  dispatch-core followup set              Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task.
   dispatch-core gate answer               Decide a gate: answer it with one of its choices.
   dispatch-core gate ask                  Ask a person to decide something you cannot go on without.
   dispatch-core gate get                  Show a gate and its answer, once there is one.
@@ -1137,6 +1143,102 @@ Inputs:
   --text           required. 
 
 Calls `file.write`. Add --json for the raw result.
+```
+
+## `dispatch-core followup add`
+
+```text
+Usage: dispatch-core followup add <title> [--body <string>] [--session <string>] [--run <string>] [--project <string>] [--task <string>]
+
+File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
+
+Inputs:
+  <title>          required. One line, up to 200 characters.
+  --body           optional. More, in Markdown.
+  --session        optional. The session it came from, by id or address. A session's own call is always its own.
+  --run            optional. The run it came from. Defaults to the session's run.
+  --project        optional. The project of `task`.
+  --task           optional. A task it is tied to.
+
+Calls `followup.add`. Add --json for the raw result.
+```
+
+## `dispatch-core followup capture`
+
+```text
+Usage: dispatch-core followup capture --text <string> [--session <string>]
+
+File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+
+Inputs:
+  --text           required. A session's final message. Items under a heading like "Follow-ups" or "Next steps" are filed; anything else is ignored.
+  --session        optional. The session that wrote it. A session's own call is always its own; the person must name one.
+
+Calls `followup.capture`. Add --json for the raw result.
+```
+
+## `dispatch-core followup done`
+
+```text
+Usage: dispatch-core followup done <id>
+
+Mark a follow-up done.
+
+Inputs:
+  <id>             required. 
+
+Calls `followup.done`. Add --json for the raw result.
+```
+
+## `dispatch-core followup list`
+
+```text
+Usage: dispatch-core followup list [--session <string>] [--run <string>] [--states <array>] [--all]
+
+Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.
+
+Inputs:
+  --session        optional. Only this session's, by id or address.
+  --run            optional. Only this run's.
+  --states         optional. Only these states. Defaults to `open` and `snoozed`.
+  --all            optional. Every state, done and dropped included.
+
+Calls `followup.list`. Add --json for the raw result.
+```
+
+## `dispatch-core followup promote`
+
+```text
+Usage: dispatch-core followup promote <id> <project> [--status <string>] [--priority <string>]
+
+Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
+
+Inputs:
+  <id>             required. 
+  <project>        required. The project the task goes in: its id, name or folder.
+  --status         optional. 
+  --priority       optional. `urgent`, `high`, `medium`, `low` or `none`.
+
+Calls `followup.promote`. Add --json for the raw result.
+```
+
+## `dispatch-core followup set`
+
+```text
+Usage: dispatch-core followup set <id> [--title <string>] [--body <string>] [--state <string>] [--snoozed-until-ms <integer>] [--project <string>] [--task <string>]
+
+Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task.
+
+Inputs:
+  <id>             required. 
+  --title          optional. 
+  --body           optional. An empty body clears it.
+  --state          optional. 
+  --snoozed-until-ms optional. Required with `state: snoozed`, in ms since the epoch.
+  --project        optional. 
+  --task           optional. An empty task unties it.
+
+Calls `followup.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core gate answer`

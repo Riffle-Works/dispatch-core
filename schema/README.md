@@ -84,6 +84,7 @@ phases add rows, never a second mechanism.
 | `delivery.changed` | `delivery` | Replace the delivery whose `id` matches, if you keep it. |
 | `doc.changed` | `doc` | Replace the doc {doc.project, doc.id} in `docs` with `doc`, or add it. |
 | `doc.removed` | `project`, `id` | Remove the doc {project, id} from `docs`. |
+| `followup.changed` | `id`, `followup` | Replace the element of `followups` with this `id` by `followup`, or append it. |
 | `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
 | `lead.changed` | `project`, `lead`, `rev` | Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
