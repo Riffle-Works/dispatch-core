@@ -36,6 +36,7 @@ mod request;
 mod request_api;
 mod request_store;
 pub mod role;
+mod skills;
 mod speak;
 mod store;
 mod talk;

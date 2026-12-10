@@ -25273,6 +25273,13 @@
             "cwd": {
               "type": "string",
               "description": "Where the agent works."
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The session-only plugins that carry each project's repo skills,\nmade fresh for this turn (see `skills`)."
             }
           },
           "required": [
@@ -25285,7 +25292,8 @@
             "prompt",
             "env",
             "caps",
-            "cwd"
+            "cwd",
+            "skills"
           ],
           "description": "What a turn's host starts: the same shape a run's host gets, so one\ndriver serves both.",
           "title": "HostSpec"

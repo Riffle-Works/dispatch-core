@@ -29,6 +29,9 @@ pub struct Start<'a> {
     /// server alone (the person's own fill the context) and every tool up
     /// front (a deferred one is never loaded by a smaller model).
     pub overseer: bool,
+    /// Session-only plugin folders (`--plugin-dir`): the Overseer's carry
+    /// each project's repo skills, since it works outside every repo.
+    pub plugins: &'a [String],
 }
 
 fn quote(word: &str) -> String {
@@ -77,6 +80,9 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     }
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
     argv.extend(["--settings".into(), settings.to_string()]);
+    for dir in s.plugins {
+        argv.extend(["--plugin-dir".into(), dir.clone()]);
+    }
     if let Some(id) = s.resume {
         argv.extend(["--resume".into(), id.to_owned()]);
     }
@@ -328,6 +334,7 @@ mod tests {
             model: None,
             review: false,
             overseer: false,
+            plugins: &[],
         });
         let has = |w: &str| a.iter().any(|x| x == w);
         assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1"));
@@ -356,11 +363,34 @@ mod tests {
             model: Some("claude-haiku-4-5"),
             review: false,
             overseer: true,
+            plugins: &[],
         });
         assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
         let settings: Value =
             serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
                 .unwrap();
         assert_eq!(settings["env"]["ENABLE_TOOL_SEARCH"], "false");
+    }
+
+    #[test]
+    fn the_overseer_gets_each_projects_skills_as_a_plugin() {
+        // It works in its own folder, so repo skills reach it only this way.
+        let plugins = ["/o/skills/app".to_owned(), "/o/skills/web".to_owned()];
+        let a = argv(&Start {
+            program: "claude",
+            exe: "/bin/dc",
+            mode: Mode::Manual,
+            resume: Some("s-1"),
+            model: None,
+            review: false,
+            overseer: true,
+            plugins: &plugins,
+        });
+        let dirs: Vec<&str> = a
+            .windows(2)
+            .filter(|w| w[0] == "--plugin-dir")
+            .map(|w| w[1].as_str())
+            .collect();
+        assert_eq!(dirs, ["/o/skills/app", "/o/skills/web"], "{a:?}");
     }
 }
