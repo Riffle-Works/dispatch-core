@@ -7825,6 +7825,126 @@
                 ]
               },
               "title": "Array_of_CollectionItem"
+            },
+            "followups": {
+              "type": "array",
+              "items": {
+                "description": "One follow-up.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "owner": {
+                    "description": "The person it belongs to.",
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "The session that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "The run that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdBy": {
+                    "description": "`session:<id>` when an agent filed it, else the person's actor.",
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "How a follow-up was filed.",
+                    "oneOf": [
+                      {
+                        "description": "An agent session filed it with the tool.",
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      {
+                        "description": "Pulled from a session's or run's final message.",
+                        "type": "string",
+                        "const": "captured"
+                      },
+                      {
+                        "description": "The person filed it.",
+                        "type": "string",
+                        "const": "person"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "description": "A snooze that has ended reads as `open`.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "done",
+                          "dropped"
+                        ]
+                      },
+                      {
+                        "description": "Hidden until `snoozedUntilMs`, then open again.",
+                        "type": "string",
+                        "const": "snoozed"
+                      }
+                    ]
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "description": "The task it is tied to, or was promoted into.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "owner",
+                  "createdBy",
+                  "origin",
+                  "state",
+                  "createdMs",
+                  "updatedMs"
+                ]
+              },
+              "title": "Array_of_Followup"
             }
           },
           "required": [
@@ -7838,7 +7958,8 @@
             "runs",
             "docs",
             "memory",
-            "collections"
+            "collections",
+            "followups"
           ]
         }
       },
@@ -8298,6 +8419,981 @@
             "text"
           ],
           "title": "FileText"
+        }
+      }
+    },
+    {
+      "name": "followup.add",
+      "summary": "File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.",
+      "description": "File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "One line, up to 200 characters."
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "More, in Markdown."
+          }
+        },
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session it came from, by id or address. A session's own call\nis always its own."
+          }
+        },
+        {
+          "name": "run",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The run it came from. Defaults to the session's run."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project of `task`."
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A task it is tied to."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "type": "string",
+              "description": "The person it belongs to."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that produced it."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The run that produced it."
+            },
+            "createdBy": {
+              "type": "string",
+              "description": "`session:<id>` when an agent filed it, else the person's actor."
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent session filed it with the tool."
+                },
+                {
+                  "type": "string",
+                  "const": "captured",
+                  "description": "Pulled from a session's or run's final message."
+                },
+                {
+                  "type": "string",
+                  "const": "person",
+                  "description": "The person filed it."
+                }
+              ],
+              "description": "How a follow-up was filed."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "done",
+                    "dropped"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "snoozed",
+                  "description": "Hidden until `snoozedUntilMs`, then open again."
+                }
+              ],
+              "description": "A snooze that has ended reads as `open`."
+            },
+            "snoozedUntilMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task it is tied to, or was promoted into."
+            },
+            "createdMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "owner",
+            "createdBy",
+            "origin",
+            "state",
+            "createdMs",
+            "updatedMs"
+          ],
+          "description": "One follow-up.",
+          "title": "Followup"
+        }
+      }
+    },
+    {
+      "name": "followup.capture",
+      "summary": "File the follow-ups in a session's final message: the list under a heading like \"Follow-ups\" or \"Next steps\". Each is filed once per session.",
+      "description": "File the follow-ups in a session's final message: the list under a heading like \"Follow-ups\" or \"Next steps\". Each is filed once per session.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A session's final message. Items under a heading like \"Follow-ups\"\nor \"Next steps\" are filed; anything else is ignored."
+          }
+        },
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session that wrote it. A session's own call is always its own;\nthe person must name one."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "array",
+              "items": {
+                "description": "One follow-up.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "owner": {
+                    "description": "The person it belongs to.",
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "The session that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "The run that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdBy": {
+                    "description": "`session:<id>` when an agent filed it, else the person's actor.",
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "How a follow-up was filed.",
+                    "oneOf": [
+                      {
+                        "description": "An agent session filed it with the tool.",
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      {
+                        "description": "Pulled from a session's or run's final message.",
+                        "type": "string",
+                        "const": "captured"
+                      },
+                      {
+                        "description": "The person filed it.",
+                        "type": "string",
+                        "const": "person"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "description": "A snooze that has ended reads as `open`.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "done",
+                          "dropped"
+                        ]
+                      },
+                      {
+                        "description": "Hidden until `snoozedUntilMs`, then open again.",
+                        "type": "string",
+                        "const": "snoozed"
+                      }
+                    ]
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "description": "The task it is tied to, or was promoted into.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "owner",
+                  "createdBy",
+                  "origin",
+                  "state",
+                  "createdMs",
+                  "updatedMs"
+                ]
+              },
+              "description": "The follow-ups filed now. Items filed before are not filed again."
+            },
+            "found": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many items the message held."
+            }
+          },
+          "required": [
+            "added",
+            "found"
+          ],
+          "title": "Captured"
+        }
+      }
+    },
+    {
+      "name": "followup.done",
+      "summary": "Mark a follow-up done.",
+      "description": "Mark a follow-up done.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "type": "string",
+              "description": "The person it belongs to."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that produced it."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The run that produced it."
+            },
+            "createdBy": {
+              "type": "string",
+              "description": "`session:<id>` when an agent filed it, else the person's actor."
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent session filed it with the tool."
+                },
+                {
+                  "type": "string",
+                  "const": "captured",
+                  "description": "Pulled from a session's or run's final message."
+                },
+                {
+                  "type": "string",
+                  "const": "person",
+                  "description": "The person filed it."
+                }
+              ],
+              "description": "How a follow-up was filed."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "done",
+                    "dropped"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "snoozed",
+                  "description": "Hidden until `snoozedUntilMs`, then open again."
+                }
+              ],
+              "description": "A snooze that has ended reads as `open`."
+            },
+            "snoozedUntilMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task it is tied to, or was promoted into."
+            },
+            "createdMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "owner",
+            "createdBy",
+            "origin",
+            "state",
+            "createdMs",
+            "updatedMs"
+          ],
+          "description": "One follow-up.",
+          "title": "Followup"
+        }
+      }
+    },
+    {
+      "name": "followup.list",
+      "summary": "Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.",
+      "description": "Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this session's, by id or address."
+          }
+        },
+        {
+          "name": "run",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this run's."
+          }
+        },
+        {
+          "name": "states",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "Where a follow-up stands.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "done",
+                    "dropped"
+                  ]
+                },
+                {
+                  "description": "Hidden until `snoozedUntilMs`, then open again.",
+                  "type": "string",
+                  "const": "snoozed"
+                }
+              ]
+            },
+            "description": "Only these states. Defaults to `open` and `snoozed`."
+          }
+        },
+        {
+          "name": "all",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Every state, done and dropped included."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "followups": {
+              "type": "array",
+              "items": {
+                "description": "One follow-up.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "owner": {
+                    "description": "The person it belongs to.",
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "The session that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "The run that produced it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdBy": {
+                    "description": "`session:<id>` when an agent filed it, else the person's actor.",
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "How a follow-up was filed.",
+                    "oneOf": [
+                      {
+                        "description": "An agent session filed it with the tool.",
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      {
+                        "description": "Pulled from a session's or run's final message.",
+                        "type": "string",
+                        "const": "captured"
+                      },
+                      {
+                        "description": "The person filed it.",
+                        "type": "string",
+                        "const": "person"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "description": "A snooze that has ended reads as `open`.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "done",
+                          "dropped"
+                        ]
+                      },
+                      {
+                        "description": "Hidden until `snoozedUntilMs`, then open again.",
+                        "type": "string",
+                        "const": "snoozed"
+                      }
+                    ]
+                  },
+                  "snoozedUntilMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "description": "The task it is tied to, or was promoted into.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "owner",
+                  "createdBy",
+                  "origin",
+                  "state",
+                  "createdMs",
+                  "updatedMs"
+                ]
+              },
+              "description": "Newest first."
+            },
+            "open": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many listed are open."
+            }
+          },
+          "required": [
+            "followups",
+            "open"
+          ],
+          "title": "List"
+        }
+      }
+    },
+    {
+      "name": "followup.promote",
+      "summary": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done.",
+      "description": "Make a follow-up a task in a project. The follow-up is tied to the task and marked done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project the task goes in: its id, name or folder."
+          }
+        },
+        {
+          "name": "status",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "priority",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urgent`, `high`, `medium`, `low` or `none`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "followup.set",
+      "summary": "Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task.",
+      "description": "Change a follow-up: its title, body, state (`open`, `done`, `dropped`, `snoozed` with `snoozedUntilMs`) or task.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "body",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An empty body clears it."
+          }
+        },
+        {
+          "name": "state",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "done",
+                      "dropped"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "snoozed",
+                    "description": "Hidden until `snoozedUntilMs`, then open again."
+                  }
+                ],
+                "description": "Where a follow-up stands."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "snoozedUntilMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Required with `state: snoozed`, in ms since the epoch."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An empty task unties it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "owner": {
+              "type": "string",
+              "description": "The person it belongs to."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session that produced it."
+            },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The run that produced it."
+            },
+            "createdBy": {
+              "type": "string",
+              "description": "`session:<id>` when an agent filed it, else the person's actor."
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "agent",
+                  "description": "An agent session filed it with the tool."
+                },
+                {
+                  "type": "string",
+                  "const": "captured",
+                  "description": "Pulled from a session's or run's final message."
+                },
+                {
+                  "type": "string",
+                  "const": "person",
+                  "description": "The person filed it."
+                }
+              ],
+              "description": "How a follow-up was filed."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "done",
+                    "dropped"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "snoozed",
+                  "description": "Hidden until `snoozedUntilMs`, then open again."
+                }
+              ],
+              "description": "A snooze that has ended reads as `open`."
+            },
+            "snoozedUntilMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The task it is tied to, or was promoted into."
+            },
+            "createdMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedMs": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "owner",
+            "createdBy",
+            "origin",
+            "state",
+            "createdMs",
+            "updatedMs"
+          ],
+          "description": "One follow-up.",
+          "title": "Followup"
         }
       }
     },
@@ -53649,6 +54745,142 @@
           "id"
         ],
         "title": "DocRemovedEvent"
+      }
+    },
+    {
+      "name": "followup.changed",
+      "summary": "A follow-up was filed or changed.",
+      "description": "A follow-up was filed or changed.",
+      "apply": "Replace the element of `followups` with this `id` by `followup`, or append it.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "followup": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "owner": {
+                "type": "string",
+                "description": "The person it belongs to."
+              },
+              "session": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The session that produced it."
+              },
+              "run": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The run that produced it."
+              },
+              "createdBy": {
+                "type": "string",
+                "description": "`session:<id>` when an agent filed it, else the person's actor."
+              },
+              "origin": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "agent",
+                    "description": "An agent session filed it with the tool."
+                  },
+                  {
+                    "type": "string",
+                    "const": "captured",
+                    "description": "Pulled from a session's or run's final message."
+                  },
+                  {
+                    "type": "string",
+                    "const": "person",
+                    "description": "The person filed it."
+                  }
+                ],
+                "description": "How a follow-up was filed."
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "done",
+                      "dropped"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "const": "snoozed",
+                    "description": "Hidden until `snoozedUntilMs`, then open again."
+                  }
+                ],
+                "description": "A snooze that has ended reads as `open`."
+              },
+              "snoozedUntilMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "task": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The task it is tied to, or was promoted into."
+              },
+              "createdMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "updatedMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "owner",
+              "createdBy",
+              "origin",
+              "state",
+              "createdMs",
+              "updatedMs"
+            ],
+            "description": "As it is now."
+          }
+        },
+        "required": [
+          "id",
+          "followup"
+        ],
+        "description": "One follow-up changed.",
+        "title": "FollowupChanged"
       }
     },
     {

@@ -5,6 +5,7 @@ pub mod auth;
 pub(crate) mod caller;
 pub(crate) mod collection;
 mod doc;
+pub(crate) mod followup;
 mod import;
 mod link;
 pub(crate) mod machine;
@@ -274,6 +275,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     planning::register(&mut table, &board);
     overseer::register(&mut table, &board, &modules.overseer);
     collection::register(&mut table, &board);
+    followup::register(&mut table);
     register_lanes(&mut table, &board);
     crate::discord::methods::register(&mut table, &modules.discord);
     crate::phone::methods::register(&mut table, &modules.phones);

@@ -307,6 +307,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let _ = request_api::settle(&kernel);
             let _ = flag_api::sweep(&kernel);
             let _ = wake::tick(&kernel, &live);
+            let _ = crate::methods::followup::scan::sweep(&kernel);
         }
     });
 }

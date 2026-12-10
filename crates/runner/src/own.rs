@@ -21,7 +21,8 @@ use crate::policy::{Call, Decision, Stage, decide};
 /// label, its gates to its person, its
 /// evidence, doc and memory saves (project-scoped, and turned into
 /// proposals), watching a Linear issue (a notice to its own inbox), and
-/// asking the Overseer for a task (only a request: the Overseer decides).
+/// asking the Overseer for a task (only a request: the Overseer decides),
+/// and its own follow-ups (a session reaches only the ones it filed).
 /// Moving or commenting on a Linear issue asks.
 pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__whoami",
@@ -52,6 +53,10 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__linear_issue",
     "mcp__dispatch__linear_search",
     "mcp__dispatch__linear_watch",
+    "mcp__dispatch__followup_add",
+    "mcp__dispatch__followup_list",
+    "mcp__dispatch__followup_set",
+    "mcp__dispatch__followup_done",
 ];
 
 /// A message to its person: allowed only with these arguments.
