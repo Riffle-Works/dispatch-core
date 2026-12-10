@@ -280,3 +280,27 @@ fn a_pair_synced_before_structure_sends_its_parent_and_blockers() {
     );
     quiet(&mut w);
 }
+
+#[test]
+fn a_relation_list_linear_cut_short_is_left_alone() {
+    let mut w = World::linked();
+    w.task("t-a", json!({ "blockedBy": ["t-b"] }));
+    w.task("t-b", json!({}));
+    w.pass(false);
+    let (ia, ib) = (w.issue_of("t-a"), w.issue_of("t-b"));
+    w.later();
+    {
+        let mut issues = w.tracker.issues.borrow_mut();
+        let issue = issues.get_mut(&ia).unwrap();
+        issue.values.insert("blockedBy".into(), json!([]));
+        issue.truncated = vec!["blockedBy".into(), "relatedTo".into()];
+    }
+    w.tracker.edit(&ia, "title", json!("renamed"));
+    w.pass(false);
+    assert_eq!(w.board.value("t-a", "title"), "renamed");
+    assert_eq!(
+        w.board.value("t-a", "blockedBy"),
+        json!(["t-b"]),
+        "a cut-short list is not pulled: {ib}"
+    );
+}

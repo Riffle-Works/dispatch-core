@@ -135,6 +135,7 @@ impl FakeTracker {
                 updated_at: at,
                 values,
                 archived: false,
+                truncated: Vec::new(),
             },
         );
         id

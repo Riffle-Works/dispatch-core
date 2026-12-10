@@ -81,6 +81,9 @@ pub struct Issue {
     pub values: Values,
     /// Archived (Linear) or deleted from view.
     pub archived: bool,
+    /// Fields whose list the read cut short: left alone this time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub truncated: Vec<String>,
 }
 
 /// A workflow state and its type (`backlog`, `unstarted`, `started`,

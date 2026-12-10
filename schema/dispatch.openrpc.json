@@ -15381,6 +15381,13 @@
                 "archived": {
                   "type": "boolean",
                   "description": "Archived (Linear) or deleted from view."
+                },
+                "truncated": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Fields whose list the read cut short: left alone this time."
                 }
               },
               "required": [
@@ -15556,6 +15563,13 @@
                   "archived": {
                     "description": "Archived (Linear) or deleted from view.",
                     "type": "boolean"
+                  },
+                  "truncated": {
+                    "description": "Fields whose list the read cut short: left alone this time.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -15986,6 +16000,13 @@
             "archived": {
               "type": "boolean",
               "description": "Archived (Linear) or deleted from view."
+            },
+            "truncated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Fields whose list the read cut short: left alone this time."
             }
           },
           "required": [

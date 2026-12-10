@@ -22,7 +22,7 @@ use crate::merge::Values;
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
 
 const API: &str = "https://api.linear.app/graphql";
-const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } } inverseRelations(first: 25) { nodes { type issue { id } } }";
+const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } inverseRelations(first: 25) { nodes { type issue { id } } pageInfo { hasNextPage } }";
 /// Pages walked per pull, at 100 issues each.
 const MAX_PAGES: usize = 50;
 
@@ -78,6 +78,7 @@ pub(crate) fn issue(node: &Value) -> Issue {
         updated_at: node["updatedAt"].as_str().unwrap_or("").to_owned(),
         values,
         archived: !node["archivedAt"].is_null(),
+        truncated: relations::truncated(node),
     }
 }
 

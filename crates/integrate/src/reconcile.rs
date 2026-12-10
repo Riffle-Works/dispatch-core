@@ -74,7 +74,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             remote_updated: &issue.updated_at,
             local_dirty: outstanding(&task.updated, self.state.pushed.get(&task.id)),
             pull_only: BTreeSet::new(),
-            unknown: BTreeSet::new(),
+            unknown: issue.truncated.iter().cloned().collect(),
             refresh: BTreeSet::new(),
             no_base_push: Some(
                 provider
@@ -85,6 +85,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             ),
         });
         let mut plan = self.plan(task, issue, &remote, &local, &decisions, s)?;
+        plan.keep.extend(issue.truncated.iter().cloned());
         if !plan.patch.is_empty() {
             match self.local.set(&task.id, std::mem::take(&mut plan.patch)) {
                 Ok(()) => s.pulled += 1,

@@ -69,6 +69,19 @@ pub(super) fn read(node: &Value) -> (Vec<String>, Vec<String>) {
     (blocked.into_iter().collect(), related.into_iter().collect())
 }
 
+/// The relation lists a node holds only part of: those fields are not to
+/// be trusted, or a push would drop what the read did not see.
+pub(super) fn truncated(node: &Value) -> Vec<String> {
+    let cut = ["relations", "inverseRelations"]
+        .iter()
+        .any(|side| node[*side]["pageInfo"]["hasNextPage"] == true);
+    if cut {
+        vec!["blockedBy".into(), "relatedTo".into()]
+    } else {
+        Vec::new()
+    }
+}
+
 fn ids(v: &Value) -> BTreeSet<String> {
     v.as_array()
         .into_iter()
@@ -99,9 +112,14 @@ impl<H: Http> Linear<H> {
             return Ok(false);
         }
         let data = self.query(
-            "query($id: String!) { issue(id: $id) { relations(first: 250) { nodes { id type relatedIssue { id } } } inverseRelations(first: 250) { nodes { id type issue { id } } } } }",
+            "query($id: String!) { issue(id: $id) { relations(first: 250) { nodes { id type relatedIssue { id } } pageInfo { hasNextPage } } inverseRelations(first: 250) { nodes { id type issue { id } } pageInfo { hasNextPage } } } }",
             &json!({ "id": id }),
         )?;
+        if !truncated(&data["issue"]).is_empty() {
+            return Err(api(format!(
+                "issue {id} has more relations than one read holds; left them alone"
+            )));
+        }
         let have = edges(&data["issue"]);
         let mut changed = false;
         for (field, want) in &wanted {
@@ -208,6 +226,30 @@ mod tests {
             client.http.sent.borrow().len(),
             5,
             "the related list was not given, so it is left alone"
+        );
+    }
+
+    #[test]
+    fn a_cut_short_relation_list_is_never_trusted_or_pruned() {
+        let cut = NODE.replace(
+            r#""inverseRelations":{"nodes""#,
+            r#""inverseRelations":{"pageInfo":{"hasNextPage":true},"nodes""#,
+        );
+        let page = format!(
+            r#"{{"data":{{"issues":{{"nodes":[{cut}],"pageInfo":{{"hasNextPage":false}}}}}}}}"#
+        );
+        let client = Linear::new(Canned::new([(200, page)]), "k", "team-1");
+        let issue = client.changed_since(None).unwrap().remove(0);
+        assert_eq!(issue.truncated, ["blockedBy", "relatedTo"]);
+
+        let have = r#"{"data":{"issue":{"relations":{"nodes":[],"pageInfo":{"hasNextPage":true}},"inverseRelations":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}"#;
+        let client = Linear::new(Canned::new([(200, have)]), "k", "team-1");
+        let values: Values = [("relatedTo".to_owned(), json!([]))].into();
+        assert!(client.update("u-1", &values).is_err());
+        assert_eq!(
+            client.http.sent.borrow().len(),
+            1,
+            "nothing is deleted after a cut-short read"
         );
     }
 
