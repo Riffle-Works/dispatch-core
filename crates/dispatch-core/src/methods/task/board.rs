@@ -153,16 +153,10 @@ pub fn emit(
                 rev,
                 actor,
                 fields,
-            } => w.emit(
-                "task.created",
-                &TaskFieldsEvent {
-                    project: p.clone(),
-                    id,
-                    rev,
-                    actor,
-                    fields,
-                },
-            )?,
+            } => {
+                let created = created(w.conn(), &p, id, rev, actor, fields);
+                w.emit("task.created", &created)?
+            }
             HomeEvent::Changed {
                 id,
                 rev,
@@ -175,6 +169,7 @@ pub fn emit(
                     id,
                     rev,
                     actor,
+                    key: None,
                     fields,
                 },
             )?,
@@ -449,6 +444,31 @@ pub fn applied(ack: Ack) -> Result<(Option<String>, BTreeMap<String, FieldState>
 pub fn put(fields: &mut Fields, name: &str, value: Option<impl Into<Value>>) {
     if let Some(value) = value {
         fields.insert(name.to_owned(), value.into());
+    }
+}
+
+/// A `task.created` event with the task's key, so live views show `DIS-123`
+/// without a refetch.
+fn created(
+    conn: &Connection,
+    project: &str,
+    id: String,
+    rev: u64,
+    actor: String,
+    fields: Fields,
+) -> TaskFieldsEvent {
+    let key = fields.get("number").and_then(Value::as_u64).and_then(|n| {
+        let project = crate::methods::project::resolve(conn, project).ok()?;
+        let prefix = super::keys::project_key(&project).ok()?;
+        Some(home::model::keys::format_key(&prefix, n))
+    });
+    TaskFieldsEvent {
+        project: project.to_owned(),
+        id,
+        rev,
+        actor,
+        key,
+        fields,
     }
 }
 

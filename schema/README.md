@@ -112,8 +112,8 @@ phases add rows, never a second mechanism.
 | `session.teammate` | `id`, `session` | Replace the session whose `id` matches with `session`, or append `session` when none does. Without `session`, remove the session whose `id` matches from `sessions`. |
 | `sync.role` | `project`, `syncer`, `rev` | Set the project's syncer to `syncer`. |
 | `task.appended` | `project`, `id`, `record` | Append `record` to the records of task {project, id}. |
-| `task.changed` | `project`, `id`, `rev`, `actor`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
-| `task.created` | `project`, `id`, `rev`, `actor`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |
+| `task.changed` | `project`, `id`, `rev`, `actor`, `key`, `fields` | Set each of `fields` on task {project, id}, each at rev `rev`. |
+| `task.created` | `project`, `id`, `rev`, `actor`, `key`, `fields` | Add a task {project, id} with `fields`, each at rev `rev`. |
 | `task.removed` | `project`, `id`, `rev` | Remove task {project, id}. |
 | `team.departure` | `team`, `device`, `name`, `why`, `atMs`, `state` | Ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it. |
 | `terminal.changed` | `terminal` | Replace the terminal whose `id` matches with `terminal`. |

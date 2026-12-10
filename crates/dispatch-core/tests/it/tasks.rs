@@ -463,3 +463,25 @@ fn an_array_flag_takes_a_json_array_or_one_value_per_flag() {
         "a word that is not a JSON array is one path"
     );
 }
+
+#[test]
+fn task_created_carries_the_new_tasks_key() {
+    let session = Session::new();
+    let folder = project(&session, "Keys");
+    let (mut reader, mut writer) = session.operator_socket();
+    writeln!(
+        writer,
+        r#"{{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}}"#
+    )
+    .unwrap();
+    read(&mut reader);
+    let made = in_folder(&session, folder.path(), &["task", "create", "a"]);
+    let key = made["task"]["key"].as_str().unwrap().to_owned();
+    loop {
+        let msg = read(&mut reader);
+        if msg["method"] == "event" && msg["params"]["type"] == "task.created" {
+            assert_eq!(msg["params"]["key"], key.as_str());
+            break;
+        }
+    }
+}

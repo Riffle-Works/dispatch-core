@@ -271,6 +271,9 @@ pub struct TaskFieldsEvent {
     /// The board seq of this change; it is each field's new rev.
     pub rev: u64,
     pub actor: String,
+    /// The task's key (`DIS-123`) on `task.created`, when it has a number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     pub fields: Fields,
 }
 

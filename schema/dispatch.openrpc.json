@@ -59195,6 +59195,13 @@
           "actor": {
             "type": "string"
           },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The task's key (`DIS-123`) on `task.created`, when it has a number."
+          },
           "fields": {
             "type": "object",
             "additionalProperties": true
@@ -59232,6 +59239,13 @@
           },
           "actor": {
             "type": "string"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The task's key (`DIS-123`) on `task.created`, when it has a number."
           },
           "fields": {
             "type": "object",
