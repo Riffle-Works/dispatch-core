@@ -242,7 +242,7 @@ const MAX_WAIT_MS: u64 = 600_000;
 fn ask(live: &Live, ctx: &Ctx<'_>, p: &AskParams) -> Result<Asked, RpcError> {
     let asker = super::role::mine(ctx)?;
     let (target, project, n) = put(live, ctx, &asker, p)?;
-    let mut asked = Asked {
+    let mut out = Asked {
         conversation: target.clone(),
         project,
         reply: None,
@@ -250,7 +250,7 @@ fn ask(live: &Live, ctx: &Ctx<'_>, p: &AskParams) -> Result<Asked, RpcError> {
         pending: true,
     };
     if p.wait == Some(false) {
-        return Ok(asked);
+        return Ok(out);
     }
     let most = Duration::from_millis(p.timeout_ms.unwrap_or(DEFAULT_WAIT_MS).min(MAX_WAIT_MS));
     let deadline = std::time::Instant::now() + most;
@@ -260,8 +260,8 @@ fn ask(live: &Live, ctx: &Ctx<'_>, p: &AskParams) -> Result<Asked, RpcError> {
             .read(|conn| Ok((store::find(conn, &target)?, store::lines(conn, &target)?)))?;
         match super::talk::outcome(&c, &lines, n) {
             Some(super::talk::Outcome::Gate(g)) => {
-                asked.gate = Some(g);
-                return Ok(asked);
+                out.gate = Some(g);
+                return Ok(out);
             }
             Some(super::talk::Outcome::Over(_)) => {
                 // Settle it here: the reply is this call's answer, so the
@@ -270,13 +270,13 @@ fn ask(live: &Live, ctx: &Ctx<'_>, p: &AskParams) -> Result<Asked, RpcError> {
                     settle(w, &target)?;
                     heard(w.conn(), &asker.id, &target, n)
                 })?;
-                asked.reply = ctx
+                out.reply = ctx
                     .kernel
                     .read(|conn| answer_of(conn, &asker.id, &target, n))?;
-                asked.pending = false;
-                return Ok(asked);
+                out.pending = false;
+                return Ok(out);
             }
-            None if std::time::Instant::now() >= deadline => return Ok(asked),
+            None if std::time::Instant::now() >= deadline => return Ok(out),
             None => std::thread::sleep(Duration::from_millis(200)),
         }
     }

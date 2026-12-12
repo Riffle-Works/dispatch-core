@@ -305,7 +305,10 @@ mod tests {
             globs,
             vec![(Tool::Npm, "a".into()), (Tool::Moon, "b/*".into())]
         );
-        assert!(patterns(Some("not: [yaml"), Some("{"), Some("[["), None).is_empty());
+        assert_eq!(
+            patterns(Some("not: [yaml"), Some("{"), Some("[["), None),
+            Vec::<(Tool, String)>::new()
+        );
     }
 
     #[test]
