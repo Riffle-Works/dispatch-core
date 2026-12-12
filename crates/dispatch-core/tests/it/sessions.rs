@@ -118,3 +118,87 @@ fn a_label_says_what_a_session_is_working_on() {
     assert_eq!(labelled["label"], "fixing the login bug");
     session.run_json(&["terminal", "kill", id]);
 }
+
+fn terminal_listed(session: &Session, id: &str) -> bool {
+    session.run_json(&["terminal", "list"])["terminals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["id"] == id)
+}
+
+#[test]
+fn an_ended_session_is_removed_with_its_terminal() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let t = session.run_json(&["terminal", "run", "exec sleep 1000"]);
+    let id = t["id"].as_str().unwrap().to_owned();
+    session.run_json(&["terminal", "kill", &id]);
+    assert_eq!(session_of(&session, &id)["state"], "ended");
+
+    let removed = session.run_json(&["session", "remove", &id]);
+    assert_eq!(removed["session"]["id"], id.as_str());
+    assert!(
+        removed["stopped"].is_null(),
+        "it was already over: {removed}"
+    );
+    assert!(session_of(&session, &id).is_null(), "the record is gone");
+    assert!(!terminal_listed(&session, &id), "its terminal is gone too");
+}
+
+#[test]
+fn a_live_session_is_refused_without_force_and_stopped_then_removed_with_it() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let t = session.run_json(&["terminal", "run", "exec sleep 1000"]);
+    let id = t["id"].as_str().unwrap().to_owned();
+    let pid = u32::try_from(t["pid"].as_u64().unwrap()).unwrap();
+
+    let out = session.run(&["session", "remove", &id]);
+    assert!(!out.status.success(), "a live session needs force");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("still live") && err.contains("--force"),
+        "{err}"
+    );
+    assert!(crate::common::alive(pid), "refused means untouched");
+    assert!(!session_of(&session, &id).is_null());
+
+    let removed = session.run_json(&["session", "remove", &id, "--force"]);
+    assert_eq!(removed["stopped"], "terminal", "{removed}");
+    wait_for(|| !crate::common::alive(pid));
+    assert!(session_of(&session, &id).is_null());
+    assert!(!terminal_listed(&session, &id));
+}
+
+fn join(session: &Session, key: &str) -> String {
+    let params = format!(r#"{{"client":"claude-code","key":"{key}"}}"#);
+    session.run_json(&["call", "session.join", &params])["session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_stalled_agent_session_is_removed_without_force() {
+    let session = Session::new();
+    let _core = session.start_foreground_with(&[("DISPATCH_STALL_AFTER_MS", "400")]);
+    let id = join(&session, "quiet");
+    wait_for(|| session_of(&session, &id)["state"] == "stalled");
+    let removed = session.run_json(&["session", "remove", &id]);
+    assert!(removed["stopped"].is_null(), "{removed}");
+    assert!(session_of(&session, &id).is_null());
+}
+
+#[test]
+fn a_live_agent_session_is_forgotten_only_with_force() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let id = join(&session, "busy");
+    let out = session.run(&["session", "remove", &id]);
+    assert!(!out.status.success(), "a live agent needs force");
+    assert!(!session_of(&session, &id).is_null());
+    let removed = session.run_json(&["session", "remove", &id, "--force"]);
+    assert_eq!(removed["stopped"], "forgotten", "{removed}");
+    assert!(session_of(&session, &id).is_null());
+}

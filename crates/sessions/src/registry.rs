@@ -322,6 +322,14 @@ impl Sessions {
         self.emit_changed(w, id)
     }
 
+    /// Forget a session now, as the sweep does a day after one ended.
+    pub fn forget(&self, w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
+        self.seen().remove(id);
+        store::remove(w.conn(), id)?;
+        w.emit("session.removed", &Removed { id: id.to_owned() })?;
+        Ok(())
+    }
+
     fn end(&self, w: &mut Write<'_>, id: &str) -> Result<(), RpcError> {
         self.seen().remove(id);
         store::set_status(w.conn(), id, None)?;

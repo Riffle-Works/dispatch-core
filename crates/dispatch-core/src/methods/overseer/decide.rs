@@ -6,7 +6,8 @@
 //! `_dispatch`, `_answer`, `_edit_task`, `_message_run`,
 //! `_send_as_person`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
-//! person's own words useless.
+//! person's own words useless. `session_delete` too: its instructions keep it
+//! to sessions its person asked it to clear, and a live one needs `force`.
 //! Besides those, it may `Read` a file inside a project's folder; every other
 //! built-in tool, a shell or an edit above all, is refused at once
 //! (`look`), never asked about. A Dispatch tool that writes is decided as
@@ -53,6 +54,8 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
+    "mcp__dispatch__session_list",
+    "mcp__dispatch__session_delete",
     "mcp__dispatch__task_get",
     "mcp__dispatch__task_list",
     "mcp__dispatch__task_next",
@@ -240,6 +243,8 @@ mod tests {
         assert!(allowed_outright("mcp__dispatch__overseer_answer"));
         assert!(allowed_outright("mcp__dispatch__overseer_edit_task"));
         assert!(allowed_outright("mcp__dispatch__overseer_message_run"));
+        assert!(allowed_outright("mcp__dispatch__session_delete"));
+        assert!(allowed_outright("mcp__dispatch__session_list"));
         assert!(allowed_outright("mcp__dispatch__overseer_send_as_person"));
         assert!(allowed_outright("mcp__dispatch__run_diff"));
         assert!(allowed_outright("mcp__dispatch__planning_digest"));
