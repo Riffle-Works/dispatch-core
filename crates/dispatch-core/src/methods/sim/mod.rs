@@ -49,6 +49,9 @@ pub struct BootParams {
     /// Also open Simulator.app's window (default false: boots headless).
     #[serde(default)]
     pub window: bool,
+    /// Wait until it is ready for installs and launches (default true).
+    #[serde(default = "yes")]
+    pub wait: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -175,27 +178,82 @@ pub struct Built {
     pub log: String,
 }
 
-/// Runs a program, failing with its own words when it fails.
-fn run(program: &str, args: &[&str]) -> Result<Output, RpcError> {
-    let out = Command::new(program)
+/// Runs a program, failing with its own words when it fails, and killing it
+/// past `limit`: the core answers a connection's calls in order, so one hung
+/// `simctl` (a headless `openurl` can wait forever) would stall every call
+/// after it.
+fn run_for(program: &str, args: &[&str], limit: Duration) -> Result<Output, RpcError> {
+    use std::process::Stdio;
+    use std::time::Instant;
+    let mut child = Command::new(program)
         .args(args)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|err| RpcError::new(ErrorKind::Unavailable, format!("run `{program}`: {err}")))?;
-    if out.status.success() {
-        return Ok(out);
+    // Read both pipes on threads, so a chatty program can't fill one and block.
+    let pipe = |p: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = p {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let out = pipe(child.stdout.take().map(|p| Box::new(p) as _));
+    let err = pipe(child.stderr.take().map(|p| Box::new(p) as _));
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| RpcError::internal(e.to_string()))?
+        {
+            break status;
+        }
+        if start.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(RpcError::new(
+                ErrorKind::Unavailable,
+                format!(
+                    "`{program} {}` took over {}s and was stopped",
+                    args.join(" "),
+                    limit.as_secs()
+                ),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let output = Output {
+        status,
+        stdout: out.join().unwrap_or_default(),
+        stderr: err.join().unwrap_or_default(),
+    };
+    if output.status.success() {
+        return Ok(output);
     }
-    let said = String::from_utf8_lossy(&out.stderr);
-    let said = said.trim();
+    let said = String::from_utf8_lossy(&output.stderr);
     Err(RpcError::new(
         ErrorKind::Internal,
-        format!("`{program} {}` failed: {said}", args.join(" ")),
+        format!("`{program} {}` failed: {}", args.join(" "), said.trim()),
     ))
 }
 
+/// Most calls: a minute at most.
+fn run(program: &str, args: &[&str]) -> Result<Output, RpcError> {
+    run_for(program, args, Duration::from_secs(60))
+}
+
 fn simctl(args: &[&str]) -> Result<Output, RpcError> {
+    simctl_for(args, Duration::from_secs(60))
+}
+
+fn simctl_for(args: &[&str], limit: Duration) -> Result<Output, RpcError> {
     let mut all = vec!["simctl"];
     all.extend_from_slice(args);
-    run("xcrun", &all)
+    run_for("xcrun", &all, limit)
 }
 
 /// The simulators and their state.
@@ -228,7 +286,14 @@ fn idb() -> Option<PathBuf> {
         ])
         .map(|d| d.join("idb"))
         .find(|p| p.is_file())
-        .filter(|p| run(&p.to_string_lossy(), &["list-targets"]).is_ok());
+        .filter(|p| {
+            run_for(
+                &p.to_string_lossy(),
+                &["list-targets"],
+                Duration::from_secs(10),
+            )
+            .is_ok()
+        });
     *probe = Some((Instant::now(), found.clone()));
     found
 }
@@ -334,8 +399,9 @@ fn boot(p: &BootParams) -> Result<Done, RpcError> {
     if d.state != "Booted" {
         simctl(&["boot", &d.udid])?;
     }
-    // Waits until it is ready for installs and launches.
-    simctl(&["bootstatus", &d.udid, "-b"])?;
+    if p.wait {
+        simctl_for(&["bootstatus", &d.udid, "-b"], Duration::from_secs(180))?;
+    }
     if p.window {
         let _ = run(
             "open",
@@ -537,7 +603,7 @@ pub fn register(table: &mut MethodTable) {
             "Open a URL or deep link on a booted simulator.",
             |_, p: UrlParams| {
                 let d = booted(p.device.as_deref())?;
-                simctl(&["openurl", &d.udid, &p.url])?;
+                simctl_for(&["openurl", &d.udid, &p.url], Duration::from_secs(15))?;
                 Ok(Done { udid: d.udid })
             },
         )

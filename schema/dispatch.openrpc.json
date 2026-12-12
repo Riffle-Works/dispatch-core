@@ -43678,6 +43678,15 @@
             "description": "Also open Simulator.app's window (default false: boots headless).",
             "default": false
           }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Wait until it is ready for installs and launches (default true).",
+            "default": true
+          }
         }
       ],
       "result": {

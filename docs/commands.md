@@ -4105,13 +4105,14 @@ Calls `session.whoami`. Add --json for the raw result.
 ## `dispatch-core sim boot`
 
 ```text
-Usage: dispatch-core sim boot <device> [--window]
+Usage: dispatch-core sim boot <device> [--window] [--wait]
 
 Boot a simulator and wait until it is ready (headless unless `window`).
 
 Inputs:
   <device>         required. A device's name or UDID.
   --window         optional. Also open Simulator.app's window (default false: boots headless).
+  --wait           optional. Wait until it is ready for installs and launches (default true).
 
 Calls `sim.boot`. Add --json for the raw result.
 ```
