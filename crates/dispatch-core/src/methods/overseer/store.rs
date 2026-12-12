@@ -201,6 +201,10 @@ pub struct LineRefs {
     /// core only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub consent: bool,
+    /// With `consent`: how many of its person's asked actions Main had used
+    /// by then, this ask included. The project's turn goes on from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent: Option<u32>,
 }
 
 fn json<T: Serialize>(value: &T) -> String {

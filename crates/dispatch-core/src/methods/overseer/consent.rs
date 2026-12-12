@@ -44,16 +44,21 @@ pub struct Asked {
 
 /// Whether a turn handing the agent `pending` answers its person: the
 /// latest `user` line among them, or an `ask` Main put on its person's
-/// own words.
+/// own words. Such an ask goes on from what Main had already used of that
+/// line's actions, so one line of the person's never covers more than
+/// [`ASKED_LIMIT`] actions on each side.
 pub fn asked_by(pending: &[Line]) -> Option<Asked> {
     pending
         .iter()
-        .filter(|l| {
-            l.role == "user" || (l.role == "ask" && l.refs.as_ref().is_some_and(|r| r.consent))
+        .filter_map(|l| match (&*l.role, &l.refs) {
+            ("user", _) => Some(Asked { line: l.n, used: 0 }),
+            ("ask", Some(r)) if r.consent => Some(Asked {
+                line: l.n,
+                used: r.spent.unwrap_or(ASKED_LIMIT),
+            }),
+            _ => None,
         })
-        .map(|l| l.n)
-        .max()
-        .map(|line| Asked { line, used: 0 })
+        .max_by_key(|a| a.line)
 }
 
 /// Take one of an asked turn's actions: the person's line, while any are
@@ -139,5 +144,31 @@ mod tests {
         }
         assert_eq!(take(&mut asked), None, "past the limit it asks");
         assert_eq!(take(&mut None), None, "a turn of its own never is");
+    }
+
+    #[test]
+    fn mains_ask_carries_only_what_is_left_of_its_persons_line() {
+        let ask = |consent: bool, spent: Option<u32>| Line {
+            refs: Some(super::super::store::LineRefs {
+                kind: "ask".into(),
+                consent,
+                spent,
+                ..Default::default()
+            }),
+            ..line(4, "ask")
+        };
+        assert_eq!(
+            asked_by(&[ask(false, None)]),
+            None,
+            "Main on its own asks first"
+        );
+        let mut asked = asked_by(&[ask(true, Some(8))]);
+        assert_eq!(asked, Some(Asked { line: 4, used: 8 }));
+        assert!(take(&mut asked).is_some() && take(&mut asked).is_some());
+        assert_eq!(take(&mut asked), None, "the person's line is used up");
+        assert_eq!(
+            asked_by(&[ask(true, None)]).map(|a| a.used),
+            Some(ASKED_LIMIT)
+        );
     }
 }

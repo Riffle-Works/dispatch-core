@@ -24041,6 +24041,15 @@
                       "consent": {
                         "description": "For an `ask`: Main asked in a turn answering its person's own words,\nso the project's Overseer acts on them as on its person's. Set by the\ncore only.",
                         "type": "boolean"
+                      },
+                      "spent": {
+                        "description": "With `consent`: how many of its person's asked actions Main had used\nby then, this ask included. The project's turn goes on from there.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "uint32",
+                        "minimum": 0
                       }
                     },
                     "required": [
@@ -57574,6 +57583,15 @@
                   "consent": {
                     "type": "boolean",
                     "description": "For an `ask`: Main asked in a turn answering its person's own words,\nso the project's Overseer acts on them as on its person's. Set by the\ncore only."
+                  },
+                  "spent": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint32",
+                    "minimum": 0,
+                    "description": "With `consent`: how many of its person's asked actions Main had used\nby then, this ask included. The project's turn goes on from there."
                   }
                 },
                 "required": [

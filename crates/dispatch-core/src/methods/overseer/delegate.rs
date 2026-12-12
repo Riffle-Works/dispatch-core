@@ -110,13 +110,14 @@ fn ensure(
 
 /// Refs for both sides of an exchange: which project, the other side's
 /// conversation and line.
-fn refs(kind: &str, project: &str, conversation: &str, line: u64, consent: bool) -> LineRefs {
+fn refs(kind: &str, project: &str, conversation: &str, line: u64, spent: Option<u32>) -> LineRefs {
     LineRefs {
         kind: kind.to_owned(),
         project: Some(project.to_owned()),
         conversation: Some(conversation.to_owned()),
         line: Some(line),
-        consent,
+        consent: spent.is_some(),
+        spent,
         ..LineRefs::default()
     }
 }
@@ -140,21 +141,27 @@ fn put(
     let project = ctx
         .kernel
         .read(|conn| crate::methods::project::resolve(conn, &p.project))?;
-    if asker.project.as_deref() == Some(project.id.as_str()) {
-        return Err(RpcError::invalid_params(format!(
-            "you are {}'s Overseer; do it yourself",
-            project.name
-        )));
+    // Only Main asks: a project's Overseer never passes work (or the
+    // consent riding on it) further on.
+    if asker.project.is_some() {
+        return Err(RpcError::invalid_params(
+            "only the Main Overseer asks a project's Overseer; do it yourself",
+        ));
     }
     let (target, n) = ctx.kernel.write(|w| {
         let target = ensure(w, &project.id, asker)?;
         // The person's own words in the asker's turn carry over: the
         // project's Overseer acts on them as on its person's.
-        let consent = store::spec(w.conn(), &asker.id)?.asked.is_some();
+        // Each ask spends one of the asker's asked actions, as any action
+        // on its person's word does: asks never multiply that consent.
+        let mut spec = store::spec(w.conn(), &asker.id)?;
+        let consent = super::consent::take(&mut spec.asked).is_some();
+        let spent = spec.asked.filter(|_| consent).map(|a| a.used);
+        store::save_spec(w.conn(), &asker.id, &spec)?;
         let asker_n = last_n(w.conn(), &asker.id)? + 1;
         let n = last_n(w.conn(), &target.id)? + 1;
-        say_with(w, &target.id, None, "ask", text, false, Some(&refs("ask", &project.id, &asker.id, asker_n, consent)))?;
-        say_with(w, &asker.id, None, "ask", text, true, Some(&refs("ask", &project.id, &target.id, n, consent)))?;
+        say_with(w, &target.id, None, "ask", text, false, Some(&refs("ask", &project.id, &asker.id, asker_n, spent)))?;
+        say_with(w, &asker.id, None, "ask", text, true, Some(&refs("ask", &project.id, &target.id, n, spent)))?;
         w.conn().execute(
             "INSERT OR REPLACE INTO overseer_asks (conversation, n, asker, asker_n) VALUES (?1, ?2, ?3, ?4)",
             (&target.id, i64::try_from(n).unwrap_or(0), &asker.id, i64::try_from(asker_n).unwrap_or(0)),
@@ -196,7 +203,7 @@ pub fn settle(w: &mut Write<'_>, conversation: &str) -> Result<Vec<String>, RpcE
             "answer",
             &text,
             false,
-            Some(&refs("answer", &project, conversation, n, false)),
+            Some(&refs("answer", &project, conversation, n, None)),
         )?;
         w.conn().execute(
             "UPDATE overseer_asks SET answered = 1 WHERE conversation = ?1 AND n = ?2",
