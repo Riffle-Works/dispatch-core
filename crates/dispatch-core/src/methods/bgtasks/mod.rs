@@ -138,15 +138,18 @@ fn output_place(file: &str, id: &str, transcript: &Path) -> Option<PathBuf> {
     ok.then_some(real)
 }
 
-fn caller_session(ctx: &Ctx<'_>) -> Result<String, RpcError> {
+/// The calling session's id and the hash of the key it joined with.
+fn caller_session(ctx: &Ctx<'_>) -> Result<(String, Option<String>), RpcError> {
     let n = ctx
         .caller
         .session_row()
         .ok_or_else(|| RpcError::invalid_params("only a session names its own transcript"))?;
     ctx.kernel.read(|c| {
-        c.query_row("SELECT id FROM sessions WHERE n = ?1", [n], |r| {
-            r.get::<_, String>(0)
-        })
+        c.query_row(
+            "SELECT id, session_key FROM sessions WHERE n = ?1",
+            [n],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
         .map_err(|err| RpcError::internal(format!("read the session: {err}")))
     })
 }
@@ -314,7 +317,18 @@ pub fn register(table: &mut MethodTable) {
                     root.display()
                 )));
             }
-            let me = caller_session(ctx)?;
+            let (me, key) = caller_session(ctx)?;
+            // The file is named for the Claude Code session id this session
+            // joined with: its hash is the session's key.
+            let stem = Path::new(&p.path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if key.is_none_or(|k| sessions::tokens::hash(stem) != k) {
+                return Err(RpcError::invalid_params(
+                    "a session names only its own transcript: <its Claude Code session id>.jsonl",
+                ));
+            }
             ctx.kernel.write(|w| {
                 w.conn()
                     .execute(

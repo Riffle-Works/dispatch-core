@@ -53,15 +53,41 @@ pub fn tasks(jsonl: &str) -> Vec<BgTask> {
                 _ => {}
             }
         }
-        // Task notices reach the transcript as queued input or as a user turn.
-        if line.contains("<task-notification>") {
-            let said = e["content"]
-                .as_str()
-                .map_or_else(|| line.to_owned(), str::to_owned);
-            b.on_notices(&said, at.as_ref());
+        // Task notices reach the transcript as queued input or as a user turn
+        // that is one; a notice quoted in a tool's output is not one.
+        for said in notice_texts(&e) {
+            b.on_notices(said, at.as_ref());
         }
     }
     b.out
+}
+
+/// The texts in an entry that Claude Code writes as task notices: a queued
+/// input's content, or a user turn's text that starts with one.
+fn notice_texts(e: &Value) -> Vec<&str> {
+    let is_notice = |t: &&str| t.trim_start().starts_with("<task-notification>");
+    if e["type"] == "queue-operation" {
+        return e["content"]
+            .as_str()
+            .filter(is_notice)
+            .into_iter()
+            .collect();
+    }
+    if e["type"] != "user" {
+        return Vec::new();
+    }
+    let content = &e["message"]["content"];
+    if let Some(text) = content.as_str() {
+        return Some(text).filter(is_notice).into_iter().collect();
+    }
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .filter(is_notice)
+        .collect()
 }
 
 /// The tasks found so far, and the tool calls they may answer.
