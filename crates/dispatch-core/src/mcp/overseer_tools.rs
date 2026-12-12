@@ -44,6 +44,7 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_message_run", "overseer.messageRun"),
         method_tool("overseer_send_as_person", "overseer.sendAsPerson"),
         method_tool("overseer_send_back", "overseer.sendBack"),
+        method_tool("overseer_ask", "overseer.ask"),
         method_tool("run_diff", "run.diff"),
         method_tool("session_list", "session.list"),
         method_tool("session_delete", "session.remove"),

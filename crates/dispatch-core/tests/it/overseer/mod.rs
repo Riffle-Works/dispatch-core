@@ -3,6 +3,7 @@
 mod actions;
 mod care;
 mod context;
+mod delegate;
 mod end;
 mod first;
 mod person;

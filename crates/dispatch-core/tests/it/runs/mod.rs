@@ -7,6 +7,7 @@ mod diff;
 mod landing;
 mod mail;
 mod milestones;
+mod monorepo;
 mod scope;
 mod starting;
 mod talk;

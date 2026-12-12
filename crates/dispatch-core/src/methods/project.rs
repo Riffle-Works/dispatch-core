@@ -57,6 +57,24 @@ pub struct Project {
     /// this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<Home>,
+    /// The git repo its folder is in, by its top level; absent outside one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    /// For a project that is a folder inside its repo (a monorepo's
+    /// `apps/web`): that folder, relative to `repo`. Runs start there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subdir: Option<String>,
+}
+
+impl Project {
+    /// Fill in `repo` and `subdir` from its folder.
+    fn located(mut self) -> Self {
+        if let Some((repo, subdir)) = super::repo::locate(Path::new(&self.path)) {
+            self.repo = Some(repo);
+            self.subdir = subdir;
+        }
+        self
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -231,6 +249,8 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
             (Some(machine), Some(project)) => Some(Home { machine, project }),
             _ => None,
         },
+        repo: None,
+        subdir: None,
     })
 }
 
@@ -238,8 +258,8 @@ const COLUMNS: &str = "id, name, path, added_at_ms, home_machine, home_project";
 
 fn list(conn: &Connection) -> Result<Vec<Project>, RpcError> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM projects ORDER BY name"))?;
-    let projects = stmt.query_map([], from_row)?.collect::<Result<_, _>>()?;
-    Ok(projects)
+    let projects: Vec<Project> = stmt.query_map([], from_row)?.collect::<Result<_, _>>()?;
+    Ok(projects.into_iter().map(Project::located).collect())
 }
 
 /// Every registered project.
@@ -283,7 +303,7 @@ fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcError> {
             from_row,
         )
         .optional()?;
-    Ok(project)
+    Ok(project.map(Project::located))
 }
 
 fn add(w: &mut Write<'_>, path: &Path, name: &str) -> Result<Project, RpcError> {
@@ -317,7 +337,10 @@ pub fn insert(
         path,
         added_at_ms: kernel::now_ms(),
         home,
-    };
+        repo: None,
+        subdir: None,
+    }
+    .located();
     w.conn().execute(
         "INSERT INTO projects (id, name, path, added_at_ms, home_machine, home_project)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

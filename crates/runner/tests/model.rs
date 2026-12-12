@@ -20,6 +20,7 @@ fn run(state: RunState, round: u32) -> Run {
             base: "main".into(),
             base_sha: "0".into(),
             upstream: None,
+            subdir: None,
         },
         state,
         phase: None,

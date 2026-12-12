@@ -144,6 +144,7 @@ Commands:
   dispatch-core overseer actions          The actions the Overseer asked for, and what came of each.
   dispatch-core overseer answer           Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
   dispatch-core overseer answerRequest    Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
+  dispatch-core overseer ask              Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
   dispatch-core overseer attention        What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap              Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care             Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
@@ -220,6 +221,7 @@ Commands:
   dispatch-core project share             Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core project statuses get      The project's statuses in order, with each one's type, colour and description.
   dispatch-core project statuses set      Set the project's statuses: names, types, order, colours and descriptions.
+  dispatch-core project workspaces        The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each.
   dispatch-core reaction list             The reactions on a task, comment or update, and who made each.
   dispatch-core reaction toggle           React to a task, comment or update with an emoji; the same again takes it back.
   dispatch-core run decide                Decide a tool call the run's agent wants to make.
@@ -2582,6 +2584,22 @@ Inputs:
 Calls `overseer.answerRequest`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer ask`
+
+```text
+Usage: dispatch-core overseer ask --project <string> --text <string> [--wait] [--timeout-ms <integer>]
+
+Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
+
+Inputs:
+  --project        required. The project whose Overseer to ask: its name or id.
+  --text           required. What to ask or tell it, in your own words.
+  --wait           optional. Hold until it answers (the default), at most `timeoutMs`. Without it the answer comes to you later as a line of its own.
+  --timeout-ms     optional. With `wait`: hold at most this long (default 300000, most 600000).
+
+Calls `overseer.ask`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer attention`
 
 ```text
@@ -3700,6 +3718,19 @@ Inputs:
   --statuses       required. Every status, in order (or with `position`). A status left out is removed, which is refused while a task is in it.
 
 Calls `project.statuses.set`. Add --json for the raw result.
+```
+
+## `dispatch-core project workspaces`
+
+```text
+Usage: dispatch-core project workspaces <path>
+
+The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each.
+
+Inputs:
+  <path>           required. A folder: the repo's top level or any folder inside it.
+
+Calls `project.workspaces`. Add --json for the raw result.
 ```
 
 ## `dispatch-core reaction list`

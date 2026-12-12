@@ -16,6 +16,7 @@ mod clean_api;
 mod consent;
 mod cost;
 mod decide;
+mod delegate;
 mod doer;
 mod edit;
 mod edit_api;
@@ -337,6 +338,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     register_reads(table, board);
     register_grants(table);
     talk_api::register(table, live);
+    delegate::register(table, live);
     decide::register(table, live);
     cost::register(table);
     care_api::register(table, board);

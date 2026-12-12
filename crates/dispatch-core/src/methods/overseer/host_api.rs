@@ -3,6 +3,7 @@
 //! and that the turn is over (`overseer.finish`).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -98,7 +99,18 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
             cost::spent_all(conn)?,
             crate::methods::project::all(conn)?
                 .into_iter()
-                .map(|p| (p.name, p.path))
+                // A project's Overseer loads its own project's skills only;
+                // a monorepo folder without its own, the repo's.
+                .filter(|p| c.project.is_none() || c.project.as_deref() == Some(p.id.as_str()))
+                .map(|p| {
+                    let own = Path::new(&p.path).join(".claude/skills").is_dir()
+                        || Path::new(&p.path).join(".agents/skills").is_dir();
+                    let folder = match (&p.repo, p.subdir.is_some() && !own) {
+                        (Some(repo), true) => repo.clone(),
+                        _ => p.path,
+                    };
+                    (p.name, folder)
+                })
                 .collect::<Vec<_>>(),
         ))
     })?;
@@ -118,7 +130,9 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         },
         model: c.model.clone(),
         cwd: live.dir.to_string_lossy().into_owned(),
-        skills: super::skills::plugins(&live.dir.join("skills"), &projects),
+        // Each conversation's own folder: turns running at once never
+        // swap each other's plugins.
+        skills: super::skills::plugins(&live.dir.join("skills").join(&c.id), &projects),
         conversation: c,
     })
 }
@@ -195,9 +209,13 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         save(w, &mut c)?;
         let waiting = store::lines(w.conn(), &c.id)?
             .iter()
-            .any(|l| !l.delivered && l.role == "user");
+            // A reply to its `overseer_ask` that came while it ran is
+            // heard at once too.
+            .any(|l| !l.delivered && (l.role == "user" || l.role == "answer"));
         Ok(waiting)
     })?;
+    // What it was asked by Main goes back now that its turn is over.
+    super::delegate::settle_and_tell(live, ctx.kernel, &c.id);
     if next {
         return live.start_turn(ctx.kernel, &c.id);
     }

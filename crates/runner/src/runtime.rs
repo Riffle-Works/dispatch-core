@@ -245,7 +245,7 @@ impl Runner {
                 "run-host".into(),
                 run.id.clone(),
             ],
-            cwd: run.worktree.path.clone(),
+            cwd: run.worktree.dir(),
             keep: false,
             parent: None,
             outlive: false,

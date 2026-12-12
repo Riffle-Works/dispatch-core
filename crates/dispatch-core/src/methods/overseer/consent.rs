@@ -43,14 +43,22 @@ pub struct Asked {
 }
 
 /// Whether a turn handing the agent `pending` answers its person: the
-/// latest `user` line among them.
+/// latest `user` line among them, or an `ask` Main put on its person's
+/// own words. Such an ask goes on from what Main had already used of that
+/// line's actions, so one line of the person's never covers more than
+/// [`ASKED_LIMIT`] actions on each side.
 pub fn asked_by(pending: &[Line]) -> Option<Asked> {
     pending
         .iter()
-        .filter(|l| l.role == "user")
-        .map(|l| l.n)
-        .max()
-        .map(|line| Asked { line, used: 0 })
+        .filter_map(|l| match (&*l.role, &l.refs) {
+            ("user", _) => Some(Asked { line: l.n, used: 0 }),
+            ("ask", Some(r)) if r.consent => Some(Asked {
+                line: l.n,
+                used: r.spent.unwrap_or(ASKED_LIMIT),
+            }),
+            _ => None,
+        })
+        .max_by_key(|a| a.line)
 }
 
 /// Take one of an asked turn's actions: the person's line, while any are
@@ -94,10 +102,35 @@ impl Consent {
 pub fn use_asked(conn: &Connection, conversation: &str) -> Result<Option<u64>, RpcError> {
     let mut spec = store::spec(conn, conversation)?;
     let line = take(&mut spec.asked);
-    if line.is_some() {
-        store::save_spec(conn, conversation, &spec)?;
+    let Some(n) = line else { return Ok(None) };
+    // An ask from Main draws on Main's budget for its person's line too, so
+    // the two sides share it rather than each spending a copy.
+    if let Some((main, on)) = source(conn, conversation, n)? {
+        let mut theirs = store::spec(conn, &main)?;
+        let same = theirs.asked.is_some_and(|a| a.line == on);
+        if !same || take(&mut theirs.asked).is_none() {
+            return Ok(None);
+        }
+        store::save_spec(conn, &main, &theirs)?;
     }
+    store::save_spec(conn, conversation, &spec)?;
     Ok(line)
+}
+
+/// For an asked turn on Main's `ask` (line `n` of `conversation`): Main's
+/// conversation and the person's line there it carries consent from.
+fn source(
+    conn: &Connection,
+    conversation: &str,
+    n: u64,
+) -> Result<Option<(String, u64)>, RpcError> {
+    let lines = store::lines(conn, conversation)?;
+    Ok(lines
+        .into_iter()
+        .find(|l| l.n == n && l.role == "ask")
+        .and_then(|l| l.refs)
+        .filter(|r| r.consent)
+        .and_then(|r| Some((r.conversation?, r.on?))))
 }
 
 #[cfg(test)]
@@ -136,5 +169,81 @@ mod tests {
         }
         assert_eq!(take(&mut asked), None, "past the limit it asks");
         assert_eq!(take(&mut None), None, "a turn of its own never is");
+    }
+
+    #[test]
+    fn mains_ask_carries_only_what_is_left_of_its_persons_line() {
+        let ask = |consent: bool, spent: Option<u32>| Line {
+            refs: Some(super::super::store::LineRefs {
+                kind: "ask".into(),
+                consent,
+                spent,
+                ..Default::default()
+            }),
+            ..line(4, "ask")
+        };
+        assert_eq!(
+            asked_by(&[ask(false, None)]),
+            None,
+            "Main on its own asks first"
+        );
+        let mut asked = asked_by(&[ask(true, Some(8))]);
+        assert_eq!(asked, Some(Asked { line: 4, used: 8 }));
+        assert!(take(&mut asked).is_some() && take(&mut asked).is_some());
+        assert_eq!(take(&mut asked), None, "the person's line is used up");
+        assert_eq!(
+            asked_by(&[ask(true, None)]).map(|a| a.used),
+            Some(ASKED_LIMIT)
+        );
+    }
+
+    #[test]
+    fn main_and_its_project_spend_one_budget_for_a_persons_line() {
+        use super::super::store::{LineRefs, Spec};
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE overseer_conversations (id TEXT, spec TEXT);
+             CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, role TEXT, text TEXT,
+               delivered INTEGER, at_ms INTEGER, refs TEXT, dismissed INTEGER);",
+        )
+        .unwrap();
+        // Main answers line 4 of its person's and has used 8 of it, this ask included.
+        let spec = |asked| {
+            serde_json::to_string(&Spec {
+                asked,
+                ..Spec::default()
+            })
+            .unwrap()
+        };
+        let refs = LineRefs {
+            kind: "ask".into(),
+            conversation: Some("main".into()),
+            consent: true,
+            spent: Some(8),
+            on: Some(4),
+            ..LineRefs::default()
+        };
+        conn.execute(
+            "INSERT INTO overseer_conversations VALUES ('main', ?1), ('proj', ?2)",
+            (
+                spec(Some(Asked { line: 4, used: 8 })),
+                spec(Some(Asked { line: 2, used: 8 })),
+            ),
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO overseer_lines VALUES ('proj', 2, 'ask', 'rebase', 0, 0, ?1, 0)",
+            [serde_json::to_string(&refs).unwrap()],
+        )
+        .unwrap();
+        // Main spends one more; the project gets only the one left.
+        assert_eq!(use_asked(&conn, "main").unwrap(), Some(4));
+        assert_eq!(use_asked(&conn, "proj").unwrap(), Some(2));
+        assert_eq!(
+            use_asked(&conn, "proj").unwrap(),
+            None,
+            "both sides used the line up"
+        );
+        assert_eq!(use_asked(&conn, "main").unwrap(), None);
     }
 }

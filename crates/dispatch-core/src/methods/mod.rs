@@ -15,6 +15,7 @@ pub(crate) mod overseer;
 pub(crate) mod planning;
 pub mod project;
 mod remote;
+pub mod repo;
 mod run_diff;
 mod session_remove;
 mod sim;
@@ -240,6 +241,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     let mut table = MethodTable::new();
     auth::register(&mut table, &modules.operator);
     project::register(&mut table, modules.homes.clone());
+    repo::register(&mut table);
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
     let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);

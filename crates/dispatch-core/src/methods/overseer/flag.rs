@@ -425,6 +425,7 @@ pub fn refs(w: &Waiting) -> super::store::LineRefs {
         state: None,
         gate_type: w.gate_type.clone(),
         choices: w.choices.clone(),
+        ..super::store::LineRefs::default()
     }
 }
 

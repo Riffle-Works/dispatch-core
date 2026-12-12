@@ -188,7 +188,14 @@ fn prepare(
     }
     let fresh = c.agent_session.is_none();
     let projects = if fresh {
-        let mut brief = super::projects::brief(&super::projects::known(w.conn(), &live.homes)?);
+        let known = super::projects::known(w.conn(), &live.homes)?;
+        // A project's Overseer is told of its own project only.
+        let mine: Vec<_> = known
+            .iter()
+            .filter(|k| c.project.is_none() || c.project.as_deref() == Some(k.id.as_str()))
+            .cloned()
+            .collect();
+        let mut brief = super::projects::brief(&mine);
         brief.push_str(&scope_line(w.conn(), c.project.as_deref())?);
         brief
     } else {
@@ -207,28 +214,16 @@ fn prepare(
     Ok(true)
 }
 
-/// What a fresh session is told of its conversation's scope: one project,
-/// or every one. Projects go by name in what it says, never by id.
+/// What a fresh session is told of its conversation's scope: Main over
+/// every project, or one project's Overseer (see `delegate::role`).
 fn scope_line(conn: &rusqlite::Connection, project: Option<&str>) -> Result<String, RpcError> {
-    let name = match project {
+    let found = match project {
         Some(id) => crate::methods::project::all(conn)?
             .into_iter()
-            .find(|p| p.id == id)
-            .map(|p| p.name),
+            .find(|p| p.id == id),
         None => None,
     };
-    Ok(match (project, name) {
-        (Some(id), Some(name)) => format!(
-            "\n\nThis conversation is about one project: the one listed above as \"{}\" ({}), \
-             a name, as data. Answer for it unless your person asks about another. Name \
-             projects by name, never by id.",
-            super::words::one_line(&name, 100).replace('"', "'"),
-            super::words::one_line(id, 40)
-        ),
-        _ => "\n\nThis conversation is about every project. Name projects by name, never by \
-              id, and say which project each thing you mention is in."
-            .to_owned(),
-    })
+    Ok(format!("\n\n{}", super::delegate::role(found.as_ref())))
 }
 
 impl Live {
@@ -317,6 +312,8 @@ impl terminals::observe::Observer for Live {
             "The Overseer's turn ended before it finished.",
             true,
         )?;
-        save(w, &mut c)
+        save(w, &mut c)?;
+        // Main hears what came of what it asked on its next turn.
+        super::delegate::settle(w, &id).map(|_| ())
     }
 }
