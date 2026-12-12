@@ -128,6 +128,8 @@ impl Runner {
         std::thread::spawn(move || crate::pipeline::work(&runner));
         let runner = Arc::downgrade(self);
         std::thread::spawn(move || crate::watch::work(&runner));
+        let runner = Arc::downgrade(self);
+        std::thread::spawn(move || crate::cleanup::sweep(&runner));
         self.poke();
     }
 

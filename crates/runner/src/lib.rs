@@ -11,6 +11,7 @@ pub mod agents;
 mod api;
 pub mod asked;
 pub mod claude;
+pub mod cleanup;
 pub mod codex;
 pub mod config;
 mod decide;
@@ -62,5 +63,6 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     api::register(table, runner);
     host_api::register(table, runner);
     plan_api::register(table, runner);
+    cleanup::register(table, runner);
     runner.terminals.observe(runner.clone());
 }

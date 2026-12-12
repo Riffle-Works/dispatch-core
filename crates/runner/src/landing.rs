@@ -13,7 +13,6 @@ use crate::forge::{Forge, OpenPull};
 use crate::model::{Phase, Pull, Run, RunState, Step};
 use crate::pipeline::Ctx;
 use crate::pull::{self, BodyInput};
-use crate::worktree::Worktrees;
 
 /// What `ready` says when there is no GitHub to open a pull request on.
 pub(crate) fn no_github(local: bool) -> &'static str {
@@ -265,12 +264,8 @@ pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     };
     cx.comment(run, &said);
     cx.release(run);
-    Worktrees::remove(Path::new(&cx.project), &run.worktree, false)?;
-    cx.log(
-        &run.id,
-        "system",
-        "task closed; worktree and branch removed",
-    )?;
+    let said = crate::cleanup::lifecycle::ended(cx, run, false)?;
+    cx.log(&run.id, "system", &format!("task closed; {said}"))?;
     crate::milestone::child_landed(cx, run);
     Ok(())
 }
@@ -298,7 +293,7 @@ pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             run.id
         ),
     );
-    Worktrees::remove(Path::new(&cx.project), &run.worktree, true)?;
+    let said = crate::cleanup::lifecycle::ended(cx, run, true)?;
     cx.runner.update(cx.kernel, &run.id, |r| {
         r.phase = None;
         r.reason = Some(format!("pull request #{number} was closed without merging"));
@@ -307,7 +302,7 @@ pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     cx.log(
         &run.id,
         "system",
-        "pull request closed unmerged; the task is ready again",
+        &format!("pull request closed unmerged; the task is ready again; {said}"),
     )
 }
 

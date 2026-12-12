@@ -40,6 +40,16 @@ fn tail(text: &str) -> String {
 
 /// Run one step with `sh -c` in `dir`.
 pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
+    run_step_in(dir, step, timeout, &std::collections::BTreeMap::new())
+}
+
+/// The same, with `env` added to the step's environment.
+pub fn run_step_in(
+    dir: &Path,
+    step: &VerifyStep,
+    timeout: Duration,
+    env: &std::collections::BTreeMap<String, String>,
+) -> Outcome {
     let outcome = |ok, code, output: String| Outcome {
         name: step.name.clone(),
         command: step.command.clone(),
@@ -52,6 +62,7 @@ pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
         .arg("-c")
         .arg(format!("exec 2>&1; {}", step.command))
         .current_dir(dir)
+        .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn();
@@ -102,10 +113,14 @@ pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
 }
 
 /// Run every step in order, stopping at the first that fails.
-pub fn run_all(dir: &Path, steps: &[VerifyStep]) -> Vec<Outcome> {
+pub fn run_all(
+    dir: &Path,
+    steps: &[VerifyStep],
+    env: &std::collections::BTreeMap<String, String>,
+) -> Vec<Outcome> {
     let mut out = Vec::new();
     for step in steps {
-        let o = run_step(dir, step, STEP_TIMEOUT);
+        let o = run_step_in(dir, step, STEP_TIMEOUT, env);
         let ok = o.ok;
         out.push(o);
         if !ok {
@@ -132,10 +147,11 @@ mod tests {
         let out = run_all(
             &dir,
             &[
-                step("echo fine"),
+                step("echo fine; test \"$SHARED\" = yes"),
                 step("echo bad >&2; exit 3"),
                 step("true"),
             ],
+            &[("SHARED".to_owned(), "yes".to_owned())].into(),
         );
         assert_eq!(out.len(), 2);
         assert!(out[0].ok);

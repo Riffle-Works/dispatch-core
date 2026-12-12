@@ -221,7 +221,15 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
     let spec = Spec {
         program: agent.program.clone(),
         prompt,
-        env: p.env.unwrap_or_default(),
+        env: {
+            let mut env = crate::cleanup::cache::env(
+                &runner.worktrees.root,
+                &project.id,
+                Path::new(&worktree.path),
+            );
+            env.extend(p.env.unwrap_or_default());
+            env
+        },
         template: agent.template.clone(),
         current: String::new(),
     };
