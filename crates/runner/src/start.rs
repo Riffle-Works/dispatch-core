@@ -222,11 +222,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
         program: agent.program.clone(),
         prompt,
         env: {
-            let mut env = crate::cleanup::cache::env(
-                &runner.worktrees.root,
-                &project.id,
-                Path::new(&worktree.path),
-            );
+            let mut env = crate::cleanup::cache::env(Path::new(&worktree.path));
             env.extend(p.env.unwrap_or_default());
             env
         },

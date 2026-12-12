@@ -200,7 +200,7 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     // The diff is known: what the run changed is what its task declares now.
     let run = &crate::scope::record(cx.runner, cx.kernel, run, &changed);
     let dir = Path::new(&run.worktree.path);
-    let env = crate::cleanup::cache::env(&cx.runner.worktrees.root, &run.project, dir);
+    let env = crate::cleanup::cache::env(dir);
     let outcomes = crate::verify::run_all(dir, &cx.config.verify_steps, &env);
     let failed = outcomes.iter().find(|o| !o.ok).cloned();
     for o in &outcomes {

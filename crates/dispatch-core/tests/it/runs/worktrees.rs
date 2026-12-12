@@ -81,7 +81,7 @@ fn usage_and_a_dry_run_see_a_live_runs_worktree_and_leave_it() {
         .iter()
         .map(|k| k["kind"].clone())
         .collect();
-    assert_eq!(kinds, ["run", "project", "build", "cache"]);
+    assert_eq!(kinds, ["run", "project", "build"]);
     let dry = repo.call("worktrees.clean", &json!({ "dryRun": true }));
     let item = dry["items"]
         .as_array()

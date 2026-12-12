@@ -4,7 +4,7 @@
 //! `settings` holds `worktrees.*`, `rules` decides, `scan` looks and
 //! `apply` acts. `api` adds `worktrees.usage`, `worktrees.clean` and the
 //! settings methods; `sweep` cleans on its own every half hour; `cache`
-//! shares one cargo target folder per project across its runs.
+//! sends runs' Rust compiles through sccache when it is installed.
 
 mod api;
 pub mod apply;

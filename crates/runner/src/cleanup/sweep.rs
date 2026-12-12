@@ -15,8 +15,12 @@ const FIRST: Duration = Duration::from_mins(2);
 const EVERY: Duration = Duration::from_mins(30);
 const TICK: Duration = Duration::from_secs(1);
 
-/// Run until the runner is gone.
+/// Run until the runner is gone. `DISPATCH_SWEEP=off` turns it off, for a
+/// scratch core that must only ever dry-run.
 pub fn work(runner: &Weak<Runner>) {
+    if std::env::var("DISPATCH_SWEEP").is_ok_and(|v| v == "off") {
+        return;
+    }
     let mut wait = FIRST;
     loop {
         let mut slept = Duration::ZERO;

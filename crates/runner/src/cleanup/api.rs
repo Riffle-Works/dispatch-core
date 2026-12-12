@@ -1,7 +1,6 @@
 //! `worktrees.settings`, `worktrees.configure`, `worktrees.usage` and
 //! `worktrees.clean`.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -52,8 +51,8 @@ struct Entry {
     idle_hours: i64,
 }
 
-/// A total over one kind: `run` and `project` worktrees, the `build`
-/// output inside them, and the runs' shared build `cache`.
+/// A total over one kind: `run` and `project` worktrees, and the `build`
+/// output inside them.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Kind {
@@ -102,9 +101,6 @@ fn usage(runner: &Runner, kernel: &kernel::Kernel) -> Result<Usage, RpcError> {
     };
     let (runs, run_bytes) = total(Origin::Run);
     let (projects, project_bytes) = total(Origin::Project);
-    let cache_root = super::cache::dir(&runner.worktrees.root, "");
-    let caches = std::fs::read_dir(&cache_root).map_or(0, |d| d.count());
-    let cache_bytes = size(Path::new(&cache_root));
     let kinds = vec![
         Kind {
             kind: "run".into(),
@@ -121,16 +117,11 @@ fn usage(runner: &Runner, kernel: &kernel::Kernel) -> Result<Usage, RpcError> {
             count: worktrees.iter().filter(|e| e.build_bytes > 0).count(),
             bytes: worktrees.iter().map(|e| e.build_bytes).sum(),
         },
-        Kind {
-            kind: "cache".into(),
-            count: caches,
-            bytes: cache_bytes,
-        },
     ];
     Ok(Usage {
         worktrees,
         kinds,
-        total_bytes: run_bytes + project_bytes + cache_bytes,
+        total_bytes: run_bytes + project_bytes,
     })
 }
 
@@ -161,7 +152,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "worktrees.usage",
             "Disk use of every worktree of this machine's projects: each one's size and \
-             build output, and totals by kind (run, project, build, cache).",
+             build output, and totals by kind (run, project, build).",
             move |ctx, _: Nothing| terminals_blocking(|| usage(&r, ctx.kernel)),
         )
         .access(Access::Overseer),

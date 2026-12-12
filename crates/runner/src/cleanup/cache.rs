@@ -1,48 +1,37 @@
-//! One cargo target folder per project, shared by its runs, so a new
-//! worktree reuses what earlier runs built instead of filling a `target/`
-//! of its own. Cargo locks the folder while it builds, so two runs' cargo
-//! commands in one project wait for each other rather than clash.
+//! Sharing compiled Rust between runs. A run's cargo builds go through
+//! `sccache` when it is installed, which caches each compile by its inputs'
+//! contents, so a new worktree reuses what earlier runs compiled.
+//!
+//! A shared `CARGO_TARGET_DIR` is not used: cargo names a crate's artifacts
+//! by its name and version, not its folder, so two worktrees of one
+//! workspace overwrite each other's and one can run the other's code.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-
-/// Where a project's runs share their build output: beside the runs'
-/// worktree folder, under `build-cache/<project>`.
-pub fn dir(runs_root: &Path, project: &str) -> PathBuf {
-    runs_root
-        .parent()
-        .unwrap_or(runs_root)
-        .join("build-cache")
-        .join(project)
-}
+use std::path::Path;
 
 /// The environment a run in `worktree` gets for its builds:
-/// `CARGO_TARGET_DIR` when the worktree is a cargo project and the core was
-/// not started with one already (the person's choice wins).
-pub fn env(runs_root: &Path, project: &str, worktree: &Path) -> BTreeMap<String, String> {
-    let set = std::env::var_os("CARGO_TARGET_DIR").is_some();
+/// `RUSTC_WRAPPER=sccache` when the worktree is a cargo project, sccache is
+/// on the core's PATH, and the core was not started with a wrapper already
+/// (the person's choice wins).
+pub fn env(worktree: &Path) -> BTreeMap<String, String> {
+    let set = std::env::var_os("RUSTC_WRAPPER").is_some();
     env_for(
-        runs_root,
-        project,
         worktree.join("Cargo.toml").is_file(),
+        sccache_installed(),
         set,
     )
 }
 
+fn sccache_installed() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("sccache").is_file()))
+}
+
 /// The deciding half of [`env`].
-pub fn env_for(
-    runs_root: &Path,
-    project: &str,
-    cargo: bool,
-    already_set: bool,
-) -> BTreeMap<String, String> {
+pub fn env_for(cargo: bool, sccache: bool, already_set: bool) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    if cargo && !already_set {
-        let target = dir(runs_root, project).join("cargo");
-        out.insert(
-            "CARGO_TARGET_DIR".to_owned(),
-            target.to_string_lossy().into_owned(),
-        );
+    if cargo && sccache && !already_set {
+        out.insert("RUSTC_WRAPPER".to_owned(), "sccache".to_owned());
     }
     out
 }
@@ -52,11 +41,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cargo_project_shares_one_target_per_project() {
-        let root = Path::new("/h/default/worktrees");
-        let env = env_for(root, "p-1", true, false);
-        assert_eq!(env["CARGO_TARGET_DIR"], "/h/default/build-cache/p-1/cargo");
-        assert!(env_for(root, "p-1", false, false).is_empty());
-        assert!(env_for(root, "p-1", true, true).is_empty());
+    fn a_cargo_project_compiles_through_sccache_only_when_it_is_there() {
+        assert_eq!(env_for(true, true, false)["RUSTC_WRAPPER"], "sccache");
+        assert!(env_for(true, false, false).is_empty(), "not installed");
+        assert!(env_for(false, true, false).is_empty(), "not cargo");
+        assert!(
+            env_for(true, true, true).is_empty(),
+            "the person's wrapper wins"
+        );
     }
 }
