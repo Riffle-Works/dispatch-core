@@ -189,6 +189,18 @@ pub struct LineRefs {
     /// The choices `overseer.answer` takes for it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// For an `ask` or `answer` (Main and a project's Overseer talking): the
+    /// other side's conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
+    /// And the exchange's line there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    /// For an `ask`: Main asked in a turn answering its person's own words,
+    /// so the project's Overseer acts on them as on its person's. Set by the
+    /// core only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub consent: bool,
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -386,10 +398,17 @@ pub fn conversation_of(conn: &Connection, session: &str) -> Result<Option<String
         .optional()?)
 }
 
-/// The latest conversation that has not ended, where Dispatch's notices go.
+/// The latest conversation that has not ended, where Dispatch's notices go:
+/// the Main Overseer's (about every project) when one is open.
 pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> {
-    Ok(list(conn)?
+    let open: Vec<Conversation> = list(conn)?
         .into_iter()
         .rev()
-        .find(|c| c.state != TalkState::Ended))
+        .filter(|c| c.state != TalkState::Ended)
+        .collect();
+    Ok(open
+        .iter()
+        .find(|c| c.project.is_none())
+        .or(open.first())
+        .cloned())
 }

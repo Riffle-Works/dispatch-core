@@ -43,11 +43,14 @@ pub struct Asked {
 }
 
 /// Whether a turn handing the agent `pending` answers its person: the
-/// latest `user` line among them.
+/// latest `user` line among them, or an `ask` Main put on its person's
+/// own words.
 pub fn asked_by(pending: &[Line]) -> Option<Asked> {
     pending
         .iter()
-        .filter(|l| l.role == "user")
+        .filter(|l| {
+            l.role == "user" || (l.role == "ask" && l.refs.as_ref().is_some_and(|r| r.consent))
+        })
         .map(|l| l.n)
         .max()
         .map(|line| Asked { line, used: 0 })

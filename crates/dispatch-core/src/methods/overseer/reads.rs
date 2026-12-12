@@ -202,7 +202,23 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
         })?;
     }
     let names = super::names::Index::load(ctx.kernel, board);
-    let items = ctx.kernel.read(|c| super::flag_api::named(c, &names))?;
+    let mut items = ctx.kernel.read(|c| super::flag_api::named(c, &names))?;
+    // A project's Overseer sees what waits in its own project; Main and the
+    // person see everything.
+    let scope = ctx
+        .caller
+        .session_row()
+        .and_then(|n| {
+            ctx.kernel
+                .read(|c| super::role::conversation_of_row(c, n))
+                .ok()
+                .flatten()
+        })
+        .and_then(|c| c.project);
+    if let Some(project) = scope {
+        items.retain(|i| i.project.as_deref().is_none_or(|p| p == project));
+        reviews.retain(|i| i.project == project);
+    }
     Ok(Attention {
         gates,
         reviews,

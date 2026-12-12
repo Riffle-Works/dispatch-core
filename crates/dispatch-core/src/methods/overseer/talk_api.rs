@@ -249,25 +249,27 @@ fn end(live: &Live, ctx: &Ctx<'_>, p: &ConversationParams) -> Result<Conversatio
     if let Some(t) = &c.session {
         let _ = live.terminals.kill(ctx.kernel, t);
     }
-    ctx.kernel.write(|w| {
-        let mut c = store::find(w.conn(), &c.id)?;
-        end_turn(&mut c);
-        c.state = TalkState::Ended;
-        w.conn().execute(
-            "DELETE FROM overseer_grants WHERE conversation = ?1",
-            [&c.id],
-        )?;
-        say(
-            w,
-            &c.id,
-            None,
-            "notice",
-            "This conversation has ended, and the grants made in it with it.",
-            true,
-        )?;
-        save(w, &mut c)?;
-        Ok(c)
-    })
+    ctx.kernel
+        .write(|w| {
+            let mut c = store::find(w.conn(), &c.id)?;
+            end_turn(&mut c);
+            c.state = TalkState::Ended;
+            w.conn().execute(
+                "DELETE FROM overseer_grants WHERE conversation = ?1",
+                [&c.id],
+            )?;
+            say(
+                w,
+                &c.id,
+                None,
+                "notice",
+                "This conversation has ended, and the grants made in it with it.",
+                true,
+            )?;
+            save(w, &mut c)?;
+            Ok(c)
+        })
+        .inspect(|c| super::delegate::settle_and_tell(live, ctx.kernel, &c.id))
 }
 
 /// The methods a person talks through.
