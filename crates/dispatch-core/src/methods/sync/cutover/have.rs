@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use integrate::linear::plan::{Have, HaveLabel, HavePerson, HaveTask, Status};
+use integrate::linear::plan::{Have, HaveDoc, HaveLabel, HavePerson, HaveTask, Status};
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
 use serde_json::json;
@@ -81,6 +81,15 @@ pub fn have(
                     })
                     .collect(),
                 elsewhere,
+                docs: state
+                    .docs
+                    .docs
+                    .values()
+                    .map(|d| HaveDoc {
+                        id: d.id.clone(),
+                        origin: d.origin.clone(),
+                    })
+                    .collect(),
             })
         })
     })

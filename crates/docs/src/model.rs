@@ -183,6 +183,13 @@ pub struct Doc {
     pub proposals: BTreeMap<String, Proposal>,
     /// Where it came from: `import:<path>`, `memory:<id>`, `promoted:<id>`.
     pub origin: Option<String>,
+    /// The doc this one is a page of, by id, in the same library; none for
+    /// a doc at the top.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// Its place among its siblings: lower comes first.
+    #[serde(default)]
+    pub order: f64,
     pub created_by: String,
     pub created_ms: i64,
     pub updated_by: String,

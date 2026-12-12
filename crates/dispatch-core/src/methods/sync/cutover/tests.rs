@@ -266,3 +266,71 @@ fn a_csv_comes_over_once_with_its_keys() {
     assert_eq!(again["applied"]["done"], 0, "{again}");
     assert_eq!(core.tasks().len(), 2);
 }
+
+#[test]
+fn documents_come_over_as_a_tree_linked_to_their_tasks() {
+    let core = Core::new();
+    core.call("sync.take", json!({ "project": "dis" }));
+    core.call(
+        "integrate.connect",
+        json!({
+            "project": "dis", "provider": "linear", "token": "test-token",
+            "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a",
+        }),
+    );
+    let (ctx, board) = (core.ctx(), core.board());
+    let project = Board::project(&ctx, "dis").unwrap();
+    let linked = core
+        .kernel
+        .read(|c| super::super::store::one(c, &project.id, Provider::Linear))
+        .unwrap()
+        .unwrap();
+    let fake = super::team::Team::new();
+
+    // A dry run lists every document and writes nothing.
+    let dry = super::dry_import(&board, &ctx, &project, &linked, &fake).unwrap();
+    let listed: Vec<(&str, usize, bool)> = dry
+        .documents
+        .iter()
+        .map(|d| (d.title.as_str(), d.depth, d.present))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("Handbook", 0, false),
+            ("FAQ", 1, false),
+            ("Onboarding", 1, false),
+            ("Day one", 2, false),
+            ("Login design", 0, false),
+            ("Why leave", 0, false),
+        ]
+    );
+    assert_eq!(dry.counts["documents"].planned, 6);
+    let docs = |core: &Core| core.call("doc.list", json!({ "project": "dis" }))["docs"].clone();
+    assert_eq!(docs(&core), json!([]), "a dry run made docs");
+
+    let done = core.apply(&core.plan(&[]));
+    assert_eq!(done.errors, Vec::<String>::new());
+    let tree = core.call("doc.tree", json!({ "project": "dis" }));
+    let hand = &tree["docs"][0];
+    assert_eq!(hand["doc"]["title"], "Handbook");
+    assert_eq!(hand["children"][1]["doc"]["title"], "Onboarding");
+    assert_eq!(
+        hand["children"][1]["children"][0]["doc"]["title"],
+        "Day one"
+    );
+    let why = &tree["docs"][2]["doc"];
+    assert_eq!(why["title"], "Why leave");
+    assert_eq!(
+        why["links"][0]["target"],
+        format!("task:{}", team().task_of("initiative-in-1"))
+    );
+    let day = core.call("doc.get", json!({ "project": "dis", "doc": "day-one" }));
+    assert_eq!(day["text"], "Read the handbook.");
+
+    // Again: every document is present and nothing is made twice.
+    let again = super::dry_import(&board, &ctx, &project, &linked, &fake).unwrap();
+    assert!(again.documents.iter().all(|d| d.present));
+    assert_eq!(again.counts["documents"].planned, 0);
+    assert_eq!(docs(&core).as_array().unwrap().len(), 6);
+}

@@ -33,12 +33,12 @@ pub enum Merged {
 /// chunk instead of being matched line by line.
 const DIFF_WORK: usize = 4_000_000;
 
-fn split(text: &str) -> Vec<&str> {
+pub(crate) fn split(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
 }
 
 /// For each base line, the index of the line in `other` it is matched to.
-fn matches(base: &[&str], other: &[&str]) -> Vec<Option<usize>> {
+pub(crate) fn matches(base: &[&str], other: &[&str]) -> Vec<Option<usize>> {
     let mut out = vec![None; base.len()];
     let mut pre = 0;
     while pre < base.len() && pre < other.len() && base[pre] == other[pre] {

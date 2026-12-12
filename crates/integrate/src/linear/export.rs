@@ -17,17 +17,19 @@ const ISSUE_PAGE: usize = 25;
 /// Pages walked per connection, so a runaway cursor cannot spin forever.
 const MAX_PAGES: usize = 400;
 
+mod documents;
 mod types;
 
+pub use documents::{document, scope_documents};
 pub use types::{
-    Attachment, Comment, Cycle, Export, Initiative, Issue, Label, Person, Relation, State,
+    Attachment, Comment, Cycle, Document, Export, Initiative, Issue, Label, Person, Relation, State,
 };
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").to_owned()
 }
 
-fn opt(v: &Value) -> Option<String> {
+pub(crate) fn opt(v: &Value) -> Option<String> {
     v.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
@@ -115,7 +117,7 @@ fn comment(c: &Value) -> Comment {
 impl<H: Http> Linear<H> {
     /// Walk one connection to its end: `field` under `data` (a dotted
     /// path), `fields` per node.
-    fn every(
+    pub(crate) fn every(
         &self,
         root: &str,
         path: &[&str],
@@ -220,13 +222,14 @@ impl<H: Http> Linear<H> {
     /// The whole team, for an import: see [`Export`].
     pub fn export(&self) -> Result<Export> {
         let team = self.query(
-            "query($team: String!) { team(id: $team) { key name } }",
+            "query($team: String!) { team(id: $team) { id key name } }",
             &json!({ "team": self.team }),
         )?;
         let team_filter = json!({ "f": { "team": { "id": { "eq": self.team } } } });
         let mut out = Export {
             key: text(&team["team"]["key"]),
             name: text(&team["team"]["name"]),
+            team_id: text(&team["team"]["id"]),
             ..Export::default()
         };
         self.registry(&mut out, &team_filter)?;
@@ -273,6 +276,7 @@ impl<H: Http> Linear<H> {
         out.issues = issues.iter().map(|n| issue(n, &mut truncated)).collect();
         out.truncated = truncated;
         scope_initiatives(&mut out);
+        self.documents(&mut out);
         Ok(out)
     }
 }

@@ -116,7 +116,11 @@ pub fn create(
     if let Some(slug) = &p.slug {
         model::check_slug(slug).map_err(RpcError::invalid_params)?;
     }
-    let scope = p.scope.unwrap_or(Scope::Team);
+    let scope = match (&p.scope, &p.parent) {
+        (Some(s), _) => *s,
+        (None, Some(parent)) => locate(board, ctx, project, parent)?,
+        (None, None) => Scope::Team,
+    };
     let op = Op::Create(NewDoc {
         slug: p.slug,
         title,
@@ -124,6 +128,7 @@ pub fn create(
         scope,
         links: p.links,
         origin: None,
+        parent: p.parent,
     });
     let (cid, author) = (cid_or_new(p.cid), acting_as(ctx, p.author)?);
     write(board, ctx, project, scope, (&cid, &author), op)

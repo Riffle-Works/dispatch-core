@@ -64,6 +64,7 @@ impl Lib {
                 scope: Scope::Team,
                 links: vec![],
                 origin: None,
+                parent: None,
             }),
         )
         .0
@@ -88,6 +89,7 @@ impl Lib {
                         rel: Rel::Spec,
                     }],
                     origin: None,
+                    parent: None,
                 }),
             )
             .0;

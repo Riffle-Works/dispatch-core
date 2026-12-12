@@ -1,7 +1,8 @@
 //! Carry out an import plan through the core's own methods (`person.set`,
 //! `label.create`, `project.statuses.set`, `task.create`, `task.set`,
 //! `task.link`), so access checks and history apply as for a person. A
-//! cycle has no method that takes its number, so it is written through
+//! document becomes a team doc through the doc rules, which keep its
+//! origin, so a later import finds it. A cycle has no method that takes its number, so it is written through
 //! the collection, as `cycle.advance` does; a comment from Linear is the
 //! sync's fenced comment record.
 //!
@@ -11,7 +12,7 @@
 //! links nobody asked for. Whoever joins is invited as usual.
 
 use home::rules::{Ack, Command};
-use integrate::linear::plan::{Plan, Step};
+use integrate::linear::plan::{Plan, Step, origin_of};
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
@@ -87,6 +88,24 @@ fn one(board: &Board, ctx: &Ctx<'_>, project: &Project, step: &Step) -> Result<(
                 _ => Ok(()),
             }
         }
+        Step::Doc {
+            id,
+            title,
+            body,
+            parent,
+            links,
+        } => crate::methods::doc::import(
+            board,
+            ctx,
+            project,
+            &crate::methods::doc::Imported {
+                origin: origin_of(id),
+                title,
+                body,
+                parent: parent.as_deref().map(origin_of),
+                links,
+            },
+        ),
     }
 }
 
@@ -126,6 +145,7 @@ fn what(step: &Step) -> String {
         Step::Create { id, .. } | Step::Set { id, .. } => format!("task {id}"),
         Step::Link { id, url, .. } => format!("link {url} on {id}"),
         Step::Comment { id, .. } => format!("comment on {id}"),
+        Step::Doc { id, title, .. } => format!("document {title} ({id})"),
     }
 }
 

@@ -55,6 +55,10 @@ pub struct NewDoc {
     pub links: Vec<NewLink>,
     #[serde(default)]
     pub origin: Option<String>,
+    /// The doc it is a page of: an id or slug in the same library. It goes
+    /// last among that doc's pages.
+    #[serde(default)]
+    pub parent: Option<String>,
 }
 
 /// One change to a library, as the log stores it. Values are checked when
@@ -109,6 +113,19 @@ pub enum Op {
         doc: String,
         slug: String,
     },
+    /// Put a doc under another (none: at the top), just before the sibling
+    /// `before` there, or last.
+    Move {
+        doc: String,
+        parent: Option<String>,
+        before: Option<String>,
+    },
+    /// A new revision with an older revision's title and body.
+    Revert {
+        doc: String,
+        rev: u32,
+    },
+    /// Its pages move up into its place.
     Delete {
         doc: String,
     },
@@ -282,6 +299,12 @@ impl Step<'_> {
                 bytes,
             } => self.attach(doc, name, mime, *bytes),
             Op::Rename { doc, slug } => self.rename(doc, slug),
+            Op::Move {
+                doc,
+                parent,
+                before,
+            } => self.move_doc(doc, parent.as_deref(), before.as_deref()),
+            Op::Revert { doc, rev } => self.revert(doc, *rev),
             Op::Delete { doc } => self.delete(doc),
         }
     }

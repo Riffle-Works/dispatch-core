@@ -3,9 +3,11 @@
 //! The model and its checks (`model`), sections derived from headings
 //! (`sections`), section edits (`ops`), the three-way merge (`merge`), the
 //! rules that decide every change (`rules`, `review`, `links`) and the
-//! prompt section a run reads (`prompt`). Everything here is pure.
+//! prompt section a run reads (`prompt`), docs as a tree (`tree`), and
+//! comparing and reverting revisions (`history`). Everything here is pure.
 
 mod checks;
+pub mod history;
 mod links;
 pub mod merge;
 pub mod model;
@@ -15,6 +17,7 @@ pub mod review;
 pub mod rules;
 pub mod search;
 pub mod sections;
+pub mod tree;
 mod writes;
 
 pub use model::{Doc, Rel, Scope, Status};

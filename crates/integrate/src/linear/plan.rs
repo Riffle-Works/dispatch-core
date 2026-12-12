@@ -12,6 +12,7 @@
 //! fenced comment records the sync writes, with their author, time,
 //! thread and reactions as data.
 
+mod documents;
 mod issues;
 mod notes;
 mod people;
@@ -27,6 +28,7 @@ use serde_json::{Value, json};
 use super::export::Export;
 use crate::merge::Values;
 
+pub use documents::{DocLine, origin_of};
 use people::people;
 
 /// A status as `project.statuses.set` takes it.
@@ -70,6 +72,13 @@ pub struct HaveTask {
     pub comments: BTreeSet<String>,
 }
 
+/// A team doc: its id and where it came from.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HaveDoc {
+    pub id: String,
+    pub origin: Option<String>,
+}
+
 /// What the board already holds.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Have {
@@ -83,6 +92,8 @@ pub struct Have {
     pub tasks: Vec<HaveTask>,
     /// `external` values another project on this core links.
     pub elsewhere: BTreeSet<String>,
+    /// The team docs.
+    pub docs: Vec<HaveDoc>,
 }
 
 impl Have {
@@ -121,6 +132,15 @@ pub enum Step {
     },
     /// A fenced comment record on the task, as the sync appends one.
     Comment { id: String, entry: Value },
+    /// `doc.create` of a team doc from the Linear document `id`, under the
+    /// doc made from the document `parent`, linked as context to `links`.
+    Doc {
+        id: String,
+        title: String,
+        body: String,
+        parent: Option<String>,
+        links: Vec<String>,
+    },
 }
 
 /// The steps, and how each kind compares with Linear.
@@ -135,6 +155,8 @@ pub struct Plan {
     pub counts: BTreeMap<String, Count>,
     /// Issues left to another project, by key.
     pub skipped: Vec<String>,
+    /// Every Linear document, parents first, and whether it is here.
+    pub documents: Vec<DocLine>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, JsonSchema)]
@@ -169,6 +191,7 @@ pub fn plan(export: &Export, have: &Have) -> Plan {
     labels(export, have, &mut out);
     cycles(export, have, &mut out);
     issues::plan(export, have, &handles, &mut out);
+    documents::plan(export, have, &mut out);
     out
 }
 

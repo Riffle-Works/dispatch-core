@@ -31,6 +31,10 @@ pub struct DocSummary {
     pub open_proposals: usize,
     pub updated_by: String,
     pub updated_ms: i64,
+    /// The id of the doc this one is a page of; null at the top.
+    pub parent: Option<String>,
+    /// Its place among its siblings: lower comes first.
+    pub order: f64,
 }
 
 pub fn summary(project: &str, d: &Doc) -> DocSummary {
@@ -54,6 +58,8 @@ pub fn summary(project: &str, d: &Doc) -> DocSummary {
             .count(),
         updated_by: d.updated_by.clone(),
         updated_ms: d.updated_ms,
+        parent: d.parent.clone(),
+        order: d.order,
     }
 }
 
@@ -193,6 +199,9 @@ pub struct CreateParams {
     pub scope: Option<Scope>,
     #[serde(default)]
     pub links: Vec<NewLink>,
+    /// The doc it is a page of (id or slug); it goes last among its pages.
+    /// Its scope is the parent's.
+    pub parent: Option<String>,
     pub author: Author,
     pub cid: Option<String>,
 }

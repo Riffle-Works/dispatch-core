@@ -1,6 +1,7 @@
 {
   "key": "DIS",
   "name": "Dispatch",
+  "teamId": "team-dis",
   "people": [
     { "id": "u-wyat", "name": "Wyat Example", "displayName": "wyat", "email": "wyat@example.com" },
     { "id": "u-ada", "name": "Ada Lovelace", "displayName": "ada", "email": "ada@example.com", "avatarUrl": "https://example.com/ada.png" }
@@ -22,6 +23,14 @@
   ],
   "initiatives": [
     { "id": "in-1", "name": "Leave Linear", "projects": ["p-1"] }
+  ],
+  "documents": [
+    { "id": "d-day", "title": "Day one", "content": "Read the handbook.", "parent": "d-onboard", "sortOrder": 1 },
+    { "id": "d-hand", "title": "Handbook", "content": "# Handbook", "team": "team-dis", "sortOrder": 1 },
+    { "id": "d-onboard", "title": "Onboarding", "content": "# Onboarding", "parent": "d-hand", "sortOrder": 2 },
+    { "id": "d-faq", "title": "FAQ", "content": "Ask.", "parent": "d-hand", "sortOrder": 1 },
+    { "id": "d-login", "title": "Login design", "content": "## Flow", "project": "p-1", "sortOrder": 2 },
+    { "id": "d-why", "title": "Why leave", "content": "Because.", "initiative": "in-1", "sortOrder": 3 }
   ],
   "issues": [
     {

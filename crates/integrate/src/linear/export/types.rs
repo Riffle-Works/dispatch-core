@@ -15,6 +15,11 @@ pub struct Export {
     pub cycles: Vec<Cycle>,
     pub initiatives: Vec<Initiative>,
     pub issues: Vec<Issue>,
+    /// The team's documents: those on the team, its cycles, its projects
+    /// and initiatives, and their pages.
+    pub documents: Vec<Document>,
+    /// The team's Linear id.
+    pub team_id: String,
     /// A nested list (comments, relations) stopped at a page: what was
     /// read is imported and the report says so.
     pub truncated: Vec<String>,
@@ -187,4 +192,27 @@ pub struct Comment {
     pub parent: Option<String>,
     /// Each emoji and how many reacted with it.
     pub reactions: Vec<(String, u64)>,
+}
+
+/// A Linear document. It belongs to one container (a team, a cycle, a
+/// project or an initiative) and may be a page of another document.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Document {
+    pub id: String,
+    pub title: String,
+    /// Markdown.
+    pub content: String,
+    pub url: String,
+    /// The document it is a page of.
+    pub parent: Option<String>,
+    /// Its place among its siblings (`subDocumentSortOrder` for a page,
+    /// `sortOrder` otherwise): lower first.
+    pub sort_order: f64,
+    pub project: Option<String>,
+    pub initiative: Option<String>,
+    /// Its team, or its cycle's team.
+    pub team: Option<String>,
+    /// Its cycle's number.
+    pub cycle: Option<u64>,
 }

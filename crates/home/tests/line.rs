@@ -44,6 +44,7 @@ fn team_docs_replay_to_the_same_state() {
                 rel: Rel::Plan,
             }],
             origin: None,
+            parent: None,
         }),
     };
     let Ack::Doc(docs::Ack::Done { doc, .. }) = send(&mut log, &mut n, "run:r-1", &create) else {

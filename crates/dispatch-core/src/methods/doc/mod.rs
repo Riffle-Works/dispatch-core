@@ -5,12 +5,18 @@
 //! `doc_read` → `doc.get`, `doc_search` → `doc.search`, `doc_save` →
 //! `doc.create` (no doc), `doc.edit` (ops) or `doc.save` (a whole body),
 //! and `doc_link` → `doc.link`. A run's prompt takes `doc.prompt`.
+//!
+//! Docs nest: a doc may be a page of another (`parent`), and `doc.tree`,
+//! `doc.move`, `doc.diff` and `doc.revert` live in `tree`.
 
 mod handlers;
 mod render;
 mod review;
 pub(crate) mod share;
 mod shelf;
+mod tree;
+#[cfg(test)]
+mod tree_tests;
 mod types;
 
 use docs::Scope;
@@ -67,6 +73,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     register_writes(table, &board);
     register_links(table, &board);
     share::register(table, &board);
+    tree::register(table, &board);
     review::register(table, &board);
 }
 
@@ -292,4 +299,63 @@ fn register_links(table: &mut MethodTable, board: &Board) {
         .positional(&["doc", "slug"])
         .render(render::saved),
     );
+}
+
+/// A team doc an import makes, as `doc.create` would, with its origin.
+pub struct Imported<'a> {
+    /// Where it came from, such as `linear-document:<id>`; an import finds
+    /// it again by this.
+    pub origin: String,
+    pub title: &'a str,
+    pub body: &'a str,
+    /// The origin of the doc it is a page of, which must already be here.
+    pub parent: Option<String>,
+    /// `task:<id>` targets, linked as context.
+    pub links: &'a [String],
+}
+
+/// Make a team doc from an import. Refused when its parent is not here
+/// yet: a later import, with the parent made, makes it.
+pub fn import(
+    board: &Board,
+    ctx: &kernel::methods::Ctx<'_>,
+    project: &project::Project,
+    doc: &Imported<'_>,
+) -> Result<(), RpcError> {
+    let parent = match &doc.parent {
+        None => None,
+        Some(origin) => Some(shelf::read(board, ctx, project, Scope::Team, |lib| {
+            lib.docs
+                .values()
+                .find(|d| d.origin.as_deref() == Some(origin.as_str()))
+                .map(|d| d.id.clone())
+                .ok_or_else(|| {
+                    RpcError::not_found(format!("its parent `{origin}` is not here yet"))
+                })
+        })?),
+    };
+    let title = docs::model::cut(doc.title.trim(), docs::model::TITLE_BYTES);
+    let title = docs::model::check_title(title).map_err(RpcError::invalid_params)?;
+    let body = docs::model::normalize(doc.body);
+    docs::model::check_body(&body).map_err(RpcError::invalid_params)?;
+    let op = Op::Create(docs::NewDoc {
+        slug: None,
+        title,
+        body,
+        scope: Scope::Team,
+        links: doc
+            .links
+            .iter()
+            .map(|t| docs::NewLink {
+                target: t.clone(),
+                rel: docs::Rel::Context,
+            })
+            .collect(),
+        origin: Some(doc.origin.clone()),
+        parent,
+    });
+    // The command id is the origin's, so a retry makes the doc once.
+    let cid = format!("import-{}", doc.origin);
+    let who = crate::methods::caller::principal(ctx);
+    handlers::write(board, ctx, project, Scope::Team, (&cid, &who), op).map(|_| ())
 }

@@ -246,7 +246,7 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     let http = Canned::new([
         (
             200,
-            r#"{"data":{"team":{"key":"DIS","name":"Dispatch"}}}"#.to_owned(),
+            r#"{"data":{"team":{"id":"team-1","key":"DIS","name":"Dispatch"}}}"#.to_owned(),
         ),
         (
             200,
@@ -290,6 +290,14 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
         ),
         (200, page("issues", &issue("i-1", 1), true)),
         (200, page("issues", &issue("i-2", 2), false)),
+        (
+            200,
+            page(
+                "documents",
+                r#"{"id":"d-1","title":"Handbook","content":"H \n","sortOrder":2,"team":{"id":"team-1"}},{"id":"d-2","title":"Page","content":"p","sortOrder":9,"subDocumentSortOrder":1,"parentDocument":{"id":"d-1"}},{"id":"d-3","title":"Spec","content":"s","project":{"id":"p-1"}},{"id":"d-4","title":"Theirs","content":"t","team":{"id":"team-2"}},{"id":"d-5","title":"Sprint","content":"c","cycle":{"number":3,"team":{"id":"team-1"}}}"#,
+                false,
+            ),
+        ),
     ]);
     let client = Linear::new(http, "k", "team-1");
     let export = client.export().unwrap();
@@ -309,6 +317,23 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     assert_eq!(first.relations[0].issue, "i-2");
     assert_eq!(first.comments[0].reactions, [("👍".to_owned(), 2)]);
     assert_eq!(export.truncated, ["DIS-1 comments", "DIS-2 comments"]);
+    let docs: Vec<&str> = export.documents.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(
+        docs,
+        ["d-1", "d-2", "d-3", "d-5"],
+        "another team's document stays"
+    );
+    let page = &export.documents[1];
+    assert_eq!(
+        (
+            page.parent.as_deref(),
+            page.sort_order,
+            page.content.as_str()
+        ),
+        (Some("d-1"), 1.0, "p")
+    );
+    assert_eq!(export.documents[0].content, "H", "trailing space trimmed");
+    assert_eq!(export.documents[3].cycle, Some(3));
     let sent = client.http.sent.borrow();
     let second_page = sent[7].body.as_ref().unwrap();
     assert!(second_page.contains(r#""after":"cur""#), "{second_page}");

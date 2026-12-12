@@ -11,7 +11,7 @@ use crate::linear::export::{Export, Issue};
 use crate::map::priority_to_local;
 use crate::merge::Values;
 
-fn initiative_external(id: &str) -> String {
+pub(super) fn initiative_external(id: &str) -> String {
     format!("linear-initiative:{id}")
 }
 

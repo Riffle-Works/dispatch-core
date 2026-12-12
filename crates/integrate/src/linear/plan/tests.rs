@@ -117,6 +117,10 @@ fn applied(mut have: Have, plan: &Plan) -> Have {
                     .comments
                     .insert(entry["external"].as_str().unwrap().into());
             }
+            Step::Doc { id, .. } => have.docs.push(HaveDoc {
+                id: format!("doc-{id}"),
+                origin: Some(origin_of(id)),
+            }),
         }
     }
     have
@@ -257,4 +261,82 @@ fn a_project_with_another_key_still_answers_to_the_linear_one() {
         .unwrap();
     assert_eq!(login["fields"]["movedFrom"], json!(["DIS-12"]));
     assert_eq!(login["fields"]["number"], 12);
+}
+
+fn docs(plan: &Plan) -> Vec<(&str, Option<&str>, &[String])> {
+    plan.steps
+        .iter()
+        .filter_map(|s| match s {
+            Step::Doc {
+                id, parent, links, ..
+            } => Some((id.as_str(), parent.as_deref(), links.as_slice())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn documents_come_parents_first_in_linears_order_linked_to_their_tasks() {
+    let p = plan(&team(), &board("DIS"));
+    let initiative = format!("task:{}", team().task_of("initiative-in-1"));
+    assert_eq!(
+        docs(&p),
+        vec![
+            ("d-hand", None, &[][..]),
+            ("d-faq", Some("d-hand"), &[][..]),
+            ("d-onboard", Some("d-hand"), &[][..]),
+            ("d-day", Some("d-onboard"), &[][..]),
+            ("d-login", None, &["task:t-p1".to_owned()][..]),
+            ("d-why", None, &[initiative][..]),
+        ]
+    );
+    let lines: Vec<(&str, usize)> = p
+        .documents
+        .iter()
+        .map(|d| (d.title.as_str(), d.depth))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("Handbook", 0),
+            ("FAQ", 1),
+            ("Onboarding", 1),
+            ("Day one", 2),
+            ("Login design", 0),
+            ("Why leave", 0)
+        ]
+    );
+    assert_eq!(p.documents[4].container.as_deref(), Some("project:p-1"));
+    assert_eq!(
+        p.counts["documents"],
+        Count {
+            linear: 6,
+            present: 0,
+            planned: 6
+        }
+    );
+    // Once made, each is present and nothing is planned again.
+    let again = plan(&team(), &applied(board("DIS"), &p));
+    assert!(docs(&again).is_empty());
+    assert!(again.documents.iter().all(|d| d.present));
+}
+
+#[test]
+fn a_loop_of_parents_still_brings_every_document_once() {
+    let mut t = team();
+    t.documents = vec![
+        crate::linear::export::Document {
+            id: "a".into(),
+            parent: Some("b".into()),
+            ..Default::default()
+        },
+        crate::linear::export::Document {
+            id: "b".into(),
+            parent: Some("a".into()),
+            ..Default::default()
+        },
+    ];
+    let p = plan(&t, &board("DIS"));
+    let ids: Vec<&str> = docs(&p).iter().map(|d| d.0).collect();
+    assert_eq!(ids, ["a", "b"]);
 }

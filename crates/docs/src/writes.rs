@@ -22,7 +22,18 @@ impl Step<'_> {
             scope,
             links,
             origin,
+            parent,
         } = new;
+        let (parent, order) = match parent.as_deref() {
+            None => (None, crate::tree::last(self.lib, None)),
+            Some(r) => match self.find(r) {
+                Ok(p) => {
+                    let order = crate::tree::last(self.lib, Some(&p));
+                    (Some(p), order)
+                }
+                Err(ack) => return ack,
+            },
+        };
         let slug = match slug.as_deref() {
             Some(s) if self.lib.slugs.contains_key(s) => {
                 return invalid(format!("the slug `{s}` is taken"));
@@ -71,6 +82,8 @@ impl Step<'_> {
             attachments: BTreeMap::new(),
             proposals: BTreeMap::new(),
             origin: origin.clone(),
+            parent,
+            order,
             created_by: actor.clone(),
             created_ms: at,
             updated_by: actor,
@@ -96,7 +109,7 @@ impl Step<'_> {
     }
 
     /// Where a write goes: refused, straight to the doc, or a proposal.
-    fn route(&self, id: &str) -> Result<bool, Ack> {
+    pub(crate) fn route(&self, id: &str) -> Result<bool, Ack> {
         let doc = &self.lib.docs[id];
         match doc.status {
             Status::Archived => Err(refuse(Refusal::Invalid {
@@ -260,7 +273,7 @@ impl Step<'_> {
     }
 
     /// Store a write: a new revision, or the author's proposal.
-    fn write(
+    pub(crate) fn write(
         &mut self,
         id: &str,
         propose: bool,

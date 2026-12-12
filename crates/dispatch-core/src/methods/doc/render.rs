@@ -43,3 +43,26 @@ pub fn list(v: &serde_json::Value) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+/// A tree, one doc per line, pages indented under their parent.
+pub fn tree(v: &serde_json::Value) -> String {
+    fn walk(out: &mut Vec<String>, nodes: &serde_json::Value, depth: usize) {
+        for n in nodes.as_array().into_iter().flatten() {
+            let d = &n["doc"];
+            out.push(format!(
+                "{}- {} · {}: {}",
+                "  ".repeat(depth),
+                d["handle"].as_str().unwrap_or(""),
+                d["status"].as_str().unwrap_or(""),
+                d["title"].as_str().unwrap_or("")
+            ));
+            walk(out, &n["children"], depth + 1);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&mut out, &v["docs"], 0);
+    if out.is_empty() {
+        return "no docs".into();
+    }
+    out.join("\n")
+}

@@ -3,7 +3,8 @@
 //! `linear.import` brings the whole team: `integrate::linear::plan` decides
 //! from what Linear holds and what the board holds which people, labels,
 //! statuses, cycles, initiatives, issues (with their Linear numbers),
-//! relations, links and comments are still missing, and `apply` makes them
+//! relations, links, comments and documents (as nested team docs) are
+//! still missing, and `apply` makes them
 //! through the core's own methods. The sync's import then pairs every issue
 //! with its task, so later passes never copy one again. Running it twice
 //! makes nothing the second time.
@@ -24,7 +25,7 @@ use std::collections::BTreeMap;
 
 use integrate::containers::Containers;
 use integrate::engine::Summary;
-use integrate::linear::plan::{self, Count, Plan};
+use integrate::linear::plan::{self, Count, DocLine, Plan};
 use integrate::tracker::Provider;
 use integrate::workspace::Workspace;
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -47,10 +48,16 @@ use crate::methods::task::board::Board;
 #[derive(Debug, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Imported {
+    /// Linear was read and nothing changed: `counts` and `documents` say
+    /// what would come over.
+    pub dry_run: bool,
     /// Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,
-    /// `initiatives`, `links`, `comments`): how many Linear has, how many
-    /// the board held, and how many this import made.
+    /// `initiatives`, `links`, `comments`, `documents`): how many Linear
+    /// has, how many the board held, and how many this import made.
     pub counts: BTreeMap<String, Count>,
+    /// Every Linear document of the team, parents first, with its depth,
+    /// container, the tasks it links to, and whether a doc held it before.
+    pub documents: Vec<DocLine>,
     pub applied: Applied,
     /// Issues left to another project on this core, by key.
     pub skipped: Vec<String>,
@@ -83,6 +90,7 @@ pub fn import(
             out.applied = apply(board, ctx, project, &planned);
             out.counts = planned.counts;
             out.skipped = planned.skipped;
+            out.documents = planned.documents;
             out.truncated.clone_from(&export.truncated);
             out.sync = import_with(board, ctx, project, linked, remote)?;
             let again = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
@@ -96,6 +104,28 @@ pub fn import(
         }
     }
     Ok(out)
+}
+
+/// What an import would bring, reading Linear and changing nothing.
+pub fn dry_import(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    linked: &Linked,
+    ws: &dyn Workspace,
+) -> Result<Imported, RpcError> {
+    let export = ws.export().map_err(|e| super::tools::failed(&e))?;
+    let elsewhere = have::elsewhere(board, ctx, linked);
+    let planned = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
+    Ok(Imported {
+        dry_run: true,
+        remaining: planned.steps.len(),
+        counts: planned.counts,
+        documents: planned.documents,
+        skipped: planned.skipped,
+        truncated: export.truncated,
+        ..Imported::default()
+    })
 }
 
 /// Projects and milestones first, so issues find their place.

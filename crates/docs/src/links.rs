@@ -197,6 +197,7 @@ impl Step<'_> {
         if !is_person(&self.stamp.actor) {
             return forbidden("only a person can delete a doc");
         }
+        self.lift_pages(&id);
         let doc = self.lib.docs.remove(&id).expect("resolved");
         self.lib.deleted.insert(id.clone());
         self.events.push(Event::Removed { doc: id.clone() });

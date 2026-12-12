@@ -30,6 +30,15 @@ struct ProjectParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ImportParams {
+    project: String,
+    /// Read Linear and answer what would come over, changing nothing.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CapacityParams {
     project: String,
     /// The workspace's issue limit, when its plan cannot be read.
@@ -283,13 +292,24 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         method(
             "linear.import",
             "Bring the connected Linear team onto the board: people (by email), labels and \
-             groups, statuses, cycles, projects, milestones, initiatives, and every issue with \
-             its number, relations, sub-issues, links and comments. Sends nothing; running it \
-             again makes nothing new.",
-            move |ctx: &Ctx<'_>, p: ProjectParams| {
-                over_network(&b, ctx, &p.project, true, |project, linked, remote, ws| {
-                    super::cutover::import(&b, ctx, project, linked, remote, ws)
-                })
+             groups, statuses, cycles, projects, milestones, initiatives, every issue with \
+             its number, relations, sub-issues, links and comments, and the team's documents \
+             as nested docs linked to their project's or initiative's task. Sends nothing; \
+             running it again makes nothing new. --dry-run reads Linear, changes nothing, and \
+             lists what would come over.",
+            move |ctx: &Ctx<'_>, p: ImportParams| {
+                over_network(
+                    &b,
+                    ctx,
+                    &p.project,
+                    !p.dry_run,
+                    |project, linked, remote, ws| {
+                        if p.dry_run {
+                            return super::cutover::dry_import(&b, ctx, project, linked, ws);
+                        }
+                        super::cutover::import(&b, ctx, project, linked, remote, ws)
+                    },
+                )
             },
         )
         .cli_fills(&["project"]),
