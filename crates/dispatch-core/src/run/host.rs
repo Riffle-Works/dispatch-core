@@ -44,9 +44,24 @@ const OVERSEER: Methods = Methods {
     finish: "overseer.finish",
 };
 
-/// How long a turn's host keeps asking to be let in: its session is bound
-/// to the conversation just after its terminal starts.
-const BIND_WAIT: Duration = Duration::from_secs(10);
+/// How long a host keeps asking to be let in: its session is bound to the
+/// run or conversation just after its terminal starts, which can take many
+/// seconds on a loaded machine.
+const BIND_WAIT: Duration = Duration::from_secs(60);
+
+/// Ask `method` for this host's spec, retrying until the core has bound the
+/// terminal's session or `BIND_WAIT` runs out.
+fn hello(link: &mut Link, method: &str) -> Result<Value, RpcError> {
+    let started = Instant::now();
+    loop {
+        match link.call(method, &json!({})) {
+            Err(_) if started.elapsed() < BIND_WAIT => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            other => return other,
+        }
+    }
+}
 
 /// The host's side of one phase.
 pub(super) struct Host {
@@ -210,15 +225,7 @@ fn drive(link: Link, spec: Value, methods: &'static Methods) -> Result<(), RpcEr
 /// Run the host for one turn of the Overseer conversation `id`.
 pub fn overseer(paths: Paths, id: &str) -> Result<(), RpcError> {
     let mut link = Link::new(paths);
-    let started = Instant::now();
-    let spec = loop {
-        match link.call(OVERSEER.hello, &json!({})) {
-            Err(_) if started.elapsed() < BIND_WAIT => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            other => break other?,
-        }
-    };
+    let spec = hello(&mut link, OVERSEER.hello)?;
     if spec["conversation"]["id"] != id {
         return Err(RpcError::invalid_params(format!(
             "this terminal hosts {}, not {id}",
@@ -237,7 +244,7 @@ pub fn overseer(paths: Paths, id: &str) -> Result<(), RpcError> {
 /// Run the host for `run` until its phase is over.
 pub fn run(paths: Paths, run: &str) -> Result<(), RpcError> {
     let mut link = Link::new(paths);
-    let spec = link.call(RUN.hello, &json!({}))?;
+    let spec = hello(&mut link, RUN.hello)?;
     if spec["run"]["id"] != run {
         return Err(RpcError::invalid_params(format!(
             "this terminal hosts {}, not {run}",
