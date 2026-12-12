@@ -137,6 +137,11 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
     let cap = ctx.kernel.read(cost::cap)?;
     ctx.kernel.write(|w| {
         for e in &p.entries {
+            // "Not logged in" is the agent's sign-in failing, not its words:
+            // the person sees one banner for it, not a line per turn.
+            if e.kind != "tool" && signed_out(&e.text) {
+                continue;
+            }
             // The host names its own entries; keep them out of the keys the
             // core gives its own lines, such as a flag's report.
             let key = format!("host:{}", e.key);
@@ -162,7 +167,16 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
 fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, RpcError> {
     let c = role::mine(ctx)?;
     let next = ctx.kernel.write(|w| {
-        if let Some(error) = p.error.as_deref().filter(|_| !p.ok) {
+        let error = p.error.as_deref().filter(|_| !p.ok);
+        if error.is_some_and(signed_out) {
+            let mut c = store::find(w.conn(), &c.id)?;
+            end_turn(&mut c);
+            c.signed_out = true;
+            undeliver_unheard(w.conn(), &c.id)?;
+            save(w, &mut c)?;
+            return Ok(false);
+        }
+        if let Some(error) = error {
             say(
                 w,
                 &c.id,
@@ -175,6 +189,9 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         let mut c = store::find(w.conn(), &c.id)?;
         end_turn(&mut c);
         c.turns += 1;
+        if p.ok {
+            c.signed_out = false;
+        }
         save(w, &mut c)?;
         let waiting = store::lines(w.conn(), &c.id)?
             .iter()
@@ -185,6 +202,36 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         return live.start_turn(ctx.kernel, &c.id);
     }
     ctx.kernel.read(|conn| store::find(conn, &c.id))
+}
+
+/// Whether an agent's error says it is not signed in to its provider.
+pub fn signed_out(text: &str) -> bool {
+    let t = text.to_lowercase();
+    [
+        "not logged in",
+        "failed to authenticate",
+        "please run /login",
+        "invalid api key",
+        "oauth token has expired",
+        "authentication_error",
+        "please log in",
+        "not authenticated",
+    ]
+    .iter()
+    .any(|w| t.contains(w))
+}
+
+/// A turn that failed for want of a sign-in heard nothing: the person's
+/// lines since the agent last spoke wait again for the turn that works.
+fn undeliver_unheard(conn: &rusqlite::Connection, conversation: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE overseer_lines SET delivered = 0
+         WHERE conversation = ?1 AND role = 'user' AND n > coalesce(
+             (SELECT max(n) FROM overseer_lines
+              WHERE conversation = ?1 AND role = 'assistant'), 0)",
+        [conversation],
+    )?;
+    Ok(())
 }
 
 /// The methods a turn's host calls, as the Overseer's session.
@@ -218,4 +265,18 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
         )
         .access(Access::Overseer),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signed_out;
+
+    #[test]
+    fn a_sign_in_failure_is_told_apart_from_other_errors() {
+        assert!(signed_out("Not logged in · Please run /login"));
+        assert!(signed_out(
+            "API Error: 401 {\"type\":\"authentication_error\"}"
+        ));
+        assert!(!signed_out("the agent exited with code 1"));
+    }
 }

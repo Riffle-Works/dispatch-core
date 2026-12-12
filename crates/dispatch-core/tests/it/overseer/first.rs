@@ -189,11 +189,16 @@ fn a_runs_gate_reaches_the_conversation_and_is_answered_through_the_overseer() {
     let run = repo.start(&task, "claude", &script, &json!({}));
     let gate = repo.wait_gate(&run);
     let project = repo.run(&run)["project"].as_str().unwrap().to_owned();
+    // Flags name a task by its key, the one people read.
+    let key = repo.call("task.get", &json!({ "project": "p", "id": task }))["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let line = wait_line(&repo, &id, "report", &gate);
     assert_eq!(
         line,
         format!(
-            "Run {run} on task {task} (project {project}) waits on you: a tool-approval gate, \
+            "Run {run} on task {key} (project {project}) waits on you: a tool-approval gate, \
              {gate}. Answer it: approve, approve-session, deny."
         )
     );
@@ -254,10 +259,14 @@ fn a_runs_pull_request_flags_its_person_once_and_merges_on_their_word() {
     let run = repo.start(&task, "claude", &script, &json!({}));
     repo.wait_state(&run, "pr-open");
     let line = wait_line(&repo, &id, "report", "opened pull request #1");
+    let key = repo.call("task.get", &json!({ "project": "p", "id": task }))["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(
         line,
         format!(
-            "Run {run} on task {task} (project {}) opened pull request #1. Answer: merge, or dismiss.",
+            "Run {run} on task {key} (project {}) opened pull request #1. Answer: merge, or dismiss.",
             repo.run(&run)["project"].as_str().unwrap()
         )
     );

@@ -29,6 +29,7 @@ mod look;
 mod make;
 mod make_api;
 mod make_run;
+mod names;
 mod projects;
 mod reads;
 pub mod recover;
@@ -303,10 +304,10 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let Some(kernel) = kernel.upgrade() else {
                 return;
             };
-            let _ = care_api::sweep(&kernel);
+            let _ = care_api::sweep(&kernel, &board);
             let _ = act_api::settle(&board, &kernel);
             let _ = request_api::settle(&kernel);
-            let _ = flag_api::sweep(&kernel);
+            let _ = flag_api::sweep(&kernel, &board);
             let _ = wake::tick(&kernel, &live);
             let _ = crate::methods::followup::scan::sweep(&kernel);
         }
@@ -336,7 +337,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     talk_api::register(table, live);
     decide::register(table, live);
     cost::register(table);
-    care_api::register(table);
+    care_api::register(table, board);
     act_api::register(table, board);
     make_api::register(table, board);
     request_api::register(table, board);

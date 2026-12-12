@@ -87,3 +87,32 @@ fn ending_a_conversation_waiting_on_a_gate_answers_and_the_core_goes_on() {
         "the ended conversation's gate no longer waits: {attention}"
     );
 }
+
+#[test]
+fn a_new_conversation_keeps_the_ended_one_titled_and_able_to_go_on() {
+    let repo = Repo::new("");
+    let first = open(&repo, &json!({ "work": [{ "say": "done" }] }));
+    super::talk::say(&repo, &first, "What landed today?\nand more");
+    repo.call("overseer.end", &json!({ "conversation": first }));
+    let second = open(&repo, &json!({ "work": [] }));
+    assert_ne!(first, second);
+
+    let all = repo.call("overseer.conversations", &json!({}))["conversations"].clone();
+    let listed: Vec<(&str, &str)> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap(), c["state"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        [(first.as_str(), "ended"), (second.as_str(), "idle")]
+    );
+    assert_eq!(all[0]["title"], "What landed today? and more");
+    assert!(all[0]["project"].is_null(), "about every project");
+
+    let old = repo.call("overseer.conversation", &json!({ "conversation": first }));
+    assert!(old["lines"].as_array().unwrap().len() >= 2, "{old}");
+    let again = repo.call("overseer.continue", &json!({ "conversation": first }));
+    assert_eq!(again["state"], "idle", "{again}");
+}

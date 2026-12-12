@@ -142,6 +142,7 @@ pub fn waiting(r: &Request) -> Waiting {
         project: Some(project.clone()),
         task: None,
         run: None,
+        session: None,
         gate_type: None,
         todo: format!(
             "An agent asks for a task in project {project}: request {rid}, for the Overseer. \
@@ -152,6 +153,7 @@ pub fn waiting(r: &Request) -> Waiting {
         choices: vec!["create".into(), "existing".into(), "decline".into()],
         method: "overseer.answerRequest".into(),
         asked: Some(asked(&r.wanted)),
+        names: None,
         at_ms: r.at_ms,
         announce: true,
     }

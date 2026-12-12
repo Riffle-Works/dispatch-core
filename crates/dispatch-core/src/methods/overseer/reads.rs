@@ -143,7 +143,8 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
             })
         })?;
     }
-    let items = ctx.kernel.read(super::flag_api::waiting)?;
+    let names = super::names::Index::load(ctx.kernel, board);
+    let items = ctx.kernel.read(|c| super::flag_api::named(c, &names))?;
     Ok(Attention {
         gates,
         reviews,

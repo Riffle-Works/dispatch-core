@@ -300,11 +300,13 @@ mod tests {
             project: None,
             task: None,
             run: None,
+            session: None,
             gate_type: None,
             todo: String::new(),
             choices: vec!["merge".into(), "approve".into()],
             method: String::new(),
             asked: None,
+            names: None,
             at_ms: 0,
             announce: true,
         }

@@ -18,8 +18,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::flag::{self, RunRef, Waiting, Who};
-use super::live::say;
+use super::live::say_with;
+use super::names::Index;
 use super::{store, wake};
+use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -88,7 +90,7 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
             None => Who::Session,
         };
         let asked = flag::asked(&m.body, m.data.as_ref());
-        out.push(match gate_type(&m) {
+        let mut w = match gate_type(&m) {
             Some(GateType::OverseerAction) => continue,
             Some(ty) => flag::gate(
                 &m.id,
@@ -99,13 +101,29 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
                 m.created_at_ms,
             ),
             None => flag::question(&m.id, who, asked, m.created_at_ms),
-        });
+        };
+        w.session = session;
+        out.push(w);
     }
     Ok(out)
 }
 
 /// Everything waiting on this person now, oldest first within each kind.
 pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
+    waiting_named(conn, &Index::default())
+}
+
+/// [`waiting`], each item named from `names` (see [`flag::Names`]).
+pub fn named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
+    let mut items = waiting_named(conn, names)?;
+    for w in &mut items {
+        w.names = Some(names.names(w));
+    }
+    Ok(items)
+}
+
+/// [`waiting`], its report words naming each task by its key from `names`.
+fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let all = runner::store::list(conn)?;
     let refs: BTreeMap<String, RunRef> = all
         .iter()
@@ -114,6 +132,7 @@ pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
                 id: r.id.clone(),
                 project: r.project.clone(),
                 task: r.task.clone(),
+                key: names.key(&r.project, &r.task),
             };
             (r.id.clone(), at)
         })
@@ -172,10 +191,11 @@ pub fn dismiss(conn: &Connection, item: &str) -> Result<(), RpcError> {
 }
 
 /// Look once: report what newly waits on the person, each once.
-pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
+pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
     let now = kernel::now_ms();
+    let names = Index::load(kernel, board);
     kernel.write(|w| {
-        let items = waiting(w.conn())?;
+        let items = named(w.conn(), &names)?;
         let noticed = words(w.conn(), "SELECT key FROM overseer_flagged")?;
         let since: Option<i64> = w
             .conn()
@@ -209,7 +229,16 @@ pub fn sweep(kernel: &Kernel) -> Result<Vec<Waiting>, RpcError> {
             )?;
             if let Some(c) = &open {
                 let key = report_key(item);
-                say(w, &c.id, Some(&key), "report", &item.todo, false)?;
+                let refs = flag::refs(item);
+                say_with(
+                    w,
+                    &c.id,
+                    Some(&key),
+                    "report",
+                    &item.todo,
+                    false,
+                    Some(&refs),
+                )?;
                 wake::pending(w.conn(), &c.id, now)?;
             }
             w.emit("overseer.flagged", &FlaggedEvent { item: item.clone() })?;

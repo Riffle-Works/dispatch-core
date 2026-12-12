@@ -111,6 +111,8 @@ mod tests {
             text: String::new(),
             delivered: false,
             at_ms: 0,
+            refs: None,
+            dismissed: false,
         }
     }
 

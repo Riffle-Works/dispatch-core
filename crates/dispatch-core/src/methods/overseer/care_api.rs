@@ -22,8 +22,10 @@ use serde_json::{Value, json};
 
 use super::care::{self, Plan, Seen};
 use super::grants::willing;
-use super::live::say;
-use super::store;
+use super::live::say_with;
+use super::store::{self, LineRefs};
+use crate::methods::project;
+use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
     id: "overseer/0005-care",
@@ -70,10 +72,12 @@ struct ReportedEvent {
     report: Reported,
 }
 
-fn seen(s: &Value) -> Seen {
+fn seen(s: &Value, holders: &BTreeSet<String>) -> Seen {
     let text = |k: &str| s[k].as_str().map(str::to_owned);
+    let id = text("id").unwrap_or_default();
     Seen {
-        id: text("id").unwrap_or_default(),
+        holds_task: holders.contains(&id) || !s["task"].is_null() || !s["run"].is_null(),
+        id,
         address: text("address").unwrap_or_default(),
         client: text("client"),
         state: text("state"),
@@ -141,8 +145,14 @@ fn keep(w: &mut kernel::Write<'_>, plan: &Plan, since: i64) -> Result<Vec<Report
             nudged: r.nudge,
             at_ms,
         };
-        if let Some(c) = &open {
-            say(w, &c.id, None, "report", &r.text, false)?;
+        if let Some(c) = open.as_ref().filter(|_| r.tell) {
+            let refs = LineRefs {
+                kind: "session".into(),
+                session: Some(r.session.clone()),
+                state: Some(r.state.to_owned()),
+                ..LineRefs::default()
+            };
+            say_with(w, &c.id, None, "report", &r.text, false, Some(&refs))?;
         }
         w.emit(
             "overseer.reported",
@@ -167,17 +177,32 @@ fn this_machines(sessions: &Value) -> impl Iterator<Item = &Value> {
         .filter(|s| s["machine"].is_null() && s["device"].is_null())
 }
 
+/// The sessions that hold a task on any board: a claim's holder.
+fn holders(kernel: &Kernel, board: &Board) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for p in kernel.read(project::all).unwrap_or_default() {
+        let _ = kernel.read(|conn| {
+            board.read(conn, &p, |state, _| {
+                out.extend(state.claims.values().map(|c| c.holder.clone()));
+                Ok(())
+            })
+        });
+    }
+    out
+}
+
 /// Look at this machine's sessions once. Nothing happens while this core's
 /// Overseer is off.
-pub fn sweep(kernel: &Kernel) -> Result<Vec<Reported>, RpcError> {
+pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Reported>, RpcError> {
     if !kernel.read(willing)? {
         return Ok(Vec::new());
     }
     let listed = kernel.call(runner::operator(), "session.list", json!({ "ended": true }))?;
     let (skip, (noticed, since)) = kernel.read(|c| Ok((left_out(c)?, noticed(c)?)))?;
     let since = since.unwrap_or_else(kernel::now_ms);
+    let holders = holders(kernel, board);
     let all: Vec<Seen> = this_machines(&listed["sessions"])
-        .map(seen)
+        .map(|s| seen(s, &holders))
         .filter(|s| !skip.contains(&s.id))
         .collect();
     let plan = care::plan(&all, &noticed, since);
@@ -215,7 +240,7 @@ fn reports(conn: &Connection) -> Result<Reports, RpcError> {
     })
 }
 
-pub fn register(table: &mut MethodTable) {
+pub fn register(table: &mut MethodTable, board: &Board) {
     table.add_migrations(MIGRATIONS);
     table.add_event(kernel::methods::event::<ReportedEvent>(
         "overseer.reported",
@@ -223,14 +248,15 @@ pub fn register(table: &mut MethodTable) {
          waits on a person, or finished.",
         "Show `report` to the person; each is sent once.",
     ));
+    let b = board.clone();
     table.add(
         method(
             "overseer.care",
             "Look at this machine's sessions now, and report what is new: a session that \
              stalled, waits on a person, or finished. Each is reported once.",
-            |ctx, _: NoParams| {
+            move |ctx, _: NoParams| {
                 Ok(Reports {
-                    reports: sweep(ctx.kernel)?,
+                    reports: sweep(ctx.kernel, &b)?,
                 })
             },
         )
