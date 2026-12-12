@@ -249,3 +249,29 @@ fn the_overseer_deletes_a_stalled_session_without_asking() {
     let attention = repo.call("overseer.attention", &json!({}));
     assert_eq!(attention["gates"], json!([]), "nobody was asked");
 }
+
+#[test]
+fn the_overseer_asks_its_person_before_force_deleting_a_live_session() {
+    let repo = Repo::new("");
+    let t = repo.call("terminal.run", &json!({ "command": "exec sleep 1000" }));
+    let live = t["id"].as_str().unwrap().to_owned();
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_delete", "arguments": { "session": live, "force": true },
+              "ask": true },
+        ] }),
+    );
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "clear old sessions" }),
+    );
+    let gate = wait_item(&repo, |i| i["kind"] == "gate");
+    assert!(gate.to_string().contains("session_delete"), "{gate}");
+    let still = repo.call("session.get", &json!({ "session": live }));
+    assert_ne!(
+        still["state"], "ended",
+        "nothing stopped before a person answers"
+    );
+    repo.call("terminal.kill", &json!({ "terminal": live }));
+}
