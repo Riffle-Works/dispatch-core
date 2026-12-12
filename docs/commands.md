@@ -251,6 +251,17 @@ Commands:
   dispatch-core session tasks             A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.
   dispatch-core session transcript        Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.
   dispatch-core session whoami            Show the calling session.
+  dispatch-core sim boot                  Boot a simulator and wait until it is ready (headless unless `window`).
+  dispatch-core sim build                 Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.
+  dispatch-core sim install               Install a built `.app` on a booted simulator.
+  dispatch-core sim launch                Launch an installed app by its bundle id.
+  dispatch-core sim list                  List the iOS simulators and their state, and whether tapping works (`idb`).
+  dispatch-core sim openurl               Open a URL or deep link on a booted simulator.
+  dispatch-core sim screenshot            A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points).
+  dispatch-core sim shutdown              Shut a simulator down.
+  dispatch-core sim swipe                 Swipe from one point to another (needs `idb`).
+  dispatch-core sim tap                   Tap a booted simulator's screen at a point (needs `idb`).
+  dispatch-core sim type                  Type text into the focused field (needs `idb`).
   dispatch-core slack connect             Turn messages in Slack channels into triage tasks in a project.
   dispatch-core slack disconnect          Stop the Slack gateway and forget its token.
   dispatch-core slack status              Whether the Slack gateway is set up, and how its connection stands.
@@ -4149,6 +4160,168 @@ Usage: dispatch-core session whoami
 Show the calling session.
 
 Calls `session.whoami`. Add --json for the raw result.
+```
+
+## `dispatch-core sim boot`
+
+```text
+Usage: dispatch-core sim boot <device> [--window] [--wait]
+
+Boot a simulator and wait until it is ready (headless unless `window`).
+
+Inputs:
+  <device>         required. A device's name or UDID.
+  --window         optional. Also open Simulator.app's window (default false: boots headless).
+  --wait           optional. Wait until it is ready for installs and launches (default true).
+
+Calls `sim.boot`. Add --json for the raw result.
+```
+
+## `dispatch-core sim build`
+
+```text
+Usage: dispatch-core sim build <folder> [--device <string>] [--scheme <string>]
+
+Build an Xcode project's app for a booted simulator (`xcodebuild`), answering with the `.app` to install and its bundle id. Takes as long as the build. A session builds only inside its own folder.
+
+Inputs:
+  --device         optional. 
+  <folder>         required. The folder with the `.xcodeproj` or `.xcworkspace`.
+  --scheme         optional. The scheme to build (default: the only one, or the folder's name).
+
+Calls `sim.build`. Add --json for the raw result.
+```
+
+## `dispatch-core sim install`
+
+```text
+Usage: dispatch-core sim install <app> [--device <string>]
+
+Install a built `.app` on a booted simulator.
+
+Inputs:
+  --device         optional. 
+  <app>            required. The built `.app` bundle's path.
+
+Calls `sim.install`. Add --json for the raw result.
+```
+
+## `dispatch-core sim launch`
+
+```text
+Usage: dispatch-core sim launch [<bundle-id>] [--device <string>] --bundle-id <string> [--args <array>] [--relaunch]
+
+Launch an installed app by its bundle id.
+
+Inputs:
+  --device         optional. 
+  --bundle-id      required. The app's bundle id.
+  --args           optional. Arguments passed to the app.
+  --relaunch       optional. Stop it first if it runs (default true).
+
+Calls `sim.launch`. Add --json for the raw result.
+```
+
+## `dispatch-core sim list`
+
+```text
+Usage: dispatch-core sim list [--device <string>]
+
+List the iOS simulators and their state, and whether tapping works (`idb`).
+
+Inputs:
+  --device         optional. A device's name (`iPhone 17 Pro`) or UDID. Default: the booted one.
+
+Calls `sim.list`. Add --json for the raw result.
+```
+
+## `dispatch-core sim openurl`
+
+```text
+Usage: dispatch-core sim openurl <url> [--device <string>]
+
+Open a URL or deep link on a booted simulator.
+
+Inputs:
+  --device         optional. 
+  <url>            required. A URL or deep link.
+
+Calls `sim.openurl`. Add --json for the raw result.
+```
+
+## `dispatch-core sim screenshot`
+
+```text
+Usage: dispatch-core sim screenshot [--device <string>] [--jpeg]
+
+A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and its pixels per point when `idb` works (taps are in points).
+
+Inputs:
+  --device         optional. 
+  --jpeg           optional. JPEG instead of PNG: a third of the bytes, for a live view.
+
+Calls `sim.screenshot`. Add --json for the raw result.
+```
+
+## `dispatch-core sim shutdown`
+
+```text
+Usage: dispatch-core sim shutdown [--device <string>]
+
+Shut a simulator down.
+
+Inputs:
+  --device         optional. A device's name (`iPhone 17 Pro`) or UDID. Default: the booted one.
+
+Calls `sim.shutdown`. Add --json for the raw result.
+```
+
+## `dispatch-core sim swipe`
+
+```text
+Usage: dispatch-core sim swipe [--device <string>] --x <number> --y <number> --x2 <number> --y2 <number> [--duration-ms <integer>]
+
+Swipe from one point to another (needs `idb`).
+
+Inputs:
+  --device         optional. 
+  --x              required. 
+  --y              required. 
+  --x2             required. 
+  --y2             required. 
+  --duration-ms    optional. How long the swipe takes (default 300).
+
+Calls `sim.swipe`. Add --json for the raw result.
+```
+
+## `dispatch-core sim tap`
+
+```text
+Usage: dispatch-core sim tap [--device <string>] --x <number> --y <number> [--duration-ms <integer>]
+
+Tap a booted simulator's screen at a point (needs `idb`).
+
+Inputs:
+  --device         optional. 
+  --x              required. From the left edge, in device points (a screenshot's pixels over its `scale`).
+  --y              required. From the top edge, in device points.
+  --duration-ms    optional. Hold this long, for a long press.
+
+Calls `sim.tap`. Add --json for the raw result.
+```
+
+## `dispatch-core sim type`
+
+```text
+Usage: dispatch-core sim type <text> [--device <string>]
+
+Type text into the focused field (needs `idb`).
+
+Inputs:
+  --device         optional. 
+  <text>           required. Typed into the focused field.
+
+Calls `sim.type`. Add --json for the raw result.
 ```
 
 ## `dispatch-core slack connect`

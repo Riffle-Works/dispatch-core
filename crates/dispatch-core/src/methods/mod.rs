@@ -17,6 +17,7 @@ pub mod project;
 mod remote;
 mod run_diff;
 mod session_remove;
+mod sim;
 pub mod sync;
 pub(crate) mod task;
 
@@ -280,6 +281,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     collection::register(&mut table, &board);
     followup::register(&mut table);
     bgtasks::register(&mut table);
+    sim::register(&mut table);
     register_lanes(&mut table, &board);
     crate::discord::methods::register(&mut table, &modules.discord);
     crate::phone::methods::register(&mut table, &modules.phones);
