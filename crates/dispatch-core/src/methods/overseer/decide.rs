@@ -6,7 +6,8 @@
 //! `_dispatch`, `_answer`, `_edit_task`, `_message_run`,
 //! `_send_as_person`), whose consent the core decides inside
 //! (`consent`): asking here too would ask twice and make grants and the
-//! person's own words useless.
+//! person's own words useless. `session_delete` too, but only without `force`:
+//! stopping a live session asks its person.
 //! Besides those, it may `Read` a file inside a project's folder; every other
 //! built-in tool, a shell or an edit above all, is refused at once
 //! (`look`), never asked about. A Dispatch tool that writes is decided as
@@ -53,6 +54,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",
+    "mcp__dispatch__session_list",
     "mcp__dispatch__task_get",
     "mcp__dispatch__task_list",
     "mcp__dispatch__task_next",
@@ -71,8 +73,15 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__followup_done",
 ];
 
-/// Whether the Overseer may call `tool` without anyone deciding.
-fn allowed_outright(tool: &str) -> bool {
+/// Deleting a session: outright only without `force`, which stops live work
+/// and so asks its person through a gate.
+const SESSION_DELETE: &str = "mcp__dispatch__session_delete";
+
+/// Whether the Overseer may call `tool` with `input` without anyone deciding.
+fn allowed_outright(tool: &str, input: &Value) -> bool {
+    if tool == SESSION_DELETE {
+        return input["force"] != Value::Bool(true);
+    }
     ALLOWED.contains(&tool)
 }
 
@@ -148,7 +157,7 @@ fn answered(ctx: &Ctx<'_>, c: &Conversation, tool: &str, gate: &str) -> Result<D
 
 fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcError> {
     let c = role::mine(ctx)?;
-    if allowed_outright(&p.tool) {
+    if allowed_outright(&p.tool, &p.input) {
         return Ok(decided("allow", None, None));
     }
     let stage = match p.stage.as_str() {
@@ -232,18 +241,67 @@ mod tests {
 
     #[test]
     fn only_the_exact_read_tools_are_allowed_outright() {
-        assert!(allowed_outright("mcp__dispatch__overseer_stuck"));
-        assert!(allowed_outright("mcp__dispatch__overseer_projects"));
-        assert!(allowed_outright("mcp__dispatch__overseer_files"));
-        assert!(allowed_outright("mcp__dispatch__task_get"));
-        assert!(allowed_outright("mcp__dispatch__overseer_create_plan"));
-        assert!(allowed_outright("mcp__dispatch__overseer_answer"));
-        assert!(allowed_outright("mcp__dispatch__overseer_edit_task"));
-        assert!(allowed_outright("mcp__dispatch__overseer_message_run"));
-        assert!(allowed_outright("mcp__dispatch__overseer_send_as_person"));
-        assert!(allowed_outright("mcp__dispatch__run_diff"));
-        assert!(allowed_outright("mcp__dispatch__planning_digest"));
-        assert!(allowed_outright("mcp__dispatch__planning_audit"));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_stuck",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_projects",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_files",
+            &Value::Null
+        ));
+        assert!(allowed_outright("mcp__dispatch__task_get", &Value::Null));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_create_plan",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_answer",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_edit_task",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_message_run",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__session_delete",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__session_delete",
+            &json!({ "session": "t1", "force": false })
+        ));
+        assert!(
+            !allowed_outright(
+                "mcp__dispatch__session_delete",
+                &json!({ "session": "t1", "force": true })
+            ),
+            "stopping live work asks its person"
+        );
+        assert!(allowed_outright(
+            "mcp__dispatch__session_list",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__overseer_send_as_person",
+            &Value::Null
+        ));
+        assert!(allowed_outright("mcp__dispatch__run_diff", &Value::Null));
+        assert!(allowed_outright(
+            "mcp__dispatch__planning_digest",
+            &Value::Null
+        ));
+        assert!(allowed_outright(
+            "mcp__dispatch__planning_audit",
+            &Value::Null
+        ));
         for tool in [
             "mcp__dispatch__planning_allocate",
             "mcp__dispatch__evil",
@@ -254,7 +312,7 @@ mod tests {
             "mcp__dispatch__msg_send",
             "Bash",
         ] {
-            assert!(!allowed_outright(tool), "{tool}");
+            assert!(!allowed_outright(tool, &Value::Null), "{tool}");
         }
     }
 
@@ -264,8 +322,11 @@ mod tests {
     fn every_overseer_tool_is_allowed_outright() {
         for tool in crate::mcp::overseer_tools::list() {
             let name = format!("mcp__dispatch__{}", tool.name);
-            assert!(allowed_outright(&name), "{name} would ask its person");
+            assert!(
+                allowed_outright(&name, &Value::Null),
+                "{name} would ask its person"
+            );
         }
-        assert!(allowed_outright("mcp__dispatch__task_next"));
+        assert!(allowed_outright("mcp__dispatch__task_next", &Value::Null));
     }
 }

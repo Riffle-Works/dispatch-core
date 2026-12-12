@@ -255,8 +255,8 @@ fn register_follow(table: &mut MethodTable, runner: &Arc<Runner>) {
     );
 }
 
-/// End a run's agent and free its task.
-fn stop(runner: &Runner, kernel: &kernel::Kernel, id: &str) -> Result<Run, RpcError> {
+/// End a run's agent and free its task: `run.stop`, the app's stop button.
+pub fn stop(runner: &Runner, kernel: &kernel::Kernel, id: &str) -> Result<Run, RpcError> {
     let before = kernel.read(|c| store::find(c, id))?;
     if before.state.is_over() {
         return Ok(before);

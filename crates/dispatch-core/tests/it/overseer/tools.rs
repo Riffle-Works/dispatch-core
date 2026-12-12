@@ -214,3 +214,64 @@ fn every_waiting_gate_is_in_needs_you_and_answering_it_unblocks_the_session() {
         "answered, it no longer waits"
     );
 }
+
+#[test]
+fn the_overseer_deletes_a_stalled_session_without_asking() {
+    let repo = Repo::with_env("", &[("DISPATCH_STALL_AFTER_MS", "400")]);
+    let joined = repo.call(
+        "session.join",
+        &json!({ "client": "claude-code", "key": "stale" }),
+    );
+    let stale = joined["session"]["id"].as_str().unwrap().to_owned();
+    let state_of = |id: &str| {
+        repo.call("session.list", &json!({ "ended": true }))["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .map(|s| s["state"].clone())
+    };
+    let deadline = Instant::now() + Duration::from_mins(1);
+    while state_of(&stale) != Some(json!("stalled")) {
+        assert!(Instant::now() < deadline, "never stalled");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_delete", "arguments": { "session": stale }, "ask": true },
+        ] }),
+    );
+    let log = text(&say(&repo, &id, "delete the stalled claude-code session"));
+    assert!(log.contains("session_delete said"), "{log}");
+    assert!(!log.contains("was refused"), "{log}");
+    assert_eq!(state_of(&stale), None, "the record is gone: {log}");
+    let attention = repo.call("overseer.attention", &json!({}));
+    assert_eq!(attention["gates"], json!([]), "nobody was asked");
+}
+
+#[test]
+fn the_overseer_asks_its_person_before_force_deleting_a_live_session() {
+    let repo = Repo::new("");
+    let t = repo.call("terminal.run", &json!({ "command": "exec sleep 1000" }));
+    let live = t["id"].as_str().unwrap().to_owned();
+    let id = open(
+        &repo,
+        &json!({ "work": [
+            { "mcp": "session_delete", "arguments": { "session": live, "force": true },
+              "ask": true },
+        ] }),
+    );
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "clear old sessions" }),
+    );
+    let gate = wait_item(&repo, |i| i["kind"] == "gate");
+    assert!(gate.to_string().contains("session_delete"), "{gate}");
+    let still = repo.call("session.get", &json!({ "session": live }));
+    assert_ne!(
+        still["state"], "ended",
+        "nothing stopped before a person answers"
+    );
+    repo.call("terminal.kill", &json!({ "terminal": live }));
+}

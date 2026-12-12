@@ -246,6 +246,7 @@ Commands:
   dispatch-core session leave             End the calling session: the agent is done.
   dispatch-core session list              List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
   dispatch-core session purpose           Say what a session is for.
+  dispatch-core session remove            Remove a session and its record: an ended or stalled one at once.
   dispatch-core session whoami            Show the calling session.
   dispatch-core slack connect             Turn messages in Slack channels into triage tasks in a project.
   dispatch-core slack disconnect          Stop the Slack gateway and forget its token.
@@ -4079,6 +4080,22 @@ Inputs:
   --tags           optional. Up to eight plain lowercase words to find it by (`rust`, `review`).
 
 Calls `session.purpose`. Add --json for the raw result.
+```
+
+## `dispatch-core session remove`
+
+```text
+Usage: dispatch-core session remove <session> [--force]
+
+Remove a session and its record: an ended or stalled one at once.
+
+A live session (working, idle, blocked, or stalled with its program still running) is refused unless `force` is set; then it is stopped first, as the app stops it: a run's session through `run.stop` (its task is freed), any other terminal by `terminal.kill`. An agent that joined through the MCP runs outside Dispatch: it is forgotten, not stopped. A terminal's saved output goes with it. Teammates' sessions are their own core's.
+
+Inputs:
+  <session>        required. The session's id or address, as `session.list` shows it.
+  --force          optional. Stop it first when it is still live: working, idle, blocked, or a stalled one whose program still runs. Without it a live session is refused.
+
+Calls `session.remove`. Add --json for the raw result.
 ```
 
 ## `dispatch-core session whoami`

@@ -354,3 +354,38 @@ fn a_malformed_comment_reaches_the_core_unasked_and_is_told_the_right_fields() {
             .contains("looking")
     );
 }
+
+#[test]
+fn removing_a_runs_live_session_needs_force_and_stops_the_run_first() {
+    let repo = Repo::new("");
+    let task = repo.task("Run a command", &["made.txt"]);
+    let id = repo.start(&task, "claude", &asks_for_bash(), &json!({}));
+    repo.wait_gate(&id);
+    let session = repo.run(&id)["session"].as_str().unwrap().to_owned();
+
+    let err = repo.refused("session.remove", &json!({ "session": session }));
+    assert!(err.contains("still live"), "{err}");
+    assert_ne!(repo.run(&id)["state"], "stopped", "refused means untouched");
+
+    let removed = repo.call(
+        "session.remove",
+        &json!({ "session": session, "force": true }),
+    );
+    assert_eq!(removed["stopped"], "run", "{removed}");
+    assert_eq!(removed["run"], id.as_str());
+    assert_eq!(
+        repo.run(&id)["state"],
+        "stopped",
+        "as the stop button leaves it"
+    );
+    let listed = repo.call("session.list", &json!({ "ended": true }));
+    assert!(
+        listed["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["id"] != session.as_str()),
+        "{listed}"
+    );
+    super::talk::assert_task_given_back(&repo, &task);
+}

@@ -15,6 +15,7 @@ pub(crate) mod planning;
 pub mod project;
 mod remote;
 mod run_diff;
+mod session_remove;
 pub mod sync;
 pub(crate) mod task;
 
@@ -259,6 +260,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     );
     runner::register(&mut table, &modules.runner);
     run_diff::register(&mut table, &modules.sessions);
+    session_remove::register(&mut table, modules);
     link::register(&mut table, &board, &modules.links);
     crate::team::blind::register(&mut table, &modules.blind);
     let member = crate::team::member::Member {

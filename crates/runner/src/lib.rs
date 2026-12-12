@@ -54,6 +54,7 @@ use std::sync::Arc;
 
 use kernel::methods::MethodTable;
 
+pub use api::stop as stop_run;
 pub use runtime::{RemoteLog, Runner, operator};
 
 /// Add the run methods, events, snapshot part and migrations, and follow
