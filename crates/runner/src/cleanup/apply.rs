@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::rules::{Origin, Verdict, decide};
+use super::rules::{Commits, Origin, Verdict, decide};
 use super::scan::{look, read_git, size};
 use super::settings::Settings;
 use super::targets::Target;
@@ -121,7 +121,7 @@ fn one(t: &Target, settings: &Settings, explicit: bool, dry_run: bool, now: Syst
             item.why = why;
             item.bytes = size(&t.found.path);
             if !dry_run {
-                item.error = remove(t, looked.facts.merged).err();
+                item.error = remove(t, looked.facts.commits == Commits::Merged).err();
             }
         }
     }
@@ -166,7 +166,7 @@ fn remove(t: &Target, merged: bool) -> Result<(), String> {
 /// many worktrees one after another is slow.
 pub(crate) fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let workers = std::thread::available_parallelism()
-        .map_or(2, |n| n.get())
+        .map_or(2, std::num::NonZero::get)
         .clamp(1, 4);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut out: Vec<(usize, R)> = std::thread::scope(|s| {

@@ -147,6 +147,7 @@ Commands:
   dispatch-core overseer attention        What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap              Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care             Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
+  dispatch-core overseer cleanWorktrees   Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.
   dispatch-core overseer collisions       Open tasks that declare paths a claim already writes.
   dispatch-core overseer conversation     A conversation with the Overseer, line by line.
   dispatch-core overseer conversations    Every conversation with the Overseer, oldest first.
@@ -343,6 +344,10 @@ Commands:
   dispatch-core webhook deliveries        A webhook's latest deliveries: what was sent, how it went, when it is tried next.
   dispatch-core webhook list              List a project's webhooks: never their secrets.
   dispatch-core webhook remove            Remove a webhook and its queued deliveries.
+  dispatch-core worktrees clean           Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it.
+  dispatch-core worktrees configure       Change the worktree cleanup settings; each one given replaces the stored one.
+  dispatch-core worktrees settings        When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
+  dispatch-core worktrees usage           Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build).
 
 Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
@@ -2478,14 +2483,14 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person` or `send-back` (resume a run's agent to fix what `why` says).
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says) or `clean-worktrees` (clean the worktrees `paths` names).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -2500,6 +2505,7 @@ Inputs:
   --to             optional. For `send-as-person`: who it reaches, as `message.send` addresses them (`human:<handle>`, `channel:<name>`, `agent:<operator>/<name>`).
   --body           optional. For `message-run` and `send-as-person`: the message.
   --why            optional. Why, for the person deciding; for `send-back`, what to fix, which its agent is given.
+  --paths          optional. For `clean-worktrees`: the worktree folders to clean, as a `worktrees.clean` dry run listed them.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -2588,6 +2594,23 @@ Usage: dispatch-core overseer care
 Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
 
 Calls `overseer.care`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer cleanWorktrees`
+
+```text
+Usage: dispatch-core overseer cleanWorktrees --project <string> --paths <array> [--why <string>]
+
+Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.
+
+Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `clean-worktrees`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  --project        required. The project whose person asked: where the gate shows. The clean itself covers exactly `paths`, whichever project they are in.
+  --paths          required. The worktree folders to clean, as a `worktrees.clean` dry run listed them. Each is removed or has its build output deleted, by the same rules; anything not listed is left.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.cleanWorktrees`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer collisions`
@@ -5605,4 +5628,54 @@ Inputs:
   <id>             required. 
 
 Calls `webhook.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core worktrees clean`
+
+```text
+Usage: dispatch-core worktrees clean [--dry-run] [--only <array>]
+
+Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it.
+
+Inputs:
+  --dry-run        optional. Say what would go without removing or deleting anything.
+  --only           optional. Clean only these worktree paths: the ones a dry run listed and a person confirmed. Anything else is left.
+
+Calls `worktrees.clean`. Add --json for the raw result.
+```
+
+## `dispatch-core worktrees configure`
+
+```text
+Usage: dispatch-core worktrees configure [--cleanup <string>] [--after-days <integer>] [--prune-build-output] [--projects]
+
+Change the worktree cleanup settings; each one given replaces the stored one.
+
+Inputs:
+  --cleanup        optional. 
+  --after-days     optional. 
+  --prune-build-output optional. 
+  --projects       optional. 
+
+Calls `worktrees.configure`. Add --json for the raw result.
+```
+
+## `dispatch-core worktrees settings`
+
+```text
+Usage: dispatch-core worktrees settings
+
+When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
+
+Calls `worktrees.settings`. Add --json for the raw result.
+```
+
+## `dispatch-core worktrees usage`
+
+```text
+Usage: dispatch-core worktrees usage
+
+Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build).
+
+Calls `worktrees.usage`. Add --json for the raw result.
 ```

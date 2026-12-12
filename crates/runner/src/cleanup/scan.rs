@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
-use super::rules::{Facts, Origin, RunNow};
+use super::rules::{Commits, Facts, Origin, RunNow};
 
 /// Folders that are build output when git ignores them.
 pub const BUILD_DIRS: &[&str] = &["target", "node_modules", ".next"];
@@ -213,10 +213,15 @@ pub fn look(f: &Found, origin: Origin, run: Option<RunNow>, now: SystemTime) -> 
         .and_then(|t| now.duration_since(t).ok())
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     let dirty = read_git(dir, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty());
-    let merged = merged(dir, &bases(&f.repo));
-    let unpushed = !merged
-        && read_git(dir, &["rev-list", "-n", "1", "HEAD", "--not", "--remotes"])
-            .is_none_or(|s| !s.is_empty());
+    let commits = if merged(dir, &bases(&f.repo)) {
+        Commits::Merged
+    } else if read_git(dir, &["rev-list", "-n", "1", "HEAD", "--not", "--remotes"])
+        .is_none_or(|s| !s.is_empty())
+    {
+        Commits::Unpushed
+    } else {
+        Commits::Pushed
+    };
     let builds = ignored(dir, candidates);
     Looked {
         facts: Facts {
@@ -224,8 +229,7 @@ pub fn look(f: &Found, origin: Origin, run: Option<RunNow>, now: SystemTime) -> 
             run,
             locked: f.locked,
             dirty,
-            merged,
-            unpushed,
+            commits,
             idle_ms,
             has_build: !builds.is_empty(),
         },

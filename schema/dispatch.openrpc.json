@@ -22094,7 +22094,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person` or `send-back` (resume a run's agent to fix what\n`why` says)."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says) or `clean-worktrees` (clean the worktrees `paths` names)."
           }
         },
         {
@@ -22535,6 +22535,20 @@
               "null"
             ],
             "description": "Why, for the person deciding; for `send-back`, what to fix, which\nits agent is given."
+          }
+        },
+        {
+          "name": "paths",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For `clean-worktrees`: the worktree folders to clean, as a\n`worktrees.clean` dry run listed them."
           }
         }
       ],
@@ -23376,6 +23390,121 @@
             "reports"
           ],
           "title": "Reports"
+        }
+      }
+    },
+    {
+      "name": "overseer.cleanWorktrees",
+      "summary": "Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.",
+      "description": "Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted `clean-worktrees`; otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project whose person asked: where the gate shows. The clean\nitself covers exactly `paths`, whichever project they are in."
+          }
+        },
+        {
+          "name": "paths",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The worktree folders to clean, as a `worktrees.clean` dry run listed\nthem. Each is removed or has its build output deleted, by the same\nrules; anything not listed is left."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
         }
       }
     },
@@ -54333,6 +54462,454 @@
             "removed"
           ],
           "title": "Removed"
+        }
+      }
+    },
+    {
+      "name": "worktrees.clean",
+      "summary": "Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it.",
+      "description": "Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Say what would go without removing or deleting anything.",
+            "default": false
+          }
+        },
+        {
+          "name": "only",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Clean only these worktree paths: the ones a dry run listed and a\nperson confirmed. Anything else is left.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dryRun": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "description": "What a clean does, or would do, to one worktree.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "Who made a worktree.",
+                    "oneOf": [
+                      {
+                        "description": "A run, in the core's own worktree folder.",
+                        "type": "string",
+                        "const": "run"
+                      },
+                      {
+                        "description": "Anyone else, in a registered project (`git worktree list`).",
+                        "type": "string",
+                        "const": "project"
+                      }
+                    ]
+                  },
+                  "project": {
+                    "description": "The project's id.",
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "description": "The run that made it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "action": {
+                    "description": "`remove` (the worktree), `prune` (its build output) or `keep`.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "flagged": {
+                    "description": "Kept only because work in it would be lost: worth a look.",
+                    "type": "boolean"
+                  },
+                  "bytes": {
+                    "description": "The bytes that go (apparent size; files sharing blocks with others\nfree less). 0 for `keep`.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "dirs": {
+                    "description": "For `prune`: the build folders deleted.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "idleHours": {
+                    "description": "Hours since the last change seen to it.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "error": {
+                    "description": "Set when acting on it failed: what went wrong.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "origin",
+                  "project",
+                  "action",
+                  "why",
+                  "flagged",
+                  "bytes",
+                  "dirs",
+                  "idleHours"
+                ]
+              }
+            },
+            "freedBytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The bytes removed and pruned items free (or would)."
+            }
+          },
+          "required": [
+            "dryRun",
+            "items",
+            "freedBytes"
+          ],
+          "description": "What `worktrees.clean` did, or in a dry run would do.",
+          "title": "Cleaned"
+        }
+      }
+    },
+    {
+      "name": "worktrees.configure",
+      "summary": "Change the worktree cleanup settings; each one given replaces the stored one.",
+      "description": "Change the worktree cleanup settings; each one given replaces the stored one.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "cleanup",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "on-land",
+                    "description": "When its run lands or closes, or its task is done or cancelled."
+                  },
+                  {
+                    "type": "string",
+                    "const": "after-days",
+                    "description": "As `on-land`, and any finished one idle `afterDays` days."
+                  },
+                  {
+                    "type": "string",
+                    "const": "never",
+                    "description": "Never on its own; only \"Clean up now\" removes one."
+                  }
+                ],
+                "description": "When a worktree is removed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "name": "afterDays",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        {
+          "name": "pruneBuildOutput",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "projects",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cleanup": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "on-land",
+                  "description": "When its run lands or closes, or its task is done or cancelled."
+                },
+                {
+                  "type": "string",
+                  "const": "after-days",
+                  "description": "As `on-land`, and any finished one idle `afterDays` days."
+                },
+                {
+                  "type": "string",
+                  "const": "never",
+                  "description": "Never on its own; only \"Clean up now\" removes one."
+                }
+              ],
+              "description": "When a worktree is removed."
+            },
+            "afterDays": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "For `after-days`: how many idle days."
+            },
+            "pruneBuildOutput": {
+              "type": "boolean",
+              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day, keeping the source."
+            },
+            "projects": {
+              "type": "boolean",
+              "description": "Also clean the registered projects' own worktrees (`git worktree\nlist`), not only the ones runs made."
+            }
+          },
+          "required": [
+            "cleanup",
+            "afterDays",
+            "pruneBuildOutput",
+            "projects"
+          ],
+          "description": "Every `worktrees.*` setting.",
+          "title": "Settings"
+        }
+      }
+    },
+    {
+      "name": "worktrees.settings",
+      "summary": "When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
+      "description": "When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cleanup": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "on-land",
+                  "description": "When its run lands or closes, or its task is done or cancelled."
+                },
+                {
+                  "type": "string",
+                  "const": "after-days",
+                  "description": "As `on-land`, and any finished one idle `afterDays` days."
+                },
+                {
+                  "type": "string",
+                  "const": "never",
+                  "description": "Never on its own; only \"Clean up now\" removes one."
+                }
+              ],
+              "description": "When a worktree is removed."
+            },
+            "afterDays": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "For `after-days`: how many idle days."
+            },
+            "pruneBuildOutput": {
+              "type": "boolean",
+              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day, keeping the source."
+            },
+            "projects": {
+              "type": "boolean",
+              "description": "Also clean the registered projects' own worktrees (`git worktree\nlist`), not only the ones runs made."
+            }
+          },
+          "required": [
+            "cleanup",
+            "afterDays",
+            "pruneBuildOutput",
+            "projects"
+          ],
+          "description": "Every `worktrees.*` setting.",
+          "title": "Settings"
+        }
+      }
+    },
+    {
+      "name": "worktrees.usage",
+      "summary": "Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build).",
+      "description": "Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build).",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "worktrees": {
+              "type": "array",
+              "items": {
+                "description": "One worktree's disk use.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "description": "Who made a worktree.",
+                    "oneOf": [
+                      {
+                        "description": "A run, in the core's own worktree folder.",
+                        "type": "string",
+                        "const": "run"
+                      },
+                      {
+                        "description": "Anyone else, in a registered project (`git worktree list`).",
+                        "type": "string",
+                        "const": "project"
+                      }
+                    ]
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "bytes": {
+                    "description": "Everything in it (apparent size).",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "buildBytes": {
+                    "description": "Of that, build output git ignores (`target/`, `node_modules`, `.next`).",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "idleHours": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "path",
+                  "origin",
+                  "project",
+                  "bytes",
+                  "buildBytes",
+                  "idleHours"
+                ]
+              }
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "description": "A total over one kind: `run` and `project` worktrees, and the `build`\noutput inside them.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "kind",
+                  "count",
+                  "bytes"
+                ]
+              }
+            },
+            "totalBytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "worktrees",
+            "kinds",
+            "totalBytes"
+          ],
+          "title": "Usage"
         }
       }
     }

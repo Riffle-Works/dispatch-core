@@ -55,7 +55,7 @@ struct Entry {
 /// output inside them.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct Kind {
+struct Total {
     kind: String,
     count: usize,
     bytes: u64,
@@ -65,7 +65,7 @@ struct Kind {
 #[serde(rename_all = "camelCase")]
 struct Usage {
     worktrees: Vec<Entry>,
-    kinds: Vec<Kind>,
+    kinds: Vec<Total>,
     total_bytes: u64,
 }
 
@@ -102,17 +102,17 @@ fn usage(runner: &Runner, kernel: &kernel::Kernel) -> Result<Usage, RpcError> {
     let (runs, run_bytes) = total(Origin::Run);
     let (projects, project_bytes) = total(Origin::Project);
     let kinds = vec![
-        Kind {
+        Total {
             kind: "run".into(),
             count: runs,
             bytes: run_bytes,
         },
-        Kind {
+        Total {
             kind: "project".into(),
             count: projects,
             bytes: project_bytes,
         },
-        Kind {
+        Total {
             kind: "build".into(),
             count: worktrees.iter().filter(|e| e.build_bytes > 0).count(),
             bytes: worktrees.iter().map(|e| e.build_bytes).sum(),

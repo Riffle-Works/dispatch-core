@@ -80,12 +80,6 @@ impl Fixture {
         path
     }
 
-    fn commit(&self, wt: &Path, file: &str) {
-        std::fs::write(wt.join(file), file).unwrap();
-        git(wt, &["add", "-A"]);
-        git(wt, &["commit", "-q", "-m", file]);
-    }
-
     /// Merge `branch` into main (and push main).
     fn merge(&self, branch: &str) {
         git(
@@ -112,6 +106,12 @@ impl Fixture {
     ) -> Cleaned {
         clean(&self.targets(runs), s, explicit, dry, None)
     }
+}
+
+fn commit(wt: &Path, file: &str) {
+    std::fs::write(wt.join(file), file).unwrap();
+    git(wt, &["add", "-A"]);
+    git(wt, &["commit", "-q", "-m", file]);
 }
 
 /// Make everything in a worktree and its git files `days` old.
@@ -149,7 +149,7 @@ fn item<'a>(c: &'a Cleaned, wt: &Path) -> &'a runner::cleanup::Item {
 fn a_merged_clean_project_worktree_is_removed_with_its_branch() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-a");
-    f.commit(&wt, "a.txt");
+    commit(&wt, "a.txt");
     f.merge("feat-a");
     age(&wt, 2);
     let done = f.clean(&projects_on(), false, false);
@@ -160,7 +160,7 @@ fn a_merged_clean_project_worktree_is_removed_with_its_branch() {
         "{it:?}"
     );
     assert!(!wt.exists());
-    assert!(git(&f.repo, &["branch", "--list", "feat-a"]).is_empty());
+    assert_eq!(git(&f.repo, &["branch", "--list", "feat-a"]), "");
     assert!(
         f.repo.join(".git").is_dir(),
         "the main checkout's .git stays"
@@ -172,7 +172,7 @@ fn a_merged_clean_project_worktree_is_removed_with_its_branch() {
 fn a_squash_merged_worktree_counts_as_merged() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-sq");
-    f.commit(&wt, "s.txt");
+    commit(&wt, "s.txt");
     git(&f.repo, &["merge", "-q", "--squash", "feat-sq"]);
     git(
         &f.repo,
@@ -196,7 +196,7 @@ fn a_squash_merged_worktree_counts_as_merged() {
 fn a_merged_worktree_changed_within_the_hour_is_left() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-new");
-    f.commit(&wt, "n.txt");
+    commit(&wt, "n.txt");
     f.merge("feat-new");
     let done = f.clean(&projects_on(), false, false);
     assert_eq!(item(&done, &wt).action, "keep");
@@ -207,7 +207,7 @@ fn a_merged_worktree_changed_within_the_hour_is_left() {
 fn uncommitted_changes_keep_a_worktree_and_flag_it() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-dirty");
-    f.commit(&wt, "d.txt");
+    commit(&wt, "d.txt");
     f.merge("feat-dirty");
     std::fs::write(wt.join("scratch.txt"), "not committed").unwrap();
     age(&wt, 2);
@@ -222,7 +222,7 @@ fn uncommitted_changes_keep_a_worktree_and_flag_it() {
 fn commits_on_no_remote_keep_a_worktree_even_after_days() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-local");
-    f.commit(&wt, "l.txt");
+    commit(&wt, "l.txt");
     age(&wt, 30);
     let s = Settings {
         cleanup: Cleanup::AfterDays,
@@ -240,7 +240,7 @@ fn commits_on_no_remote_keep_a_worktree_even_after_days() {
 fn after_days_removes_a_pushed_idle_worktree_and_keeps_its_branch() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-pushed");
-    f.commit(&wt, "p.txt");
+    commit(&wt, "p.txt");
     git(&wt, &["push", "-q", "origin", "feat-pushed"]);
     age(&wt, 10);
     let on_land = f.clean(&projects_on(), false, true);
@@ -257,14 +257,14 @@ fn after_days_removes_a_pushed_idle_worktree_and_keeps_its_branch() {
     let done = f.clean(&s, false, false);
     assert_eq!(item(&done, &wt).action, "remove");
     assert!(!wt.exists());
-    assert!(!git(&f.repo, &["branch", "--list", "feat-pushed"]).is_empty());
+    assert_ne!(git(&f.repo, &["branch", "--list", "feat-pushed"]), "");
 }
 
 #[test]
 fn never_removes_nothing_on_its_own_but_a_person_may() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-never");
-    f.commit(&wt, "v.txt");
+    commit(&wt, "v.txt");
     f.merge("feat-never");
     age(&wt, 2);
     let s = Settings {
@@ -282,7 +282,7 @@ fn never_removes_nothing_on_its_own_but_a_person_may() {
 fn project_worktrees_are_left_unless_opted_in() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-opt");
-    f.commit(&wt, "o.txt");
+    commit(&wt, "o.txt");
     f.merge("feat-opt");
     age(&wt, 2);
     let done = f.clean(&Settings::default(), true, false);
@@ -296,13 +296,13 @@ fn project_worktrees_are_left_unless_opted_in() {
 fn idle_build_output_git_ignores_is_deleted_and_the_source_kept() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-build");
-    f.commit(&wt, "b.txt");
+    commit(&wt, "b.txt");
     std::fs::create_dir_all(wt.join("target/debug")).unwrap();
     std::fs::write(wt.join("target/debug/big"), vec![0u8; 4096]).unwrap();
     // Not ignored: tracked source that happens to be called node_modules.
     std::fs::create_dir_all(wt.join("node_modules")).unwrap();
     std::fs::write(wt.join("node_modules/keep.js"), "x").unwrap();
-    f.commit(&wt, "node_modules/keep.js");
+    commit(&wt, "node_modules/keep.js");
     age(&wt, 2);
     let dry = f.clean(&projects_on(), false, true);
     let it = item(&dry, &wt);
@@ -330,7 +330,7 @@ fn fresh_build_output_is_left() {
 fn a_dry_run_lists_what_would_go_and_changes_nothing() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-dry");
-    f.commit(&wt, "y.txt");
+    commit(&wt, "y.txt");
     f.merge("feat-dry");
     age(&wt, 2);
     let dry = f.clean(&projects_on(), true, true);
@@ -339,7 +339,7 @@ fn a_dry_run_lists_what_would_go_and_changes_nothing() {
     assert_eq!(it.action, "remove");
     assert!(it.bytes > 0 && dry.freed_bytes >= it.bytes);
     assert!(wt.exists());
-    assert!(!git(&f.repo, &["branch", "--list", "feat-dry"]).is_empty());
+    assert_ne!(git(&f.repo, &["branch", "--list", "feat-dry"]), "");
 }
 
 #[test]
@@ -347,7 +347,7 @@ fn only_cleans_the_paths_named() {
     let f = Fixture::new();
     let (a, b) = (f.worktree("wts", "feat-1"), f.worktree("wts", "feat-2"));
     for (wt, br) in [(&a, "feat-1"), (&b, "feat-2")] {
-        f.commit(wt, &format!("{br}.txt"));
+        commit(wt, &format!("{br}.txt"));
         f.merge(br);
         age(wt, 2);
     }
@@ -389,7 +389,7 @@ fn a_runs_worktree_follows_its_run() {
         ("r-done", RunNow::TaskDone),
     ] {
         let wt = f.worktree("runs", name);
-        f.commit(&wt, &format!("{name}.txt"));
+        commit(&wt, &format!("{name}.txt"));
         git(&wt, &["push", "-q", "origin", name]);
         age(&wt, 2);
         runs.insert(wt.clone(), (name.to_owned(), now));

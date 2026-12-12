@@ -38,6 +38,18 @@ pub enum RunNow {
     Unknown,
 }
 
+/// Where a worktree's commits are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commits {
+    /// Its head is in the base branch, or every file it changed now reads
+    /// the same there (a squash merge).
+    Merged,
+    /// Not merged, but every commit is on a remote.
+    Pushed,
+    /// Some commit is on no remote and not merged.
+    Unpushed,
+}
+
 /// What is known about one worktree.
 #[derive(Debug, Clone)]
 pub struct Facts {
@@ -48,11 +60,7 @@ pub struct Facts {
     pub locked: bool,
     /// Tracked changes or untracked files (ignored ones do not count).
     pub dirty: bool,
-    /// Its head is in the base branch, or every file it changed now reads
-    /// the same there (a squash merge).
-    pub merged: bool,
-    /// Commits on no remote and not merged.
-    pub unpushed: bool,
+    pub commits: Commits,
     /// Since the last change seen to it, in milliseconds.
     pub idle_ms: i64,
     /// It holds build output git ignores.
@@ -87,10 +95,12 @@ fn due(s: &Settings, f: &Facts) -> Option<String> {
         (Origin::Run, Some(RunNow::Ended)) => Some("its run landed or closed".into()),
         (Origin::Run, Some(RunNow::TaskDone)) => Some("its task is done or cancelled".into()),
         // A new run's worktree exists a moment before its run does.
-        (Origin::Run, Some(RunNow::Unknown)) if f.merged && f.idle_ms >= GRACE_MS => {
+        (Origin::Run, Some(RunNow::Unknown))
+            if f.commits == Commits::Merged && f.idle_ms >= GRACE_MS =>
+        {
             Some("no run knows it and it is merged".into())
         }
-        (Origin::Project, _) if f.merged && f.idle_ms >= GRACE_MS => {
+        (Origin::Project, _) if f.commits == Commits::Merged && f.idle_ms >= GRACE_MS => {
             Some("its branch is merged".into())
         }
         _ if stale => Some(stale_why()),
@@ -118,7 +128,7 @@ pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
                 flag: true,
             };
         }
-        if f.unpushed {
+        if f.commits == Commits::Unpushed {
             return Verdict::Keep {
                 why: format!("{why}, but it has commits on no remote"),
                 flag: true,
