@@ -205,6 +205,10 @@ pub struct LineRefs {
     /// by then, this ask included. The project's turn goes on from there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spent: Option<u32>,
+    /// With `consent`: the person's line in Main's conversation whose
+    /// actions both sides draw on, one budget between them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<u64>,
 }
 
 fn json<T: Serialize>(value: &T) -> String {

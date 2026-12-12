@@ -110,14 +110,21 @@ fn ensure(
 
 /// Refs for both sides of an exchange: which project, the other side's
 /// conversation and line.
-fn refs(kind: &str, project: &str, conversation: &str, line: u64, spent: Option<u32>) -> LineRefs {
+fn refs(
+    kind: &str,
+    project: &str,
+    conversation: &str,
+    line: u64,
+    spent: Option<(u32, u64)>,
+) -> LineRefs {
     LineRefs {
         kind: kind.to_owned(),
         project: Some(project.to_owned()),
         conversation: Some(conversation.to_owned()),
         line: Some(line),
         consent: spent.is_some(),
-        spent,
+        spent: spent.map(|s| s.0),
+        on: spent.map(|s| s.1),
         ..LineRefs::default()
     }
 }
@@ -152,11 +159,12 @@ fn put(
         let target = ensure(w, &project.id, asker)?;
         // The person's own words in the asker's turn carry over: the
         // project's Overseer acts on them as on its person's.
-        // Each ask spends one of the asker's asked actions, as any action
-        // on its person's word does: asks never multiply that consent.
+        // Each ask spends one of the asker's asked actions, and the project
+        // then draws on the same budget (`use_asked`): never more than
+        // ASKED_LIMIT actions per line of the person's, both sides together.
         let mut spec = store::spec(w.conn(), &asker.id)?;
         let consent = super::consent::take(&mut spec.asked).is_some();
-        let spent = spec.asked.filter(|_| consent).map(|a| a.used);
+        let spent = spec.asked.filter(|_| consent).map(|a| (a.used, a.line));
         store::save_spec(w.conn(), &asker.id, &spec)?;
         let asker_n = last_n(w.conn(), &asker.id)? + 1;
         let n = last_n(w.conn(), &target.id)? + 1;

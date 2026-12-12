@@ -24050,6 +24050,15 @@
                         ],
                         "format": "uint32",
                         "minimum": 0
+                      },
+                      "on": {
+                        "description": "With `consent`: the person's line in Main's conversation whose\nactions both sides draw on, one budget between them.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "uint64",
+                        "minimum": 0
                       }
                     },
                     "required": [
@@ -57592,6 +57601,15 @@
                     "format": "uint32",
                     "minimum": 0,
                     "description": "With `consent`: how many of its person's asked actions Main had used\nby then, this ask included. The project's turn goes on from there."
+                  },
+                  "on": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0,
+                    "description": "With `consent`: the person's line in Main's conversation whose\nactions both sides draw on, one budget between them."
                   }
                 },
                 "required": [
