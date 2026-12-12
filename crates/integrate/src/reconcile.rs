@@ -7,9 +7,32 @@ use serde_json::Value;
 
 use crate::engine::{Halt, Local, LocalTask, Pass, Summary, outstanding};
 use crate::map::{Unmapped, to_local};
-use crate::merge::{Action, Decision, Input, UNMAPPED, Values, merge_fields, next_base};
+use crate::merge::{
+    Action, Base, Decision, Input, UNMAPPED, Values, field_hash, merge_fields, next_base,
+};
 use crate::state::Conflict;
+use crate::structure;
 use crate::tracker::{Issue, Tracker};
+
+/// A base made before the structure fields synced, with them added: a
+/// task that has a parent or relations pushes them, one that has none
+/// takes Linear's.
+fn seeded(base: &Base, local: &Values, remote: &Values) -> Base {
+    let mut base = base.clone();
+    for field in structure::FIELDS {
+        if base.local.contains_key(*field) {
+            continue;
+        }
+        let (l, r) = if structure::empty(local.get(*field)) {
+            (field_hash(local.get(*field)), String::new())
+        } else {
+            (String::new(), field_hash(remote.get(*field)))
+        };
+        base.local.insert((*field).into(), l);
+        base.remote.insert((*field).into(), r);
+    }
+    base
+}
 
 /// What the decisions come to.
 #[derive(Debug, Default)]
@@ -34,18 +57,24 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         done.insert(task.id.clone());
         let provider = self.tracker.provider();
         let fields = self.fields();
-        let local = self.remote_values(task, s)?;
-        let base = self.state.bases.get(&task.id).cloned();
+        let tasks = self.tasks(s)?;
+        let local = self.values_in(&tasks, task, s);
+        let remote = structure::known(&tasks, &issue.values);
+        let base = self
+            .state
+            .bases
+            .get(&task.id)
+            .map(|b| seeded(b, &local, &remote));
         let decisions = merge_fields(&Input {
             fields: &fields,
             local: &local,
-            remote: &issue.values,
+            remote: &remote,
             base: base.as_ref(),
             local_updated: &task.updated,
             remote_updated: &issue.updated_at,
             local_dirty: outstanding(&task.updated, self.state.pushed.get(&task.id)),
             pull_only: BTreeSet::new(),
-            unknown: BTreeSet::new(),
+            unknown: issue.truncated.iter().cloned().collect(),
             refresh: BTreeSet::new(),
             no_base_push: Some(
                 provider
@@ -55,7 +84,8 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     .collect(),
             ),
         });
-        let mut plan = self.plan(task, issue, &local, &decisions, s)?;
+        let mut plan = self.plan(task, issue, &remote, &local, &decisions, s)?;
+        plan.keep.extend(issue.truncated.iter().cloned());
         if !plan.patch.is_empty() {
             match self.local.set(&task.id, std::mem::take(&mut plan.patch)) {
                 Ok(()) => s.pulled += 1,
@@ -64,12 +94,13 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         }
         self.state
             .record_echo(&issue.id, &issue.updated_at, self.now_ms);
-        let mut remote_after = issue.values.clone();
+        let mut remote_after = remote.clone();
         let mut push_failed = false;
         if !plan.push.is_empty() {
             match self.update_issue(task, &issue.id, &plan.push, s) {
                 Ok(updated) => {
-                    remote_after = updated.values;
+                    let tasks = self.tasks(s)?;
+                    remote_after = structure::known(&tasks, &updated.values);
                     s.pushed += 1;
                 }
                 Err(e) => {
@@ -104,6 +135,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         &mut self,
         task: &LocalTask,
         issue: &Issue,
+        remote: &Values,
         local: &Values,
         decisions: &[Decision],
         s: &mut Summary,
@@ -113,13 +145,27 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         for d in decisions {
             match d.action {
                 Action::Pull => {
-                    let value = issue.values.get(&d.field).unwrap_or(&Value::Null);
+                    let value = remote.get(&d.field).unwrap_or(&Value::Null);
                     let mapped = if d.field == "container" {
                         let tasks = self.tasks(s)?;
                         crate::containers::patch(&tasks, Some(task), value).map(|p| {
-                            plan.patch.extend(p);
+                            // A parent issue Linear gives wins over a place.
+                            for (k, v) in p {
+                                plan.patch.entry(k).or_insert(v);
+                            }
                             None
                         })
+                    } else if structure::FIELDS.contains(&d.field.as_str()) {
+                        let tasks = self.tasks(s)?;
+                        let home = crate::containers::home(&tasks, remote.get("container"));
+                        plan.patch.extend(structure::patch(
+                            &tasks,
+                            Some(task),
+                            &d.field,
+                            value,
+                            home,
+                        ));
+                        Ok(None)
                     } else {
                         to_local(
                             provider,
@@ -148,7 +194,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 }
                 Action::Push => {
                     if let Some(v) = local.get(&d.field).filter(|v| v.as_str() != Some(UNMAPPED)) {
-                        plan.push.insert(d.field.clone(), v.clone());
+                        let tasks = self.tasks(s)?;
+                        let v = structure::outgoing(&tasks, &d.field, v, &issue.values);
+                        plan.push.insert(d.field.clone(), v);
                     }
                 }
                 Action::Rebase => {}

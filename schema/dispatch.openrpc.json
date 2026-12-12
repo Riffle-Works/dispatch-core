@@ -11874,6 +11874,26 @@
                       "type": "boolean",
                       "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
                       "default": false
+                    },
+                    "stateTypes": {
+                      "type": "array",
+                      "items": {
+                        "description": "A workflow state and its type (`backlog`, `unstarted`, `started`,\n`completed`, `canceled`, `triage`).",
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type"
+                        ]
+                      },
+                      "description": "Linear: the team's states with their types, in Linear's order, as\nread at the start of a pass. A status with no entry and no state of\nits name maps to the first state of its type."
                     }
                   },
                   "description": "How a project's words map to the service's."
@@ -12296,6 +12316,26 @@
                             "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
                             "type": "boolean",
                             "default": false
+                          },
+                          "stateTypes": {
+                            "description": "Linear: the team's states with their types, in Linear's order, as\nread at the start of a pass. A status with no entry and no state of\nits name maps to the first state of its type.",
+                            "type": "array",
+                            "items": {
+                              "description": "A workflow state and its type (`backlog`, `unstarted`, `started`,\n`completed`, `canceled`, `triage`).",
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "type"
+                              ]
+                            }
                           }
                         }
                       },
@@ -12700,6 +12740,26 @@
                             "description": "Linear: keep projects and milestones in step with the board's\n`project` and `milestone` tasks, and each issue's place in them.",
                             "type": "boolean",
                             "default": false
+                          },
+                          "stateTypes": {
+                            "description": "Linear: the team's states with their types, in Linear's order, as\nread at the start of a pass. A status with no entry and no state of\nits name maps to the first state of its type.",
+                            "type": "array",
+                            "items": {
+                              "description": "A workflow state and its type (`backlog`, `unstarted`, `started`,\n`completed`, `canceled`, `triage`).",
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "type"
+                              ]
+                            }
                           }
                         }
                       },
@@ -15321,6 +15381,13 @@
                 "archived": {
                   "type": "boolean",
                   "description": "Archived (Linear) or deleted from view."
+                },
+                "truncated": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Fields whose list the read cut short: left alone this time."
                 }
               },
               "required": [
@@ -15362,6 +15429,13 @@
                 "type": "string"
               },
               "description": "The states it can be moved to."
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The keys (`ENG-12`) of the issues its `parent`, `blockedBy` and\n`relatedTo` name by id."
             },
             "untrusted": {
               "type": "boolean",
@@ -15489,6 +15563,13 @@
                   "archived": {
                     "description": "Archived (Linear) or deleted from view.",
                     "type": "boolean"
+                  },
+                  "truncated": {
+                    "description": "Fields whose list the read cut short: left alone this time.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -15919,6 +16000,13 @@
             "archived": {
               "type": "boolean",
               "description": "Archived (Linear) or deleted from view."
+            },
+            "truncated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Fields whose list the read cut short: left alone this time."
             }
           },
           "required": [

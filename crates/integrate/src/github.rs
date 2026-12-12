@@ -62,6 +62,7 @@ fn issue(node: &Value) -> Issue {
         updated_at: node["updated_at"].as_str().unwrap_or("").to_owned(),
         values,
         archived: false,
+        truncated: Vec::new(),
     }
 }
 
