@@ -32,8 +32,8 @@ pub struct ActParams {
     /// `requeue` (release its claim and make it ready again), `reassign`,
     /// `split`, `dispatch` (start a run; `start-run` is its old name),
     /// `create-task`, `create-plan`, `edit-task`, `message-run`,
-    /// `send-as-person` or `send-back` (resume a run's agent to fix what
-    /// `why` says).
+    /// `send-as-person`, `send-back` (resume a run's agent to fix what
+    /// `why` says) or `clean-worktrees` (clean the worktrees `paths` names).
     pub kind: String,
     /// The project: its id or name.
     pub project: String,
@@ -67,6 +67,10 @@ pub struct ActParams {
     /// Why, for the person deciding; for `send-back`, what to fix, which
     /// its agent is given.
     pub why: Option<String>,
+    /// For `clean-worktrees`: the worktree folders to clean, as a
+    /// `worktrees.clean` dry run listed them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paths: Option<Vec<String>>,
 }
 
 impl ActParams {
@@ -88,6 +92,7 @@ impl ActParams {
             to: None,
             body: None,
             why: None,
+            paths: None,
         }
     }
 }
@@ -136,6 +141,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     if p.kind == "edit-task" {
         return edit::check(p);
     }
+    if p.kind == "clean-worktrees" {
+        return clean_paths(p);
+    }
     if p.kind == "send-back" {
         let run = p.run.as_deref().ok_or("`send-back` needs `run`")?;
         plain("run", run)?;
@@ -174,6 +182,23 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
 }
 
+/// `clean-worktrees` names one or more absolute folders, each on one line.
+fn clean_paths(p: &ActParams) -> Result<(), String> {
+    let paths = p.paths.as_deref().unwrap_or_default();
+    if paths.is_empty() {
+        return Err("`clean-worktrees` needs `paths`: the worktrees a dry run listed".into());
+    }
+    for path in paths {
+        if !path.starts_with('/') || path.contains(['\n', '\r']) || path.len() > 4096 {
+            return Err(format!(
+                "`paths` holds absolute folders, not `{}`",
+                one_line(path, 80)
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The action in one line, for the person deciding it. Everything the
 /// Overseer wrote is flattened; the full action rides in the gate's data.
 pub fn summary(p: &ActParams) -> String {
@@ -203,6 +228,21 @@ pub fn summary(p: &ActParams) -> String {
             "send run {} back to its agent to fix what it says",
             short(p.run.as_deref().unwrap_or("?"))
         ),
+        "clean-worktrees" => {
+            let paths = p.paths.as_deref().unwrap_or_default();
+            let shown: Vec<String> = paths.iter().take(5).map(|s| short(s)).collect();
+            let more = paths.len().saturating_sub(shown.len());
+            let more = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            format!(
+                "clean up {} worktrees (remove them, or delete their build output): {}{more}",
+                paths.len(),
+                shown.join(", ")
+            )
+        }
         _ => make::what(p),
     };
     let why = p.why.as_deref().map_or_else(String::new, |w| {
@@ -226,6 +266,18 @@ mod tests {
             task: "t-1".into(),
             ..ActParams::of(kind, "p")
         }
+    }
+
+    #[test]
+    fn a_worktree_clean_names_absolute_folders() {
+        let clean = |paths: &[&str]| ActParams {
+            paths: Some(paths.iter().map(|s| (*s).to_owned()).collect()),
+            ..ActParams::of("clean-worktrees", "p")
+        };
+        assert!(check(&clean(&["/w/a", "/w/b"])).is_ok());
+        assert!(check(&clean(&[])).is_err());
+        assert!(check(&clean(&["relative"])).is_err());
+        assert!(summary(&clean(&["/w/a"])).contains("clean up 1 worktrees"));
     }
 
     #[test]

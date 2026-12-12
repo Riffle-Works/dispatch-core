@@ -1,0 +1,149 @@
+//! Deciding what happens to one worktree, from facts already gathered:
+//! remove it, delete its build output, or keep it (and why). Takes values
+//! and returns values; `scan` gathers the facts and `apply` acts.
+
+use serde::Serialize;
+
+use super::settings::{Cleanup, Settings};
+
+/// A merged worktree no run owns is left this long after its last change,
+/// so a session still in it (or a run just starting) keeps it.
+pub const GRACE_MS: i64 = 60 * 60 * 1000;
+/// Build output is deleted from a worktree idle this long.
+pub const PRUNE_IDLE_MS: i64 = 24 * 60 * 60 * 1000;
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Who made a worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    /// A run, in the core's own worktree folder.
+    Run,
+    /// Anyone else, in a registered project (`git worktree list`).
+    Project,
+}
+
+/// Where the run that made a worktree stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunNow {
+    /// Still going: never touched.
+    Live,
+    /// Landed, or its pull request closed.
+    Ended,
+    /// Failed or stopped, and its task is done or cancelled.
+    TaskDone,
+    /// Failed or stopped, its task still open.
+    Over,
+    /// No run knows this folder.
+    Unknown,
+}
+
+/// Where a worktree's commits are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commits {
+    /// Its head is in the base branch, or every file it changed now reads
+    /// the same there (a squash merge).
+    Merged,
+    /// Not merged, but every commit is on a remote.
+    Pushed,
+    /// Some commit is on no remote and not merged.
+    Unpushed,
+}
+
+/// What is known about one worktree.
+#[derive(Debug, Clone)]
+pub struct Facts {
+    pub origin: Origin,
+    /// `Some` for a run's worktree.
+    pub run: Option<RunNow>,
+    /// `git worktree lock`ed.
+    pub locked: bool,
+    /// Tracked changes or untracked files (ignored ones do not count).
+    pub dirty: bool,
+    pub commits: Commits,
+    /// Since the last change seen to it, in milliseconds.
+    pub idle_ms: i64,
+    /// It holds build output git ignores.
+    pub has_build: bool,
+}
+
+/// What to do with one worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Remove the worktree (and its branch, when merged).
+    Remove(String),
+    /// Delete its build output only.
+    Prune(String),
+    /// Leave it. `flag` when it is kept for work that would be lost, which
+    /// a person should look at.
+    Keep { why: String, flag: bool },
+}
+
+fn keep(why: &str) -> Verdict {
+    Verdict::Keep {
+        why: why.to_owned(),
+        flag: false,
+    }
+}
+
+/// Why the worktree may go, by the settings, ignoring whether it is safe.
+fn due(s: &Settings, f: &Facts) -> Option<String> {
+    let idle_days = f.idle_ms / DAY_MS;
+    let stale = s.cleanup == Cleanup::AfterDays && idle_days >= i64::from(s.after_days);
+    let stale_why = || format!("idle {idle_days} days");
+    match (f.origin, f.run) {
+        (Origin::Run, Some(RunNow::Ended)) => Some("its run landed or closed".into()),
+        (Origin::Run, Some(RunNow::TaskDone)) => Some("its task is done or cancelled".into()),
+        // A new run's worktree exists a moment before its run does.
+        (Origin::Run, Some(RunNow::Unknown))
+            if f.commits == Commits::Merged && f.idle_ms >= GRACE_MS =>
+        {
+            Some("no run knows it and it is merged".into())
+        }
+        (Origin::Project, _) if f.commits == Commits::Merged && f.idle_ms >= GRACE_MS => {
+            Some("its branch is merged".into())
+        }
+        _ if stale => Some(stale_why()),
+        _ => None,
+    }
+}
+
+/// Decide one worktree. `explicit` is a person's "Clean up now": it removes
+/// what the rules allow even when `cleanup` is `never`.
+pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
+    if f.run == Some(RunNow::Live) {
+        return keep("its run is live");
+    }
+    if f.locked {
+        return keep("it is locked (`git worktree lock`)");
+    }
+    if f.origin == Origin::Project && !s.projects {
+        return keep("project worktrees are not cleaned (`worktrees.projects` is off)");
+    }
+    let removing = s.cleanup != Cleanup::Never || explicit;
+    if removing && let Some(why) = due(s, f) {
+        if f.dirty {
+            return Verdict::Keep {
+                why: format!("{why}, but it has uncommitted changes"),
+                flag: true,
+            };
+        }
+        if f.commits == Commits::Unpushed {
+            return Verdict::Keep {
+                why: format!("{why}, but it has commits on no remote"),
+                flag: true,
+            };
+        }
+        return Verdict::Remove(why);
+    }
+    if s.prune_build_output && f.has_build && f.idle_ms >= PRUNE_IDLE_MS {
+        return Verdict::Prune(format!("idle {} hours", f.idle_ms / (60 * 60 * 1000)));
+    }
+    if f.dirty {
+        return Verdict::Keep {
+            why: "it has uncommitted changes".into(),
+            flag: false,
+        };
+    }
+    keep("nothing says it may go yet")
+}
