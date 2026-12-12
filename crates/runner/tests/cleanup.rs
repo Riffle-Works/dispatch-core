@@ -50,7 +50,10 @@ impl Fixture {
         std::fs::write(repo.join("README.md"), "hello\n").unwrap();
         git(&repo, &["add", "-A"]);
         git(&repo, &["commit", "-q", "-m", "first"]);
-        git(&repo, &["remote", "add", "origin", &remote.to_string_lossy()]);
+        git(
+            &repo,
+            &["remote", "add", "origin", &remote.to_string_lossy()],
+        );
         git(&repo, &["push", "-q", "-u", "origin", "main"]);
         Fixture {
             _tmp: tmp,
@@ -65,7 +68,14 @@ impl Fixture {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         git(
             &self.repo,
-            &["worktree", "add", "-q", "-b", branch, &path.to_string_lossy()],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                branch,
+                &path.to_string_lossy(),
+            ],
         );
         path
     }
@@ -78,7 +88,10 @@ impl Fixture {
 
     /// Merge `branch` into main (and push main).
     fn merge(&self, branch: &str) {
-        git(&self.repo, &["merge", "-q", "--no-ff", "-m", "merge", branch]);
+        git(
+            &self.repo,
+            &["merge", "-q", "--no-ff", "-m", "merge", branch],
+        );
         git(&self.repo, &["push", "-q", "origin", "main"]);
     }
 
@@ -141,10 +154,17 @@ fn a_merged_clean_project_worktree_is_removed_with_its_branch() {
     age(&wt, 2);
     let done = f.clean(&projects_on(), false, false);
     let it = item(&done, &wt);
-    assert_eq!((it.action.as_str(), it.error.as_deref()), ("remove", None), "{it:?}");
+    assert_eq!(
+        (it.action.as_str(), it.error.as_deref()),
+        ("remove", None),
+        "{it:?}"
+    );
     assert!(!wt.exists());
     assert!(git(&f.repo, &["branch", "--list", "feat-a"]).is_empty());
-    assert!(f.repo.join(".git").is_dir(), "the main checkout's .git stays");
+    assert!(
+        f.repo.join(".git").is_dir(),
+        "the main checkout's .git stays"
+    );
     assert!(f.repo.join("a.txt").exists());
 }
 
@@ -154,7 +174,19 @@ fn a_squash_merged_worktree_counts_as_merged() {
     let wt = f.worktree("wts", "feat-sq");
     f.commit(&wt, "s.txt");
     git(&f.repo, &["merge", "-q", "--squash", "feat-sq"]);
-    git(&f.repo, &["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-q", "-m", "squash"]);
+    git(
+        &f.repo,
+        &[
+            "-c",
+            "user.name=T",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "squash",
+        ],
+    );
     age(&wt, 2);
     let done = f.clean(&projects_on(), false, true);
     assert_eq!(item(&done, &wt).action, "remove");
@@ -212,7 +244,11 @@ fn after_days_removes_a_pushed_idle_worktree_and_keeps_its_branch() {
     git(&wt, &["push", "-q", "origin", "feat-pushed"]);
     age(&wt, 10);
     let on_land = f.clean(&projects_on(), false, true);
-    assert_eq!(item(&on_land, &wt).action, "keep", "on-land leaves unmerged work");
+    assert_eq!(
+        item(&on_land, &wt).action,
+        "keep",
+        "on-land leaves unmerged work"
+    );
     let s = Settings {
         cleanup: Cleanup::AfterDays,
         after_days: 7,
@@ -373,4 +409,15 @@ fn a_runs_worktree_follows_its_run() {
     // landed and done-task ones go.
     assert_eq!(actions, ["keep", "remove", "keep", "remove"]);
     assert!(made[0].exists() && !made[1].exists() && made[2].exists() && !made[3].exists());
+}
+
+#[test]
+fn a_fresh_worktree_no_run_knows_is_left_while_a_run_may_be_starting() {
+    let f = Fixture::new();
+    let wt = f.worktree("runs", "r-new");
+    let done = f.clean(&Settings::default(), true, false);
+    assert_eq!(item(&done, &wt).action, "keep");
+    age(&wt, 2);
+    let later = f.clean(&Settings::default(), true, false);
+    assert_eq!(item(&later, &wt).action, "remove");
 }

@@ -12,6 +12,7 @@ mod act_api;
 mod answer;
 mod care;
 mod care_api;
+mod clean_api;
 mod consent;
 mod cost;
 mod decide;
@@ -88,6 +89,7 @@ pub const ACTIONS: &[&str] = &[
     "message-run",
     "send-as-person",
     "send-back",
+    "clean-worktrees",
 ];
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -341,6 +343,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     make_api::register(table, board);
     request_api::register(table, board);
     edit_api::register(table, board);
+    clean_api::register(table, board);
     answer::register(table);
     table.add_migrations(flag_api::MIGRATIONS);
     table.add_event(event::<flag_api::FlaggedEvent>(

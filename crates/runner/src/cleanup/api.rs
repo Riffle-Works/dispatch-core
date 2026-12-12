@@ -71,13 +71,22 @@ struct Usage {
 }
 
 fn entry(t: &Target) -> Entry {
-    let looked = look(&t.found, t.origin, t.run.as_ref().map(|r| r.1), SystemTime::now());
+    let looked = look(
+        &t.found,
+        t.origin,
+        t.run.as_ref().map(|r| r.1),
+        SystemTime::now(),
+    );
     Entry {
         path: t.found.path.to_string_lossy().into_owned(),
         origin: t.origin,
         project: t.found.project.clone(),
         branch: t.found.branch.clone(),
-        run: t.run.as_ref().map(|r| r.0.clone()).filter(|r| !r.is_empty()),
+        run: t
+            .run
+            .as_ref()
+            .map(|r| r.0.clone())
+            .filter(|r| !r.is_empty()),
         bytes: size(&t.found.path),
         build_bytes: looked.builds.iter().map(|d| size(d)).sum(),
         idle_hours: looked.facts.idle_ms / (60 * 60 * 1000),
@@ -97,14 +106,26 @@ fn usage(runner: &Runner, kernel: &kernel::Kernel) -> Result<Usage, RpcError> {
     let caches = std::fs::read_dir(&cache_root).map_or(0, |d| d.count());
     let cache_bytes = size(Path::new(&cache_root));
     let kinds = vec![
-        Kind { kind: "run".into(), count: runs, bytes: run_bytes },
-        Kind { kind: "project".into(), count: projects, bytes: project_bytes },
+        Kind {
+            kind: "run".into(),
+            count: runs,
+            bytes: run_bytes,
+        },
+        Kind {
+            kind: "project".into(),
+            count: projects,
+            bytes: project_bytes,
+        },
         Kind {
             kind: "build".into(),
             count: worktrees.iter().filter(|e| e.build_bytes > 0).count(),
             bytes: worktrees.iter().map(|e| e.build_bytes).sum(),
         },
-        Kind { kind: "cache".into(), count: caches, bytes: cache_bytes },
+        Kind {
+            kind: "cache".into(),
+            count: caches,
+            bytes: cache_bytes,
+        },
     ];
     Ok(Usage {
         worktrees,
@@ -152,8 +173,15 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "Clean up worktrees now: remove those whose work is done (merged, landed or \
              cancelled, with nothing uncommitted or unpushed) and delete build output in \
              idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what \
-             would go and frees nothing; pass that list as `only` to clean just it.",
+             would go and frees nothing; pass that list as `only` to clean just it. A \
+             session (the Overseer) may only dry-run it.",
             move |ctx, p: CleanParams| -> Result<Cleaned, RpcError> {
+                if !p.dry_run && ctx.caller.session_row().is_some() {
+                    return Err(RpcError::invalid_params(
+                        "a session may only dry-run `worktrees.clean`",
+                    )
+                    .hint("The Overseer cleans with `overseer.cleanWorktrees`, which asks its person."));
+                }
                 let s = ctx.kernel.read(settings::read)?;
                 terminals_blocking(|| {
                     let targets = gather(&r, ctx.kernel)?;

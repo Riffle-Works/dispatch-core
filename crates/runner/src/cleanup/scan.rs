@@ -91,13 +91,18 @@ pub fn parse_list(text: &str, repo: &Path, project: &str) -> Vec<Found> {
 fn bases(repo: &Path) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(b) = read_git(repo, &["symbolic-ref", "--short", "HEAD"]) {
-        if let Some(up) = read_git(repo, &["rev-parse", "--abbrev-ref", &format!("{b}@{{upstream}}")])
-        {
+        if let Some(up) = read_git(
+            repo,
+            &["rev-parse", "--abbrev-ref", &format!("{b}@{{upstream}}")],
+        ) {
             out.push(up);
         }
         out.push(b);
     }
-    if let Some(d) = read_git(repo, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]) {
+    if let Some(d) = read_git(
+        repo,
+        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    ) {
         out.push(d);
     }
     out.dedup();
@@ -131,7 +136,9 @@ fn merged(dir: &Path, bases: &[String]) -> bool {
 /// metadata, skipping build output and `.git`; with the build folders found
 /// on the way (not yet checked against git's ignore rules).
 fn walk(dir: &Path) -> (Option<SystemTime>, Vec<PathBuf>) {
-    let mut newest = std::fs::symlink_metadata(dir).and_then(|m| m.modified()).ok();
+    let mut newest = std::fs::symlink_metadata(dir)
+        .and_then(|m| m.modified())
+        .ok();
     let mut builds = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     let mut seen = 0;
@@ -171,7 +178,11 @@ fn git_newest(dir: &Path) -> Option<SystemTime> {
     let gitdir = PathBuf::from(read_git(dir, &["rev-parse", "--absolute-git-dir"])?);
     ["index", "HEAD", "logs/HEAD"]
         .iter()
-        .filter_map(|f| std::fs::metadata(gitdir.join(f)).and_then(|m| m.modified()).ok())
+        .filter_map(|f| {
+            std::fs::metadata(gitdir.join(f))
+                .and_then(|m| m.modified())
+                .ok()
+        })
         .max()
 }
 

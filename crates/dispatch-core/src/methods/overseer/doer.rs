@@ -251,6 +251,23 @@ pub fn carry_out(
         "message-run" | "send-as-person" => {
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
+        "clean-worktrees" => {
+            let done = kernel.call(
+                Caller::new(Transport::InProcess),
+                "worktrees.clean",
+                json!({ "only": p.paths }),
+            )?;
+            let gone = done["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|i| i["action"] != "keep" && i["error"].is_null())
+                .count();
+            let freed = done["freedBytes"].as_u64().unwrap_or(0) / (1024 * 1024);
+            return Ok(Outcome::said(format!(
+                "cleaned {gone} worktrees, freeing {freed} MiB"
+            )));
+        }
         "send-back" => {
             let id = p.run.clone().unwrap_or_default();
             let run = kernel.read(|c| runner::store::find(c, &id))?;

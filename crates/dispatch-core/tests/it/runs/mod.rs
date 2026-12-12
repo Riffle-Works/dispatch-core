@@ -10,6 +10,7 @@ mod milestones;
 mod scope;
 mod starting;
 mod talk;
+mod worktrees;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};

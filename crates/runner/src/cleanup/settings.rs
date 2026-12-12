@@ -2,8 +2,8 @@
 //! in idle ones is deleted, and whether the projects' own worktrees count.
 //! Kept in the core's database, one row, so every surface sees the same.
 
-use kernel::store::Migration;
 use kernel::rpc::RpcError;
+use kernel::store::Migration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

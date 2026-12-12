@@ -126,6 +126,10 @@ pub fn instructions() -> String {
          little), or `decline` with why. Creating asks your person first unless they granted \
          `create-task`, as `overseer_create_task` does. The agent gets your answer on its \
          own; it asks for nothing else.",
+        "When your person asks about disk space or worktrees: `worktrees_usage` says what \
+         each worktree uses; `worktrees_clean` with `dryRun` lists what a clean would \
+         remove or prune, and why; show them that, then `overseer_clean_worktrees` with \
+         its `paths` cleans exactly those. Nothing with uncommitted or unpushed work goes.",
         "`planning_digest` says what changed in a project since yesterday and which \
          milestones and projects are at risk; `planning_audit` lists what makes its plan \
          weaker than it looks (missing estimates, people past capacity, blocked chains, \

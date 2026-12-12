@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use super::settings::{Cleanup, Settings};
 
-/// A merged project worktree is left this long after its last change, so a
-/// session still sitting in it is not pulled out from under it.
+/// A merged worktree no run owns is left this long after its last change,
+/// so a session still in it (or a run just starting) keeps it.
 pub const GRACE_MS: i64 = 60 * 60 * 1000;
 /// Build output is deleted from a worktree idle this long.
 pub const PRUNE_IDLE_MS: i64 = 24 * 60 * 60 * 1000;
@@ -86,7 +86,8 @@ fn due(s: &Settings, f: &Facts) -> Option<String> {
     match (f.origin, f.run) {
         (Origin::Run, Some(RunNow::Ended)) => Some("its run landed or closed".into()),
         (Origin::Run, Some(RunNow::TaskDone)) => Some("its task is done or cancelled".into()),
-        (Origin::Run, Some(RunNow::Unknown)) if f.merged => {
+        // A new run's worktree exists a moment before its run does.
+        (Origin::Run, Some(RunNow::Unknown)) if f.merged && f.idle_ms >= GRACE_MS => {
             Some("no run knows it and it is merged".into())
         }
         (Origin::Project, _) if f.merged && f.idle_ms >= GRACE_MS => {

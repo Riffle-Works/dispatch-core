@@ -21,7 +21,12 @@ pub fn dir(runs_root: &Path, project: &str) -> PathBuf {
 /// not started with one already (the person's choice wins).
 pub fn env(runs_root: &Path, project: &str, worktree: &Path) -> BTreeMap<String, String> {
     let set = std::env::var_os("CARGO_TARGET_DIR").is_some();
-    env_for(runs_root, project, worktree.join("Cargo.toml").is_file(), set)
+    env_for(
+        runs_root,
+        project,
+        worktree.join("Cargo.toml").is_file(),
+        set,
+    )
 }
 
 /// The deciding half of [`env`].
@@ -50,10 +55,7 @@ mod tests {
     fn a_cargo_project_shares_one_target_per_project() {
         let root = Path::new("/h/default/worktrees");
         let env = env_for(root, "p-1", true, false);
-        assert_eq!(
-            env["CARGO_TARGET_DIR"],
-            "/h/default/build-cache/p-1/cargo"
-        );
+        assert_eq!(env["CARGO_TARGET_DIR"], "/h/default/build-cache/p-1/cargo");
         assert!(env_for(root, "p-1", false, false).is_empty());
         assert!(env_for(root, "p-1", true, true).is_empty());
     }
