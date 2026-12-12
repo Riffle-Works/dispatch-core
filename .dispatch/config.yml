@@ -1,5 +1,7 @@
 # What Dispatch's runner reads for this project (crates/runner/src/config.rs).
 # Runs land through a pull request; `https` is the remote they push to.
+# Task keys read CORE-1, CORE-2, …
+key: CORE
 verifySteps:
   - name: check
     command: PATH="$HOME/.cargo/bin:$PATH" just check
