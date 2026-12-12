@@ -7,6 +7,7 @@
 //! [`Tracker`](tracker::Tracker), so nothing here needs the network to be
 //! tested.
 
+mod archive;
 mod comments;
 pub mod container_fields;
 pub mod containers;

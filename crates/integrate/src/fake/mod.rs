@@ -110,6 +110,9 @@ impl FakeTracker {
         let at = self.tick();
         let mut issues = self.issues.borrow_mut();
         let issue = issues.get_mut(id).expect("an issue");
+        if field == "archived" {
+            issue.archived = value.as_bool() == Some(true);
+        }
         issue.values.insert(field.to_owned(), value);
         issue.updated_at = at;
     }
@@ -210,6 +213,9 @@ impl Tracker for FakeTracker {
         let issue = issues
             .get_mut(id)
             .ok_or_else(|| TrackerError::new(ErrorKind::Api, "no such issue"))?;
+        if let Some(a) = values.get("archived").and_then(Value::as_bool) {
+            issue.archived = a;
+        }
         issue.values.extend(values.clone());
         issue.updated_at = at;
         let issue = issue.clone();
