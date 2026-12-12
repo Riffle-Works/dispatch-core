@@ -66,7 +66,13 @@ pub fn clean(
     let now = SystemTime::now();
     let chosen: Vec<&Target> = targets
         .iter()
-        .filter(|t| only.is_none_or(|o| o.iter().any(|p| Path::new(p) == t.found.path)))
+        .filter(|t| {
+            only.is_none_or(|o| {
+                let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                let mine = real(&t.found.path);
+                o.iter().any(|p| real(Path::new(p)) == mine)
+            })
+        })
         .collect();
     let items = parallel(&chosen, |t| one(t, settings, explicit, dry_run, now));
     let freed_bytes = items

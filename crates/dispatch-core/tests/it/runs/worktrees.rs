@@ -25,7 +25,11 @@ fn opened(repo: &Repo) -> (String, String) {
         &json!({ "mode": "bypassPermissions" }),
     );
     let open = repo.wait_state(&id, "pr-open");
-    let wt = open["worktree"]["path"].as_str().unwrap().to_owned();
+    // As git lists it: links resolved (`/tmp` is `/private/tmp` on macOS).
+    let wt = std::fs::canonicalize(open["worktree"]["path"].as_str().unwrap())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
     (id, wt)
 }
 
