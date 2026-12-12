@@ -43395,6 +43395,258 @@
       }
     },
     {
+      "name": "session.taskOutput",
+      "summary": "The end of a background command's output.",
+      "description": "The end of a background command's output.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id, from `session.tasks`."
+          }
+        },
+        {
+          "name": "bytes",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "For `session.taskOutput`: at most this many bytes from the end (default 16000).",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "skipped": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Bytes left out before `text`."
+            }
+          },
+          "required": [
+            "text",
+            "skipped"
+          ],
+          "title": "TaskOutput"
+        }
+      }
+    },
+    {
+      "name": "session.taskStop",
+      "summary": "Stop a session's background command: signals the processes writing its output.",
+      "description": "Stop a session's background command: signals the processes writing its output.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id, from `session.tasks`."
+          }
+        },
+        {
+          "name": "bytes",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "For `session.taskOutput`: at most this many bytes from the end (default 16000).",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "signalled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many processes were signalled."
+            }
+          },
+          "required": [
+            "signalled"
+          ],
+          "title": "Stopped"
+        }
+      }
+    },
+    {
+      "name": "session.tasks",
+      "summary": "A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.",
+      "description": "A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "known": {
+              "type": "boolean",
+              "description": "Whether the core knows where the session's transcript is."
+            },
+            "transcript": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The transcript, when known: its file name is Claude Code's session id\n(a side chat resumes a fork of it)."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "One background task of a session.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Claude Code's own id (`bujt5q0pe`, an agent's id, or its tool call's id).",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`shell` or `agent`.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "What the agent said it is (its description), else the command's first line.",
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "output": {
+                    "description": "The file its output goes to (shell tasks).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "description": "`running`, `completed`, `failed` or `stopped`.",
+                    "type": "string"
+                  },
+                  "exitCode": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32"
+                  },
+                  "startedAt": {
+                    "description": "ISO times from the transcript.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "endedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "state"
+                ]
+              }
+            }
+          },
+          "required": [
+            "known",
+            "tasks"
+          ],
+          "title": "TaskList"
+        }
+      }
+    },
+    {
+      "name": "session.transcript",
+      "summary": "Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.",
+      "description": "Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The transcript file, under `~/.claude/projects/`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "title": "Recorded"
+        }
+      }
+    },
+    {
       "name": "session.whoami",
       "summary": "Show the calling session.",
       "description": "Show the calling session.",

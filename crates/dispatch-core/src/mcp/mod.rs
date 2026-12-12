@@ -44,6 +44,32 @@ fn session_key() -> Option<String> {
         .find(|k| !k.is_empty())
 }
 
+/// Claude Code's transcript of the session this MCP serves:
+/// `~/.claude/projects/<folder>/<CLAUDE_CODE_SESSION_ID>.jsonl`, where the
+/// folder is the working folder with every other character than a letter or
+/// digit made `-`. Found where it already is, else where Claude Code writes it.
+fn claude_transcript(cwd: Option<&str>) -> Option<String> {
+    let id = std::env::var("CLAUDE_CODE_SESSION_ID")
+        .ok()
+        .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))?;
+    let root = std::path::PathBuf::from(std::env::var_os("HOME")?).join(".claude/projects");
+    let file = format!("{id}.jsonl");
+    let found = std::fs::read_dir(&root)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|d| d.path().join(&file))
+        .find(|p| p.is_file());
+    let path = found.or_else(|| Some(root.join(project_folder(cwd?)).join(&file)))?;
+    path.to_str().map(str::to_owned)
+}
+
+/// Claude Code's folder name for a working folder.
+fn project_folder(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
 /// How often the MCP tells the core it is still here. Its process being
 /// alive is how a hand-driven session shows it is present.
 fn heartbeat() -> Duration {
@@ -153,6 +179,11 @@ impl Server {
             )?;
             client.call("session.auth", &json!({ "token": joined["token"] }))?;
             token = joined["token"].as_str().map(str::to_owned);
+            // Where Claude Code writes this session's transcript, for its Tasks pane.
+            // Best effort: a core without the method, or no transcript, changes nothing.
+            if let Some(path) = claude_transcript(cwd.as_deref()) {
+                let _ = client.call("session.transcript", &json!({ "path": path }));
+            }
         }
         Ok((client, token))
     }
@@ -303,4 +334,15 @@ pub fn hook(paths: &Paths, client_name: &str, event: &str) -> Result<(), RpcErro
         println!("{out}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod transcript_tests {
+    #[test]
+    fn claude_codes_project_folder_replaces_everything_but_letters_and_digits() {
+        assert_eq!(
+            super::project_folder("/Users/me/Sites/dispatch/.claude/worktrees/x-1"),
+            "-Users-me-Sites-dispatch--claude-worktrees-x-1"
+        );
+    }
 }

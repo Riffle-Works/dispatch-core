@@ -2,6 +2,7 @@
 //! parts and migrations to the one table.
 
 pub mod auth;
+mod bgtasks;
 pub(crate) mod caller;
 pub(crate) mod collection;
 mod doc;
@@ -276,6 +277,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     overseer::register(&mut table, &board, &modules.overseer);
     collection::register(&mut table, &board);
     followup::register(&mut table);
+    bgtasks::register(&mut table);
     register_lanes(&mut table, &board);
     crate::discord::methods::register(&mut table, &modules.discord);
     crate::phone::methods::register(&mut table, &modules.phones);
