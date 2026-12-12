@@ -177,6 +177,35 @@ fn new_run(
     }
 }
 
+/// Refuse to start agents from a core that has lost the person's login
+/// session: it can't resolve their user or read the Keychain, so every agent
+/// fails "Not logged in" a turn in.
+pub fn login_session() -> Result<(), RpcError> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let name = std::process::Command::new("/usr/bin/id")
+        .arg("-un")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    if names_a_user(&name) {
+        return Ok(());
+    }
+    Err(RpcError::new(
+        kernel::rpc::ErrorKind::Unavailable,
+        "this core was started outside your login session, so agents can't sign in",
+    )
+    .hint("Stop it with `dispatch-core core stop`, then open the Dispatch app to start it again."))
+}
+
+/// Whether `id -un` printed a user name; it prints the bare uid when the
+/// user can't be looked up.
+fn names_a_user(out: &str) -> bool {
+    let out = out.trim();
+    !out.is_empty() && !out.chars().all(|c| c.is_ascii_digit())
+}
+
 /// Dispatch a task: everything up to the agent starting.
 pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, RpcError> {
     let project = project(runner, kernel, &p.project)?;
@@ -187,6 +216,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
     let agent: Agent = agents::resolve(name, p.program.as_deref().or(configured))?;
     let mode = p.mode.unwrap_or_else(|| agent.adapter.default_mode());
     agents::check_mode(&agent, mode)?;
+    login_session()?;
     let id = format!("r-{}", kernel::random_hex(4));
     let prompt = opening(
         runner,
@@ -287,5 +317,17 @@ pub fn terminals_blocking<T>(f: impl FnOnce() -> T) -> T {
             tokio::task::block_in_place(f)
         }
         _ => f(),
+    }
+}
+
+#[cfg(test)]
+mod login_tests {
+    use super::names_a_user;
+
+    #[test]
+    fn a_bare_uid_means_the_user_was_not_found() {
+        assert!(names_a_user("wyat\n"));
+        assert!(!names_a_user("501\n"));
+        assert!(!names_a_user(""));
     }
 }
