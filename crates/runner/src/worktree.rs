@@ -30,6 +30,54 @@ pub struct Worktree {
     /// how far behind it the base was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upstream: Option<crate::upstream::Upstream>,
+    /// For a project that is a folder inside its repo (`apps/web` of a
+    /// monorepo): that folder, relative to the repo. The run works there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subdir: Option<String>,
+}
+
+impl Worktree {
+    /// The folder the run's agent and checks work in: the worktree, or the
+    /// project's folder inside it.
+    pub fn dir(&self) -> String {
+        match &self.subdir {
+            Some(sub) => Path::new(&self.path)
+                .join(sub)
+                .to_string_lossy()
+                .into_owned(),
+            None => self.path.clone(),
+        }
+    }
+
+    /// A path relative to the repo, as the project names it: relative to
+    /// its folder, with `../` for a path outside it.
+    pub fn to_project(&self, file: &str) -> String {
+        project_relative(self.subdir.as_deref(), file)
+    }
+}
+
+/// `file`, relative to the repo, made relative to the project folder
+/// `subdir` (none: the repo itself).
+pub fn project_relative(subdir: Option<&str>, file: &str) -> String {
+    let Some(sub) = subdir
+        .map(|s| s.trim_matches('/'))
+        .filter(|s| !s.is_empty())
+    else {
+        return file.to_owned();
+    };
+    if let Some(rest) = file.strip_prefix(sub).and_then(|r| r.strip_prefix('/')) {
+        return rest.to_owned();
+    }
+    let up = "../".repeat(sub.split('/').count());
+    format!("{up}{file}")
+}
+
+/// The project folder `repo` relative to its git repo's top level: `None`
+/// when it is the top level itself.
+pub fn prefix(repo: &Path) -> Option<String> {
+    let p = git(repo, &["rev-parse", "--show-prefix"]).ok()?;
+    let p = p.trim().trim_end_matches('/');
+    (!p.is_empty()).then(|| p.to_owned())
 }
 
 /// The branch a run works on.
@@ -141,6 +189,7 @@ impl Worktrees {
             base,
             base_sha,
             upstream,
+            subdir: prefix(repo),
         })
     }
 
@@ -188,6 +237,22 @@ mod tests {
         let err = check_budget(11, 11).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Unavailable);
         assert!(err.message.contains("budget"));
+    }
+
+    #[test]
+    fn a_subfolder_project_names_repo_paths_from_its_own_folder() {
+        assert_eq!(project_relative(None, "src/a.rs"), "src/a.rs");
+        let sub = Some("apps/web");
+        assert_eq!(project_relative(sub, "apps/web/src/a.ts"), "src/a.ts");
+        assert_eq!(
+            project_relative(sub, "packages/core/x.ts"),
+            "../../packages/core/x.ts"
+        );
+        assert_eq!(
+            project_relative(sub, "apps/webby/x.ts"),
+            "../../apps/webby/x.ts",
+            "a sibling with the same start is outside"
+        );
     }
 
     #[test]

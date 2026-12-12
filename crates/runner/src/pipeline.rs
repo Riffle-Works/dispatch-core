@@ -198,8 +198,9 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         return cx.log(&run.id, "error", &why);
     }
     // The diff is known: what the run changed is what its task declares now.
-    let run = &crate::scope::record(cx.runner, cx.kernel, run, &changed);
-    let outcomes = crate::verify::run_all(Path::new(&run.worktree.path), &cx.config.verify_steps);
+    let mine: Vec<String> = changed.iter().map(|f| run.worktree.to_project(f)).collect();
+    let run = &crate::scope::record(cx.runner, cx.kernel, run, &mine);
+    let outcomes = crate::verify::run_all(Path::new(&run.worktree.dir()), &cx.config.verify_steps);
     let failed = outcomes.iter().find(|o| !o.ok).cloned();
     for o in &outcomes {
         let text = if o.ok {
