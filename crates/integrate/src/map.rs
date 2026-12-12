@@ -154,6 +154,30 @@ pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option
         })
 }
 
+/// A number as Linear keeps it: whole numbers as integers, none as null.
+pub fn number(v: Option<&Value>) -> Value {
+    let Some(v) = v else {
+        return Value::Null;
+    };
+    if let Some(n) = v.as_i64() {
+        return Value::from(n);
+    }
+    match v.as_f64() {
+        Some(f) if f.fract() == 0.0 => format!("{f:.0}")
+            .parse::<i64>()
+            .map_or(Value::from(f), Value::from),
+        Some(f) => Value::from(f),
+        None => Value::Null,
+    }
+}
+
+/// A day (`2026-12-10`) from a date or a time, or null.
+pub fn day(v: Option<&Value>) -> Value {
+    v.and_then(Value::as_str)
+        .filter(|d| d.len() >= 10)
+        .map_or(Value::Null, |d| Value::from(&d[..10]))
+}
+
 fn text<'a>(fields: &'a Values, name: &str) -> &'a str {
     fields.get(name).and_then(Value::as_str).unwrap_or("")
 }
@@ -195,6 +219,17 @@ pub fn to_remote(
         out.insert(
             "priority".into(),
             Value::from(priority_to_remote(text(fields, "priority"))),
+        );
+        out.insert("estimate".into(), number(fields.get("estimate")));
+        out.insert("dueDate".into(), day(fields.get("dueDate")));
+        let cycle = fields.get("cycle").and_then(|c| {
+            c.as_u64()
+                .or_else(|| c.get("number").and_then(Value::as_u64))
+        });
+        out.insert("cycle".into(), cycle.map_or(Value::Null, Value::from));
+        out.insert(
+            "archived".into(),
+            Value::from(fields.get("archivedAt").is_some_and(|a| !a.is_null())),
         );
     }
     let mut labels: Vec<String> = fields
@@ -251,6 +286,8 @@ pub fn to_local(
         "priority" => Ok(Some(Value::from(priority_to_local(
             value.as_i64().unwrap_or(0),
         )))),
+        "estimate" => Ok(Some(number(Some(value)))),
+        "dueDate" => Ok(Some(day(Some(value)))),
         "assignee" => match value.as_str() {
             None => Ok(Some(Value::from("none"))),
             Some(remote) => mapping

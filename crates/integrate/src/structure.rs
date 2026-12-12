@@ -15,8 +15,10 @@ use crate::engine::LocalTask;
 use crate::merge::Values;
 
 /// The structure fields, as the canonical values name them.
-pub const FIELDS: &[&str] = &["parent", "blockedBy", "relatedTo"];
+pub const FIELDS: &[&str] = &["parent", "blockedBy", "relatedTo", "duplicateOf"];
 const LISTS: &[&str] = &["blockedBy", "relatedTo"];
+/// The fields that name one issue.
+const ONE: &[&str] = &["parent", "duplicateOf"];
 const PREFIX: &str = "linear:";
 
 fn find<'t>(tasks: &'t [LocalTask], id: &str) -> Option<&'t LocalTask> {
@@ -52,13 +54,15 @@ fn sorted(ids: impl IntoIterator<Item = String>) -> Value {
 /// related tasks.
 pub fn local_values(tasks: &[LocalTask], task: &LocalTask) -> Values {
     let mut out = Values::new();
-    let parent = task
-        .fields
-        .get("parent")
-        .and_then(Value::as_str)
-        .and_then(|p| find(tasks, p))
-        .and_then(issue_of);
-    out.insert("parent".into(), parent.map_or(Value::Null, Value::from));
+    for field in ONE {
+        let one = task
+            .fields
+            .get(*field)
+            .and_then(Value::as_str)
+            .and_then(|p| find(tasks, p))
+            .and_then(issue_of);
+        out.insert((*field).into(), one.map_or(Value::Null, Value::from));
+    }
     for field in LISTS {
         let ids = texts(task.fields.get(*field))
             .into_iter()
@@ -74,12 +78,14 @@ pub fn local_values(tasks: &[LocalTask], task: &LocalTask) -> Values {
 /// difference. A parent outside the board reads as none.
 pub fn known(tasks: &[LocalTask], remote: &Values) -> Values {
     let mut out = remote.clone();
-    if let Some(p) = remote.get("parent") {
-        let kept = p
-            .as_str()
-            .filter(|id| task_of(tasks, id).is_some())
-            .map_or(Value::Null, Value::from);
-        out.insert("parent".into(), kept);
+    for field in ONE {
+        if let Some(p) = remote.get(*field) {
+            let kept = p
+                .as_str()
+                .filter(|id| task_of(tasks, id).is_some())
+                .map_or(Value::Null, Value::from);
+            out.insert((*field).into(), kept);
+        }
     }
     for field in LISTS {
         if let Some(v) = remote.get(*field) {
@@ -120,18 +126,19 @@ pub fn patch(
 ) -> Values {
     let mut out = Values::new();
     let now = |f: &str| current.and_then(|t| t.fields.get(f));
-    if field == "parent" {
+    if ONE.contains(&field) {
         if let Some(t) = remote.as_str().and_then(|id| task_of(tasks, id)) {
-            if now("parent").and_then(Value::as_str) != Some(t.id.as_str()) {
-                out.insert("parent".into(), Value::from(t.id.as_str()));
+            if now(field).and_then(Value::as_str) != Some(t.id.as_str()) {
+                out.insert(field.into(), Value::from(t.id.as_str()));
             }
         } else {
-            let on_issue = now("parent")
+            let on_issue = now(field)
                 .and_then(Value::as_str)
                 .and_then(|p| find(tasks, p))
                 .is_some_and(|p| issue_of(p).is_some());
             if on_issue {
-                out.insert("parent".into(), home.map_or(Value::Null, Value::from));
+                let to = if field == "parent" { home } else { None };
+                out.insert(field.into(), to.map_or(Value::Null, Value::from));
             }
         }
         return out;
@@ -165,10 +172,10 @@ pub fn depth(tasks: &[LocalTask], task: &LocalTask) -> usize {
     32
 }
 
-/// Whether a value is empty: none, or an empty list.
+/// Whether a value is empty: none, false, or an empty list.
 pub fn empty(v: Option<&Value>) -> bool {
     match v {
-        None | Some(Value::Null) => true,
+        None | Some(Value::Null | Value::Bool(false)) => true,
         Some(Value::Array(a)) => a.is_empty(),
         _ => false,
     }

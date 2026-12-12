@@ -157,6 +157,7 @@ pub fn pass_with(
                 workspace,
                 state: &mut linked.state,
                 now_ms: now,
+                people: &linked.settings.mapping.people,
             }
             .run(import),
         ),

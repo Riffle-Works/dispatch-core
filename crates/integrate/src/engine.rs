@@ -357,7 +357,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         let provider = self.tracker.provider();
         let mut fields = Values::new();
         for field in self.fields() {
-            if crate::structure::FIELDS.contains(&field) {
+            if crate::structure::FIELDS.contains(&field) || field == "archived" {
                 continue;
             }
             let Some(value) = issue.values.get(field) else {

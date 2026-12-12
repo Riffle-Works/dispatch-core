@@ -118,6 +118,7 @@ pub fn export_with(
             workspace,
             state: &mut linked.state,
             now_ms: now,
+            people: &linked.settings.mapping.people,
         };
         if run.state.containers_from.is_none() {
             run.state.containers_from = Some(integrate::engine::iso(now));
@@ -180,6 +181,7 @@ pub fn import_with(
                 workspace,
                 state: &mut linked.state,
                 now_ms: now,
+                people: &linked.settings.mapping.people,
             }
             .run(true),
         ),

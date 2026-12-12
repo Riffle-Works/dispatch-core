@@ -4,6 +4,7 @@
 //! (`asked`).
 
 mod asked;
+mod parity;
 mod passes;
 mod structure;
 
@@ -116,6 +117,7 @@ impl World {
             workspace: &self.tracker,
             state: &mut self.state,
             now_ms: now,
+            people: &self.mapping.people,
         }
         .run(import)
     }
