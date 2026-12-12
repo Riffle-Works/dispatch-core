@@ -1,0 +1,152 @@
+//! Deciding, from values: the rate limit, what an event says happened, and
+//! what a firing's turn is told.
+
+use home::automations::{Happened, Pr};
+use serde_json::json;
+
+use super::decide::{ALL_PER_HOUR, Load, PrSeen, admit, prompt, read_event};
+
+fn load(mine: usize, all: usize, running: bool) -> Load {
+    Load {
+        mine_last_hour: mine,
+        all_last_hour: all,
+        running,
+    }
+}
+
+#[test]
+fn a_noisy_trigger_is_held_to_its_hourly_cap_and_the_cores() {
+    assert_eq!(admit(&load(0, 0, false), 4, false), Ok(()));
+    assert!(admit(&load(3, 3, false), 4, false).is_ok());
+    let capped = admit(&load(4, 4, false), 4, false).unwrap_err();
+    assert!(capped.contains("4 times in the last hour"), "{capped}");
+    let core = admit(&load(0, ALL_PER_HOUR, false), 4, false).unwrap_err();
+    assert!(core.contains("across this core"), "{core}");
+    let busy = admit(&load(0, 0, true), 4, false).unwrap_err();
+    assert!(busy.contains("still running"), "{busy}");
+    // A person running it by hand is not capped, but waits for the last.
+    assert_eq!(admit(&load(9, ALL_PER_HOUR, false), 4, true), Ok(()));
+    assert!(admit(&load(0, 0, true), 4, true).is_err());
+}
+
+fn triage(_: &str, status: &str) -> bool {
+    status == "triage"
+}
+
+#[test]
+fn task_events_say_what_happened_to_a_task() {
+    let created = json!({ "project": "p-1", "id": "t-1", "rev": 1, "actor": "a",
+        "fields": { "status": "triage", "derivedFrom": "slack:C1/17.01" } });
+    let read = read_event("task.created", &created, &triage, None);
+    assert_eq!(
+        read.happened,
+        Some((
+            "p-1".into(),
+            Happened::TaskCreated {
+                task: "t-1".into(),
+                triage: true,
+                from: Some("slack:C1/17.01".into()),
+            }
+        ))
+    );
+    let moved = json!({ "project": "p-1", "id": "t-1", "rev": 2, "actor": "a",
+        "fields": { "status": "done" } });
+    assert_eq!(
+        read_event("task.changed", &moved, &triage, None).happened,
+        Some((
+            "p-1".into(),
+            Happened::StatusChanged {
+                task: "t-1".into(),
+                to: "done".into(),
+                triage: false,
+            }
+        ))
+    );
+    let titled = json!({ "project": "p-1", "id": "t-1", "rev": 3, "actor": "a",
+        "fields": { "title": "New" } });
+    assert_eq!(read_event("task.changed", &titled, &triage, None).happened, None);
+    assert_eq!(
+        read_event("note.added", &moved, &triage, None).happened,
+        None
+    );
+}
+
+fn run(state: &str, feedback: Option<i64>) -> serde_json::Value {
+    json!({ "run": { "id": "r-1", "project": "p-1",
+        "pr": { "number": 7, "state": state, "feedbackAtMs": feedback } } })
+}
+
+fn pr(kind: Pr) -> Option<(String, Happened)> {
+    Some((
+        "p-1".into(),
+        Happened::Pr {
+            pr: kind,
+            run: "r-1".into(),
+            number: 7,
+        },
+    ))
+}
+
+#[test]
+fn a_runs_pull_request_is_opened_commented_and_merged_once_each() {
+    let seen = |state: &str, feedback| PrSeen {
+        state: state.into(),
+        feedback_at_ms: feedback,
+    };
+    let opened = read_event("run.changed", &run("open", None), &triage, None);
+    assert_eq!(opened.happened, pr(Pr::Opened));
+    assert_eq!(opened.pr, Some(("r-1".into(), seen("open", None))));
+
+    let again = read_event(
+        "run.changed",
+        &run("open", None),
+        &triage,
+        Some(&seen("open", None)),
+    );
+    assert_eq!(again.happened, None, "nothing new");
+
+    let comment = read_event(
+        "run.changed",
+        &run("open", Some(5)),
+        &triage,
+        Some(&seen("open", None)),
+    );
+    assert_eq!(comment.happened, pr(Pr::ReviewComment));
+    let merged = read_event(
+        "run.changed",
+        &run("merged", Some(5)),
+        &triage,
+        Some(&seen("open", Some(5))),
+    );
+    assert_eq!(merged.happened, pr(Pr::Merged));
+    let after = read_event(
+        "run.changed",
+        &run("merged", Some(5)),
+        &triage,
+        Some(&seen("merged", Some(5))),
+    );
+    assert_eq!(after.happened, None, "merged once");
+
+    let no_pr = json!({ "run": { "id": "r-2", "project": "p-1", "pr": null } });
+    let read = read_event("run.changed", &no_pr, &triage, None);
+    assert_eq!((read.happened, read.pr), (None, None));
+}
+
+#[test]
+fn a_firings_turn_names_its_grants_and_a_dry_run_says_nothing_is_taken() {
+    let said = prompt(
+        "Nightly triage",
+        "p-1",
+        "its schedule `0 2 * * *` came round",
+        "Triage new tasks.",
+        &["edit-task".into()],
+        false,
+    );
+    assert!(said.contains("Automation `Nightly triage`"), "{said}");
+    assert!(said.contains("Triage new tasks."), "{said}");
+    assert!(said.contains("without asking: edit-task"), "{said}");
+    assert!(!said.contains("dry run"), "{said}");
+    let dry = prompt("N", "p-1", "run by hand", "Do it.", &[], true);
+    assert!(dry.contains("without asking: none"), "{dry}");
+    assert!(dry.contains("This is a dry run"), "{dry}");
+}

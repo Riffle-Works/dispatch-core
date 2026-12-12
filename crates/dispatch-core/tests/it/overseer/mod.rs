@@ -2,6 +2,7 @@
 
 mod actions;
 mod attach;
+mod automations;
 mod care;
 mod context;
 mod delegate;

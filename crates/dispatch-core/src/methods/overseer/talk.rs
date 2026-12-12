@@ -315,6 +315,7 @@ mod tests {
             signed_out: false,
             project: None,
             title: None,
+            automation: None,
         }
     }
 

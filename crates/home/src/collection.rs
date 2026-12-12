@@ -147,6 +147,7 @@ pub fn kinds() -> impl Iterator<Item = &'static Kind> {
         crate::templates::KINDS,
         crate::customers::KINDS,
         crate::releases::KINDS,
+        crate::automations::KINDS,
     ]
     .into_iter()
     .flatten()

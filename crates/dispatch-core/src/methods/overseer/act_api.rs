@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::act::{self, ActParams, Outcome};
-use super::consent::{Consent, use_asked};
-use super::grants::granted;
+use super::act_consent::{consent_now, plan_only};
+use super::consent::Consent;
 use super::live::say;
-use super::{make, names, role, words};
+use super::{names, role, words};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -54,9 +54,10 @@ pub struct Action {
     pub id: String,
     pub kind: String,
     pub summary: String,
-    /// `queued` (waiting on its person), `done`, `denied` (not taken) or
+    /// `queued` (waiting on its person), `done`, `denied` (not taken),
     /// `failed` (approved, but refused: by the rules, say, when this core
-    /// does not lead).
+    /// does not lead) or `planned` (asked in an automation's dry run:
+    /// never taken).
     pub state: String,
     /// The gate its person answers, when it asked.
     pub gate: Option<String>,
@@ -148,14 +149,14 @@ fn params_of(conn: &Connection, id: &str) -> Result<(ActParams, Option<String>),
 }
 
 /// Where an action ends up: its state, what came of it, who allowed it.
-struct Settled<'a> {
-    state: &'a str,
-    outcome: &'a Outcome,
-    consent: Option<Consent>,
+pub(super) struct Settled<'a> {
+    pub state: &'a str,
+    pub outcome: &'a Outcome,
+    pub consent: Option<Consent>,
 }
 
 /// Record where an action stands, tell its conversation, and say so.
-fn record(
+pub(super) fn record(
     kernel: &Kernel,
     id: &str,
     settled: &Settled<'_>,
@@ -256,44 +257,6 @@ fn by_name(board: &Board, kernel: &Kernel, p: &ActParams, outcome: &Outcome) -> 
     )
 }
 
-/// The grant kinds an action needs to go ahead without asking.
-fn needs(p: &ActParams) -> Vec<&str> {
-    if make::is_make(&p.kind) {
-        make::kinds(p)
-    } else {
-        vec![p.kind.as_str()]
-    }
-}
-
-/// Whether the action goes ahead now, and on whose word: the operator
-/// calling, every kind it needs granted, or its person's own words in the
-/// running turn (`consent`). `None` asks through a gate, as a dispatch with
-/// the Overseer's context always does.
-fn consent_now(
-    ctx: &Ctx<'_>,
-    conversation: Option<&str>,
-    p: &ActParams,
-) -> Result<Option<Consent>, RpcError> {
-    let Some(c) = conversation else {
-        return Ok(Some(Consent::Operator));
-    };
-    if make::always_asks(p) {
-        return Ok(None);
-    }
-    let all_granted = ctx.kernel.read(|conn| {
-        needs(p)
-            .iter()
-            .try_fold(true, |ok, kind| Ok(ok && granted(conn, kind, c)?))
-    })?;
-    if all_granted {
-        return Ok(Some(Consent::Granted));
-    }
-    Ok(ctx
-        .kernel
-        .write(|w| use_asked(w.conn(), c))?
-        .map(Consent::Asked))
-}
-
 pub fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Action, RpcError> {
     if act::canonical(&asked.kind) == "watch" {
         return Err(RpcError::invalid_params(
@@ -392,6 +355,11 @@ fn ask(
         )?;
         Ok(())
     })?;
+    if let Some(c) = &conversation {
+        if let Some(planned) = plan_only(ctx.kernel, &id, c)? {
+            return Ok(planned);
+        }
+    }
     let at_once = match for_run {
         Some(_) => None,
         None => consent_now(ctx, conversation.as_deref(), p)?,

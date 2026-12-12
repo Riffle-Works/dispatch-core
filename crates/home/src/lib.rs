@@ -11,6 +11,7 @@
 //! so no lane edits this file.
 
 pub mod assets;
+pub mod automations;
 pub mod collection;
 pub mod comments;
 pub mod containers;

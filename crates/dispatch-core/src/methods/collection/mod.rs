@@ -40,7 +40,7 @@ struct ListParams {
     /// Project id or name.
     project: String,
     /// Which collection: `label`, `person`, `cycle`, `update`, `initiative`,
-    /// `view`, `template`, `customer` or `release`.
+    /// `view`, `template`, `customer`, `release` or `automation`.
     kind: String,
 }
 

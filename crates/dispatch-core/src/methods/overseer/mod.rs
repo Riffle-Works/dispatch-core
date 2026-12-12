@@ -9,8 +9,10 @@
 
 pub(crate) mod act;
 pub(crate) mod act_api;
+mod act_consent;
 mod answer;
 mod attach;
+pub(crate) mod automate;
 mod care;
 mod care_api;
 mod clean_api;
@@ -329,6 +331,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let _ = flag_api::sweep(&kernel, &board);
             let _ = wake::tick(&kernel, &live);
             let _ = crate::methods::followup::scan::sweep(&kernel);
+            crate::methods::automation::tick(&kernel, &board, &live);
         }
     });
 }

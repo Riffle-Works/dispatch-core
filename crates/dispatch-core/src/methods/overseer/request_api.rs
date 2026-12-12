@@ -240,6 +240,16 @@ fn answer_request(
     ctx: &Ctx<'_>,
     p: AnswerRequestParams,
 ) -> Result<Request, RpcError> {
+    if let Ok(c) = super::role::mine(ctx) {
+        let firing = ctx
+            .kernel
+            .read(|conn| crate::methods::automation::firing_of(conn, &c.id))?;
+        if firing.is_some_and(|f| f.dry) {
+            return Err(RpcError::conflict(
+                "a dry run changes nothing: say how you would answer this request instead",
+            ));
+        }
+    }
     let r = ctx.kernel.read(|c| get(c, &p.request))?;
     let changes = Changes {
         title: p.title,

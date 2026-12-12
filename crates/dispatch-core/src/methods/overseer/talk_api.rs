@@ -162,6 +162,7 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
         signed_out: false,
         project,
         title: None,
+        automation: None,
     };
     let spec = Spec {
         program: p.program,

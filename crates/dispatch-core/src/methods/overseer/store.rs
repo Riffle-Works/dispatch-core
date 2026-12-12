@@ -117,6 +117,10 @@ pub struct Conversation {
     /// A few words to find it by: its person's first line, cut short.
     #[serde(default)]
     pub title: Option<String>,
+    /// Set on a conversation an automation started for one firing: its
+    /// id. Such a conversation is never the person's open one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<String>,
 }
 
 impl Conversation {
@@ -396,7 +400,7 @@ pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> 
     let open: Vec<Conversation> = list(conn)?
         .into_iter()
         .rev()
-        .filter(|c| c.state != TalkState::Ended)
+        .filter(|c| c.state != TalkState::Ended && c.automation.is_none())
         .collect();
     Ok(open
         .iter()
