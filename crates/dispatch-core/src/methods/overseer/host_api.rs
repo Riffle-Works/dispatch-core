@@ -43,6 +43,9 @@ struct HostSpec {
     model: Option<String>,
     /// Where the agent works.
     cwd: String,
+    /// The session-only plugins that carry each project's repo skills,
+    /// made fresh for this turn (see `skills`).
+    skills: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -88,11 +91,15 @@ struct FinishParams {
 
 fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
     let c = role::mine(ctx)?;
-    let (spec, cap, spent) = ctx.kernel.read(|conn| {
+    let (spec, cap, spent, projects) = ctx.kernel.read(|conn| {
         Ok((
             store::spec(conn, &c.id)?,
             cost::cap(conn)?,
             cost::spent_all(conn)?,
+            crate::methods::project::all(conn)?
+                .into_iter()
+                .map(|p| (p.name, p.path))
+                .collect::<Vec<_>>(),
         ))
     })?;
     let agent = runner::agents::resolve(&c.agent, spec.program.as_deref())?;
@@ -111,6 +118,7 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         },
         model: c.model.clone(),
         cwd: live.dir.to_string_lossy().into_owned(),
+        skills: super::skills::plugins(&live.dir.join("skills"), &projects),
         conversation: c,
     })
 }

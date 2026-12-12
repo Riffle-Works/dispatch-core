@@ -296,6 +296,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         };
         issues.sort_by_key(|i| millis(&i.updated_at).unwrap_or(0));
         let mut tasks = self.tasks(s)?;
+        // Every new task is made before any pair merges, so a sub-issue or
+        // a relation finds the task of an issue later in the list.
+        let mut pairs: Vec<(&Issue, LocalTask)> = Vec::new();
         for issue in &issues {
             if self.state.is_echo(&issue.id, &issue.updated_at) {
                 continue;
@@ -305,9 +308,8 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 .iter()
                 .find(|t| t.fields.get("external").and_then(Value::as_str) == Some(&ext))
                 .cloned();
-            let before = s.pulled + s.created_local;
             match found {
-                Some(task) => self.reconcile(&task, issue, s, done)?,
+                Some(task) => pairs.push((issue, task)),
                 None if !issue.archived => {
                     if let Some(project) = self.local.linked_elsewhere(&ext) {
                         s.unmapped.push(Unmapped {
@@ -318,12 +320,28 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                         });
                         continue;
                     }
-                    self.create_local(issue, s, done)?;
-                    tasks = self.tasks(s)?;
+                    if let Some(id) = self.create_local(issue, s)? {
+                        tasks = self.tasks(s)?;
+                        if let Some(task) = tasks.iter().find(|t| t.id == id) {
+                            pairs.push((issue, task.clone()));
+                        }
+                        if !s.changed.contains(&issue.id) {
+                            s.changed.push(issue.id.clone());
+                        }
+                    }
                 }
                 None => {}
             }
-            if s.pulled + s.created_local > before && !s.changed.contains(&issue.id) {
+        }
+        for (issue, task) in pairs {
+            let before = s.pulled;
+            let task = self
+                .tasks(s)?
+                .into_iter()
+                .find(|t| t.id == task.id)
+                .unwrap_or(task);
+            self.reconcile(&task, issue, s, done)?;
+            if s.pulled > before && !s.changed.contains(&issue.id) {
                 s.changed.push(issue.id.clone());
             }
         }
@@ -333,16 +351,15 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         Ok(())
     }
 
-    /// A task for an issue nobody has linked yet.
-    fn create_local(
-        &mut self,
-        issue: &Issue,
-        s: &mut Summary,
-        done: &mut BTreeSet<String>,
-    ) -> Result<(), Halt> {
+    /// A task for an issue nobody has linked yet: its id, once made. Its
+    /// structure comes when the pair merges, after every new task is made.
+    fn create_local(&mut self, issue: &Issue, s: &mut Summary) -> Result<Option<String>, Halt> {
         let provider = self.tracker.provider();
         let mut fields = Values::new();
         for field in self.fields() {
+            if crate::structure::FIELDS.contains(&field) || field == "archived" {
+                continue;
+            }
             let Some(value) = issue.values.get(field) else {
                 continue;
             };
@@ -373,17 +390,14 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             Ok(id) => id,
             Err(e) => {
                 s.errors.push(e);
-                return Ok(());
+                return Ok(None);
             }
         };
         s.created_local += 1;
         let task = self.tasks(s)?.into_iter().find(|t| t.id == id);
         if let Some(task) = task {
-            self.state
-                .pushed
-                .insert(task.id.clone(), task.updated.clone());
-            self.reconcile(&task, issue, s, done)?;
+            self.state.pushed.insert(task.id.clone(), task.updated);
         }
-        Ok(())
+        Ok(Some(id))
     }
 }

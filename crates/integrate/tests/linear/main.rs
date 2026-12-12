@@ -4,7 +4,9 @@
 //! (`asked`).
 
 mod asked;
+mod parity;
 mod passes;
+mod structure;
 
 use home::model::StatusModel;
 use integrate::containers::{ContainerSummary, Containers};
@@ -115,6 +117,7 @@ impl World {
             workspace: &self.tracker,
             state: &mut self.state,
             now_ms: now,
+            people: &self.mapping.people,
         }
         .run(import)
     }

@@ -227,3 +227,22 @@ pub fn next_base(
     }
     base
 }
+
+/// A base made before some of `fields` synced, with them added: a side
+/// that has a value pushes it, one that has none takes the other's.
+pub fn seed(base: &Base, fields: &[&str], local: &Values, remote: &Values) -> Base {
+    let mut base = base.clone();
+    for field in fields {
+        if base.local.contains_key(*field) {
+            continue;
+        }
+        let (l, r) = if crate::structure::empty(local.get(*field)) {
+            (field_hash(local.get(*field)), String::new())
+        } else {
+            (String::new(), field_hash(remote.get(*field)))
+        };
+        base.local.insert((*field).into(), l);
+        base.remote.insert((*field).into(), r);
+    }
+    base
+}

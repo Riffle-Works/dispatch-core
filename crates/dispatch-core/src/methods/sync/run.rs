@@ -115,6 +115,21 @@ impl std::fmt::Debug for Remote<'_> {
     }
 }
 
+/// The connection's mapping with the service's typed states, read now, so
+/// a status with no entry maps by its type.
+pub fn mapping_for(
+    linked: &Linked,
+    tracker: &dyn Tracker,
+    errors: &mut Vec<String>,
+) -> integrate::map::Mapping {
+    let mut mapping = linked.settings.mapping.clone();
+    match tracker.states() {
+        Ok(states) => mapping.state_types = states,
+        Err(e) => errors.push(format!("states: {e}")),
+    }
+    mapping
+}
+
 /// Run one pass over a connection against the given service, and keep its
 /// bookkeeping. Projects and milestones go first, so issues find them.
 /// The caller has checked the sync role.
@@ -142,21 +157,25 @@ pub fn pass_with(
                 workspace,
                 state: &mut linked.state,
                 now_ms: now,
+                people: &linked.settings.mapping.people,
             }
             .run(import),
         ),
         _ => None,
     };
+    let mut errors = Vec::new();
+    let mapping = mapping_for(linked, remote.tracker, &mut errors);
     let mut summary = Pass {
         local: &mut local,
         tracker: remote.tracker,
         model: &model,
-        mapping: &linked.settings.mapping,
+        mapping: &mapping,
         state: &mut linked.state,
         now_ms: now,
         person: remote.person,
     }
     .run(import);
+    summary.errors.extend(errors);
     summary.containers = containers;
     ctx.kernel
         .write(|w| store::finish(w.conn(), linked, &summary, now))?;

@@ -121,6 +121,7 @@ fn containers(
         workspace: ws,
         state: &mut linked.state,
         now_ms: kernel::now_ms(),
+        people: &linked.settings.mapping.people,
     }
     .run(true);
 }

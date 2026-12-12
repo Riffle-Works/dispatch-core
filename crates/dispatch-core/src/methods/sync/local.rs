@@ -45,6 +45,51 @@ impl BoardLocal<'_> {
         }
     }
 
+    /// Set a project's own status or lead (its container fields), keeping
+    /// the rest; a null clears it.
+    fn set_container(
+        &self,
+        id: &str,
+        status: Option<Value>,
+        lead: Option<Value>,
+    ) -> Result<(), String> {
+        let mut c = self
+            .board
+            .read_replica(self.project, |log| {
+                Ok(home::containers::container(log.state(), id))
+            })
+            .map_err(|e| e.message)?;
+        let text = |v: Value| v.as_str().map(str::to_owned);
+        if let Some(s) = status {
+            c.status = text(s);
+        }
+        if let Some(l) = lead {
+            c.lead = text(l);
+        }
+        let value = serde_json::to_value(&c).map_err(|e| e.to_string())?;
+        self.submit(&Command::Collection {
+            kind: home::containers::CONTAINER.to_owned(),
+            id: id.to_owned(),
+            op: json!({ "op": "put", "value": value }),
+        })
+        .map(|_| ())
+    }
+
+    /// Make a task from board fields.
+    fn create_task(&self, fields: Values) -> Result<String, String> {
+        model::validate(&fields, self.model).map_err(|e| e.to_string())?;
+        let mut full = model::defaults(self.model);
+        full.extend(fields);
+        let id = format!("t-{}", random_hex());
+        match self.submit(&Command::Create {
+            id: id.clone(),
+            fields: full,
+        })? {
+            Ack::Applied { renamed, .. } => Ok(renamed.unwrap_or(id)),
+            _ => Err("a create was answered oddly".into()),
+        }
+    }
+
     /// Append a record of `kind` to a task.
     pub fn append(&self, id: &str, kind: &str, entry: Value) -> Result<(), String> {
         self.submit(&Command::Append {
@@ -85,11 +130,16 @@ impl Local for BoardLocal<'_> {
                     .iter()
                     .filter(|(_, t)| !t.removed)
                     .map(|(id, t)| {
-                        let fields: Values = t
+                        let mut fields: Values = t
                             .fields
                             .iter()
                             .map(|(k, f)| (k.clone(), f.value.clone()))
                             .collect();
+                        if fields.get("kind").and_then(Value::as_str) == Some("project") {
+                            let c = home::containers::container(log.state(), id);
+                            fields.insert("containerStatus".into(), json!(c.status));
+                            fields.insert("lead".into(), json!(c.lead));
+                        }
                         LocalTask {
                             id: id.clone(),
                             updated: fields
@@ -116,21 +166,27 @@ impl Local for BoardLocal<'_> {
             .map_err(|e| e.message)
     }
 
-    fn create(&mut self, fields: Values) -> Result<String, String> {
-        model::validate(&fields, self.model).map_err(|e| e.to_string())?;
-        let mut full = model::defaults(self.model);
-        full.extend(fields);
-        let id = format!("t-{}", random_hex());
-        match self.submit(&Command::Create {
-            id: id.clone(),
-            fields: full,
-        })? {
-            Ack::Applied { renamed, .. } => Ok(renamed.unwrap_or(id)),
-            _ => Err("a create was answered oddly".into()),
+    fn create(&mut self, mut fields: Values) -> Result<String, String> {
+        let status = fields.remove("containerStatus");
+        let lead = fields.remove("lead");
+        let id = self.create_task(fields)?;
+        if status.as_ref().is_some_and(|v| !v.is_null())
+            || lead.as_ref().is_some_and(|v| !v.is_null())
+        {
+            self.set_container(&id, status, lead)?;
         }
+        Ok(id)
     }
 
-    fn set(&mut self, id: &str, fields: Values) -> Result<(), String> {
+    fn set(&mut self, id: &str, mut fields: Values) -> Result<(), String> {
+        let status = fields.remove("containerStatus");
+        let lead = fields.remove("lead");
+        if status.is_some() || lead.is_some() {
+            self.set_container(id, status, lead)?;
+        }
+        if fields.is_empty() {
+            return Ok(());
+        }
         model::validate(&fields, self.model).map_err(|e| e.to_string())?;
         self.submit(&Command::Set {
             id: id.to_owned(),

@@ -103,6 +103,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let program = string(&spec, "program");
     let resume = spec["resume"].as_str().map(str::to_owned);
     let model = model(&spec);
+    let skills: Vec<String> = serde_json::from_value(spec["skills"].clone()).unwrap_or_default();
     let argv = runner::claude::argv(&runner::claude::Start {
         program: &program,
         exe: &host.exe,
@@ -112,6 +113,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         review: is_review(&spec),
         // The Overseer's turn spec names its conversation; a run's never does.
         overseer: spec.get("conversation").is_some(),
+        plugins: &skills,
     });
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
     let opening = runner::claude::opening(spec["prompt"].as_str().unwrap_or_default());

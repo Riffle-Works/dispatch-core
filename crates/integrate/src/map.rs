@@ -41,6 +41,11 @@ pub struct Mapping {
     /// `project` and `milestone` tasks, and each issue's place in them.
     #[serde(default)]
     pub containers: bool,
+    /// Linear: the team's states with their types, in Linear's order, as
+    /// read at the start of a pass. A status with no entry and no state of
+    /// its name maps to the first state of its type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_types: Vec<crate::tracker::State>,
 }
 
 /// A value that could not be mapped.
@@ -93,8 +98,28 @@ pub fn state_for(mapping: &Mapping, status: &str) -> Option<String> {
     })
 }
 
+/// The Linear state a status maps to, by name ([`state_for`]) or else by
+/// type: `draft` (backlog) to the team's first backlog state, `working`
+/// (started) to its first started one.
+pub fn state_of(mapping: &Mapping, model: &StatusModel, status: &str) -> Option<String> {
+    state_for(mapping, status).or_else(|| {
+        let kind = model
+            .statuses
+            .iter()
+            .find(|s| s.name == status)
+            .map(|s| s.kind.as_str())?;
+        mapping
+            .state_types
+            .iter()
+            .find(|s| s.kind == kind)
+            .map(|s| s.name.clone())
+    })
+}
+
 /// The status a Linear state maps to: a mapping entry naming it, else a
-/// status of the same name. `None` is unmapped.
+/// status of the same name, else by the state's type the status the board
+/// writes for it (`ready`, `working`, `landed`, `dropped`) or the first of
+/// that type. `None` is unmapped.
 pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option<String> {
     mapping
         .statuses
@@ -108,6 +133,49 @@ pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option
                 .find(|s| s.name.eq_ignore_ascii_case(state))
                 .map(|s| s.name.clone())
         })
+        .or_else(|| {
+            let kind = &mapping
+                .state_types
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(state))?
+                .kind;
+            let r = &model.roles;
+            [&r.ready, &r.dispatched, &r.landed, &r.dropped]
+                .into_iter()
+                .find(|role| model.kind_of(role) == kind)
+                .cloned()
+                .or_else(|| {
+                    model
+                        .statuses
+                        .iter()
+                        .find(|s| &s.kind == kind)
+                        .map(|s| s.name.clone())
+                })
+        })
+}
+
+/// A number as Linear keeps it: whole numbers as integers, none as null.
+pub fn number(v: Option<&Value>) -> Value {
+    let Some(v) = v else {
+        return Value::Null;
+    };
+    if let Some(n) = v.as_i64() {
+        return Value::from(n);
+    }
+    match v.as_f64() {
+        Some(f) if f.fract() == 0.0 => format!("{f:.0}")
+            .parse::<i64>()
+            .map_or(Value::from(f), Value::from),
+        Some(f) => Value::from(f),
+        None => Value::Null,
+    }
+}
+
+/// A day (`2026-12-10`) from a date or a time, or null.
+pub fn day(v: Option<&Value>) -> Value {
+    v.and_then(Value::as_str)
+        .filter(|d| d.len() >= 10)
+        .map_or(Value::Null, |d| Value::from(&d[..10]))
 }
 
 fn text<'a>(fields: &'a Values, name: &str) -> &'a str {
@@ -143,7 +211,7 @@ pub fn to_remote(
             "open"
         }),
         Provider::Linear => {
-            state_for(mapping, status).map_or_else(|| unmapped("status", status), Value::from)
+            state_of(mapping, model, status).map_or_else(|| unmapped("status", status), Value::from)
         }
     };
     out.insert("status".into(), remote);
@@ -151,6 +219,17 @@ pub fn to_remote(
         out.insert(
             "priority".into(),
             Value::from(priority_to_remote(text(fields, "priority"))),
+        );
+        out.insert("estimate".into(), number(fields.get("estimate")));
+        out.insert("dueDate".into(), day(fields.get("dueDate")));
+        let cycle = fields.get("cycle").and_then(|c| {
+            c.as_u64()
+                .or_else(|| c.get("number").and_then(Value::as_u64))
+        });
+        out.insert("cycle".into(), cycle.map_or(Value::Null, Value::from));
+        out.insert(
+            "archived".into(),
+            Value::from(fields.get("archivedAt").is_some_and(|a| !a.is_null())),
         );
     }
     let mut labels: Vec<String> = fields
@@ -207,6 +286,8 @@ pub fn to_local(
         "priority" => Ok(Some(Value::from(priority_to_local(
             value.as_i64().unwrap_or(0),
         )))),
+        "estimate" => Ok(Some(number(Some(value)))),
+        "dueDate" => Ok(Some(day(Some(value)))),
         "assignee" => match value.as_str() {
             None => Ok(Some(Value::from("none"))),
             Some(remote) => mapping

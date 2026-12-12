@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{ISSUE_FIELDS, Linear, api, issue};
 use crate::http::Http;
+use crate::map::day;
 use crate::merge::Values;
 use crate::tracker::{Issue, Result};
 use crate::workspace::{
@@ -19,8 +20,9 @@ const PROJECT_PAGE: usize = 25;
 const NESTED_MILESTONES: usize = 50;
 /// The most pages read for projects, and for one project's extra milestones.
 const CONTAINER_PAGES: usize = 40;
-const PROJECT_FIELDS: &str = "id name description updatedAt archivedAt";
-const MILESTONE_FIELDS: &str = "id name description updatedAt archivedAt project { id }";
+const PROJECT_FIELDS: &str =
+    "id name description updatedAt archivedAt startDate targetDate lead { id } status { type }";
+const MILESTONE_FIELDS: &str = "id name description updatedAt archivedAt targetDate project { id }";
 
 fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").to_owned()
@@ -32,28 +34,81 @@ fn container(kind: ContainerKind, node: &Value, project: Option<&str>) -> Contai
     values.insert("title".into(), node["name"].clone());
     let body = node["description"].as_str().unwrap_or("").trim_end();
     values.insert("body".into(), Value::from(body));
+    values.insert("dueDate".into(), day(node.get("targetDate")));
+    let project = project
+        .map(str::to_owned)
+        .or_else(|| node["project"]["id"].as_str().map(str::to_owned));
+    match kind {
+        ContainerKind::Project => {
+            values.insert("startDate".into(), day(node.get("startDate")));
+            values.insert("lead".into(), node["lead"]["id"].clone());
+            values.insert("state".into(), node["status"]["type"].clone());
+        }
+        ContainerKind::Milestone => {
+            values.insert(
+                "project".into(),
+                project.as_deref().map_or(Value::Null, Value::from),
+            );
+        }
+    }
     Container {
         id: text(&node["id"]),
         kind,
-        project: project
-            .map(str::to_owned)
-            .or_else(|| node["project"]["id"].as_str().map(str::to_owned)),
+        project,
         updated_at: text(&node["updatedAt"]),
         values,
         archived: !node["archivedAt"].is_null(),
     }
 }
 
-/// `title` and `body` as Linear's `name` and `description`.
-fn container_input(values: &Values) -> serde_json::Map<String, Value> {
-    let mut input = serde_json::Map::new();
-    if let Some(title) = values.get("title") {
-        input.insert("name".into(), title.clone());
+impl<H: Http> Linear<H> {
+    /// A container's canonical values as Linear's input: `title` and
+    /// `body` as `name` and `description`, the dates, the lead, the status
+    /// by its type, and a milestone's project. A status or project that is
+    /// none is left as it is.
+    fn container_input(&self, values: &Values) -> Result<serde_json::Map<String, Value>> {
+        let mut input = serde_json::Map::new();
+        for (field, value) in values {
+            let (key, value) = match field.as_str() {
+                "title" => ("name", value.clone()),
+                "body" => ("description", value.clone()),
+                "startDate" => ("startDate", value.clone()),
+                "dueDate" => ("targetDate", value.clone()),
+                "lead" => ("leadId", value.clone()),
+                "state" => match value.as_str() {
+                    Some(kind) => ("statusId", Value::from(self.project_status(kind)?)),
+                    None => continue,
+                },
+                "project" if !value.is_null() => ("projectId", value.clone()),
+                _ => continue,
+            };
+            input.insert(key.into(), value);
+        }
+        Ok(input)
     }
-    if let Some(body) = values.get("body") {
-        input.insert("description".into(), body.clone());
+
+    /// The workspace's first project status of a type (`started`, ...).
+    fn project_status(&self, kind: &str) -> Result<String> {
+        let data = self.query(
+            "query { projectStatuses(first: 50) { nodes { id type position } } }",
+            &json!({}),
+        )?;
+        let mut nodes: Vec<&Value> = data["projectStatuses"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| n["type"] == kind)
+            .collect();
+        nodes.sort_by(|a, b| {
+            let p = |n: &Value| n["position"].as_f64().unwrap_or(0.0);
+            p(a).total_cmp(&p(b))
+        });
+        nodes
+            .first()
+            .and_then(|n| n["id"].as_str())
+            .map(str::to_owned)
+            .ok_or_else(|| api(format!("Linear has no `{kind}` project status")))
     }
-    input
 }
 
 /// Whether `key` looks like an issue key: letters or digits, a dash, a
@@ -207,7 +262,8 @@ impl<H: Http> Workspace for Linear<H> {
         project: Option<&str>,
         values: &Values,
     ) -> Result<Container> {
-        let mut input = container_input(values);
+        let mut input = self.container_input(values)?;
+        input.remove("projectId");
         let (q, field) = match kind {
             ContainerKind::Project => {
                 input.insert("teamIds".into(), json!([self.team()]));
@@ -254,7 +310,11 @@ impl<H: Http> Workspace for Linear<H> {
                 ("projectMilestoneUpdate", "projectMilestone"),
             ),
         };
-        let data = self.query(&q, &json!({ "id": id, "i": container_input(values) }))?;
+        let mut input = self.container_input(values)?;
+        if kind == ContainerKind::Project {
+            input.remove("projectId");
+        }
+        let data = self.query(&q, &json!({ "id": id, "i": input }))?;
         Ok(container(kind, &data[field.0][field.1], None))
     }
 

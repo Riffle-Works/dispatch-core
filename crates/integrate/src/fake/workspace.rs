@@ -39,6 +39,9 @@ impl FakeTracker {
         let mut values = Values::new();
         values.insert("title".into(), Value::from(title));
         values.insert("body".into(), Value::from(""));
+        if let Some(p) = project {
+            values.insert("project".into(), Value::from(p));
+        }
         self.containers.borrow_mut().insert(
             id.clone(),
             Container {
@@ -151,6 +154,9 @@ impl Workspace for FakeTracker {
         let mut all = self.containers.borrow_mut();
         let c = all.get_mut(&id).expect("just made");
         c.values.extend(values.clone());
+        if kind == ContainerKind::Milestone {
+            c.values.insert("project".into(), Value::from(project));
+        }
         Ok(c.clone())
     }
 
@@ -166,6 +172,9 @@ impl Workspace for FakeTracker {
         let c = all
             .get_mut(id)
             .ok_or_else(|| TrackerError::new(ErrorKind::Api, "no such container"))?;
+        if let Some(p) = values.get("project").and_then(Value::as_str) {
+            c.project = Some(p.to_owned());
+        }
         c.values.extend(values.clone());
         c.updated_at = at;
         Ok(c.clone())

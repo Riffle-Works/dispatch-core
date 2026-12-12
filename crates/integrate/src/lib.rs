@@ -8,6 +8,7 @@
 //! tested.
 
 mod comments;
+pub mod container_fields;
 pub mod containers;
 pub mod engine;
 pub mod export;
@@ -21,10 +22,12 @@ pub mod map;
 pub mod merge;
 pub mod oauth;
 mod person;
+pub mod place;
 pub mod pr;
 mod push;
 mod reconcile;
 pub mod state;
+pub mod structure;
 pub mod teams;
 pub mod tracker;
 pub mod workspace;
