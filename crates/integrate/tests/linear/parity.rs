@@ -77,6 +77,29 @@ fn archiving_crosses_both_ways() {
 }
 
 #[test]
+fn an_unarchive_that_leaves_the_issue_time_alone_still_comes_back() {
+    let mut w = World::linked();
+    w.task("t-1", json!({ "archivedAt": "2026-12-10T00:00:00Z" }));
+    w.pass(false);
+    let issue = w.issue_of("t-1");
+    assert_eq!(w.tracker.value(&issue, "archived"), json!(true));
+    quiet(&mut w);
+
+    // As Linear does it: archived no more, the issue's time unchanged.
+    w.later();
+    {
+        let mut issues = w.tracker.issues.borrow_mut();
+        let i = issues.get_mut(&issue).unwrap();
+        i.archived = false;
+        i.values.insert("archived".into(), json!(false));
+    }
+    let s = w.pass(false);
+    assert_eq!(s.pulled, 1, "{s:?}");
+    assert_eq!(w.board.value("t-1", "archivedAt"), Value::Null);
+    quiet(&mut w);
+}
+
+#[test]
 fn a_duplicate_crosses_both_ways() {
     let mut w = World::linked();
     w.task("t-a", json!({}));
