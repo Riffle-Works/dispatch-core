@@ -214,6 +214,8 @@ mod tests {
             text: text.into(),
             delivered: true,
             at_ms: 0,
+            refs: None,
+            dismissed: false,
         }
     }
 
@@ -233,6 +235,9 @@ mod tests {
             model: None,
             created_at_ms: 0,
             updated_at_ms: 0,
+            signed_out: false,
+            project: None,
+            title: None,
         }
     }
 

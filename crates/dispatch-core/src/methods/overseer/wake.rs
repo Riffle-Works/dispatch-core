@@ -114,8 +114,14 @@ pub fn tick(kernel: &Kernel, live: &Live) -> Result<Option<String>, RpcError> {
         if !busy {
             super::flag_api::drop_answered(w.conn(), &id)?;
         }
+        let signed_out = store::get(w.conn(), &id)?.is_some_and(|c| c.signed_out);
         match state {
             _ if busy => Ok(None),
+            // Waking an agent that cannot sign in only fails again.
+            _ if signed_out => {
+                delivered(w.conn(), &id)?;
+                Ok(None)
+            }
             Some(TalkState::Ended) | None => {
                 delivered(w.conn(), &id)?;
                 Ok(None)

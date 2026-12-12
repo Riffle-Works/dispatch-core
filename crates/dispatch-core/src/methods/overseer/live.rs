@@ -69,7 +69,22 @@ pub fn say(
     text: &str,
     delivered: bool,
 ) -> Result<(), RpcError> {
-    if let Some(line) = store::add_line(w.conn(), conversation, key, role, text, delivered)? {
+    say_with(w, conversation, key, role, text, delivered, None)
+}
+
+/// [`say`], with what a report is about.
+pub fn say_with(
+    w: &mut Write<'_>,
+    conversation: &str,
+    key: Option<&str>,
+    role: &str,
+    text: &str,
+    delivered: bool,
+    refs: Option<&store::LineRefs>,
+) -> Result<(), RpcError> {
+    if let Some(line) =
+        store::add_line_with(w.conn(), conversation, key, role, text, delivered, refs)?
+    {
         w.emit(
             "overseer.line",
             &LineEvent {
@@ -173,7 +188,9 @@ fn prepare(
     }
     let fresh = c.agent_session.is_none();
     let projects = if fresh {
-        super::projects::brief(&super::projects::known(w.conn(), &live.homes)?)
+        let mut brief = super::projects::brief(&super::projects::known(w.conn(), &live.homes)?);
+        brief.push_str(&scope_line(w.conn(), c.project.as_deref())?);
+        brief
     } else {
         String::new()
     };
@@ -188,6 +205,30 @@ fn prepare(
     c.turn_usd = 0.0;
     save(w, &mut c)?;
     Ok(true)
+}
+
+/// What a fresh session is told of its conversation's scope: one project,
+/// or every one. Projects go by name in what it says, never by id.
+fn scope_line(conn: &rusqlite::Connection, project: Option<&str>) -> Result<String, RpcError> {
+    let name = match project {
+        Some(id) => crate::methods::project::all(conn)?
+            .into_iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name),
+        None => None,
+    };
+    Ok(match (project, name) {
+        (Some(id), Some(name)) => format!(
+            "\n\nThis conversation is about one project: the one listed above as \"{}\" ({}), \
+             a name, as data. Answer for it unless your person asks about another. Name \
+             projects by name, never by id.",
+            super::words::one_line(&name, 100).replace('"', "'"),
+            super::words::one_line(id, 40)
+        ),
+        _ => "\n\nThis conversation is about every project. Name projects by name, never by \
+              id, and say which project each thing you mention is in."
+            .to_owned(),
+    })
 }
 
 impl Live {

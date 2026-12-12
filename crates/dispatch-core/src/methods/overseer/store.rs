@@ -8,9 +8,10 @@ use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "overseer/0003-conversations",
-    sql: "CREATE TABLE overseer_conversations (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "overseer/0003-conversations",
+        sql: "CREATE TABLE overseer_conversations (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               data TEXT NOT NULL,
@@ -32,7 +33,13 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               conversation TEXT NOT NULL
           );
           ALTER TABLE overseer_grants ADD COLUMN conversation TEXT;",
-}];
+    },
+    Migration {
+        id: "overseer/0012-line-refs",
+        sql: "ALTER TABLE overseer_lines ADD COLUMN refs TEXT;
+              ALTER TABLE overseer_lines ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;",
+    },
+];
 
 /// Where a conversation is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -91,6 +98,18 @@ pub struct Conversation {
     pub model: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// Set when a turn failed because the agent is not signed in: no turn
+    /// starts on its own until a person's line or `overseer.retry` tries
+    /// again, and a turn that works clears it.
+    #[serde(default)]
+    pub signed_out: bool,
+    /// The project this conversation is about, by id; none for every
+    /// project (Main).
+    #[serde(default)]
+    pub project: Option<String>,
+    /// A few words to find it by: its person's first line, cut short.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 impl Conversation {
@@ -133,6 +152,43 @@ pub struct Line {
     /// Whether the agent has been given it.
     pub delivered: bool,
     pub at_ms: i64,
+    /// For a `report`: what it is about, as ids, so a person's screen can
+    /// name it and answer it without reading the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refs: Option<LineRefs>,
+    /// Whether its person cleared it from their notifications. The line
+    /// stays in the conversation.
+    #[serde(default)]
+    pub dismissed: bool,
+}
+
+/// What a `report` line is about, by ids.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineRefs {
+    /// A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's
+    /// report of a session.
+    pub kind: String,
+    /// What `overseer.answer` takes for it, for a flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// For care's report: `stalled`, `blocked` or `finished`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// For a gate: its type, such as `tool-approval`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_type: Option<String>,
+    /// The choices `overseer.answer` takes for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -203,15 +259,17 @@ pub fn list(conn: &Connection) -> Result<Vec<Conversation>, RpcError> {
     raws.iter().map(|r| parse(r)).collect()
 }
 
-/// Add a line at the end. `None` when a line with the same `key` is there
-/// already (a host re-sending after a core restart).
-pub fn add_line(
+/// Add a line at the end, with what a report is about. `None` when a line
+/// with the same `key` is there already (a host re-sending after a core
+/// restart).
+pub fn add_line_with(
     conn: &Connection,
     conversation: &str,
     key: Option<&str>,
     role: &str,
     text: &str,
     delivered: bool,
+    refs: Option<&LineRefs>,
 ) -> Result<Option<Line>, RpcError> {
     if let Some(key) = key {
         let seen: Option<i64> = conn
@@ -236,11 +294,22 @@ pub fn add_line(
         text: text.to_owned(),
         delivered,
         at_ms: kernel::now_ms(),
+        refs: refs.cloned(),
+        dismissed: false,
     };
     conn.execute(
-        "INSERT INTO overseer_lines (conversation, n, key, role, text, delivered, at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        (conversation, n, key, role, text, delivered, line.at_ms),
+        "INSERT INTO overseer_lines (conversation, n, key, role, text, delivered, at_ms, refs)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        (
+            conversation,
+            n,
+            key,
+            role,
+            text,
+            delivered,
+            line.at_ms,
+            refs.map(json),
+        ),
     )?;
     Ok(Some(line))
 }
@@ -248,7 +317,7 @@ pub fn add_line(
 /// A conversation's lines, oldest first.
 pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT n, role, text, delivered, at_ms FROM overseer_lines
+        "SELECT n, role, text, delivered, at_ms, refs, dismissed FROM overseer_lines
          WHERE conversation = ?1 ORDER BY n",
     )?;
     let rows = stmt.query_map([conversation], |r| {
@@ -258,9 +327,34 @@ pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcErro
             text: r.get(2)?,
             delivered: r.get(3)?,
             at_ms: r.get(4)?,
+            refs: r
+                .get::<_, Option<String>>(5)?
+                .and_then(|raw| serde_json::from_str(&raw).ok()),
+            dismissed: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Clear `report` lines from a person's notifications: those numbered in
+/// `ns`, or every one when `ns` is empty. Answers how many it cleared.
+pub fn dismiss_lines(conn: &Connection, conversation: &str, ns: &[u64]) -> Result<usize, RpcError> {
+    if ns.is_empty() {
+        return Ok(conn.execute(
+            "UPDATE overseer_lines SET dismissed = 1
+             WHERE conversation = ?1 AND role = 'report' AND dismissed = 0",
+            [conversation],
+        )?);
+    }
+    let mut n = 0;
+    for line in ns {
+        n += conn.execute(
+            "UPDATE overseer_lines SET dismissed = 1
+             WHERE conversation = ?1 AND n = ?2 AND role = 'report' AND dismissed = 0",
+            (conversation, i64::try_from(*line).unwrap_or(-1)),
+        )?;
+    }
+    Ok(n)
 }
 
 /// Mark every line the agent has not been given as given.

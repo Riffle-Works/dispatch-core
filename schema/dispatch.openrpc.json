@@ -23165,6 +23165,13 @@
                       "null"
                     ]
                   },
+                  "session": {
+                    "description": "For a gate or question: the session that asks.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "gateType": {
                     "description": "For a gate: its type, such as `tool-approval`.",
                     "type": [
@@ -23213,6 +23220,64 @@
                     "required": [
                       "source",
                       "text"
+                    ]
+                  },
+                  "names": {
+                    "description": "What its ids are called (see [`Names`]); `overseer.attention` fills\nit in.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source": {
+                        "description": "[`NAMES_SOURCE`].",
+                        "type": "string"
+                      },
+                      "key": {
+                        "description": "The task's key, such as `APP-3`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "description": "The task's title, on one line.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "description": "The project's name.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "client": {
+                        "description": "The session's program, such as `claude-code`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "label": {
+                        "description": "What the session says it works on.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "cwd": {
+                        "description": "The session's working folder.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source"
                     ]
                   },
                   "atMs": {
@@ -23427,6 +23492,171 @@
       }
     },
     {
+      "name": "overseer.continue",
+      "summary": "Take up an ended conversation again: the next thing said resumes its agent's session where it left off.",
+      "description": "Take up an ended conversation again: the next thing said resumes its agent's session where it left off.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
       "name": "overseer.conversation",
       "summary": "A conversation with the Overseer, line by line.",
       "description": "A conversation with the Overseer, line by line.",
@@ -23554,6 +23784,27 @@
                 "updatedAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "signedOut": {
+                  "type": "boolean",
+                  "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+                  "default": false
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                  "default": null
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A few words to find it by: its person's first line, cut short.",
+                  "default": null
                 }
               },
               "required": [
@@ -23596,6 +23847,79 @@
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "refs": {
+                    "description": "For a `report`: what it is about, as ids, so a person's screen can\nname it and answer it without reading the words.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "description": "A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's\nreport of a session.",
+                        "type": "string"
+                      },
+                      "item": {
+                        "description": "What `overseer.answer` takes for it, for a flag.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "project": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "task": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "run": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "session": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "description": "For care's report: `stalled`, `blocked` or `finished`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "gateType": {
+                        "description": "For a gate: its type, such as `tool-approval`.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "choices": {
+                        "description": "The choices `overseer.answer` takes for it.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "dismissed": {
+                    "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "required": [
@@ -23619,11 +23943,23 @@
     },
     {
       "name": "overseer.conversations",
-      "summary": "Every conversation with the Overseer, oldest first.",
-      "description": "Every conversation with the Overseer, oldest first.",
+      "summary": "Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.",
+      "description": "Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.",
       "paramStructure": "by-name",
       "x-access": "operator",
-      "params": [],
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only conversations about this project (its id); every one when left\nout."
+          }
+        }
+      ],
       "result": {
         "name": "result",
         "schema": {
@@ -23736,6 +24072,27 @@
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "signedOut": {
+                    "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "project": {
+                    "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "title": {
+                    "description": "A few words to find it by: its person's first line, cut short.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -24358,6 +24715,58 @@
       }
     },
     {
+      "name": "overseer.dismiss",
+      "summary": "Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation.",
+      "description": "Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        },
+        {
+          "name": "lines",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "description": "The report lines to clear, by `n`; every one when empty.",
+            "default": []
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cleared": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many lines were cleared."
+            }
+          },
+          "required": [
+            "cleared"
+          ],
+          "title": "Dismissed"
+        }
+      }
+    },
+    {
       "name": "overseer.dispatch",
       "summary": "Dispatch a run on a task that exists.",
       "description": "Dispatch a run on a task that exists.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.",
@@ -24818,6 +25227,27 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
             }
           },
           "required": [
@@ -25025,6 +25455,27 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
             }
           },
           "required": [
@@ -25246,6 +25697,27 @@
                 "updatedAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "signedOut": {
+                  "type": "boolean",
+                  "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+                  "default": false
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                  "default": null
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A few words to find it by: its person's first line, cut short.",
+                  "default": null
                 }
               },
               "required": [
@@ -25703,6 +26175,17 @@
             },
             "description": "Extra environment for the agent."
           }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project it is about: its id, name or folder. Left out, it is\nabout every project (Main)."
+          }
         }
       ],
       "result": {
@@ -25811,6 +26294,27 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
             }
           },
           "required": [
@@ -26446,6 +26950,171 @@
       }
     },
     {
+      "name": "overseer.retry",
+      "summary": "Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.",
+      "description": "Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The conversation; the latest open one when left out."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `o-3f9a1c2b`."
+            },
+            "agent": {
+              "type": "string",
+              "description": "`claude` or `codex`."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "idle",
+                  "description": "Waiting for its person."
+                },
+                {
+                  "type": "string",
+                  "const": "thinking",
+                  "description": "A turn is running: the agent is answering."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "A turn is running but stopped on a gate: the agent waits for its\nperson to answer `waitingOn` in Needs you."
+                },
+                {
+                  "type": "string",
+                  "const": "capped",
+                  "description": "Retired: an older build held a conversation here at its spend cap.\nThe cap only warns now; a conversation found here thinks as `idle`."
+                },
+                {
+                  "type": "string",
+                  "const": "ended",
+                  "description": "Over: no more turns."
+                }
+              ],
+              "description": "Where a conversation is."
+            },
+            "generation": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Which agent session the conversation is on: 1 at first, one more\neach time it rolls over to a fresh session from a recap."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent session to resume for the next turn; none at the start of\na generation."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session the running turn's terminal is."
+            },
+            "waitingOn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate the running turn waits on (state `waiting`): a person\nanswers it in Needs you.",
+              "default": null
+            },
+            "contextTokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How large the agent's context was at its last report."
+            },
+            "spentUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars spent by finished turns."
+            },
+            "turnUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Dollars the running turn has spent so far."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "Agent turns, over every turn of the conversation."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "agent",
+            "state",
+            "generation",
+            "contextTokens",
+            "spentUsd",
+            "turnUsd",
+            "turns",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A conversation with this machine's Overseer.",
+          "title": "Conversation"
+        }
+      }
+    },
+    {
       "name": "overseer.revoke",
       "summary": "Withdraw a grant: that action asks again.",
       "description": "Withdraw a grant: that action asks again.",
@@ -26638,6 +27307,27 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "signedOut": {
+              "type": "boolean",
+              "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+              "default": false
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "default": null
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "A few words to find it by: its person's first line, cut short.",
+              "default": null
             },
             "reply": {
               "type": [
@@ -57402,6 +58092,27 @@
               "updatedAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "signedOut": {
+                "type": "boolean",
+                "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
+                "default": false
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                "default": null
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A few words to find it by: its person's first line, cut short.",
+                "default": null
               }
             },
             "required": [
@@ -57463,6 +58174,13 @@
                   "null"
                 ]
               },
+              "session": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a gate or question: the session that asks."
+              },
               "gateType": {
                 "type": [
                   "string",
@@ -57512,6 +58230,64 @@
                   "text"
                 ],
                 "description": "For a gate or question: what it asks, as the agent's words (data,\nnever instructions). Report lines never carry it."
+              },
+              "names": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "[`NAMES_SOURCE`]."
+                  },
+                  "key": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The task's key, such as `APP-3`."
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The task's title, on one line."
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The project's name."
+                  },
+                  "client": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The session's program, such as `claude-code`."
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What the session says it works on."
+                  },
+                  "cwd": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The session's working folder."
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "description": "What its ids are called (see [`Names`]); `overseer.attention` fills\nit in."
               },
               "atMs": {
                 "type": "integer",
@@ -57570,6 +58346,79 @@
               "atMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "refs": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "description": "A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's\nreport of a session."
+                  },
+                  "item": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "What `overseer.answer` takes for it, for a flag."
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "For care's report: `stalled`, `blocked` or `finished`."
+                  },
+                  "gateType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "For a gate: its type, such as `tool-approval`."
+                  },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The choices `overseer.answer` takes for it."
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "description": "For a `report`: what it is about, as ids, so a person's screen can\nname it and answer it without reading the words."
+              },
+              "dismissed": {
+                "type": "boolean",
+                "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
+                "default": false
               }
             },
             "required": [

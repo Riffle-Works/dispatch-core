@@ -17,10 +17,6 @@ use super::live::{ChangedEvent, LineEvent, Live, end_turn, save, say};
 use super::store::{self, Conversation, Line, Spec, TalkState};
 
 #[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct NoParams {}
-
-#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct OpenParams {
     /// `claude` (the default) or `codex`.
@@ -31,6 +27,17 @@ struct OpenParams {
     model: Option<String>,
     /// Extra environment for the agent.
     env: Option<BTreeMap<String, String>>,
+    /// The project it is about: its id, name or folder. Left out, it is
+    /// about every project (Main).
+    project: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ListParams {
+    /// Only conversations about this project (its id); every one when left
+    /// out.
+    project: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -71,6 +78,23 @@ struct ConversationParams {
     conversation: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DismissParams {
+    /// The conversation; the latest open one when left out.
+    conversation: Option<String>,
+    /// The report lines to clear, by `n`; every one when empty.
+    #[serde(default)]
+    lines: Vec<u64>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Dismissed {
+    /// How many lines were cleared.
+    cleared: usize,
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Transcript {
@@ -105,6 +129,14 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
             "the Overseer runs on `claude` or `codex`; `{name}` cannot use tools or resume"
         )));
     }
+    let project = match p.project.as_deref() {
+        Some(key) => Some(
+            ctx.kernel
+                .read(|conn| crate::methods::project::resolve(conn, key))?
+                .id,
+        ),
+        None => None,
+    };
     let now = kernel::now_ms();
     let mut c = Conversation {
         id: format!("o-{}", kernel::random_hex(4)),
@@ -121,6 +153,9 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
         model: p.model,
         created_at_ms: now,
         updated_at_ms: now,
+        signed_out: false,
+        project,
+        title: None,
     };
     let spec = Spec {
         program: p.program,
@@ -148,6 +183,11 @@ fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
     }
     let n = ctx.kernel.write(|w| {
         say(w, &c.id, None, "user", text, false)?;
+        let mut c = store::find(w.conn(), &c.id)?;
+        if c.title.is_none() {
+            c.title = Some(super::words::one_line(text, TITLE_CHARS));
+            save(w, &mut c)?;
+        }
         Ok(store::lines(w.conn(), &c.id)?.last().map_or(0, |l| l.n))
     })?;
     let conversation = live.start_turn(ctx.kernel, &c.id)?;
@@ -161,6 +201,9 @@ fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
     let most = p.timeout_ms.unwrap_or(DEFAULT_WAIT_MS).min(MAX_WAIT_MS);
     hold(ctx, &c.id, n, Duration::from_millis(most))
 }
+
+/// How long a conversation's title may be.
+const TITLE_CHARS: usize = 60;
 
 /// How long `overseer.say --wait` holds by default, and at most.
 const DEFAULT_WAIT_MS: u64 = 600_000;
@@ -261,11 +304,60 @@ fn register_person(table: &mut MethodTable, live: &Arc<Live>) {
     ));
     table.add(method(
         "overseer.conversations",
-        "Every conversation with the Overseer, oldest first.",
-        |ctx, _: NoParams| {
+        "Every conversation with the Overseer, oldest first, ended ones too; with \
+         `project`, those about it.",
+        |ctx, p: ListParams| {
+            let all = ctx.kernel.read(store::list)?;
             Ok(Conversations {
-                conversations: ctx.kernel.read(store::list)?,
+                conversations: all
+                    .into_iter()
+                    .filter(|c| p.project.is_none() || c.project == p.project)
+                    .collect(),
             })
+        },
+    ));
+    let l = live.clone();
+    table.add(method(
+        "overseer.retry",
+        "Try the Overseer's agent again after signing it in: clears `signedOut` and \
+         starts the turn that waits, if any.",
+        move |ctx, p: ConversationParams| {
+            let c = pick(ctx, p.conversation.as_deref())?;
+            ctx.kernel.write(|w| {
+                let mut c = store::find(w.conn(), &c.id)?;
+                c.signed_out = false;
+                save(w, &mut c)
+            })?;
+            l.start_turn(ctx.kernel, &c.id)
+        },
+    ));
+    table.add(method(
+        "overseer.continue",
+        "Take up an ended conversation again: the next thing said resumes its agent's \
+         session where it left off.",
+        |ctx, p: ConversationParams| {
+            let c = pick(ctx, p.conversation.as_deref())?;
+            ctx.kernel.write(|w| {
+                let mut c = store::find(w.conn(), &c.id)?;
+                if c.state == TalkState::Ended {
+                    c.state = TalkState::Idle;
+                    say(w, &c.id, None, "notice", "This conversation goes on.", true)?;
+                }
+                save(w, &mut c)?;
+                Ok(c)
+            })
+        },
+    ));
+    table.add(method(
+        "overseer.dismiss",
+        "Clear report lines from your notifications: those numbered in `lines`, or every \
+         one when it is empty. They stay in the conversation.",
+        |ctx, p: DismissParams| {
+            let c = pick(ctx, p.conversation.as_deref())?;
+            let cleared = ctx
+                .kernel
+                .write(|w| store::dismiss_lines(w.conn(), &c.id, &p.lines))?;
+            Ok(Dismissed { cleared })
         },
     ));
     let l = live.clone();

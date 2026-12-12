@@ -22,6 +22,9 @@ pub struct Seen {
     /// The gate it waits on, while blocked by one.
     pub waiting_on: Option<String>,
     pub ended_at_ms: Option<i64>,
+    /// Whether it holds a task (a claim on a board): only then is its
+    /// stalling or ending news in the conversation.
+    pub holds_task: bool,
 }
 
 /// What to tell the operator about one session.
@@ -37,6 +40,10 @@ pub struct Report {
     /// Send the session a nudge: it stalled and is an agent, which reads
     /// its mail.
     pub nudge: bool,
+    /// Say it in the conversation. A session that holds no task stalling
+    /// or ending is kept (`overseer.reports`, the Sessions page) but not
+    /// said: nothing waits on the person for it.
+    pub tell: bool,
 }
 
 /// This sweep's reports, and the keys to forget because what they
@@ -87,6 +94,7 @@ fn report_of(s: &Seen, since_ms: i64) -> Option<Report> {
         state,
         text,
         nudge,
+        tell: state == "blocked" || s.holds_task,
     })
 }
 
@@ -168,6 +176,20 @@ mod tests {
             plan(&[old], &BTreeSet::new(), 1).reports[0].state,
             "finished"
         );
+    }
+
+    #[test]
+    fn a_session_without_a_task_going_quiet_or_ending_is_kept_but_not_told() {
+        let loose = plan(&[seen("t5", "stalled")], &BTreeSet::new(), 0).reports;
+        assert!(!loose[0].tell);
+        let holding = Seen {
+            holds_task: true,
+            ended_at_ms: Some(5),
+            ..seen("t6", "ended")
+        };
+        assert!(plan(&[holding], &BTreeSet::new(), 0).reports[0].tell);
+        let blocked = plan(&[seen("t7", "blocked")], &BTreeSet::new(), 0).reports;
+        assert!(blocked[0].tell, "waiting on a person is always news");
     }
 
     #[test]

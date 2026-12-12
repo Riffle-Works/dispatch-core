@@ -88,8 +88,8 @@ fn a_stalled_session_is_reported_to_its_operator_once_not_repeatedly() {
         )
     );
 
-    // The person sees each report in the open conversation, once, as a
-    // report: never Dispatch's own words, and never the session's.
+    // A session that holds no task is kept in the reports, not told in the
+    // conversation; and nothing there is Dispatch's own words or the session's.
     let transcript = call(
         &session,
         "overseer.conversation",
@@ -100,8 +100,7 @@ fn a_stalled_session_is_reported_to_its_operator_once_not_repeatedly() {
         .iter()
         .filter(|l| l["text"].as_str().unwrap().contains(&quiet))
         .collect();
-    assert_eq!(mine.len(), 1, "{lines:?}");
-    assert_eq!(mine[0]["role"], "report");
+    assert!(mine.is_empty(), "{lines:?}");
     for l in lines {
         let text = l["text"].as_str().unwrap();
         assert!(

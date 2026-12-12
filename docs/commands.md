@@ -148,12 +148,14 @@ Commands:
   dispatch-core overseer cap              Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care             Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer collisions       Open tasks that declare paths a claim already writes.
+  dispatch-core overseer continue         Take up an ended conversation again: the next thing said resumes its agent's session where it left off.
   dispatch-core overseer conversation     A conversation with the Overseer, line by line.
-  dispatch-core overseer conversations    Every conversation with the Overseer, oldest first.
+  dispatch-core overseer conversations    Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.
   dispatch-core overseer cost             What the Overseer has spent, per conversation and in all, and its cap.
   dispatch-core overseer createPlan       Create a milestone with its child tasks (as `plan.apply` does), and optionally dispatch runs on the first of them.
   dispatch-core overseer createTask       Create a task, ready to work, and optionally dispatch a run on it.
   dispatch-core overseer decide           Decide a tool call the Overseer's agent wants to make.
+  dispatch-core overseer dismiss          Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation.
   dispatch-core overseer dispatch         Dispatch a run on a task that exists.
   dispatch-core overseer editTask         Change a task's fields: title, body, status, priority, labels, parent, blocked-by, writes, assignee.
   dispatch-core overseer end              End a conversation. A turn running now is stopped, and the grants made in the conversation end with it.
@@ -171,6 +173,7 @@ Commands:
   dispatch-core overseer reports          What the Overseer has reported about this machine's sessions, the latest 100.
   dispatch-core overseer requestTask      Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
   dispatch-core overseer requests         The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
+  dispatch-core overseer retry            Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.
   dispatch-core overseer revoke           Withdraw a grant: that action asks again.
   dispatch-core overseer say              Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson     Send mail or a channel message as its person.
@@ -2616,6 +2619,19 @@ Open tasks that declare paths a claim already writes.
 Calls `overseer.collisions`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer continue`
+
+```text
+Usage: dispatch-core overseer continue [--conversation <string>]
+
+Take up an ended conversation again: the next thing said resumes its agent's session where it left off.
+
+Inputs:
+  --conversation   optional. The conversation; the latest open one when left out.
+
+Calls `overseer.continue`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer conversation`
 
 ```text
@@ -2632,9 +2648,12 @@ Calls `overseer.conversation`. Add --json for the raw result.
 ## `dispatch-core overseer conversations`
 
 ```text
-Usage: dispatch-core overseer conversations
+Usage: dispatch-core overseer conversations [--project <string>]
 
-Every conversation with the Overseer, oldest first.
+Every conversation with the Overseer, oldest first, ended ones too; with `project`, those about it.
+
+Inputs:
+  --project        optional. Only conversations about this project (its id); every one when left out.
 
 Calls `overseer.conversations`. Add --json for the raw result.
 ```
@@ -2708,6 +2727,20 @@ Inputs:
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
 
 Calls `overseer.decide`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer dismiss`
+
+```text
+Usage: dispatch-core overseer dismiss [--conversation <string>] [--lines <array>]
+
+Clear report lines from your notifications: those numbered in `lines`, or every one when it is empty. They stay in the conversation.
+
+Inputs:
+  --conversation   optional. The conversation; the latest open one when left out.
+  --lines          optional. The report lines to clear, by `n`; every one when empty.
+
+Calls `overseer.dismiss`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer dispatch`
@@ -2877,7 +2910,7 @@ Calls `overseer.messageRun`. Add --json for the raw result.
 ## `dispatch-core overseer open`
 
 ```text
-Usage: dispatch-core overseer open [--agent <string>] [--program <string>] [--model <string>] [--env <object>]
+Usage: dispatch-core overseer open [--agent <string>] [--program <string>] [--model <string>] [--env <object>] [--project <string>]
 
 Open a conversation with this machine's Overseer.
 
@@ -2888,6 +2921,7 @@ Inputs:
   --program        optional. The agent's program, instead of the one on `PATH`.
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
+  --project        optional. The project it is about: its id, name or folder. Left out, it is about every project (Main).
 
 Calls `overseer.open`. Add --json for the raw result.
 ```
@@ -2963,6 +2997,19 @@ Inputs:
   --state          optional. Only requests in this state: `pending`, `queued`, `created`, `existing` or `declined`. Left out, all of them.
 
 Calls `overseer.requests`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer retry`
+
+```text
+Usage: dispatch-core overseer retry [--conversation <string>]
+
+Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.
+
+Inputs:
+  --conversation   optional. The conversation; the latest open one when left out.
+
+Calls `overseer.retry`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer revoke`
