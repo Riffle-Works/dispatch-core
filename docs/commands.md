@@ -246,7 +246,10 @@ Commands:
   dispatch-core session leave             End the calling session: the agent is done.
   dispatch-core session list              List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
   dispatch-core session purpose           Say what a session is for.
-  dispatch-core session remove            Remove a session and its record: an ended or stalled one at once.
+  dispatch-core session taskOutput        The end of a background command's output.
+  dispatch-core session taskStop          Stop a session's background command: signals the processes writing its output.
+  dispatch-core session tasks             A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.
+  dispatch-core session transcript        Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.
   dispatch-core session whoami            Show the calling session.
   dispatch-core slack connect             Turn messages in Slack channels into triage tasks in a project.
   dispatch-core slack disconnect          Stop the Slack gateway and forget its token.
@@ -4082,20 +4085,60 @@ Inputs:
 Calls `session.purpose`. Add --json for the raw result.
 ```
 
-## `dispatch-core session remove`
+## `dispatch-core session taskOutput`
 
 ```text
-Usage: dispatch-core session remove <session> [--force]
+Usage: dispatch-core session taskOutput <session> <task> [--bytes <integer>]
 
-Remove a session and its record: an ended or stalled one at once.
-
-A live session (working, idle, blocked, or stalled with its program still running) is refused unless `force` is set; then it is stopped first, as the app stops it: a run's session through `run.stop` (its task is freed), any other terminal by `terminal.kill`. An agent that joined through the MCP runs outside Dispatch: it is forgotten, not stopped. A terminal's saved output goes with it. Teammates' sessions are their own core's.
+The end of a background command's output.
 
 Inputs:
-  <session>        required. The session's id or address, as `session.list` shows it.
-  --force          optional. Stop it first when it is still live: working, idle, blocked, or a stalled one whose program still runs. Without it a live session is refused.
+  <session>        required. 
+  <task>           required. The task's id, from `session.tasks`.
+  --bytes          optional. For `session.taskOutput`: at most this many bytes from the end (default 16000).
 
-Calls `session.remove`. Add --json for the raw result.
+Calls `session.taskOutput`. Add --json for the raw result.
+```
+
+## `dispatch-core session taskStop`
+
+```text
+Usage: dispatch-core session taskStop <session> <task> [--bytes <integer>]
+
+Stop a session's background command: signals the processes writing its output.
+
+Inputs:
+  <session>        required. 
+  <task>           required. The task's id, from `session.tasks`.
+  --bytes          optional. For `session.taskOutput`: at most this many bytes from the end (default 16000).
+
+Calls `session.taskStop`. Add --json for the raw result.
+```
+
+## `dispatch-core session tasks`
+
+```text
+Usage: dispatch-core session tasks <session>
+
+A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.
+
+Inputs:
+  <session>        required. 
+
+Calls `session.tasks`. Add --json for the raw result.
+```
+
+## `dispatch-core session transcript`
+
+```text
+Usage: dispatch-core session transcript --path <string>
+
+Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.
+
+Inputs:
+  --path           required. The transcript file, under `~/.claude/projects/`.
+
+Calls `session.transcript`. Add --json for the raw result.
 ```
 
 ## `dispatch-core session whoami`

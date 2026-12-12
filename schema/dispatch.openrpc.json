@@ -43395,27 +43395,39 @@
       }
     },
     {
-      "name": "session.remove",
-      "summary": "Remove a session and its record: an ended or stalled one at once.",
-      "description": "Remove a session and its record: an ended or stalled one at once.\n\nA live session (working, idle, blocked, or stalled with its program still running) is refused unless `force` is set; then it is stopped first, as the app stops it: a run's session through `run.stop` (its task is freed), any other terminal by `terminal.kill`. An agent that joined through the MCP runs outside Dispatch: it is forgotten, not stopped. A terminal's saved output goes with it. Teammates' sessions are their own core's.",
+      "name": "session.taskOutput",
+      "summary": "The end of a background command's output.",
+      "description": "The end of a background command's output.",
       "paramStructure": "by-name",
-      "x-access": "overseer",
+      "x-access": "operator",
       "params": [
         {
           "name": "session",
           "required": true,
           "schema": {
-            "type": "string",
-            "description": "The session's id or address, as `session.list` shows it."
+            "type": "string"
           }
         },
         {
-          "name": "force",
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id, from `session.tasks`."
+          }
+        },
+        {
+          "name": "bytes",
           "required": false,
           "schema": {
-            "type": "boolean",
-            "description": "Stop it first when it is still live: working, idle, blocked, or a\nstalled one whose program still runs. Without it a live session is\nrefused.",
-            "default": false
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "For `session.taskOutput`: at most this many bytes from the end (default 16000).",
+            "default": null
           }
         }
       ],
@@ -43424,296 +43436,213 @@
         "schema": {
           "type": "object",
           "properties": {
-            "session": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "description": "Stable id: a terminal's id (`t3`), or `<client>-<sid>` for an agent\nthat joined through the MCP."
-                },
-                "address": {
-                  "type": "string",
-                  "description": "How others address it: `agent:<operator>/<id>`."
-                },
-                "kind": {
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "const": "terminal",
-                      "description": "A program the core started in a held terminal."
-                    },
-                    {
-                      "type": "string",
-                      "const": "agent",
-                      "description": "An agent that joined through the MCP (`dispatch-core mcp`)."
-                    }
-                  ],
-                  "description": "What kind of thing a session is."
-                },
-                "client": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The agent program, such as `claude-code`, when known."
-                },
-                "label": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "What it says it is working on."
-                },
-                "terminal": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The terminal it runs in, when the core holds one."
-                },
-                "cwd": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Its working folder, when known."
-                },
-                "state": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "enum": [
-                    "working",
-                    "blocked",
-                    "done",
-                    "idle",
-                    "error",
-                    "stalled",
-                    "ended",
-                    null
-                  ],
-                  "description": "`state` in one word; `null` when it reported nothing and the core saw\nnothing wrong."
-                },
-                "status": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "properties": {
-                    "state": {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "working",
-                          "description": "It is running."
-                        },
-                        {
-                          "type": "string",
-                          "const": "blocked",
-                          "description": "It needs a person."
-                        },
-                        {
-                          "type": "string",
-                          "const": "done",
-                          "description": "It finished and nobody has looked yet."
-                        },
-                        {
-                          "type": "string",
-                          "const": "idle",
-                          "description": "It is waiting for input."
-                        },
-                        {
-                          "type": "string",
-                          "const": "error",
-                          "description": "It stopped on a failure."
-                        }
-                      ],
-                      "description": "What a program says it is doing."
-                    },
-                    "kind": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "enum": [
-                        "permission",
-                        "question",
-                        "auth",
-                        null
-                      ],
-                      "description": "What it is blocked on, when blocked and it said."
-                    },
-                    "progress": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
-                      "format": "uint8",
-                      "minimum": 0,
-                      "maximum": 255,
-                      "description": "0 to 100, when it said."
-                    },
-                    "message": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "description": "A short message, when it said."
-                    },
-                    "app": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "description": "The program's name for itself, such as `claude-code`."
-                    }
-                  },
-                  "required": [
-                    "state"
-                  ],
-                  "description": "What it reported last (the status signal or the MCP)."
-                },
-                "observed": {
-                  "anyOf": [
-                    {
-                      "oneOf": [
-                        {
-                          "type": "string",
-                          "const": "stalled",
-                          "description": "The core stopped hearing from it."
-                        },
-                        {
-                          "type": "string",
-                          "const": "ended",
-                          "description": "It is over: its program ended, or it left."
-                        }
-                      ],
-                      "description": "What the core saw itself, beside what the session reported."
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "What the core saw itself: `stalled` or `ended`."
-                },
-                "startedAtMs": {
-                  "type": "integer",
-                  "format": "int64"
-                },
-                "endedAtMs": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "format": "int64"
-                },
-                "waitingOn": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The gate (a blocking question to a person) it waits on, while blocked\nby one."
-                },
-                "machine": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "For a teammate's session: the machine it runs on. Such a session is\nonly shown here; nothing on this machine can act on it."
-                },
-                "device": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "For a teammate's session: the key device that published it, which\nis whose it is (the machine is only what that device says)."
-                },
-                "who": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "For a teammate's session: the name that device has on the team's\nsigned device list, such as `ada`, when this core has seen the list."
-                },
-                "task": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "For a teammate's session: the task it works on."
-                },
-                "run": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "For a teammate's session: the run it works for."
-                },
-                "purpose": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "What it is for, in one line: what to bring to it. A teammate's is\ntheir core's words, cleaned and capped here."
-                },
-                "tags": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "A few words to find it by."
-                }
-              },
-              "required": [
-                "id",
-                "address",
-                "kind",
-                "startedAtMs"
-              ],
-              "description": "The session as it stood before it was stopped and removed."
+            "text": {
+              "type": "string"
             },
-            "stopped": {
-              "anyOf": [
-                {
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "const": "run",
-                      "description": "Its run was stopped (`run.stop`) and its task freed."
-                    },
-                    {
-                      "type": "string",
-                      "const": "terminal",
-                      "description": "Its terminal's program was killed (`terminal.kill`)."
-                    },
-                    {
-                      "type": "string",
-                      "const": "forgotten",
-                      "description": "An agent that joined through the MCP: its program runs outside\nDispatch and is not stopped, only forgotten."
-                    }
-                  ],
-                  "description": "How a live session was stopped before it was removed."
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "How it was stopped; absent when it was already over."
+            "skipped": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Bytes left out before `text`."
+            }
+          },
+          "required": [
+            "text",
+            "skipped"
+          ],
+          "title": "TaskOutput"
+        }
+      }
+    },
+    {
+      "name": "session.taskStop",
+      "summary": "Stop a session's background command: signals the processes writing its output.",
+      "description": "Stop a session's background command: signals the processes writing its output.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task's id, from `session.tasks`."
+          }
+        },
+        {
+          "name": "bytes",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "For `session.taskOutput`: at most this many bytes from the end (default 16000).",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "signalled": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many processes were signalled."
+            }
+          },
+          "required": [
+            "signalled"
+          ],
+          "title": "Stopped"
+        }
+      }
+    },
+    {
+      "name": "session.tasks",
+      "summary": "A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.",
+      "description": "A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "session",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "known": {
+              "type": "boolean",
+              "description": "Whether the core knows where the session's transcript is."
             },
-            "run": {
+            "transcript": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The run stopped with it."
+              "description": "The transcript, when known: its file name is Claude Code's session id\n(a side chat resumes a fork of it)."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "One background task of a session.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Claude Code's own id (`bujt5q0pe`, an agent's id, or its tool call's id).",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "`shell` or `agent`.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "description": "What the agent said it is (its description), else the command's first line.",
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "output": {
+                    "description": "The file its output goes to (shell tasks).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "description": "`running`, `completed`, `failed` or `stopped`.",
+                    "type": "string"
+                  },
+                  "exitCode": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int32"
+                  },
+                  "startedAt": {
+                    "description": "ISO times from the transcript.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "endedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "state"
+                ]
+              }
             }
           },
           "required": [
-            "session"
+            "known",
+            "tasks"
           ],
-          "description": "What `session.remove` answers.",
-          "title": "RemovedSession"
+          "title": "TaskList"
+        }
+      }
+    },
+    {
+      "name": "session.transcript",
+      "summary": "Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.",
+      "description": "Name your own transcript file (under `~/.claude/projects/`), so your person's Tasks pane can show your background commands and subagents. The MCP does this when it joins.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The transcript file, under `~/.claude/projects/`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "title": "Recorded"
         }
       }
     },
