@@ -82,11 +82,18 @@ pub(crate) fn issue(node: &Value) -> Issue {
         id: node["id"].as_str().unwrap_or("").to_owned(),
         key: node["identifier"].as_str().unwrap_or("").to_owned(),
         url: node["url"].as_str().unwrap_or("").to_owned(),
-        updated_at: node["updatedAt"].as_str().unwrap_or("").to_owned(),
+        updated_at: touched(node),
         values,
         archived: !node["archivedAt"].is_null(),
         truncated: relations::truncated(node),
     }
+}
+
+/// When an issue last changed. Linear leaves `updatedAt` alone when it
+/// archives one, so the archive time counts too.
+fn touched(node: &Value) -> String {
+    let at = |f: &str| node[f].as_str().unwrap_or("").to_owned();
+    at("updatedAt").max(at("archivedAt"))
 }
 
 impl<H: Http> Linear<H> {
@@ -203,7 +210,10 @@ impl<H: Http> Tracker for Linear<H> {
         );
         let mut filter = json!({ "team": { "id": { "eq": self.team } } });
         if let Some(since) = since {
-            filter["updatedAt"] = json!({ "gte": since });
+            filter["or"] = json!([
+                { "updatedAt": { "gte": since } },
+                { "archivedAt": { "gte": since } },
+            ]);
         }
         let mut out = Vec::new();
         let mut after = Value::Null;

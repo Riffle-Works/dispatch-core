@@ -87,3 +87,25 @@ fn a_project_update_sends_dates_lead_and_the_status_of_that_type() {
     assert_eq!(c.values["lead"], "user-9");
     assert_eq!(c.values["dueDate"], "2027-02-01");
 }
+
+#[test]
+fn an_archive_counts_as_a_change_and_is_asked_for() {
+    let late = NODE.replace(
+        r#""archivedAt":null"#,
+        r#""archivedAt":"2026-12-11T00:00:00.000Z""#,
+    );
+    let page = format!(
+        r#"{{"data":{{"issues":{{"nodes":[{late}],"pageInfo":{{"hasNextPage":false}}}}}}}}"#
+    );
+    let client = Linear::new(Canned::new([(200, page)]), "k", "team-1");
+    let issue = client
+        .changed_since(Some("2026-12-10T12:00:00Z"))
+        .unwrap()
+        .remove(0);
+    assert_eq!(issue.updated_at, "2026-12-11T00:00:00.000Z");
+    let sent = body(&client, 0);
+    assert!(
+        sent.contains(r#""archivedAt":{"gte":"2026-12-10T12:00:00Z"}"#),
+        "{sent}"
+    );
+}

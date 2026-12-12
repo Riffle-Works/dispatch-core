@@ -294,13 +294,28 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             Ok(i) => i,
             Err(e) => return self.failed(s, "pull", &e),
         };
-        issues.sort_by_key(|i| millis(&i.updated_at).unwrap_or(0));
         let mut tasks = self.tasks(s)?;
+        let here = if import {
+            BTreeSet::new()
+        } else {
+            self.archived_here(&tasks)
+        };
+        match self.unarchived(&here, &issues) {
+            Ok(i) => issues.extend(i),
+            Err(e) => return self.failed(s, "pull", &e),
+        }
+        // Not echoes, whatever their time: unarchived on the service.
+        let woke: BTreeSet<String> = issues
+            .iter()
+            .filter(|i| !i.archived && here.contains(&i.id))
+            .map(|i| i.id.clone())
+            .collect();
+        issues.sort_by_key(|i| millis(&i.updated_at).unwrap_or(0));
         // Every new task is made before any pair merges, so a sub-issue or
         // a relation finds the task of an issue later in the list.
         let mut pairs: Vec<(&Issue, LocalTask)> = Vec::new();
         for issue in &issues {
-            if self.state.is_echo(&issue.id, &issue.updated_at) {
+            if !woke.contains(&issue.id) && self.state.is_echo(&issue.id, &issue.updated_at) {
                 continue;
             }
             let ext = self.external(&issue.id);
