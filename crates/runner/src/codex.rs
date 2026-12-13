@@ -131,6 +131,7 @@ impl Codex {
         let (policy, sandbox) = match (self.start.review, self.start.mode) {
             (true, _) => ("never", "read-only"),
             (false, Mode::BypassPermissions) => ("untrusted", "danger-full-access"),
+            (false, Mode::Auto) => ("on-request", "workspace-write"),
             (false, _) => ("untrusted", "workspace-write"),
         };
         let mut params = json!({
@@ -381,6 +382,17 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn auto_lets_codex_decide_when_to_ask() {
+        let c = Codex::new(Start {
+            mode: Mode::Auto,
+            ..start()
+        });
+        let params = c.thread_params();
+        assert_eq!(params["approvalPolicy"], "on-request");
+        assert_eq!(params["sandbox"], "workspace-write");
     }
 
     #[test]

@@ -6740,6 +6740,11 @@
                     "description": "Who answers a tool call that needs permission.",
                     "oneOf": [
                       {
+                        "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person.",
+                        "type": "string",
+                        "const": "auto"
+                      },
+                      {
                         "description": "Every call the agent asks about goes to a person.",
                         "type": "string",
                         "const": "manual"
@@ -26043,6 +26048,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -34591,6 +34601,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -35389,6 +35404,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -36211,6 +36231,11 @@
                   "oneOf": [
                     {
                       "type": "string",
+                      "const": "auto",
+                      "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                    },
+                    {
+                      "type": "string",
                       "const": "manual",
                       "description": "Every call the agent asks about goes to a person."
                     },
@@ -36998,6 +37023,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -37154,6 +37184,11 @@
                   "mode": {
                     "description": "Who answers a tool call that needs permission.",
                     "oneOf": [
+                      {
+                        "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person.",
+                        "type": "string",
+                        "const": "auto"
+                      },
                       {
                         "description": "Every call the agent asks about goes to a person.",
                         "type": "string",
@@ -38068,6 +38103,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -39054,6 +39094,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -39863,6 +39908,11 @@
               "oneOf": [
                 {
                   "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
                   "const": "manual",
                   "description": "Every call the agent asks about goes to a person."
                 },
@@ -40659,6 +40709,11 @@
                 "oneOf": [
                   {
                     "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
+                  {
+                    "type": "string",
                     "const": "manual",
                     "description": "Every call the agent asks about goes to a person."
                   },
@@ -40774,6 +40829,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -41582,6 +41642,11 @@
             },
             "mode": {
               "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
                 {
                   "type": "string",
                   "const": "manual",
@@ -59816,6 +59881,11 @@
                 "oneOf": [
                   {
                     "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
+                  {
+                    "type": "string",
                     "const": "manual",
                     "description": "Every call the agent asks about goes to a person."
                   },
@@ -60691,6 +60761,11 @@
               },
               "mode": {
                 "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
                   {
                     "type": "string",
                     "const": "manual",

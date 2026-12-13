@@ -68,6 +68,9 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
         paths.socket.display(),
         std::process::id()
     ));
+    if let Err(err) = runner::start::login_session() {
+        log(&format!("warning: {}", err.message));
+    }
 
     let board = crate::methods::task::board::Board {
         homes: modules.homes.clone(),

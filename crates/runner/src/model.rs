@@ -95,6 +95,9 @@ pub enum Adapter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
+    /// The agent's own judgement allows routine calls (Claude Code's auto
+    /// mode, Codex's `on-request`); what it escalates goes to a person.
+    Auto,
     /// Every call the agent asks about goes to a person.
     Manual,
     /// Edits in the worktree are allowed; other asks go to a person.
@@ -112,6 +115,7 @@ impl Mode {
     /// The word Claude Code's `--permission-mode` takes.
     pub fn claude_word(self) -> &'static str {
         match self {
+            Mode::Auto => "auto",
             Mode::Manual => "manual",
             Mode::AcceptEdits => "acceptEdits",
             Mode::BypassPermissions => "bypassPermissions",

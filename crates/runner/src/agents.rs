@@ -67,7 +67,7 @@ impl Adapter {
     /// The mode a run gets when the dispatcher names none.
     pub fn default_mode(self) -> Mode {
         if self.abilities().gates {
-            Mode::Manual
+            Mode::Auto
         } else {
             Mode::BypassPermissions
         }
@@ -148,6 +148,9 @@ mod tests {
         let claude = resolve("claude", Some("/x/fake")).unwrap();
         assert!(check_mode(&claude, Mode::Manual).is_ok());
         assert_eq!(claude.program, "/x/fake");
+        assert_eq!(Adapter::Claude.default_mode(), Mode::Auto);
+        assert_eq!(Adapter::Codex.default_mode(), Mode::Auto);
+        assert_eq!(Mode::Auto.claude_word(), "auto");
     }
 
     #[test]
