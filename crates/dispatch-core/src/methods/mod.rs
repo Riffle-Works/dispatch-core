@@ -42,7 +42,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kernel::Kernel;
-use kernel::events::EventConfig;
 use kernel::methods::{Access, MethodTable};
 use kernel::rpc::RpcError;
 
@@ -391,13 +390,19 @@ fn open_to_runs(table: &mut MethodTable) {
     }
 }
 
-/// The whole API (the core's methods plus the kernel's own) over a scratch
-/// in-memory store, for printing the schema and the command reference
-/// without touching any session's state.
+/// The whole API's method table (the core's methods plus the kernel's
+/// own), for the schema, the command reference, the CLI and the MCP tools.
 ///
-/// Built once per process and shared: building it is the whole method
-/// table and a store, seconds of CPU in a debug build, and the MCP server
+/// Built once per process and shared, and without a store: the MCP server
 /// reads it once per tool while an agent waits on its `initialize`.
+pub fn api_table() -> &'static MethodTable {
+    static TABLE: std::sync::OnceLock<MethodTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| kernel::with_kernel_methods(table()))
+}
+
+/// The whole API over a scratch in-memory store, for in-process tests that
+/// need a kernel but no session's state.
+#[cfg(test)]
 pub fn api() -> &'static Kernel {
     static API: std::sync::OnceLock<Kernel> = std::sync::OnceLock::new();
     API.get_or_init(|| {
@@ -406,13 +411,14 @@ pub fn api() -> &'static Kernel {
             version: kernel::VERSION.into(),
             session: "none".into(),
         };
-        Kernel::in_memory(info, table(), EventConfig::default()).expect("an in-memory store opens")
+        Kernel::in_memory(info, table(), kernel::events::EventConfig::default())
+            .expect("an in-memory store opens")
     })
 }
 
 /// The OpenRPC document for the whole API.
 pub fn openrpc() -> serde_json::Value {
-    kernel::schema::openrpc("Dispatch core", api().table())
+    kernel::schema::openrpc("Dispatch core", api_table())
 }
 
 #[cfg(test)]
@@ -420,6 +426,14 @@ mod api_tests {
     #[test]
     fn the_api_is_built_once_and_shared() {
         // The MCP server's tools each read it; one build serves them all.
-        assert!(std::ptr::eq(super::api(), super::api()));
+        assert!(std::ptr::eq(super::api_table(), super::api_table()));
+    }
+
+    #[test]
+    fn the_storeless_table_is_the_kernels_table() {
+        let names = |t: &kernel::methods::MethodTable| -> Vec<String> {
+            t.methods().map(|d| d.name.to_owned()).collect()
+        };
+        assert_eq!(names(super::api_table()), names(super::api().table()));
     }
 }

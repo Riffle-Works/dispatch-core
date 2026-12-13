@@ -129,7 +129,7 @@ pub(super) fn admit_set(
 fn number_older_tasks(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<(), RpcError> {
     let older = ctx.kernel.read(|conn| {
         board.read(conn, project, |state, _| {
-            Ok(!home::rules::numbers::unnumbered(state).is_empty())
+            Ok(home::rules::numbers::any_unnumbered(state))
         })
     })?;
     if older {

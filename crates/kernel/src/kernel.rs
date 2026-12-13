@@ -111,14 +111,8 @@ impl Kernel {
         Ok(Self::with_store(info, table, store, config))
     }
 
-    fn with_store(
-        info: CoreInfo,
-        mut table: MethodTable,
-        store: Store,
-        config: EventConfig,
-    ) -> Self {
-        add_subscribe(&mut table);
-        add_core_methods(&mut table);
+    fn with_store(info: CoreInfo, table: MethodTable, store: Store, config: EventConfig) -> Self {
+        let table = with_kernel_methods(table);
         let (bus, _) = broadcast::channel(config.buffer.max(1));
         let (stop, _) = watch::channel(false);
         Kernel {
@@ -164,6 +158,12 @@ impl Kernel {
     /// answering logs it, so a freeze names its cause.
     pub fn store_held_longer_than(&self, long: Duration) -> Option<Holder> {
         self.store.held_longer_than(long)
+    }
+
+    /// Log each hold of the store of at least `long` as it ends, with
+    /// where it was taken, rate-limited.
+    pub fn log_holds_over(&self, long: Duration) {
+        self.store.log_holds_over(long);
     }
 
     /// Read without changing anything.
@@ -350,6 +350,15 @@ fn render_status(v: &Value) -> String {
 fn last_seq(conn: &Connection) -> Result<u64, RpcError> {
     let seq: i64 = conn.query_row("SELECT coalesce(max(seq), 0) FROM events", [], |r| r.get(0))?;
     Ok(u64::try_from(seq).unwrap_or_default())
+}
+
+/// `table` with the methods every kernel adds (`events.subscribe`,
+/// `core.*`): the whole API, without opening a store.
+#[must_use]
+pub fn with_kernel_methods(mut table: MethodTable) -> MethodTable {
+    add_subscribe(&mut table);
+    add_core_methods(&mut table);
+    table
 }
 
 fn all_migrations(table: &MethodTable) -> Vec<Migration> {

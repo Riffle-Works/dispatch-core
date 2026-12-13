@@ -35,9 +35,7 @@ impl std::fmt::Debug for Tool {
 
 /// A tool that is one core method, with the method's params as its input.
 pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
-    let api = crate::methods::api();
-    let def = api
-        .table()
+    let def = crate::methods::api_table()
         .get(method)
         .unwrap_or_else(|| panic!("tool `{name}` names no method `{method}`"));
     Tool {
@@ -51,8 +49,7 @@ pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
 
 /// Whether a session may call `method`, as the method table declares it.
 pub fn session_may(method: &str) -> bool {
-    let api = crate::methods::api();
-    api.table().get(method).is_some_and(|def| {
+    crate::methods::api_table().get(method).is_some_and(|def| {
         kernel::methods::Caller::session(kernel::methods::Transport::Stdio, 0).may(def.access)
     })
 }
@@ -336,8 +333,7 @@ mod tests {
     fn the_runners_key_lists_are_the_methods_params() {
         use runner::own::{COMMENT_KEYS, SEND_KEYS};
         for (method, keys) in [("message.send", SEND_KEYS), ("task.comment", COMMENT_KEYS)] {
-            let api = crate::methods::api();
-            let params = &api.table().get(method).unwrap().params;
+            let params = &crate::methods::api_table().get(method).unwrap().params;
             let taken: BTreeSet<&str> = params["properties"]
                 .as_object()
                 .unwrap()

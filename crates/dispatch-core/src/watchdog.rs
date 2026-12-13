@@ -21,6 +21,9 @@ pub const STOP_DEADLINE: Duration = Duration::from_secs(5);
 /// A hold of the store this long is logged.
 const HELD_TOO_LONG: Duration = Duration::from_secs(20);
 
+/// A hold this long is logged when it ends, at most every few seconds.
+const HELD_SLOW: Duration = Duration::from_millis(250);
+
 /// How often the store's holder is looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(5);
 
@@ -62,8 +65,10 @@ pub fn hear_stop(kernel: &Arc<Kernel>, leftovers: Vec<PathBuf>) {
     }
 }
 
-/// Log, once per hold, whoever has held the store too long.
+/// Log, once per hold, whoever has held the store too long, and each slow
+/// hold as it ends.
 pub fn watch_store(kernel: &Arc<Kernel>) {
+    kernel.log_holds_over(HELD_SLOW);
     let kernel: Weak<Kernel> = Arc::downgrade(kernel);
     let _ = std::thread::Builder::new()
         .name("store-watch".into())

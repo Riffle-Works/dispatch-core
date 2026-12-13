@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::panic::Location;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -38,10 +39,17 @@ impl std::fmt::Display for Holder {
     }
 }
 
+/// At most one slow-hold line per this long.
+const SLOW_LOG_EVERY: Duration = Duration::from_secs(10);
+
 #[derive(Debug)]
 pub struct StoreLock {
     store: Mutex<Store>,
     holder: Mutex<Option<Holder>>,
+    /// Holds at least this many ms are logged on release; 0 logs none.
+    slow_ms: AtomicU64,
+    /// When a slow hold was last logged, and how many were not since.
+    slow_told: Mutex<(Option<Instant>, u64)>,
 }
 
 /// The store, held. Dropping it lets go.
@@ -55,7 +63,47 @@ impl StoreLock {
         StoreLock {
             store: Mutex::new(store),
             holder: Mutex::new(None),
+            slow_ms: AtomicU64::new(0),
+            slow_told: Mutex::new((None, 0)),
         }
+    }
+
+    /// Log each hold of at least `long` when it ends, naming where it was
+    /// taken, at most once per [`SLOW_LOG_EVERY`].
+    pub fn log_holds_over(&self, long: Duration) {
+        let ms = u64::try_from(long.as_millis()).unwrap_or(u64::MAX).max(1);
+        self.slow_ms.store(ms, Ordering::Relaxed);
+    }
+
+    /// The line to log for a hold that has just ended, if it was slow and
+    /// one is due.
+    fn slow_line(&self, holder: &Holder) -> Option<String> {
+        let slow = self.slow_ms.load(Ordering::Relaxed);
+        let held = holder.since.elapsed();
+        if slow == 0 || held < Duration::from_millis(slow) {
+            return None;
+        }
+        let mut told = self
+            .slow_told
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if told.0.is_some_and(|at| at.elapsed() < SLOW_LOG_EVERY) {
+            told.1 += 1;
+            return None;
+        }
+        let skipped = std::mem::take(&mut told.1);
+        told.0 = Some(Instant::now());
+        let more = if skipped > 0 {
+            format!(" ({skipped} more slow holds since the last line)")
+        } else {
+            String::new()
+        };
+        Some(format!(
+            "the store was held {}ms by thread `{}` at {}{more}",
+            held.as_millis(),
+            holder.thread,
+            holder.at
+        ))
     }
 
     fn key(&self) -> usize {
@@ -122,7 +170,10 @@ impl Drop for Held<'_> {
     fn drop(&mut self) {
         // Cleared while the store is still held, so a holder named is
         // always the one holding it.
-        *self.lock.holder_slot() = None;
+        let holder = self.lock.holder_slot().take();
+        if let Some(line) = holder.and_then(|h| self.lock.slow_line(&h)) {
+            eprintln!("{} {line}", crate::now_ms());
+        }
         let key = self.lock.key();
         HELD.with(|h| h.borrow_mut().retain(|k| *k != key));
     }
@@ -143,6 +194,30 @@ mod tests {
         let _first = lock.take(Location::caller()).unwrap();
         let again = lock.take(Location::caller());
         assert!(again.is_err());
+    }
+
+    #[test]
+    fn a_slow_hold_is_told_once_per_interval() {
+        let lock = lock();
+        let fast = Holder {
+            at: Location::caller(),
+            thread: "t".into(),
+            since: Instant::now(),
+        };
+        assert!(lock.slow_line(&fast).is_none(), "off until asked");
+        lock.log_holds_over(Duration::from_millis(20));
+        assert!(lock.slow_line(&fast).is_none(), "fast holds are not told");
+        let slow = Holder {
+            since: Instant::now()
+                .checked_sub(Duration::from_millis(30))
+                .unwrap(),
+            ..fast
+        };
+        let line = lock.slow_line(&slow).unwrap();
+        assert!(line.contains("held.rs") && line.contains("`t`"), "{line}");
+        assert!(lock.slow_line(&slow).is_none(), "rate-limited");
+        lock.slow_told.lock().unwrap().0 = None;
+        assert!(lock.slow_line(&slow).unwrap().contains("1 more"));
     }
 
     #[test]

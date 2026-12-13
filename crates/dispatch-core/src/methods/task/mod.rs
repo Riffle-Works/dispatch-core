@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use home::Command;
 use home::next::{self, Weights};
+use home::rules::relations::Related;
 use kernel::methods::{Access, MethodDef, MethodTable, event, method, snapshot};
 use kernel::rpc::RpcError;
 use serde_json::Value;
@@ -107,18 +108,23 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                 let key = keys::project_key(&project)?;
                 let tasks = ctx.kernel.read(|conn| {
                     b.read(conn, &project, |state, pending| {
+                        let index = Related::of(state, &model);
                         Ok(state
                             .tasks
                             .iter()
                             .filter(|(_, t)| !t.removed)
                             .map(|(id, t)| {
                                 view(&project.id, &key, id, t, false, pending.contains(id))
-                                    .related(state, &model)
+                                    .related_in(&index)
                             })
-                            .filter(|t| matches(t, &p, &model))
-                            .collect())
+                            .collect::<Vec<_>>())
                     })
                 })?;
+                // Filtered once the store is let go.
+                let tasks = tasks
+                    .into_iter()
+                    .filter(|t| matches(t, &p, &model))
+                    .collect();
                 Ok(TaskList { tasks })
             },
         )
@@ -394,6 +400,7 @@ fn register_events(table: &mut MethodTable, board: &Board) {
             let key = keys::project_key(&project).unwrap_or_default();
             let model = status_model(std::path::Path::new(&project.path)).unwrap_or_default();
             b.read(conn, &project, |state, pending| {
+                let index = Related::of(state, &model);
                 tasks.extend(
                     state
                         .tasks
@@ -401,7 +408,7 @@ fn register_events(table: &mut MethodTable, board: &Board) {
                         .filter(|(_, t)| !t.removed)
                         .map(|(id, t)| {
                             view(&project.id, &key, id, t, true, pending.contains(id))
-                                .related(state, &model)
+                                .related_in(&index)
                         }),
                 );
                 Ok(())

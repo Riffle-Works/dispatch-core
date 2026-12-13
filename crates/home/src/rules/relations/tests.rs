@@ -119,3 +119,34 @@ fn a_parent_reports_its_children_and_closes_when_they_are_done() {
         Some("t-p")
     );
 }
+
+#[test]
+fn the_one_pass_index_gives_what_the_per_task_reads_give() {
+    let mut b = B::new();
+    let model = StatusModel::default();
+    b.create("t-p", json!({ "title": "p", "status": "ready" }));
+    b.create("t-q", json!({ "title": "q" }));
+    b.create(
+        "t-a",
+        json!({ "title": "a", "parent": "t-p", "status": "landed", "blockedBy": ["t-q", "t-q"] }),
+    );
+    b.create(
+        "t-b",
+        json!({ "title": "b", "parent": "t-p", "blockedBy": ["t-q", "t-a", "t-gone"] }),
+    );
+    b.create(
+        "t-c",
+        json!({ "title": "c", "parent": "t-q", "blockedBy": ["t-p"] }),
+    );
+    b.create(
+        "t-d",
+        json!({ "title": "d", "parent": "t-q", "blockedBy": ["t-q"] }),
+    );
+    b.run(&Command::Remove { id: "t-d".into() });
+    let index = Related::of(&b.board, &model);
+    for id in ["t-p", "t-q", "t-a", "t-b", "t-c", "t-d", "t-gone"] {
+        assert_eq!(index.blocks(id), blocks(&b.board, id), "{id}");
+        assert_eq!(index.progress(id), progress(&b.board, &model, id), "{id}");
+    }
+    assert_eq!(index.blocks("t-q"), ["t-a", "t-b"]);
+}

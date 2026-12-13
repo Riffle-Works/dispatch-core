@@ -13,7 +13,7 @@ pub mod store;
 pub mod ws;
 
 pub use held::Holder;
-pub use kernel::{CoreInfo, Kernel, Write};
+pub use kernel::{CoreInfo, Kernel, Write, with_kernel_methods};
 
 /// The kernel's version, which is the workspace version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

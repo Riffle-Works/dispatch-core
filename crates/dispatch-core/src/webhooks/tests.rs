@@ -8,7 +8,7 @@ use kernel::events::EventConfig;
 use kernel::methods::{Caller, Transport};
 use serde_json::{Value, json};
 
-use super::deliver::{Post, queue, send};
+use super::deliver::{KEEP_EVENTS_MS, Post, prune_events, queue, send};
 use super::model;
 use crate::homes::Homes;
 
@@ -188,4 +188,44 @@ fn a_hook_needs_a_web_url_and_event_names() {
     ] {
         assert!(k.call(caller, "webhook.add", params).is_err());
     }
+}
+
+/// The events left: their seqs, oldest first.
+fn seqs(k: &Kernel) -> Vec<i64> {
+    k.read(|c| {
+        let mut stmt = c.prepare("SELECT seq FROM events ORDER BY seq")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })
+    .unwrap()
+}
+
+#[test]
+fn old_events_go_once_every_hook_has_queued_them() {
+    let (k, _dir) = kernel();
+    call(&k, "task.create", json!({ "project": "p", "title": "A" }));
+    call(
+        &k,
+        "webhook.add",
+        json!({ "project": "p", "url": "https://example.com/h" }),
+    );
+    let queued = *seqs(&k).last().unwrap();
+    call(&k, "task.create", json!({ "project": "p", "title": "B" }));
+    let all = seqs(&k);
+    let last = *all.last().unwrap();
+
+    // Recent events stay.
+    assert_eq!(prune_events(&k, kernel::now_ms()).unwrap(), 0);
+    // Old ones the hook has not queued stay too.
+    let later = kernel::now_ms() + KEEP_EVENTS_MS + 1;
+    prune_events(&k, later).unwrap();
+    let left = seqs(&k);
+    let unqueued: Vec<i64> = all.iter().copied().filter(|s| *s > queued).collect();
+    assert_eq!(left, unqueued, "B's events wait for the hook");
+
+    // Once queued, all go but the newest, which keeps the last seq.
+    queue(&k, 0).unwrap();
+    prune_events(&k, later).unwrap();
+    assert_eq!(seqs(&k), [last]);
+    assert_eq!(k.seq().unwrap(), u64::try_from(last).unwrap());
 }
