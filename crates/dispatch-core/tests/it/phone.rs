@@ -227,6 +227,40 @@ fn param<'a>(url: &'a str, name: &str) -> &'a str {
         .unwrap()
 }
 
+/// A phone starts runs and moves tasks, but never with a program, a field
+/// by name, or a doc write.
+async fn refuses_what_a_phone_may_not_set(phone: &mut Phone, socket: &mut Socket) {
+    // Starting work, but never a program of the phone's choosing.
+    let program = phone
+        .call_with(
+            socket,
+            4,
+            "run.start",
+            json!({ "project": "p", "task": "t", "program": "/bin/sh" }),
+        )
+        .await;
+    assert_eq!(program["error"]["data"]["kind"], "forbidden");
+    assert!(
+        program["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("may not set `program`")
+    );
+    // Moving a task, but never setting a field by name.
+    let fields = phone
+        .call_with(
+            socket,
+            6,
+            "task.set",
+            json!({ "project": "p", "id": "t", "fields": { "x": 1 } }),
+        )
+        .await;
+    assert_eq!(fields["error"]["data"]["kind"], "forbidden");
+    // Docs read, but never written.
+    let save = phone.call(socket, 7, "doc.save").await;
+    assert_eq!(save["error"]["data"]["kind"], "forbidden");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_phone_reaches_only_what_phones_may_and_revoking_cuts_it_off() {
     let relay = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -291,22 +325,7 @@ async fn a_paired_phone_reaches_only_what_phones_may_and_revoking_cuts_it_off() 
     );
     let pair_again = phone.call(&mut socket, 3, "phone.pair").await;
     assert_eq!(pair_again["error"]["data"]["kind"], "forbidden");
-    // Starting work, but never a program of the phone's choosing.
-    let program = phone
-        .call_with(
-            &mut socket,
-            4,
-            "run.start",
-            json!({ "project": "p", "task": "t", "program": "/bin/sh" }),
-        )
-        .await;
-    assert_eq!(program["error"]["data"]["kind"], "forbidden");
-    assert!(
-        program["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("may not set `program`")
-    );
+    refuses_what_a_phone_may_not_set(&mut phone, &mut socket).await;
     // No snapshot for a phone, whatever it asks for.
     let subscribed = phone.call(&mut socket, 5, "events.subscribe").await;
     assert_eq!(subscribed["result"]["runs"], json!([]));

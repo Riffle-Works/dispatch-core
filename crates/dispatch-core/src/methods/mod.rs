@@ -312,9 +312,9 @@ fn register_lanes(table: &mut MethodTable, board: &task::board::Board) {
 }
 
 /// What a paired phone may call: what its person does from a pocket. Read
-/// runs, tasks, what needs them and the Overseer; answer gates and
-/// questions; start, stop, review, merge and send back runs; create tasks;
-/// talk to the Overseer. Never terminals, files, keys, tokens, teams,
+/// runs, tasks, docs, milestones, what needs them and the Overseer; answer
+/// gates and questions; start, stop, review, merge and send back runs;
+/// create tasks and move them across the board; talk to the Overseer. Never terminals, files, keys, tokens, teams,
 /// machines, pairing or stopping the core: a lost phone must not be a shell
 /// on this machine. Inside these a phone is its person (`caller::principal`).
 fn open_to_phones(table: &mut MethodTable) {
@@ -335,6 +335,10 @@ fn open_to_phones(table: &mut MethodTable) {
         "overseer.status",
         "overseer.conversation",
         "overseer.conversations",
+        "doc.list",
+        "doc.get",
+        "planning.progress",
+        "milestone.progress",
         // Deciding.
         "overseer.answer",
         "gate.answer",
@@ -356,6 +360,9 @@ fn open_to_phones(table: &mut MethodTable) {
     table.open_to_phone_without("run.start", &["program", "env", "mode"]);
     // Replying as the person, never as someone else.
     table.open_to_phone_without("message.reply", &["as"]);
+    // Moving a task on the board: its status, title, priority and assignee,
+    // never any field by name.
+    table.open_to_phone_without("task.set", &["fields"]);
 }
 
 /// What a run's session may call besides the session-tier methods its own

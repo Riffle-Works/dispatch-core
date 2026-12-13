@@ -4020,7 +4020,8 @@
           "description": "A doc read whole, or one section of it.",
           "title": "DocView"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "doc.link",
@@ -4539,7 +4540,8 @@
           ],
           "title": "DocList"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "doc.prompt",
@@ -21229,7 +21231,8 @@
           ],
           "title": "Progress"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "notification.archive",
@@ -31022,7 +31025,8 @@
           ],
           "title": "Containers"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "planning.rubric",
@@ -49696,7 +49700,8 @@
           ],
           "title": "SetResult"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "task.setMany",
