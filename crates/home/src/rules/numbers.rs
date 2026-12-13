@@ -62,6 +62,14 @@ pub(super) fn stamp(board: &mut Board, fields: &mut Fields) {
     fields.insert("number".into(), Value::from(number));
 }
 
+/// Whether a live task should have a number and has none: what
+/// [`unnumbered`] would list, without sorting or copying.
+pub fn any_unnumbered(board: &Board) -> bool {
+    board.tasks.values().any(|t| {
+        !t.removed && numbered(t.value("kind")) && t.value("number").is_none_or(Value::is_null)
+    })
+}
+
 /// The live tasks that should have a number and have none, oldest first:
 /// what `Command::Number` numbers, in this order.
 pub fn unnumbered(board: &Board) -> Vec<String> {
