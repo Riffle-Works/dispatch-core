@@ -15,8 +15,17 @@ use std::path::{Path, PathBuf};
 const SOURCES: [&str; 2] = [".claude/skills", ".agents/skills"];
 
 /// A project's skills folder, if it has one.
-fn source(repo: &Path) -> Option<PathBuf> {
+pub(crate) fn source(repo: &Path) -> Option<PathBuf> {
     SOURCES.iter().map(|s| repo.join(s)).find(|p| p.is_dir())
+}
+
+/// The folder whose skills the Overseer loads for a project at `path`: its
+/// own, or for a monorepo folder without skills of its own, its repo's.
+pub(crate) fn folder(path: &str, repo: Option<&str>, subdir: bool) -> String {
+    match repo {
+        Some(repo) if subdir && source(Path::new(path)).is_none() => repo.to_owned(),
+        _ => path.to_owned(),
+    }
 }
 
 /// A plugin name from a project's name: lowercase letters, digits and
