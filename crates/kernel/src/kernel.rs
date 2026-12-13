@@ -160,6 +160,12 @@ impl Kernel {
         self.store.held_longer_than(long)
     }
 
+    /// Log each hold of the store of at least `long` as it ends, with
+    /// where it was taken, rate-limited.
+    pub fn log_holds_over(&self, long: Duration) {
+        self.store.log_holds_over(long);
+    }
+
     /// Read without changing anything.
     #[track_caller]
     pub fn read<T>(
