@@ -140,14 +140,29 @@ fn call_core(config: &Value, method: &str, params: &Value) {
     say(&format!("{method} said: {}", out.trim()));
 }
 
-pub fn run(args: &[String], script: &Value) {
-    let mut first = String::new();
-    let _ = std::io::stdin().lock().read_line(&mut first);
-    let opening: Value = serde_json::from_str(&first).unwrap_or_default();
-    let prompt = opening["message"]["content"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+/// Answer each message on stdin in turn, as one Claude Code process does
+/// until its input closes: one session, its cost a running total. The
+/// script is read again for each, so a test can change it between turns.
+pub fn run(args: &[String], script: fn() -> Value) {
+    let mut spent = 0.0;
+    let mut line = String::new();
+    while std::io::stdin().lock().read_line(&mut line).unwrap_or(0) > 0 {
+        let opening: Value = serde_json::from_str(&line).unwrap_or_default();
+        line.clear();
+        let prompt = opening["message"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let script = script();
+        spent += script["cost"].as_f64().unwrap_or(0.01);
+        turn(args, &script, &prompt, spent);
+    }
+}
+
+/// One message's answer. `spent` is the process's cost so far, this turn's
+/// included.
+fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
+    let prompt = prompt.to_owned();
     let settings: Value = super::arg_after(args, "--settings")
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
@@ -218,7 +233,7 @@ pub fn run(args: &[String], script: &Value) {
     };
     let mut result = json!({ "type": "result", "subtype": subtype, "is_error": subtype != "success",
         "result": error.or(review).unwrap_or_else(|| "Done.".into()), "session_id": session,
-        "total_cost_usd": cost, "num_turns": script["turns"].as_u64().unwrap_or(1) });
+        "total_cost_usd": spent, "num_turns": script["turns"].as_u64().unwrap_or(1) });
     if summed > 0 {
         result["usage"] = json!({ "input_tokens": summed });
     }

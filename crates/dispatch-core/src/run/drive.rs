@@ -58,23 +58,39 @@ fn end(mut child: Child, stdin: Option<ChildStdin>) {
     let _ = child.wait();
 }
 
-/// Feed the agent's lines through `parse` until the phase is over.
+/// Feed the agent's lines through `parse` until the phase is over, then
+/// let the agent go.
 fn pump(
     host: &mut Host,
-    mut child: Child,
+    child: Child,
     stdin: ChildStdin,
     tx: &mpsc::Sender<Msg>,
     rx: &mpsc::Receiver<Msg>,
-    mut parse: impl FnMut(&str) -> Vec<Out>,
+    parse: impl FnMut(&str) -> Vec<Out>,
 ) -> Result<(), RpcError> {
+    let mut child = child;
     let mut stdin = Some(stdin);
+    pump_turn(host, &mut child, &mut stdin, tx, rx, parse)?;
+    end(child, stdin);
+    Ok(())
+}
+
+/// Feed the agent's lines through `parse` until this turn is over: `Some`
+/// with how it came out, `None` when the agent exited first (reported).
+fn pump_turn(
+    host: &mut Host,
+    child: &mut Child,
+    stdin: &mut Option<ChildStdin>,
+    tx: &mpsc::Sender<Msg>,
+    rx: &mpsc::Receiver<Msg>,
+    mut parse: impl FnMut(&str) -> Vec<Out>,
+) -> Result<Option<bool>, RpcError> {
     while let Ok(msg) = rx.recv() {
         match msg {
             Msg::Line(line) => {
                 for out in parse(&line) {
-                    if host.handle(out, tx)?.is_some() {
-                        end(child, stdin);
-                        return Ok(());
+                    if let Some(ok) = host.handle(out, tx)? {
+                        return Ok(Some(ok));
                     }
                 }
             }
@@ -94,7 +110,59 @@ fn pump(
         Some(&format!(
             "{program} exited (code {code:?}) before it finished"
         )),
-    )
+    )?;
+    Ok(None)
+}
+
+/// How long an Overseer's agent waits, running, for its next turn.
+const WARM_MS: u64 = 600_000;
+
+/// The Overseer's turns: after each one that went well, keep the agent
+/// running and ask the core for the next (`overseer.next`), so the next
+/// message skips a cold start and finds its context warm.
+fn overseer_turns(
+    host: &mut Host,
+    mut child: Child,
+    stdin: ChildStdin,
+    tx: &mpsc::Sender<Msg>,
+    rx: &mpsc::Receiver<Msg>,
+) -> Result<(), RpcError> {
+    let mut stdin = Some(stdin);
+    let mut first = true;
+    // The agent says it started at each turn; only the first is news.
+    let parse = |line: &str, first: bool| {
+        let mut out = runner::claude::parse(line);
+        if !first && line.contains("\"init\"") {
+            out.retain(|o| !matches!(o, Out::Entry { kind: "system", .. }));
+        }
+        out
+    };
+    while pump_turn(host, &mut child, &mut stdin, tx, rx, |l| parse(l, first))? == Some(true) {
+        first = false;
+        println!("[idle] the agent waits for the next message");
+        let next = host.link.call(
+            "overseer.next",
+            &serde_json::json!({ "timeoutMs": WARM_MS }),
+        );
+        let Some(prompt) = next
+            .ok()
+            .and_then(|v| v["prompt"].as_str().map(str::to_owned))
+        else {
+            break;
+        };
+        let Some(pipe) = stdin.as_mut() else { break };
+        let opening = runner::claude::opening(&prompt);
+        if writeln!(pipe, "{opening}")
+            .and_then(|()| pipe.flush())
+            .is_err()
+        {
+            host.finish(false, None, Some("the agent stopped listening"))?;
+            break;
+        }
+        super::host::status("working");
+    }
+    end(child, stdin);
+    Ok(())
 }
 
 /// Claude Code: `claude -p`, stream-json both ways.
@@ -115,11 +183,15 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         overseer: spec.get("conversation").is_some(),
         plugins: &skills,
     });
+    let overseer = spec.get("conversation").is_some();
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
     let opening = runner::claude::opening(spec["prompt"].as_str().unwrap_or_default());
     writeln!(stdin, "{opening}")
         .and_then(|()| stdin.flush())
         .map_err(|err| RpcError::internal(format!("write to {program}: {err}")))?;
+    if overseer {
+        return overseer_turns(host, child, stdin, &tx, &rx);
+    }
     pump(host, child, stdin, &tx, &rx, runner::claude::parse)
 }
 

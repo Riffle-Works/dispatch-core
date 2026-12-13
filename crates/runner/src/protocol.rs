@@ -25,6 +25,9 @@ pub enum Out {
     },
     /// Write this line to the agent.
     Send(String),
+    /// The reply being written now (Claude's partial messages, the
+    /// Overseer only): `Some` adds to it, `None` starts a new one.
+    Typing(Option<String>),
     /// The phase is over.
     Done {
         ok: bool,

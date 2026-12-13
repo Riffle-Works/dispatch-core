@@ -107,7 +107,7 @@ fn a_burst_of_flags_is_one_turn_of_its_own() {
     for title in ["One", "Two", "Three"] {
         let run = fail_a_run(&repo, title);
         wait_line(&repo, &id, "report", &run);
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(1));
         runs.push(run);
     }
     let woke = wait_turns(&repo, &id, 1);
