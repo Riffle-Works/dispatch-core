@@ -59,7 +59,9 @@ fn the_overseer_edits_a_task_on_words_asks_on_its_own_and_never_overwrites_a_new
 
     // On its own: it asks, and the gate shows exactly what changes.
     fail_a_run(&repo, "Elsewhere");
-    let asked = wait_action(&repo, |a| a["kind"] == "edit-task" && a["queued"] == true);
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "edit-task" && a["queued"] == true && a["gate"].is_string()
+    });
     let gate = asked["gate"].as_str().unwrap().to_owned();
     let body = asked["summary"].clone();
     assert!(

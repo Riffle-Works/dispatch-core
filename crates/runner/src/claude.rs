@@ -53,7 +53,15 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
             }],
         }] },
         // Bare mode drops every hook; a repo's settings must not turn it on.
-        "env": { "CLAUDE_CODE_SIMPLE": "0" },
+        // No background jobs: an agent that backgrounds one and ends its
+        // turn to wait ends its session. A long command runs in the
+        // foreground instead, for up to an hour.
+        "env": {
+            "CLAUDE_CODE_SIMPLE": "0",
+            "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+            "BASH_DEFAULT_TIMEOUT_MS": "1800000",
+            "BASH_MAX_TIMEOUT_MS": "3600000",
+        },
         "disableSkillShellExecution": true,
     });
     let mut argv: Vec<String> = [
@@ -432,6 +440,7 @@ mod tests {
             serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
                 .unwrap();
         assert_eq!(settings["env"]["ENABLE_TOOL_SEARCH"], "false");
+        assert_eq!(settings["env"]["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"], "1");
     }
 
     #[test]

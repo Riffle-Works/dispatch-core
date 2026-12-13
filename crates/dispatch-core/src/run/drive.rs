@@ -170,6 +170,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let spec = host.spec.clone();
     let program = string(&spec, "program");
     let resume = spec["resume"].as_str().map(str::to_owned);
+    host.resumed = resume.is_some();
     let model = model(&spec);
     let skills: Vec<String> = serde_json::from_value(spec["skills"].clone()).unwrap_or_default();
     let argv = runner::claude::argv(&runner::claude::Start {

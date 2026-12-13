@@ -83,6 +83,20 @@ pub(super) struct Host {
     /// turn is told only its own share.
     cost_now: f64,
     cost_before: f64,
+    /// Whether the agent has said or done anything, and whether a turn of
+    /// its has ended, since this process started it.
+    worked: bool,
+    ended: bool,
+    /// Whether this process resumed a Claude session.
+    pub resumed: bool,
+}
+
+/// Whether a resumed Claude session's result is a leftover, not this turn's end:
+/// the first of the process, empty, before the agent said or did anything.
+/// A session that ended with work queued (a job's notice) answers that
+/// first, and the turn it was sent goes on after it.
+fn stray(ok: bool, result: Option<&str>, worked: bool, ended: bool) -> bool {
+    ok && !worked && !ended && result.is_none_or(|r| r.trim().is_empty())
 }
 
 /// Print the status signal (OSC 7501) for whoever watches this terminal.
@@ -134,6 +148,7 @@ impl Host {
                 if kind == "assistant" {
                     self.typing.clear();
                 }
+                self.worked |= kind != "system";
                 self.entry(kind, &text)?
             }
             Out::Typing(more) => self.typed(more)?,
@@ -158,6 +173,12 @@ impl Host {
                 None
             }
             Out::Done { ok, result, error } => {
+                if self.resumed && stray(ok, result.as_deref(), self.worked, self.ended) {
+                    self.ended = true;
+                    println!("[skipped] an empty result before the agent began");
+                    return Ok(None);
+                }
+                self.ended = true;
                 self.cost_before = self.cost_now;
                 self.finish(ok, result.as_deref(), error.as_deref())?;
                 return Ok(Some(ok));
@@ -258,6 +279,9 @@ fn drive(link: Link, spec: Value, methods: &'static Methods) -> Result<(), RpcEr
         typed_at: None,
         cost_now: 0.0,
         cost_before: 0.0,
+        worked: false,
+        ended: false,
+        resumed: false,
     };
     match host.spec["adapter"].as_str() {
         Some("claude") => super::drive::claude(&mut host),
@@ -303,4 +327,19 @@ pub fn run(paths: Paths, run: &str) -> Result<(), RpcError> {
         spec["phase"].as_str().unwrap_or("?")
     );
     drive(link, spec, &RUN)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stray;
+
+    #[test]
+    fn only_a_first_empty_result_before_any_work_is_a_leftover() {
+        assert!(stray(true, None, false, false));
+        assert!(stray(true, Some(" "), false, false));
+        assert!(!stray(true, Some("Done."), false, false), "a reply ends it");
+        assert!(!stray(true, None, true, false), "the agent worked");
+        assert!(!stray(true, None, false, true), "only the first");
+        assert!(!stray(false, None, false, false), "a failure ends it");
+    }
 }
