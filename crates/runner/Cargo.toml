@@ -22,6 +22,7 @@ serde_norway = { workspace = true }
 tokio = { workspace = true }
 regex = { workspace = true }
 time = { workspace = true }
+toml_edit = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

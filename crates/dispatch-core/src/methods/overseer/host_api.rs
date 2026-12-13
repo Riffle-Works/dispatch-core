@@ -49,6 +49,10 @@ struct HostSpec {
     /// The session-only plugins that carry each project's repo skills,
     /// made fresh for this turn (see `skills`).
     skills: Vec<String>,
+    /// The MCP servers the agent gets besides Dispatch's own: those its
+    /// project (each project, for an Overseer of them all) turned on for
+    /// the Overseer (`connector.set`), in the agent's own config's shape.
+    mcp_servers: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -96,25 +100,43 @@ struct FinishParams {
 
 fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
     let c = role::mine(ctx)?;
-    let (spec, cap, spent, projects) = ctx.kernel.read(|conn| {
+    let (spec, cap, spent, projects, choices) = ctx.kernel.read(|conn| {
+        // A project's Overseer serves its own project only.
+        let served: Vec<_> = crate::methods::project::all(conn)?
+            .into_iter()
+            .filter(|p| c.project.is_none() || c.project.as_deref() == Some(p.id.as_str()))
+            .collect();
+        let choices = served
+            .iter()
+            .map(|p| {
+                Ok((
+                    p.path.clone(),
+                    runner::connectors::store::choices(conn, &p.id)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, RpcError>>()?;
         Ok((
             store::spec(conn, &c.id)?,
             cost::cap(conn)?,
             cost::spent_all(conn)?,
-            crate::methods::project::all(conn)?
+            served
                 .into_iter()
-                // A project's Overseer loads its own project's skills only;
-                // a monorepo folder without its own, the repo's.
-                .filter(|p| c.project.is_none() || c.project.as_deref() == Some(p.id.as_str()))
+                // It loads its projects' skills; a monorepo folder without
+                // its own, the repo's.
                 .map(|p| {
                     let folder =
                         super::skills::folder(&p.path, p.repo.as_deref(), p.subdir.is_some());
                     (p.name, folder)
                 })
                 .collect::<Vec<_>>(),
+            choices,
         ))
     })?;
     let agent = runner::agents::resolve(&c.agent, spec.program.as_deref())?;
+    let mcp_servers = runner::connectors::grant_for_overseer(
+        &choices,
+        runner::connectors::choose::Agent::of(agent.adapter),
+    );
     Ok(HostSpec {
         phase: "work".into(),
         adapter: agent.adapter,
@@ -134,6 +156,7 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         // Each conversation's own folder: turns running at once never
         // swap each other's plugins.
         skills: super::skills::plugins(&live.dir.join("skills").join(&c.id), &projects),
+        mcp_servers,
         conversation: c,
     })
 }

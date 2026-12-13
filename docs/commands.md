@@ -18,6 +18,8 @@ Commands:
   dispatch-core comment edit              Change your comment's text. The log keeps what it said before.
   dispatch-core comment list              A task's comments as threads: roots oldest first, each with its replies.
   dispatch-core comment resolve           Resolve a thread at its root comment, or reopen it with `resolved: false`.
+  dispatch-core connector list            Every MCP server an agent on the project could get, and whether its runs and its Overseer do.
+  dispatch-core connector set             Turn an MCP server on or off for the project's runs, its Overseer, or both.
   dispatch-core container get             A project's or initiative's status, lead, members, update schedule and health.
   dispatch-core container set             Set a project's or initiative's status, lead, members or update schedule.
   dispatch-core core auth                 Act as the operator from now on, on this connection.
@@ -558,6 +560,39 @@ Usage: dispatch-core connect [--no-start]
 Carry the API over stdin and stdout, starting the core if needed.
 
 One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running.
+```
+
+## `dispatch-core connector list`
+
+```text
+Usage: dispatch-core connector list [--project <string>]
+
+Every MCP server an agent on the project could get, and whether its runs and its Overseer do.
+
+Read from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on.
+
+Inputs:
+  --project        optional. The project: its id, name or folder.
+
+Calls `connector.list`. Add --json for the raw result.
+```
+
+## `dispatch-core connector set`
+
+```text
+Usage: dispatch-core connector set <name> [--project <string>] [--runs] [--overseer]
+
+Turn an MCP server on or off for the project's runs, its Overseer, or both.
+
+Until set, runs get what they always did (each agent its own config's servers) and the Overseer gets none. The next run or Overseer turn gets the change.
+
+Inputs:
+  --project        optional. The project: its id, name or folder.
+  <name>           required. The server's name, as `connector list` shows it.
+  --runs           optional. Whether the project's runs get it. Left out, it stays as it is.
+  --overseer       optional. Whether the project's Overseer gets it. Left out, it stays as it is.
+
+Calls `connector.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core container get`

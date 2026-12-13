@@ -14,6 +14,7 @@ pub mod claude;
 pub mod cleanup;
 pub mod codex;
 pub mod config;
+pub mod connectors;
 mod decide;
 pub mod diff;
 pub mod diff_git;
@@ -65,5 +66,6 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     host_api::register(table, runner);
     plan_api::register(table, runner);
     cleanup::register(table, runner);
+    connectors::register(table, runner);
     runner.terminals.observe(runner.clone());
 }

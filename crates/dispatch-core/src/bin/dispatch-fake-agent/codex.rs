@@ -38,6 +38,7 @@ pub fn run(script: &Value) {
         match msg["method"].as_str() {
             Some("initialize") => emit(&json!({ "id": id, "result": { "userAgent": "fake" } })),
             Some("thread/start" | "thread/resume") => {
+                super::record(script, &msg["params"]["config"]);
                 if let Some(t) = msg["params"]["threadId"].as_str() {
                     t.clone_into(&mut thread);
                 }

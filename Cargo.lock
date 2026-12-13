@@ -1396,6 +1396,7 @@ dependencies = [
  "terminals",
  "time",
  "tokio",
+ "toml_edit",
 ]
 
 [[package]]

@@ -61,6 +61,26 @@ run against a real model proves nothing a fake does not.
    the declared files is added to the task's `writes` when the run's diff is
    known, before review. Declared files are advisory: nothing is held for
    them.
+6. **An agent gets Dispatch's MCP server and exactly the connectors chosen
+   for it** (since 2026-12-13). `connector.list` reads the servers from
+   Claude Code's config (`~/.claude.json` user and local scope, the
+   project's `.mcp.json`, enabled plugins' servers) and Codex's
+   (`~/.codex/config.toml`), and `connector.set` turns one on or off for a
+   project's runs or its Overseer. Claude Code is started with
+   `--strict-mcp-config` and a second `--mcp-config` naming a file only its
+   user reads (as an argument, the servers' tokens would show in a process
+   listing). Codex is given every server its own config defines in the
+   thread's `mcp_servers`, `enabled` or not, and any other it gets in
+   full. Until someone chooses, each agent gets what it got before: a
+   Claude run its user, project and plugin servers, a Codex run Codex's
+   own, the Overseer none. claude.ai account connectors are in no file:
+   they are listed as not passable, and `--strict-mcp-config` keeps them
+   from every agent.
+   Checked live on 2026-12-13 (Claude Code, Codex 0.167): one
+   `--mcp-config` takes the JSON argument and the file together; a server
+   named `plugin:<plugin>:<server>` connects, its tools named as the plugin
+   names them; `mcp_servers.<name>.enabled = false` turns off a server
+   Codex's `config.toml` defines.
 
 ## What needs a live check by Wyat (costs money)
 

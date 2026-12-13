@@ -143,6 +143,23 @@ fn call_core(config: &Value, method: &str, params: &Value) {
 /// Answer each message on stdin in turn, as one Claude Code process does
 /// until its input closes: one session, its cost a running total. The
 /// script is read again for each, so a test can change it between turns.
+/// Each config `--mcp-config` names, up to the next flag: JSON in the
+/// argument, or a file holding it, as Claude Code reads them.
+fn mcp_configs(args: &[String]) -> Vec<Value> {
+    let Some(at) = args.iter().position(|a| a == "--mcp-config") else {
+        return Vec::new();
+    };
+    args[at + 1..]
+        .iter()
+        .take_while(|a| !a.starts_with("--"))
+        .map(|a| {
+            serde_json::from_str(a)
+                .or_else(|_| serde_json::from_str(&std::fs::read_to_string(a).unwrap_or_default()))
+                .unwrap_or(Value::Null)
+        })
+        .collect()
+}
+
 pub fn run(args: &[String], script: fn() -> Value) {
     let mut spent = 0.0;
     let mut line = String::new();
@@ -151,6 +168,10 @@ pub fn run(args: &[String], script: fn() -> Value) {
         line.clear();
         let prompt = said(&opening["message"]["content"]);
         let script = script();
+        super::record(
+            &script,
+            &json!({ "argv": args, "mcpConfigs": mcp_configs(args) }),
+        );
         spent += script["cost"].as_f64().unwrap_or(0.01);
         turn(args, &script, &prompt, spent);
     }
