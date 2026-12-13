@@ -44,6 +44,9 @@ const OVERSEER: Methods = Methods {
     finish: "overseer.finish",
 };
 
+/// How often the reply being written is reported, at most.
+const TYPING_EVERY: Duration = Duration::from_millis(250);
+
 /// How long a host keeps asking to be let in: its session is bound to the
 /// run or conversation just after its terminal starts, which can take many
 /// seconds on a loaded machine.
@@ -72,10 +75,18 @@ pub(super) struct Host {
     session: String,
     sent: u64,
     pub exe: String,
+    /// The reply being written now, and when it was last reported.
+    typing: String,
+    typed_at: Option<Instant>,
+    /// The agent's spend as it last reported it, and as it stood when its
+    /// last turn ended: a warm agent reports a running total, and each
+    /// turn is told only its own share.
+    cost_now: f64,
+    cost_before: f64,
 }
 
 /// Print the status signal (OSC 7501) for whoever watches this terminal.
-fn status(state: &str) {
+pub(super) fn status(state: &str) {
     print!("\x1b]7501;state={state}\x1b\\");
     let _ = std::io::stdout().flush();
 }
@@ -119,13 +130,25 @@ impl Host {
         writer: &mpsc::Sender<Msg>,
     ) -> Result<Option<bool>, RpcError> {
         let stop = match out {
-            Out::Entry { kind, text } => self.entry(kind, &text)?,
+            Out::Entry { kind, text } => {
+                if kind == "assistant" {
+                    self.typing.clear();
+                }
+                self.entry(kind, &text)?
+            }
+            Out::Typing(more) => self.typed(more)?,
             Out::Session(id) => self.report(&json!({ "agentSession": id }))?,
             Out::Usage {
                 cost_usd,
                 turns,
                 tokens,
-            } => self.report(&json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens }))?,
+            } => {
+                let cost_usd = cost_usd.map(|total| {
+                    self.cost_now = total;
+                    (total - self.cost_before).max(0.0)
+                });
+                self.report(&json!({ "costUsd": cost_usd, "turns": turns, "tokens": tokens }))?
+            }
             Out::Send(line) => {
                 let _ = writer.send(Msg::Write(line));
                 None
@@ -135,6 +158,7 @@ impl Host {
                 None
             }
             Out::Done { ok, result, error } => {
+                self.cost_before = self.cost_now;
                 self.finish(ok, result.as_deref(), error.as_deref())?;
                 return Ok(Some(ok));
             }
@@ -145,6 +169,22 @@ impl Host {
             return Ok(Some(false));
         }
         Ok(None)
+    }
+
+    /// Add to the reply being written (`None` starts a new one), reporting
+    /// it at most every [`TYPING_EVERY`]; its whole line follows anyway.
+    fn typed(&mut self, more: Option<String>) -> Result<Option<String>, RpcError> {
+        let Some(more) = more else {
+            self.typing.clear();
+            return Ok(None);
+        };
+        self.typing.push_str(&more);
+        if self.typed_at.is_some_and(|at| at.elapsed() < TYPING_EVERY) {
+            return Ok(None);
+        }
+        self.typed_at = Some(Instant::now());
+        let text = self.typing.clone();
+        self.report(&json!({ "typing": text }))
     }
 
     /// A Codex approval: decide it on a thread of its own (a person may take
@@ -214,6 +254,10 @@ fn drive(link: Link, spec: Value, methods: &'static Methods) -> Result<(), RpcEr
         session: std::env::var("DISPATCH_TERMINAL").unwrap_or_else(|_| "host".into()),
         sent: 0,
         exe: this_program()?,
+        typing: String::new(),
+        typed_at: None,
+        cost_now: 0.0,
+        cost_before: 0.0,
     };
     match host.spec["adapter"].as_str() {
         Some("claude") => super::drive::claude(&mut host),

@@ -383,6 +383,12 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
         "A new line in an Overseer conversation.",
         "Append `line` to the conversation's lines.",
     ));
+    table.add_event(event::<super::live::TypingEvent>(
+        "overseer.typing",
+        "The reply the Overseer is writing now, as far as it has got.",
+        "Show `text` as the conversation's reply in progress, replacing the last one; drop it \
+         when an assistant line arrives, the conversation stops thinking, or `text` is empty.",
+    ));
     register_person(table, live);
     super::host_api::register(table, live);
 }

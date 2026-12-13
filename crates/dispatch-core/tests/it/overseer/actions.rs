@@ -53,7 +53,7 @@ fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
     );
     // A run failing wakes the Overseer, which acts on its own: it asks.
     fail_a_run(&repo, "Elsewhere");
-    let asked = wait_action(&repo, |a| a["state"] == "queued");
+    let asked = wait_action(&repo, |a| a["state"] == "queued" && a["gate"].is_string());
     let log = text(&wait_quiet(&repo, &id));
     assert!(
         log.contains("overseer_act said:") && log.contains(r#""queued":true"#),

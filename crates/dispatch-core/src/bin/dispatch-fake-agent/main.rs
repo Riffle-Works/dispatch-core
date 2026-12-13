@@ -135,7 +135,7 @@ fn main() {
     if args.iter().any(|a| a == "app-server") {
         codex::run(&script());
     } else if args.iter().any(|a| a == "--output-format") {
-        claude::run(&args, &script());
+        claude::run(&args, script);
     } else {
         one_shot(&args, &script());
     }

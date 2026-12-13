@@ -77,6 +77,8 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     if s.overseer {
         settings["env"]["ENABLE_TOOL_SEARCH"] = Value::from("false");
         argv.push("--strict-mcp-config".into());
+        // Its person watches the reply as it is written.
+        argv.push("--include-partial-messages".into());
     }
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
     argv.extend(["--settings".into(), settings.to_string()]);
@@ -138,6 +140,26 @@ pub fn parse(line: &str) -> Vec<Out> {
             })
         }),
         Some("result") => result(&msg),
+        Some("stream_event") => typing(&msg),
+        _ => Vec::new(),
+    }
+}
+
+/// A partial message: the reply's text as it is written, from the main
+/// conversation only. A new message starts the reply over.
+fn typing(msg: &Value) -> Vec<Out> {
+    if !msg["parent_tool_use_id"].is_null() {
+        return Vec::new();
+    }
+    let event = &msg["event"];
+    match event["type"].as_str() {
+        Some("message_start") => vec![Out::Typing(None)],
+        Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
+            event["delta"]["text"]
+                .as_str()
+                .map(|t| vec![Out::Typing(Some(t.to_owned()))])
+                .unwrap_or_default()
+        }
         _ => Vec::new(),
     }
 }
@@ -259,6 +281,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn partial_messages_stream_the_main_reply_only() {
+        let start = parse(
+            r#"{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}"#,
+        );
+        assert_eq!(start, vec![Out::Typing(None)]);
+        let delta = parse(
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}},"parent_tool_use_id":null}"#,
+        );
+        assert_eq!(delta, vec![Out::Typing(Some("Hel".into()))]);
+        let input = parse(
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{"}},"parent_tool_use_id":null}"#,
+        );
+        assert_eq!(input, Vec::new());
+        let sub = parse(
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}},"parent_tool_use_id":"t-1"}"#,
+        );
+        assert!(sub.is_empty(), "a subagent's words are not the reply");
+    }
+
+    #[test]
     fn a_result_reports_cost_turns_and_the_session() {
         let line = r#"{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s-1","total_cost_usd":0.25,"num_turns":4}"#;
         let out = parse(line);
@@ -348,6 +390,10 @@ mod tests {
             !has("--strict-mcp-config"),
             "a run keeps the person's servers"
         );
+        assert!(
+            !has("--include-partial-messages"),
+            "a run's log is whole lines"
+        );
     }
 
     #[test]
@@ -366,6 +412,7 @@ mod tests {
             plugins: &[],
         });
         assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
+        assert!(a.iter().any(|x| x == "--include-partial-messages"), "{a:?}");
         let settings: Value =
             serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
                 .unwrap();

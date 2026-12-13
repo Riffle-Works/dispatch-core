@@ -33,6 +33,16 @@ pub struct LineEvent {
     pub line: Line,
 }
 
+/// What `overseer.typing` carries: the reply the Overseer is writing now,
+/// so far. Not kept: its whole line follows as `overseer.line`.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TypingEvent {
+    pub conversation: String,
+    /// Everything written so far; empty when nothing is being written.
+    pub text: String,
+}
+
 /// The Overseer's live state: where its turns run and what runs them.
 #[derive(Debug)]
 pub struct Live {
@@ -45,6 +55,30 @@ pub struct Live {
     /// The projects' logs: who leads each, for a fresh session's
     /// instructions.
     pub homes: Arc<crate::homes::Homes>,
+    /// Hosts whose agent is still running after its turn, waiting to take
+    /// the conversation's next one (`overseer.next`), by conversation.
+    pub warm: std::sync::Mutex<std::collections::HashMap<String, Warm>>,
+}
+
+/// A host waiting with its agent running: the terminal it is, and what its
+/// agent was started as. Only a turn that matches all of it reuses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warm {
+    pub terminal: String,
+    pub generation: u32,
+    pub agent: String,
+    pub model: Option<String>,
+}
+
+impl Warm {
+    /// Whether the conversation's next turn can go to this agent: the same
+    /// agent session, agent and model.
+    pub fn fits(&self, c: &Conversation) -> bool {
+        c.agent_session.is_some()
+            && self.generation == c.generation
+            && self.agent == c.agent
+            && self.model == c.model
+    }
 }
 
 /// Save a conversation and say so.
@@ -239,10 +273,41 @@ impl Live {
         self.turn(kernel, id, true)
     }
 
+    /// Give the turn just prepared to the host waiting with its agent still
+    /// running, when its agent fits: no new process, and the agent's
+    /// context stays warm. `None` when a new host must start it.
+    fn hand_to_warm(&self, kernel: &Kernel, id: &str) -> Result<Option<Conversation>, RpcError> {
+        let c = kernel.read(|conn| store::find(conn, id))?;
+        let warm = {
+            let mut waiting = self
+                .warm
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match waiting.get(id) {
+                Some(w) if w.fits(&c) => waiting.remove(id),
+                _ => None,
+            }
+        };
+        let Some(warm) = warm else {
+            return Ok(None);
+        };
+        kernel
+            .write(|w| {
+                let mut c = store::find(w.conn(), id)?;
+                c.session = Some(warm.terminal.clone());
+                save(w, &mut c)?;
+                Ok(c)
+            })
+            .map(Some)
+    }
+
     fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
         if !kernel.write(|w| prepare(w, self, id, cap, woken))? {
             return kernel.read(|c| store::find(c, id));
+        }
+        if let Some(c) = self.hand_to_warm(kernel, id)? {
+            return Ok(c);
         }
         std::fs::create_dir_all(&self.dir)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.dir.display())))?;

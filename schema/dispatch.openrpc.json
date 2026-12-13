@@ -26414,6 +26414,44 @@
       }
     },
     {
+      "name": "overseer.next",
+      "summary": "Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.",
+      "description": "Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.\n\nCalled by an Overseer turn's own host once its turn is over.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "timeoutMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How long to wait for the next turn (default and most 600000)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "description": "What `overseer.next` answers: the next turn's prompt, or none when the\nhost should let its agent go.",
+          "title": "Next"
+        }
+      }
+    },
+    {
       "name": "overseer.open",
       "summary": "Open a conversation with this machine's Overseer.",
       "description": "Open a conversation with this machine's Overseer.\n\nIts agent (Claude Code or Codex) starts with the first thing you say.",
@@ -26776,6 +26814,17 @@
             "format": "uint64",
             "minimum": 0,
             "description": "How large the agent's context is: its latest model call's input."
+          }
+        },
+        {
+          "name": "typing",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reply being written now, so far (the Overseer's own hosts only)."
           }
         }
       ],
@@ -59696,6 +59745,30 @@
         ],
         "description": "What `overseer.request` carries.",
         "title": "RequestEvent"
+      }
+    },
+    {
+      "name": "overseer.typing",
+      "summary": "The reply the Overseer is writing now, as far as it has got.",
+      "description": "The reply the Overseer is writing now, as far as it has got.",
+      "apply": "Show `text` as the conversation's reply in progress, replacing the last one; drop it when an assistant line arrives, the conversation stops thinking, or `text` is empty.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "Everything written so far; empty when nothing is being written."
+          }
+        },
+        "required": [
+          "conversation",
+          "text"
+        ],
+        "description": "What `overseer.typing` carries: the reply the Overseer is writing now,\nso far. Not kept: its whole line follows as `overseer.line`.",
+        "title": "TypingEvent"
       }
     },
     {

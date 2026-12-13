@@ -169,6 +169,7 @@ Commands:
   dispatch-core overseer lead             Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer leads            Who leads each project, and whom a server last named for its team.
   dispatch-core overseer messageRun       Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
+  dispatch-core overseer next             Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.
   dispatch-core overseer open             Open a conversation with this machine's Overseer.
   dispatch-core overseer projects         This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
   dispatch-core overseer report           Report what the Overseer's agent said and spent.
@@ -2948,6 +2949,21 @@ Inputs:
 Calls `overseer.messageRun`. Add --json for the raw result.
 ```
 
+## `dispatch-core overseer next`
+
+```text
+Usage: dispatch-core overseer next [--timeout-ms <integer>]
+
+Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.
+
+Called by an Overseer turn's own host once its turn is over.
+
+Inputs:
+  --timeout-ms     optional. How long to wait for the next turn (default and most 600000).
+
+Calls `overseer.next`. Add --json for the raw result.
+```
+
 ## `dispatch-core overseer open`
 
 ```text
@@ -2980,7 +2996,7 @@ Calls `overseer.projects`. Add --json for the raw result.
 ## `dispatch-core overseer report`
 
 ```text
-Usage: dispatch-core overseer report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--tokens <integer>]
+Usage: dispatch-core overseer report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--tokens <integer>] [--typing <string>]
 
 Report what the Overseer's agent said and spent.
 
@@ -2991,6 +3007,7 @@ Inputs:
   --agent-session  optional. The agent's own session or thread id.
   --cost-usd       optional. This turn's totals so far, as the agent reported them.
   --tokens         optional. How large the agent's context is: its latest model call's input.
+  --typing         optional. The reply being written now, so far (the Overseer's own hosts only).
 
 Calls `overseer.report`. Add --json for the raw result.
 ```

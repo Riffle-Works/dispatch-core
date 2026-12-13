@@ -26,7 +26,7 @@ use super::live::Live;
 use super::store::{self, TalkState};
 
 /// How long no new report must come before the turn starts.
-pub const QUIET_MS: i64 = 10_000;
+pub const QUIET_MS: i64 = 5_000;
 /// The longest the first report waits, however many follow it.
 pub const MOST_MS: i64 = 60_000;
 /// The most turns the Overseer starts on its own in an hour.

@@ -100,6 +100,7 @@ phases add rows, never a second mechanism.
 | `overseer.line` | `conversation`, `line` | Append `line` to the conversation's lines. |
 | `overseer.reported` | `report` | Show `report` to the person; each is sent once. |
 | `overseer.request` | `request` | Replace the request you hold with `request`. |
+| `overseer.typing` | `conversation`, `text` | Show `text` as the conversation's reply in progress, replacing the last one; drop it when an assistant line arrives, the conversation stops thinking, or `text` is empty. |
 | `personal.changed` | `kind`, `id`, `value`, `updatedMs`, `removed` | Replace the record {kind, id}; drop it when `removed`. |
 | `project.added` | `project` | Append `project` to `projects`. |
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
