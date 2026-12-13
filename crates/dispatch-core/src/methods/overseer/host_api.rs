@@ -3,7 +3,6 @@
 //! and that the turn is over (`overseer.finish`).
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -108,12 +107,8 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
                 // a monorepo folder without its own, the repo's.
                 .filter(|p| c.project.is_none() || c.project.as_deref() == Some(p.id.as_str()))
                 .map(|p| {
-                    let own = Path::new(&p.path).join(".claude/skills").is_dir()
-                        || Path::new(&p.path).join(".agents/skills").is_dir();
-                    let folder = match (&p.repo, p.subdir.is_some() && !own) {
-                        (Some(repo), true) => repo.clone(),
-                        _ => p.path,
-                    };
+                    let folder =
+                        super::skills::folder(&p.path, p.repo.as_deref(), p.subdir.is_some());
                     (p.name, folder)
                 })
                 .collect::<Vec<_>>(),

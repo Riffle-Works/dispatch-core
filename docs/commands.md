@@ -270,6 +270,7 @@ Commands:
   dispatch-core sim swipe                 Swipe from one point to another (needs `idb`).
   dispatch-core sim tap                   Tap a booted simulator's screen at a point (needs `idb`).
   dispatch-core sim type                  Type text into the focused field (needs `idb`).
+  dispatch-core skill list                List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.
   dispatch-core slack connect             Turn messages in Slack channels into triage tasks in a project.
   dispatch-core slack disconnect          Stop the Slack gateway and forget its token.
   dispatch-core slack status              Whether the Slack gateway is set up, and how its connection stands.
@@ -4458,6 +4459,19 @@ Inputs:
   <text>           required. Typed into the focused field.
 
 Calls `sim.type`. Add --json for the raw result.
+```
+
+## `dispatch-core skill list`
+
+```text
+Usage: dispatch-core skill list [<project>]
+
+List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.
+
+Inputs:
+  <project>        optional. A project's id, name or folder: its repo skills and the plugins its settings enable are listed too. Without one, the user's and plugin skills alone.
+
+Calls `skill.list`. Add --json for the raw result.
 ```
 
 ## `dispatch-core slack connect`
