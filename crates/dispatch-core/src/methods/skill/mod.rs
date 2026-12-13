@@ -48,8 +48,8 @@ fn config() -> Result<PathBuf, RpcError> {
 }
 
 fn list(ctx: &Ctx<'_>, p: ListParams) -> Result<SkillList, RpcError> {
-    let found = match &p.project {
-        Some(key) => Some(ctx.kernel.read(|conn| project::resolve(conn, key))?),
+    let found = match p.project {
+        Some(key) => Some(ctx.kernel.read(|conn| project::resolve(conn, &key))?),
         None => None,
     };
     let places = find::Places {

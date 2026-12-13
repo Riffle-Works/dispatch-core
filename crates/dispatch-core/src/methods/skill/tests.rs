@@ -210,5 +210,5 @@ fn a_phone_may_list_skills() {
     let table = crate::methods::table();
     let def = table.get("skill.list").expect("skill.list is declared");
     assert!(def.phone);
-    assert!(def.phone_denied.is_empty());
+    assert_eq!(def.phone_denied, [] as [&str; 0]);
 }
