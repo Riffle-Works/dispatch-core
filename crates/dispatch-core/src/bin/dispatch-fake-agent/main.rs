@@ -15,7 +15,9 @@
 //! size, in order: each is reported as that call's own usage, and a
 //! Claude `result` carries their sum, as the real CLIs do), `tokens` (one
 //! call of that size), `echoPrompt` (say the prompt first), `fail`,
-//! `startDelayMs` (Claude Code says nothing at all for that long). A step is
+//! `startDelayMs` (Claude Code says nothing at all for that long), `record`
+//! (a file it writes how it was started to: Claude Code's `argv` and each
+//! `--mcp-config` it read, Codex's `thread/start` `config`). A step is
 //! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
 //! `{"mcp", "arguments", "ask"}` (call a tool on the `dispatch` MCP server
 //! and say what it answered), `{"core", "params"}` (call a core method
@@ -33,6 +35,13 @@ fn script() -> Value {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| json!({ "work": [{ "say": "nothing to do" }] }))
+}
+
+/// Write `what` to the script's `record` file, when it names one.
+fn record(script: &Value, what: &Value) {
+    if let Some(path) = script["record"].as_str() {
+        let _ = std::fs::write(path, what.to_string());
+    }
 }
 
 fn arg_after(args: &[String], flag: &str) -> Option<String> {

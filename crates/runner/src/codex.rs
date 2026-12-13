@@ -62,6 +62,9 @@ pub struct Start {
     /// MCP servers with a scrubbed environment and passes on only what it
     /// is told. Only names that are set: Codex refuses an unset one.
     pub forward: Vec<String>,
+    /// The person's MCP servers this phase gets, as `mcp_servers` tables:
+    /// each one Codex's own config defines is named, `enabled` or not.
+    pub servers: serde_json::Map<String, Value>,
 }
 
 /// What the Dispatch MCP server reads from its environment: which core,
@@ -134,15 +137,20 @@ impl Codex {
             (false, Mode::Auto) => ("on-request", "workspace-write"),
             (false, _) => ("untrusted", "workspace-write"),
         };
+        let mut servers = self.start.servers.clone();
+        servers.insert(
+            "dispatch".into(),
+            json!({
+                "command": self.start.exe,
+                "args": ["mcp"],
+                "env_vars": self.start.forward,
+            }),
+        );
         let mut params = json!({
             "cwd": self.start.cwd,
             "approvalPolicy": policy,
             "sandbox": sandbox,
-            "config": { "model_reasoning_effort": super::claude::EFFORT, "mcp_servers": { "dispatch": {
-                "command": self.start.exe,
-                "args": ["mcp"],
-                "env_vars": self.start.forward,
-            } } },
+            "config": { "model_reasoning_effort": super::claude::EFFORT, "mcp_servers": servers },
         });
         if let Some(model) = &self.start.model {
             params["model"] = Value::from(model.clone());
@@ -372,7 +380,23 @@ mod tests {
             model: None,
             review: false,
             forward: Vec::new(),
+            servers: serde_json::Map::new(),
         }
+    }
+
+    #[test]
+    fn a_thread_gets_dispatch_and_exactly_the_chosen_servers() {
+        let mut servers = serde_json::Map::new();
+        servers.insert("repl".into(), json!({ "enabled": false }));
+        servers.insert("gh".into(), json!({ "command": "gh-mcp" }));
+        // A person's own `dispatch` never replaces Dispatch's.
+        servers.insert("dispatch".into(), json!({ "command": "theirs" }));
+        let c = Codex::new(Start { servers, ..start() });
+        let got = &c.thread_params()["config"]["mcp_servers"];
+        assert_eq!(got["repl"], json!({ "enabled": false }));
+        assert_eq!(got["gh"]["command"], "gh-mcp");
+        assert_eq!(got["dispatch"]["command"], "/bin/dc");
+        assert_eq!(got["dispatch"]["args"], json!(["mcp"]));
     }
 
     fn sent(out: &[Out]) -> Vec<Value> {

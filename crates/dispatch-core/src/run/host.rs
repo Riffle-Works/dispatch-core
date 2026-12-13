@@ -72,7 +72,7 @@ pub(super) struct Host {
     pub spec: Value,
     methods: &'static Methods,
     /// This terminal's id: entry keys are unique per phase with it.
-    session: String,
+    pub session: String,
     sent: u64,
     pub exe: String,
     /// The reply being written now, and when it was last reported.

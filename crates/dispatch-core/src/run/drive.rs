@@ -165,6 +165,40 @@ fn overseer_turns(
     Ok(())
 }
 
+/// The person's MCP servers the spec gives this phase, by name.
+fn servers(spec: &Value) -> serde_json::Map<String, Value> {
+    spec["mcpServers"].as_object().cloned().unwrap_or_default()
+}
+
+/// A file only this user reads, holding the servers as Claude Code's
+/// `--mcp-config` takes them; removed when dropped. `None` when there are
+/// none.
+struct ServersFile(std::path::PathBuf);
+
+impl ServersFile {
+    fn write(
+        host: &Host,
+        servers: &serde_json::Map<String, Value>,
+    ) -> Result<Option<Self>, RpcError> {
+        if servers.is_empty() {
+            return Ok(None);
+        }
+        let dir = crate::paths::Paths::from_env()?.dir.join("mcp");
+        let path = dir.join(format!("{}.json", host.session));
+        let doc = serde_json::json!({ "mcpServers": servers }).to_string();
+        crate::platform::make_private_dir(&dir)
+            .and_then(|()| crate::platform::write_private_file(&path, doc.as_bytes()))
+            .map_err(|err| RpcError::internal(format!("write {}: {err}", path.display())))?;
+        Ok(Some(ServersFile(path)))
+    }
+}
+
+impl Drop for ServersFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Claude Code: `claude -p`, stream-json both ways.
 pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let spec = host.spec.clone();
@@ -172,6 +206,9 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     let resume = spec["resume"].as_str().map(str::to_owned);
     let model = model(&spec);
     let skills: Vec<String> = serde_json::from_value(spec["skills"].clone()).unwrap_or_default();
+    // Kept until the agent is gone: it reads the file as it starts.
+    let file = ServersFile::write(host, &servers(&spec))?;
+    let file_path = file.as_ref().map(|f| f.0.to_string_lossy().into_owned());
     let argv = runner::claude::argv(&runner::claude::Start {
         program: &program,
         exe: &host.exe,
@@ -182,6 +219,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         // The Overseer's turn spec names its conversation; a run's never does.
         overseer: spec.get("conversation").is_some(),
         plugins: &skills,
+        servers: file_path.as_deref(),
     });
     let overseer = spec.get("conversation").is_some();
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
@@ -212,6 +250,7 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
             .filter(|name| std::env::var_os(name).is_some())
             .map(|name| (*name).to_owned())
             .collect(),
+        servers: servers(&spec),
     });
     let (child, stdin, tx, rx) = spawn(&runner::codex::argv(&program), &spec["env"])?;
     for out in codex.begin() {

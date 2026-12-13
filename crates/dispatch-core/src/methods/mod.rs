@@ -341,6 +341,8 @@ fn open_to_phones(table: &mut MethodTable) {
         "doc.get",
         "planning.progress",
         "milestone.progress",
+        // Which MCP servers agents get; choosing them stays on this machine.
+        "connector.list",
         // Deciding.
         "overseer.answer",
         "gate.answer",

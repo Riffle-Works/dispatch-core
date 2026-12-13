@@ -38,6 +38,11 @@ struct HostSpec {
     /// What is left of the run's caps for this phase. Information only:
     /// no agent is started with a limit from it.
     caps: Caps,
+    /// The MCP servers the agent gets besides Dispatch's own, by name, in
+    /// its own config's shape (`connector.list` shows which). For Codex,
+    /// each server its config defines is named, `{"enabled": false}` when
+    /// off. Holds their secrets: only the run's own session reads it.
+    mcp_servers: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -111,7 +116,17 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         Phase::Work => (None, run.usage.reviews),
         Phase::Review => (None, run.usage.work),
     };
+    let (mcp_servers, problems) = crate::connectors::grant_for_run(runner, ctx.kernel, &run)?;
+    for problem in problems {
+        runner.log(
+            ctx.kernel,
+            &run.id,
+            "system",
+            &format!("MCP servers: {problem}"),
+        )?;
+    }
     Ok(HostSpec {
+        mcp_servers,
         caps: remaining(run.caps, spent),
         phase,
         adapter: run.adapter,

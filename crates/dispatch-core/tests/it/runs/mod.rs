@@ -3,6 +3,7 @@
 mod agents;
 mod approvals;
 mod asking;
+mod connectors;
 mod diff;
 mod landing;
 mod mail;

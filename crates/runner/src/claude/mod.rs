@@ -27,13 +27,18 @@ pub struct Start<'a> {
     pub model: Option<&'a str>,
     /// A review phase: read-only, nothing that would prompt is allowed.
     pub review: bool,
-    /// The Overseer: it works only through Dispatch, so it gets Dispatch's
-    /// server alone (the person's own fill the context) and every tool up
-    /// front (a deferred one is never loaded by a smaller model).
+    /// The Overseer: it works through Dispatch, so it gets none of the
+    /// person's servers unless chosen for it (they fill the context), and
+    /// every tool up front (a deferred one is never loaded by a smaller
+    /// model).
     pub overseer: bool,
     /// Session-only plugin folders (`--plugin-dir`): the Overseer's carry
     /// each project's repo skills, since it works outside every repo.
     pub plugins: &'a [String],
+    /// A file of the person's MCP servers this phase gets (`connector.list`),
+    /// as `{"mcpServers": …}`. A file, not an argument: their tokens would
+    /// show in every process listing.
+    pub servers: Option<&'a str>,
 }
 
 fn quote(word: &str) -> String {
@@ -76,9 +81,11 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     .iter()
     .map(|w| (*w).to_owned())
     .collect();
+    // Dispatch's server and the chosen ones, nothing else: what
+    // `connector.list` shows is what the agent gets.
+    argv.push("--strict-mcp-config".into());
     if s.overseer {
         settings["env"]["ENABLE_TOOL_SEARCH"] = Value::from("false");
-        argv.push("--strict-mcp-config".into());
         // Its person watches the reply as it is written.
         argv.push("--include-partial-messages".into());
         // Only Dispatch's setup: the person's own plugins, hooks and
@@ -88,6 +95,9 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
     // Medium thinking answers sooner; most steps need no more.
     argv.extend(["--effort".into(), EFFORT.into()]);
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
+    if let Some(file) = s.servers {
+        argv.push(file.to_owned());
+    }
     argv.extend(["--settings".into(), settings.to_string()]);
     for dir in s.plugins {
         argv.extend(["--plugin-dir".into(), dir.clone()]);
@@ -284,175 +294,4 @@ pub fn hook_answer(decision: Option<(bool, &str)>, context: Option<&str>) -> Opt
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn partial_messages_stream_the_main_reply_only() {
-        let start = parse(
-            r#"{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}"#,
-        );
-        assert_eq!(start, vec![Out::Typing(None)]);
-        let delta = parse(
-            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}},"parent_tool_use_id":null}"#,
-        );
-        assert_eq!(delta, vec![Out::Typing(Some("Hel".into()))]);
-        let input = parse(
-            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{"}},"parent_tool_use_id":null}"#,
-        );
-        assert_eq!(input, Vec::new());
-        let sub = parse(
-            r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}},"parent_tool_use_id":"t-1"}"#,
-        );
-        assert!(sub.is_empty(), "a subagent's words are not the reply");
-    }
-
-    #[test]
-    fn a_result_reports_cost_turns_and_the_session() {
-        let line = r#"{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s-1","total_cost_usd":0.25,"num_turns":4}"#;
-        let out = parse(line);
-        assert!(out.contains(&Out::Session("s-1".into())));
-        assert!(out.contains(&Out::Usage {
-            cost_usd: Some(0.25),
-            turns: Some(4),
-            tokens: None
-        }));
-        assert!(matches!(out.last(), Some(Out::Done { ok: true, .. })));
-        let summed = parse(
-            r#"{"type":"result","subtype":"success","usage":{"input_tokens":10,"cache_read_input_tokens":300000,"output_tokens":5}}"#,
-        );
-        assert!(
-            summed.contains(&Out::Usage {
-                cost_usd: None,
-                turns: None,
-                tokens: None
-            }),
-            "a turn's summed usage is not its context: {summed:?}"
-        );
-        let capped = parse(r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#);
-        assert!(
-            matches!(capped.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("turn cap"))
-        );
-    }
-
-    #[test]
-    fn assistant_text_and_tool_calls_become_entries() {
-        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}"#;
-        assert_eq!(
-            parse(line),
-            vec![
-                Out::Entry {
-                    kind: "assistant",
-                    text: "hi".into()
-                },
-                Out::Entry {
-                    kind: "tool",
-                    text: "Bash ls".into()
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn the_context_is_the_last_main_call_input_not_its_output_or_a_subagents() {
-        let call = |parent: &str, usage: &str| {
-            parse(&format!(
-                r#"{{"type":"assistant","parent_tool_use_id":{parent},"message":{{"content":[],"usage":{usage}}}}}"#
-            ))
-        };
-        let usage = r#"{"input_tokens":3,"cache_creation_input_tokens":20,"cache_read_input_tokens":100,"output_tokens":7}"#;
-        assert_eq!(
-            call("null", usage),
-            vec![Out::Usage {
-                cost_usd: None,
-                turns: None,
-                tokens: Some(123)
-            }]
-        );
-        assert_eq!(call(r#""toolu_1""#, usage), Vec::new(), "a subagent's own");
-        assert_eq!(call("null", "null"), Vec::new(), "no usage, no size");
-    }
-
-    #[test]
-    fn the_argv_wires_the_prompt_tool_and_hook_and_no_limits() {
-        let a = argv(&Start {
-            program: "claude",
-            exe: "/bin/dc",
-            mode: Mode::Manual,
-            resume: Some("s-1"),
-            model: None,
-            review: false,
-            overseer: false,
-            plugins: &[],
-        });
-        let has = |w: &str| a.iter().any(|x| x == w);
-        assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1"));
-        assert!(
-            !has("--max-turns") && !has("--max-budget-usd"),
-            "caps only warn: Claude is never told to stop at one"
-        );
-        let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
-        assert!(settings.contains("'/bin/dc' run-hook"), "{settings}");
-        assert!(
-            !has("--strict-mcp-config"),
-            "a run keeps the person's servers"
-        );
-        assert!(
-            !has("--include-partial-messages"),
-            "a run's log is whole lines"
-        );
-        assert!(
-            !has("--setting-sources"),
-            "a run keeps the person's plugins and skills"
-        );
-        let effort = a.iter().position(|x| x == "--effort").unwrap();
-        assert_eq!(a[effort + 1], EFFORT, "{a:?}");
-    }
-
-    #[test]
-    fn the_overseer_has_only_dispatch_and_its_tools_from_the_start() {
-        // The person's own MCP servers filled the context past its limit,
-        // and deferred tools a smaller model never loads left the Overseer
-        // with none of its own.
-        let a = argv(&Start {
-            program: "claude",
-            exe: "/bin/dc",
-            mode: Mode::Manual,
-            resume: None,
-            model: Some("claude-haiku-4-5"),
-            review: false,
-            overseer: true,
-            plugins: &[],
-        });
-        assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
-        assert!(a.iter().any(|x| x == "--include-partial-messages"), "{a:?}");
-        let sources = a.iter().position(|x| x == "--setting-sources").unwrap();
-        assert_eq!(a[sources + 1], "project,local", "{a:?}");
-        let settings: Value =
-            serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
-                .unwrap();
-        assert_eq!(settings["env"]["ENABLE_TOOL_SEARCH"], "false");
-    }
-
-    #[test]
-    fn the_overseer_gets_each_projects_skills_as_a_plugin() {
-        // It works in its own folder, so repo skills reach it only this way.
-        let plugins = ["/o/skills/app".to_owned(), "/o/skills/web".to_owned()];
-        let a = argv(&Start {
-            program: "claude",
-            exe: "/bin/dc",
-            mode: Mode::Manual,
-            resume: Some("s-1"),
-            model: None,
-            review: false,
-            overseer: true,
-            plugins: &plugins,
-        });
-        let dirs: Vec<&str> = a
-            .windows(2)
-            .filter(|w| w[0] == "--plugin-dir")
-            .map(|w| w[1].as_str())
-            .collect();
-        assert_eq!(dirs, ["/o/skills/app", "/o/skills/web"], "{a:?}");
-    }
-}
+mod tests;
