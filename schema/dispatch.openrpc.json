@@ -46138,6 +46138,114 @@
       }
     },
     {
+      "name": "skill.list",
+      "summary": "List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.",
+      "description": "List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project's id, name or folder: its repo skills and the plugins its\nsettings enable are listed too. Without one, the user's and plugin\nskills alone.",
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project listed for, by id; absent without one."
+            },
+            "skills": {
+              "type": "array",
+              "items": {
+                "description": "One skill: what its SKILL.md's frontmatter says and who loads it. Never\nits body.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name as an agent calls it: the frontmatter's `name`, else its\nfolder's; a plugin's is `<plugin>:<name>`.",
+                    "type": "string"
+                  },
+                  "description": {
+                    "description": "The frontmatter's `description`, absent when it has none.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "description": "Where a skill comes from.",
+                    "oneOf": [
+                      {
+                        "description": "The person's own, in Claude Code's config folder.",
+                        "type": "string",
+                        "const": "user"
+                      },
+                      {
+                        "description": "The project's repo.",
+                        "type": "string",
+                        "const": "project"
+                      },
+                      {
+                        "description": "A plugin Claude Code has enabled.",
+                        "type": "string",
+                        "const": "plugin"
+                      }
+                    ]
+                  },
+                  "plugin": {
+                    "description": "The plugin it comes from, by its `name@marketplace` key.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "description": "Its folder.",
+                    "type": "string"
+                  },
+                  "runs": {
+                    "description": "Whether a Claude Code run in the project loads it.",
+                    "type": "boolean"
+                  },
+                  "overseer": {
+                    "description": "Whether the Overseer loads it.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "source",
+                  "path",
+                  "runs",
+                  "overseer"
+                ]
+              },
+              "description": "By source (user, project, plugin), then name."
+            }
+          },
+          "required": [
+            "skills"
+          ],
+          "title": "SkillList"
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "slack.connect",
       "summary": "Turn messages in Slack channels into triage tasks in a project.",
       "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.",

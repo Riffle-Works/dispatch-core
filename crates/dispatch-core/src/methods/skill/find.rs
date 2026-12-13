@@ -79,7 +79,13 @@ const HEAD: u64 = 64 * 1024;
 
 /// Every skill in `places`, by source, then name.
 pub fn skills(places: &Places) -> Vec<Skill> {
-    let mut out = folder(&places.config.join("skills"), Source::User, None, true, true);
+    let mut out = folder(
+        &places.config.join("skills"),
+        Source::User,
+        None,
+        true,
+        true,
+    );
     if let Some(at) = &places.project {
         out.extend(project(at));
     }
@@ -134,7 +140,13 @@ fn plugins(places: &Places) -> Vec<Skill> {
         let Some(root) = installed.get(key).filter(|_| runs || overseer) else {
             continue;
         };
-        out.extend(folder(&root.join("skills"), Source::Plugin, Some(key), runs, overseer));
+        out.extend(folder(
+            &root.join("skills"),
+            Source::Plugin,
+            Some(key),
+            runs,
+            overseer,
+        ));
     }
     out
 }

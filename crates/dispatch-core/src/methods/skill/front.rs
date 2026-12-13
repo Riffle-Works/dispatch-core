@@ -54,8 +54,14 @@ fn value(block: &[&str], key: &str) -> Option<String> {
 
 /// Lines without the blank ones at either end.
 fn trim_blank<'a>(lines: &[&'a str]) -> Vec<&'a str> {
-    let start = lines.iter().position(|l| !l.is_empty()).unwrap_or(lines.len());
-    let end = lines.iter().rposition(|l| !l.is_empty()).map_or(start, |e| e + 1);
+    let start = lines
+        .iter()
+        .position(|l| !l.is_empty())
+        .unwrap_or(lines.len());
+    let end = lines
+        .iter()
+        .rposition(|l| !l.is_empty())
+        .map_or(start, |e| e + 1);
     lines[start..end].to_vec()
 }
 
@@ -92,7 +98,8 @@ mod tests {
 
     #[test]
     fn reads_plain_and_quoted_values() {
-        let text = "---\nname: ship\ndescription: \"Use when shipping: \\\"now\\\".\"\n---\nBody.\n";
+        let text =
+            "---\nname: ship\ndescription: \"Use when shipping: \\\"now\\\".\"\n---\nBody.\n";
         assert_eq!(read(text), front("ship", "Use when shipping: \"now\"."));
         let text = "---\nName: 'it''s'\nallowed-tools: Bash\ndescription: plain\n---\n";
         assert_eq!(read(text), front("it's", "plain"));
@@ -115,6 +122,9 @@ mod tests {
         let text = "---\n  name: indented, not top\ndescription:\n---\n";
         assert_eq!(read(text), Front::default());
         // The body never counts, even past an unclosed block's look-alike.
-        assert_eq!(read("---\nname: a\n---\ndescription: body\n").description, None);
+        assert_eq!(
+            read("---\nname: a\n---\ndescription: body\n").description,
+            None
+        );
     }
 }

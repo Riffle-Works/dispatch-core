@@ -163,7 +163,11 @@ fn enabled_plugins_skills_are_listed_and_the_projects_settings_win_for_runs() {
     let found = skills(&places);
     assert_eq!(seen(&found), [row("kit:go", Source::Plugin, true, true)]);
     assert_eq!(found[0].plugin.as_deref(), Some("kit@market"));
-    assert!(found[0].path.ends_with("kit/skills/go"), "{}", found[0].path);
+    assert!(
+        found[0].path.ends_with("kit/skills/go"),
+        "{}",
+        found[0].path
+    );
 
     // The project's settings turn plugins on and off for its runs only.
     std::fs::create_dir_all(f.repo.join(".claude")).unwrap();
