@@ -89,7 +89,9 @@ pub fn instructions() -> String {
         "You work through your Dispatch tools. You cannot run commands or edit files: \
          agents you dispatch do that. To plan, `overseer_files` lists a project's files and \
          Read reads one of them, inside a project's folder only. If you need anything else, \
-         ask your person.",
+         ask your person. \
+         Files your person attached are named with their path, and Read reads those too; \
+         attached images are shown to you as well.",
         "Your `overseer_*` tools read every project this machine can see: who is stuck, \
          what collides, what needs your person, the grants in force, what you have spent. \
          Read them before you answer; the files on disk do not show Dispatch's state.",
@@ -174,6 +176,17 @@ pub const WOKEN: &str = "[Dispatch] Nobody has spoken since these came in. Call 
     nothing at all if nothing is. Do not act on anything else unless they ask: anything you \
     start now asks them first.";
 
+/// A person's line as the agent reads it: their words, then what they
+/// attached, by path.
+fn said_with_files(l: &Line) -> String {
+    let files = super::attach::mention(&l.attachments);
+    match (l.text.is_empty(), files.is_empty()) {
+        (_, true) => l.text.clone(),
+        (true, false) => files,
+        (false, false) => format!("{}\n{files}", l.text),
+    }
+}
+
 /// What one turn says to the agent: on a fresh session the instructions
 /// and this core's `projects` (and, after a rollover, the recap) first, then every line it has not
 /// been given yet. Dispatch's own notices are marked as such; care reports
@@ -199,7 +212,7 @@ pub fn turn_prompt(
     let said: Vec<String> = pending
         .iter()
         .map(|l| match l.role.as_str() {
-            "user" => l.text.clone(),
+            "user" => said_with_files(l),
             "report" => format!("{REPORT} {}", l.text),
             "ask" => format!("{ASK} {}", l.text),
             "answer" => format!("{ANSWER} {}", l.text),
@@ -227,6 +240,7 @@ mod tests {
             at_ms: 0,
             refs: None,
             dismissed: false,
+            attachments: Vec::new(),
         }
     }
 
@@ -278,6 +292,31 @@ mod tests {
         assert_eq!(
             outcome(&idle, &lines, 2),
             Some(Outcome::Over(Some("two".into())))
+        );
+    }
+
+    #[test]
+    fn attached_files_follow_the_words_they_came_with() {
+        let shot = super::super::attach::Attachment {
+            name: "shot.png".into(),
+            mime: "image/png".into(),
+            size: 10,
+            path: "/o/shot.png".into(),
+        };
+        let mut said = line(1, "user", "what is wrong here?");
+        said.attachments = vec![shot.clone()];
+        let mut bare = line(2, "user", "");
+        bare.attachments = vec![shot];
+        let prompt = turn_prompt(false, "", None, &[said, bare], false);
+        assert_eq!(
+            prompt,
+            "what is wrong here?\n[Your person attached shot.png (image/png, 10 B, shown to \
+             you): /o/shot.png]\n\n[Your person attached shot.png (image/png, 10 B, shown to \
+             you): /o/shot.png]"
+        );
+        assert!(
+            instructions().contains("attached"),
+            "it is told it may read them"
         );
     }
 

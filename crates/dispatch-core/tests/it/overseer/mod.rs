@@ -1,6 +1,7 @@
 //! Phase 12: who leads a project, what the Overseer reads, and grants.
 
 mod actions;
+mod attach;
 mod care;
 mod context;
 mod delegate;

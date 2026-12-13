@@ -130,6 +130,30 @@ pub fn say_with(
     Ok(())
 }
 
+/// A person's line with the files they attached, and say so.
+pub fn say_files(
+    w: &mut Write<'_>,
+    conversation: &str,
+    text: &str,
+    files: &[store::Attachment],
+) -> Result<u64, RpcError> {
+    let mut line = store::add_line_with(w.conn(), conversation, None, "user", text, false, None)?
+        .ok_or_else(|| RpcError::internal("a line without a key was not added"))?;
+    if !files.is_empty() {
+        store::set_files(w.conn(), conversation, line.n, files)?;
+        line.attachments = files.to_vec();
+    }
+    let n = line.n;
+    w.emit(
+        "overseer.line",
+        &LineEvent {
+            conversation: conversation.to_owned(),
+            line,
+        },
+    )?;
+    Ok(n)
+}
+
 /// Fold a turn's spending into the conversation and leave it waiting.
 pub fn end_turn(c: &mut Conversation) {
     c.spent_usd += c.turn_usd;
@@ -237,6 +261,12 @@ fn prepare(
     };
     let mut spec = store::spec(w.conn(), id)?;
     spec.asked = consent::asked_by(&pending);
+    spec.images = super::attach::images(
+        pending
+            .iter()
+            .filter(|l| l.role == "user")
+            .flat_map(|l| &l.attachments),
+    );
     let woken = woken && spec.asked.is_none();
     spec.prompt = talk::turn_prompt(fresh, &projects, recap.as_deref(), &pending, woken);
     store::save_spec(w.conn(), id, &spec)?;

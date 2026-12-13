@@ -8,6 +8,9 @@ use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use super::attach::Attachment;
+pub use super::line_refs::LineRefs;
+
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
         id: "overseer/0003-conversations",
@@ -38,6 +41,10 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "overseer/0012-line-refs",
         sql: "ALTER TABLE overseer_lines ADD COLUMN refs TEXT;
               ALTER TABLE overseer_lines ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        id: "overseer/0014-line-files",
+        sql: "ALTER TABLE overseer_lines ADD COLUMN files TEXT;",
     },
 ];
 
@@ -136,6 +143,10 @@ pub struct Spec {
     /// Overseer started on its own.
     #[serde(default)]
     pub asked: Option<super::consent::Asked>,
+    /// The images the running turn shows the agent, from its person's
+    /// attachments.
+    #[serde(default)]
+    pub images: Vec<super::attach::Image>,
 }
 
 /// One line of a conversation.
@@ -160,55 +171,9 @@ pub struct Line {
     /// stays in the conversation.
     #[serde(default)]
     pub dismissed: bool,
-}
-
-/// What a `report` line is about, by ids.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LineRefs {
-    /// A flag's kind (`gate`, `failed`, `pr`, ...), or `session` for care's
-    /// report of a session.
-    pub kind: String,
-    /// What `overseer.answer` takes for it, for a flag.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub run: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<String>,
-    /// For care's report: `stalled`, `blocked` or `finished`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-    /// For a gate: its type, such as `tool-approval`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gate_type: Option<String>,
-    /// The choices `overseer.answer` takes for it.
+    /// The files its person attached to it (`overseer.say` `files`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub choices: Vec<String>,
-    /// For an `ask` or `answer` (Main and a project's Overseer talking): the
-    /// other side's conversation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation: Option<String>,
-    /// And the exchange's line there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line: Option<u64>,
-    /// For an `ask`: Main asked in a turn answering its person's own words,
-    /// so the project's Overseer acts on them as on its person's. Set by the
-    /// core only.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub consent: bool,
-    /// With `consent`: how many of its person's asked actions Main had used
-    /// by then, this ask included. The project's turn goes on from there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spent: Option<u32>,
-    /// With `consent`: the person's line in Main's conversation whose
-    /// actions both sides draw on, one budget between them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on: Option<u64>,
+    pub attachments: Vec<Attachment>,
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -316,6 +281,7 @@ pub fn add_line_with(
         at_ms: kernel::now_ms(),
         refs: refs.cloned(),
         dismissed: false,
+        attachments: Vec::new(),
     };
     conn.execute(
         "INSERT INTO overseer_lines (conversation, n, key, role, text, delivered, at_ms, refs)
@@ -334,10 +300,24 @@ pub fn add_line_with(
     Ok(Some(line))
 }
 
+/// Record the files attached to line `n`.
+pub fn set_files(
+    conn: &Connection,
+    conversation: &str,
+    n: u64,
+    files: &[Attachment],
+) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE overseer_lines SET files = ?3 WHERE conversation = ?1 AND n = ?2",
+        (conversation, i64::try_from(n).unwrap_or(-1), json(&files)),
+    )?;
+    Ok(())
+}
+
 /// A conversation's lines, oldest first.
 pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT n, role, text, delivered, at_ms, refs, dismissed FROM overseer_lines
+        "SELECT n, role, text, delivered, at_ms, refs, dismissed, files FROM overseer_lines
          WHERE conversation = ?1 ORDER BY n",
     )?;
     let rows = stmt.query_map([conversation], |r| {
@@ -351,6 +331,10 @@ pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcErro
                 .get::<_, Option<String>>(5)?
                 .and_then(|raw| serde_json::from_str(&raw).ok()),
             dismissed: r.get(6)?,
+            attachments: r
+                .get::<_, Option<String>>(7)?
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default(),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

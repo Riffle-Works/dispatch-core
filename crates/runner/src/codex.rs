@@ -54,6 +54,9 @@ pub struct Start {
     pub exe: String,
     pub mode: Mode,
     pub prompt: String,
+    /// Images to show with the prompt, by path (the Overseer's
+    /// attachments).
+    pub images: Vec<String>,
     pub resume: Option<String>,
     pub model: Option<String>,
     /// A review phase: read-only, and nothing asked.
@@ -221,7 +224,13 @@ impl Codex {
                     }];
                 };
                 self.thread = Some(thread.clone());
-                let input = json!([{ "type": "text", "text": self.start.prompt }]);
+                let mut input = vec![json!({ "type": "text", "text": self.start.prompt })];
+                input.extend(
+                    self.start
+                        .images
+                        .iter()
+                        .map(|path| json!({ "type": "localImage", "path": path })),
+                );
                 let turn = self.request(
                     Req::Turn,
                     "turn/start",
@@ -368,6 +377,7 @@ mod tests {
             exe: "/bin/dc".into(),
             mode: Mode::Manual,
             prompt: "do it".into(),
+            images: Vec::new(),
             resume: None,
             model: None,
             review: false,
@@ -410,6 +420,23 @@ mod tests {
         let done = c.on_line(r#"{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"u","status":"completed"}}}"#);
         assert!(
             matches!(done.last(), Some(Out::Done { ok: true, result: Some(r), .. }) if r == "all done")
+        );
+    }
+
+    #[test]
+    fn images_go_with_the_prompt_as_local_images() {
+        let mut c = Codex::new(Start {
+            images: vec!["/o/shot.png".into()],
+            ..start()
+        });
+        c.begin();
+        c.on_line(r#"{"id":1,"result":{}}"#);
+        let out = c.on_line(r#"{"id":2,"result":{"thread":{"id":"th-1"}}}"#);
+        let input = &sent(&out)[0]["params"]["input"];
+        assert_eq!(input[0]["text"], "do it");
+        assert_eq!(
+            input[1],
+            json!({ "type": "localImage", "path": "/o/shot.png" })
         );
     }
 

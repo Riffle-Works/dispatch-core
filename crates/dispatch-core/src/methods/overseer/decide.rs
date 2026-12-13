@@ -173,7 +173,10 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
             )));
         }
     };
-    let folders = ctx.kernel.read(super::projects::folders)?;
+    let mut folders = ctx.kernel.read(super::projects::folders)?;
+    // And what its person attached in this conversation.
+    let attached = super::attach::folder(&live.dir, &c.id);
+    folders.extend(std::fs::canonicalize(&attached).ok());
     match look::rule(&p.tool, &p.input, stage, &folders) {
         Some(Ok(())) => return Ok(decided("allow", None, None)),
         Some(Err(why)) => {

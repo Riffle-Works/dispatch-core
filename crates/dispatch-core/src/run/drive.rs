@@ -114,6 +114,29 @@ fn pump_turn(
     Ok(None)
 }
 
+/// A turn's opening for Claude: the prompt, with the images `images` (an
+/// Overseer's `[{ mime, path }]`) read from disk. One that cannot be read
+/// is left out, and the words say so.
+fn claude_opening(prompt: &str, images: &Value) -> String {
+    use base64::Engine;
+    use std::fmt::Write as _;
+    let mut prompt = prompt.to_owned();
+    let mut shown = Vec::new();
+    for image in images.as_array().into_iter().flatten() {
+        let path = image["path"].as_str().unwrap_or_default();
+        match std::fs::read(path) {
+            Ok(bytes) => shown.push(runner::claude::Image {
+                mime: image["mime"].as_str().unwrap_or_default().to_owned(),
+                base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+            }),
+            Err(err) => {
+                let _ = write!(prompt, "\n[Dispatch could not show you {path}: {err}]");
+            }
+        }
+    }
+    runner::claude::opening_with(&prompt, &shown)
+}
+
 /// How long an Overseer's agent waits, running, for its next turn.
 const WARM_MS: u64 = 600_000;
 
@@ -144,14 +167,12 @@ fn overseer_turns(
             "overseer.next",
             &serde_json::json!({ "timeoutMs": WARM_MS }),
         );
-        let Some(prompt) = next
-            .ok()
-            .and_then(|v| v["prompt"].as_str().map(str::to_owned))
-        else {
+        let Ok(next) = next else { break };
+        let Some(prompt) = next["prompt"].as_str() else {
             break;
         };
         let Some(pipe) = stdin.as_mut() else { break };
-        let opening = runner::claude::opening(&prompt);
+        let opening = claude_opening(prompt, &next["images"]);
         if writeln!(pipe, "{opening}")
             .and_then(|()| pipe.flush())
             .is_err()
@@ -185,7 +206,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     });
     let overseer = spec.get("conversation").is_some();
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
-    let opening = runner::claude::opening(spec["prompt"].as_str().unwrap_or_default());
+    let opening = claude_opening(spec["prompt"].as_str().unwrap_or_default(), &spec["images"]);
     writeln!(stdin, "{opening}")
         .and_then(|()| stdin.flush())
         .map_err(|err| RpcError::internal(format!("write to {program}: {err}")))?;
@@ -204,6 +225,12 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
         exe: host.exe.clone(),
         mode: mode(&spec),
         prompt: string(&spec, "prompt"),
+        images: spec["images"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i["path"].as_str().map(str::to_owned))
+            .collect(),
         resume: spec["resume"].as_str().map(str::to_owned),
         model: model(&spec),
         review: is_review(&spec),
