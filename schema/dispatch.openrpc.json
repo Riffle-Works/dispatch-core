@@ -24206,6 +24206,39 @@
                     "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
                     "type": "boolean",
                     "default": false
+                  },
+                  "attachments": {
+                    "description": "The files its person attached to it (`overseer.say` `files`).",
+                    "type": "array",
+                    "items": {
+                      "description": "A file attached to a line, as the transcript shows it.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "description": "Its name as stored (made safe for a file name).",
+                          "type": "string"
+                        },
+                        "mime": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "description": "Its size in bytes.",
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "path": {
+                          "description": "Where the core saved it.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "mime",
+                        "size",
+                        "path"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -26081,6 +26114,26 @@
             "prompt": {
               "type": "string"
             },
+            "images": {
+              "type": "array",
+              "items": {
+                "description": "An image the agent is given as an image, not only by its path.",
+                "type": "object",
+                "properties": {
+                  "mime": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mime",
+                  "path"
+                ]
+              },
+              "description": "The images the prompt shows the agent: its person's attachments,\nby path, for the host to send as images."
+            },
             "env": {
               "type": "object",
               "additionalProperties": {
@@ -26141,6 +26194,7 @@
             "program",
             "template",
             "prompt",
+            "images",
             "env",
             "caps",
             "cwd",
@@ -26444,6 +26498,26 @@
                 "string",
                 "null"
               ]
+            },
+            "images": {
+              "type": "array",
+              "items": {
+                "description": "An image the agent is given as an image, not only by its path.",
+                "type": "object",
+                "properties": {
+                  "mime": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mime",
+                  "path"
+                ]
+              },
+              "description": "With `prompt`: the images it shows the agent, as `overseer.hello`\ngives them."
             }
           },
           "description": "What `overseer.next` answers: the next turn's prompt, or none when the\nhost should let its agent go.",
@@ -27502,7 +27576,39 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "What to say."
+            "description": "What to say. May be empty when `files` are attached."
+          }
+        },
+        {
+          "name": "files",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "One file as a client sends it.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Its name, such as `screenshot.png`. Only its last part is kept.",
+                  "type": "string"
+                },
+                "mime": {
+                  "description": "Its media type, such as `image/png`.",
+                  "type": "string"
+                },
+                "dataBase64": {
+                  "description": "Its bytes, in standard base64. At most 10 MB decoded.",
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "mime",
+                "dataBase64"
+              ]
+            },
+            "description": "Files to attach: at most 10, each at most 10 MB. The agent is told\neach one's path, and shown the images (PNG, JPEG, GIF, WebP). A\nphone attaches images only."
           }
         },
         {
@@ -59532,6 +59638,39 @@
                 "type": "boolean",
                 "description": "Whether its person cleared it from their notifications. The line\nstays in the conversation.",
                 "default": false
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "description": "A file attached to a line, as the transcript shows it.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "description": "Its name as stored (made safe for a file name).",
+                      "type": "string"
+                    },
+                    "mime": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "description": "Its size in bytes.",
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "path": {
+                      "description": "Where the core saved it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "mime",
+                    "size",
+                    "path"
+                  ]
+                },
+                "description": "The files its person attached to it (`overseer.say` `files`)."
               }
             },
             "required": [

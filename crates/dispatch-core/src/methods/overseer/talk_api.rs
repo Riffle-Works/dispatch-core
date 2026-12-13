@@ -6,14 +6,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kernel::methods::{Ctx, MethodTable, event, method};
+use kernel::methods::{Ctx, MethodTable, Tier, event, method};
 use kernel::rpc::RpcError;
 use runner::model::Adapter;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::live::{ChangedEvent, LineEvent, Live, end_turn, save, say};
+use super::attach;
+use super::live::{ChangedEvent, LineEvent, Live, end_turn, save, say, say_files};
 use super::store::{self, Conversation, Line, Spec, TalkState};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -43,8 +44,13 @@ struct ListParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct SayParams {
-    /// What to say.
+    /// What to say. May be empty when `files` are attached.
     text: String,
+    /// Files to attach: at most 10, each at most 10 MB. The agent is told
+    /// each one's path, and shown the images (PNG, JPEG, GIF, WebP). A
+    /// phone attaches images only.
+    #[serde(default)]
+    files: Vec<attach::FileIn>,
     /// The conversation; the latest open one when left out.
     conversation: Option<String>,
     /// Hold the call until the turn that hears this is over or stops on a
@@ -171,7 +177,9 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
 
 fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
     let text = p.text.trim();
-    if text.is_empty() {
+    let phone = matches!(ctx.caller.tier, Tier::Phone(_));
+    let files = attach::check(&p.files, phone)?;
+    if text.is_empty() && files.is_empty() {
         return Err(RpcError::invalid_params("say something"));
     }
     let c = pick(ctx, p.conversation.as_deref())?;
@@ -181,15 +189,21 @@ fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
                 .hint("`dispatch-core overseer open` starts another."),
         );
     }
-    let n = ctx.kernel.write(|w| {
-        say(w, &c.id, None, "user", text, false)?;
+    let files = attach::save(&live.dir, &c.id, files)?;
+    let said = ctx.kernel.write(|w| {
+        let n = say_files(w, &c.id, text, &files)?;
         let mut c = store::find(w.conn(), &c.id)?;
         if c.title.is_none() {
-            c.title = Some(super::words::one_line(text, TITLE_CHARS));
+            let first = files.first().map_or("", |f| f.name.as_str());
+            c.title = Some(super::words::one_line(
+                if text.is_empty() { first } else { text },
+                TITLE_CHARS,
+            ));
             save(w, &mut c)?;
         }
-        Ok(store::lines(w.conn(), &c.id)?.last().map_or(0, |l| l.n))
-    })?;
+        Ok(n)
+    });
+    let n = said.inspect_err(|_| attach::forget(&files))?;
     let conversation = live.start_turn(ctx.kernel, &c.id)?;
     if p.wait != Some(true) {
         return Ok(Said {

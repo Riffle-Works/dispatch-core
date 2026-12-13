@@ -3086,14 +3086,15 @@ Calls `overseer.revoke`. Add --json for the raw result.
 ## `dispatch-core overseer say`
 
 ```text
-Usage: dispatch-core overseer say <text> [--conversation <string>] [--wait] [--timeout-ms <integer>]
+Usage: dispatch-core overseer say <text> [--files <array>] [--conversation <string>] [--wait] [--timeout-ms <integer>]
 
 Say something to the Overseer. A turn starts at once, or after the one running now.
 
 With `wait`, the call is held until that turn is over or stops on a gate, and answers with the Overseer's last words (`reply`) or the gate it waits on (`gate`).
 
 Inputs:
-  <text>           required. What to say.
+  <text>           required. What to say. May be empty when `files` are attached.
+  --files          optional. Files to attach: at most 10, each at most 10 MB. The agent is told each one's path, and shown the images (PNG, JPEG, GIF, WebP). A phone attaches images only.
   --conversation   optional. The conversation; the latest open one when left out.
   --wait           optional. Hold the call until the turn that hears this is over or stops on a gate, and answer which: with the Overseer's last words (`reply`) or the gate (`gate`). Without it the call answers at once.
   --timeout-ms     optional. With `wait`: hold at most this long (default 600000, most 3600000). When it passes, the answer is the conversation as it is, still `thinking`.

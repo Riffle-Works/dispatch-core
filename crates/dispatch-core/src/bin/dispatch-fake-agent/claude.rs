@@ -149,14 +149,32 @@ pub fn run(args: &[String], script: fn() -> Value) {
     while std::io::stdin().lock().read_line(&mut line).unwrap_or(0) > 0 {
         let opening: Value = serde_json::from_str(&line).unwrap_or_default();
         line.clear();
-        let prompt = opening["message"]["content"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
+        let prompt = said(&opening["message"]["content"]);
         let script = script();
         spent += script["cost"].as_f64().unwrap_or(0.01);
         turn(args, &script, &prompt, spent);
     }
+}
+
+/// A user message's words, as text or blocks; each image block is shown
+/// as `[image <type>, <n> base64 chars]` after them.
+fn said(content: &Value) -> String {
+    let Some(blocks) = content.as_array() else {
+        return content.as_str().unwrap_or_default().to_owned();
+    };
+    let mut words: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| b["text"].as_str().map(str::to_owned))
+        .collect();
+    for b in blocks.iter().filter(|b| b["type"] == "image") {
+        let source = &b["source"];
+        words.push(format!(
+            "[image {}, {} base64 chars]",
+            source["media_type"].as_str().unwrap_or("?"),
+            source["data"].as_str().map_or(0, str::len)
+        ));
+    }
+    words.join("\n")
 }
 
 /// One message's answer. `spent` is the process's cost so far, this turn's

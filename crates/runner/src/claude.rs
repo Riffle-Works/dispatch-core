@@ -111,9 +111,35 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
 
 /// The prompt as the one user message on stdin.
 pub fn opening(prompt: &str) -> String {
+    opening_with(prompt, &[])
+}
+
+/// An image to show with a prompt: its media type and its bytes in base64.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    pub mime: String,
+    pub base64: String,
+}
+
+/// The prompt as one user message, with `images` as image blocks before
+/// its words. Without images the content is the prompt itself.
+pub fn opening_with(prompt: &str, images: &[Image]) -> String {
+    let content = if images.is_empty() {
+        Value::from(prompt)
+    } else {
+        let mut blocks: Vec<Value> = images
+            .iter()
+            .map(|i| {
+                json!({ "type": "image", "source": {
+                    "type": "base64", "media_type": i.mime, "data": i.base64 } })
+            })
+            .collect();
+        blocks.push(json!({ "type": "text", "text": prompt }));
+        Value::Array(blocks)
+    };
     json!({
         "type": "user",
-        "message": { "role": "user", "content": prompt },
+        "message": { "role": "user", "content": content },
         "parent_tool_use_id": null,
     })
     .to_string()
@@ -313,6 +339,24 @@ mod tests {
             r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}},"parent_tool_use_id":"t-1"}"#,
         );
         assert!(sub.is_empty(), "a subagent's words are not the reply");
+    }
+
+    #[test]
+    fn images_go_before_the_words_as_image_blocks() {
+        let plain: Value = serde_json::from_str(&opening("hi")).unwrap();
+        assert_eq!(plain["message"]["content"], "hi");
+        let shot = Image {
+            mime: "image/png".into(),
+            base64: "UE5H".into(),
+        };
+        let with: Value = serde_json::from_str(&opening_with("look", &[shot])).unwrap();
+        assert_eq!(
+            with["message"]["content"],
+            json!([
+                { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "UE5H" } },
+                { "type": "text", "text": "look" },
+            ])
+        );
     }
 
     #[test]

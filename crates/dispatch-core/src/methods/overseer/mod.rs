@@ -10,6 +10,7 @@
 mod act;
 mod act_api;
 mod answer;
+mod attach;
 mod care;
 mod care_api;
 mod clean_api;
@@ -26,6 +27,7 @@ mod flag_api;
 mod grants;
 mod host_api;
 mod leads;
+mod line_refs;
 pub mod live;
 mod look;
 mod make;
@@ -45,6 +47,7 @@ mod store;
 mod talk;
 mod talk_api;
 mod wake;
+mod warm_api;
 mod words;
 
 use std::collections::BTreeMap;
