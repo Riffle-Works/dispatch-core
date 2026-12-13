@@ -13,6 +13,8 @@ use crate::protocol::{Out, brief};
 pub const PROMPT_TOOL: &str = "mcp__dispatch__approve";
 /// How long the hook may wait for a person, in seconds: a week.
 const HOOK_TIMEOUT_S: u64 = 7 * 24 * 60 * 60;
+/// How hard every agent thinks, whatever the person's own setting.
+pub const EFFORT: &str = "medium";
 
 /// How one Claude phase starts.
 #[derive(Debug, Clone)]
@@ -79,7 +81,12 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
         argv.push("--strict-mcp-config".into());
         // Its person watches the reply as it is written.
         argv.push("--include-partial-messages".into());
+        // Only Dispatch's setup: the person's own plugins, hooks and
+        // skills cost every turn context and time and serve none of it.
+        argv.extend(["--setting-sources".into(), "project,local".into()]);
     }
+    // Medium thinking answers sooner; most steps need no more.
+    argv.extend(["--effort".into(), EFFORT.into()]);
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
     argv.extend(["--settings".into(), settings.to_string()]);
     for dir in s.plugins {
@@ -394,6 +401,12 @@ mod tests {
             !has("--include-partial-messages"),
             "a run's log is whole lines"
         );
+        assert!(
+            !has("--setting-sources"),
+            "a run keeps the person's plugins and skills"
+        );
+        let effort = a.iter().position(|x| x == "--effort").unwrap();
+        assert_eq!(a[effort + 1], EFFORT, "{a:?}");
     }
 
     #[test]
@@ -413,6 +426,8 @@ mod tests {
         });
         assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
         assert!(a.iter().any(|x| x == "--include-partial-messages"), "{a:?}");
+        let sources = a.iter().position(|x| x == "--setting-sources").unwrap();
+        assert_eq!(a[sources + 1], "project,local", "{a:?}");
         let settings: Value =
             serde_json::from_str(&a[a.iter().position(|x| x == "--settings").unwrap() + 1])
                 .unwrap();

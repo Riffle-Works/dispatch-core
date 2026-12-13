@@ -138,7 +138,7 @@ impl Codex {
             "cwd": self.start.cwd,
             "approvalPolicy": policy,
             "sandbox": sandbox,
-            "config": { "mcp_servers": { "dispatch": {
+            "config": { "model_reasoning_effort": super::claude::EFFORT, "mcp_servers": { "dispatch": {
                 "command": self.start.exe,
                 "args": ["mcp"],
                 "env_vars": self.start.forward,
