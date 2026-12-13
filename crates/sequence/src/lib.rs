@@ -21,6 +21,9 @@ use serde::{Deserialize, Serialize};
 /// Commands between two checkpoints of the state.
 pub const CHECKPOINT_EVERY: u64 = 200;
 
+/// Checkpoints kept per rules version; older ones are dropped.
+pub const CHECKPOINTS_KEPT: i64 = 2;
+
 const MIGRATIONS: &[Migration] = &[Migration {
     id: "sequence/0001-log",
     sql: "CREATE TABLE commands (
@@ -404,12 +407,19 @@ impl<R: Rules> Sequencer<R> {
         self.n
     }
 
-    /// Write the current state as a checkpoint.
+    /// Write the current state as a checkpoint, and drop all but the newest
+    /// [`CHECKPOINTS_KEPT`] of these rules: opening reads only the newest.
     pub fn checkpoint(&self) -> Result<(), RpcError> {
         let state = serde_json::to_string(&self.state).map_err(|e| json_err(&e))?;
         self.store.conn().execute(
             "INSERT OR REPLACE INTO checkpoints (n, head, rules, state) VALUES (?1, ?2, ?3, ?4)",
             (sql(self.n), sql(self.head), R::VERSION, state),
+        )?;
+        self.store.conn().execute(
+            "DELETE FROM checkpoints WHERE rules = ?1 AND n < (
+                 SELECT n FROM checkpoints WHERE rules = ?1 ORDER BY n DESC LIMIT 1 OFFSET ?2
+             )",
+            (R::VERSION, CHECKPOINTS_KEPT - 1),
         )?;
         Ok(())
     }
@@ -559,6 +569,33 @@ mod tests {
         assert_eq!(log.state(), &before);
         assert_eq!(log.head(), CHECKPOINT_EVERY * 2 + 7);
         log.check_replay().unwrap();
+    }
+
+    #[test]
+    fn only_the_newest_checkpoints_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        let mut log = Sequencer::<Counter>::open(&path).unwrap();
+        for i in 0..(CHECKPOINT_EVERY * 4) {
+            log.submit(&format!("c{i}"), "a", 0, &Add(1)).unwrap();
+        }
+        drop(log);
+        let conn = Connection::open(&path).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT n FROM checkpoints ORDER BY n")
+            .unwrap();
+        let kept: Vec<i64> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let every = i64::try_from(CHECKPOINT_EVERY).unwrap();
+        assert_eq!(kept, [every * 3, every * 4]);
+        let log = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!(
+            log.state().value,
+            i64::try_from(CHECKPOINT_EVERY * 4).unwrap()
+        );
     }
 
     #[test]
