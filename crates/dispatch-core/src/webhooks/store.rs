@@ -132,6 +132,17 @@ pub fn remove(conn: &Connection, id: i64) -> Result<bool, RpcError> {
     Ok(conn.execute("DELETE FROM webhooks WHERE id = ?1", [id])? > 0)
 }
 
+/// The last event every hook has queued: older events are no longer
+/// needed for webhooks. Every event when there are no hooks.
+pub fn queued_by_all(conn: &Connection) -> Result<u64, RpcError> {
+    let floor: i64 = conn.query_row(
+        "SELECT coalesce((SELECT min(cursor) FROM webhooks), (SELECT max(seq) FROM events), 0)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(u64::try_from(floor).unwrap_or_default())
+}
+
 /// Events after `cursor`, oldest first, at most `limit`.
 pub fn events_after(
     conn: &Connection,

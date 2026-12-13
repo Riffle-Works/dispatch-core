@@ -27,6 +27,21 @@ pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
           );",
 }];
 
+/// Delete events written before `before_ms` with `seq` at most `upto`.
+/// The newest event is always kept, so the last `seq` stays readable.
+/// Returns how many went.
+pub fn prune(
+    conn: &rusqlite::Connection,
+    before_ms: i64,
+    upto: u64,
+) -> Result<usize, crate::rpc::RpcError> {
+    Ok(conn.execute(
+        "DELETE FROM events WHERE at_ms < ?1 AND seq <= ?2
+             AND seq < (SELECT max(seq) FROM events)",
+        (before_ms, i64::try_from(upto).unwrap_or(i64::MAX)),
+    )?)
+}
+
 /// One event as stored and sent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
