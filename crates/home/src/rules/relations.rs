@@ -5,7 +5,7 @@
 //! What the rules change on other tasks is decided here as values (`Follow`)
 //! and applied by the rules; what reads derive takes the board and returns.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -68,6 +68,49 @@ pub fn progress(board: &Board, model: &StatusModel, id: &str) -> Option<Progress
         }
     }
     (total > 0).then_some(Progress { total, done })
+}
+
+/// `blocks` and `progress` for every task, from one pass over the board,
+/// so a list does not rescan the board per task.
+#[derive(Debug, Default)]
+pub struct Related {
+    blocks: HashMap<String, Vec<String>>,
+    progress: HashMap<String, Progress>,
+}
+
+impl Related {
+    pub fn of(board: &Board, model: &StatusModel) -> Related {
+        let mut out = Related::default();
+        for (id, task) in board.tasks.iter().filter(|(_, t)| !t.removed) {
+            let mut named = texts(Some(task), "blockedBy");
+            named.sort_unstable();
+            named.dedup();
+            for blocker in named {
+                out.blocks.entry(blocker).or_default().push(id.clone());
+            }
+            if let Some(parent) = text(task, "parent") {
+                let p = out
+                    .progress
+                    .entry(parent.to_owned())
+                    .or_insert(Progress { total: 0, done: 0 });
+                p.total += 1;
+                if text(task, "status").is_some_and(|s| model.is_done(s)) {
+                    p.done += 1;
+                }
+            }
+        }
+        out
+    }
+
+    /// What [`blocks`] gives for `id`.
+    pub fn blocks(&self, id: &str) -> Vec<String> {
+        self.blocks.get(id).cloned().unwrap_or_default()
+    }
+
+    /// What [`progress`] gives for `id`.
+    pub fn progress(&self, id: &str) -> Option<Progress> {
+        self.progress.get(id).copied()
+    }
 }
 
 /// The parent to close now that `child` is done: every one of its children

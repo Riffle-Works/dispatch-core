@@ -47,6 +47,15 @@ impl TaskView {
         self.sub_issues = home::rules::relations::progress(board, model, &self.id);
         self
     }
+
+    /// [`TaskView::related`] read from an index of the whole board, for
+    /// views of many tasks.
+    #[must_use]
+    pub fn related_in(mut self, index: &home::rules::relations::Related) -> TaskView {
+        self.blocks = index.blocks(&self.id);
+        self.sub_issues = index.progress(&self.id);
+        self
+    }
 }
 
 /// `key` is the project's key (`DIS`).
