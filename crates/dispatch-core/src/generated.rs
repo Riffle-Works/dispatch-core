@@ -175,8 +175,5 @@ fn reference(table: &MethodTable) -> String {
 
 #[test]
 fn generated_command_reference_is_current() {
-    check_generated(
-        "docs/commands.md",
-        &reference(crate::methods::api().table()),
-    );
+    check_generated("docs/commands.md", &reference(crate::methods::api_table()));
 }

@@ -66,11 +66,11 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
     let wants_help = words.iter().any(|w| matches!(*w, "--help" | "-h"));
     words.retain(|w| !matches!(*w, "--help" | "-h"));
     // Built only when needed: `core run` and the holders start without it.
-    let api = std::cell::LazyCell::new(methods::api);
+    let api = std::cell::LazyCell::new(methods::api_table);
 
     match words.as_slice() {
         [] if !wants_help => {
-            print!("{}", commands::overview(api.table()));
+            print!("{}", commands::overview(*api));
             Ok(())
         }
         ["--version"] => {
@@ -81,9 +81,9 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
             Ok(())
         }
         // `help --help` is help about `help`; `help x --help` is help about `x`.
-        ["help"] if wants_help => help(&api, &["help"]),
-        ["help", rest @ ..] => help(&api, rest),
-        rest if wants_help => help(&api, rest),
+        ["help"] if wants_help => help(*api, &["help"]),
+        ["help", rest @ ..] => help(*api, rest),
+        rest if wants_help => help(*api, rest),
         // Started by the core for each terminal; not a command for people.
         ["holder", dir] => {
             platform::close_inherited_fds();
@@ -100,7 +100,7 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
                 let rest = &words[builtin.words.len()..];
                 return run_builtin(builtin.words, rest, out);
             }
-            let Some((def, used)) = kernel::cli::find(api.table(), &words) else {
+            let Some((def, used)) = kernel::cli::find(*api, &words) else {
                 return Err(RpcError::new(
                     ErrorKind::MethodNotFound,
                     format!("unknown command `{}`", words.join(" ")),
@@ -113,16 +113,16 @@ fn run(args: &[String], out: Output) -> Result<(), RpcError> {
 }
 
 /// `help` alone, or `help <command>`.
-fn help(api: &kernel::Kernel, words: &[&str]) -> Result<(), RpcError> {
+fn help(api: &kernel::methods::MethodTable, words: &[&str]) -> Result<(), RpcError> {
     if words.is_empty() {
-        print!("{}", commands::overview(api.table()));
+        print!("{}", commands::overview(api));
         return Ok(());
     }
     if let Some(builtin) = commands::builtin(words).filter(|b| b.words.len() == words.len()) {
         print!("{}", commands::builtin_help(builtin));
         return Ok(());
     }
-    match kernel::cli::find(api.table(), words) {
+    match kernel::cli::find(api, words) {
         Some((def, used)) if used == words.len() => {
             print!("{}", kernel::cli::help(def, BIN));
             Ok(())
@@ -280,8 +280,7 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             lifecycle::stop(&paths)?;
             let mut client = lifecycle::connect_or_start(&paths)?;
             let status = client.call("core.status", &json!({}))?;
-            let render = methods::api()
-                .table()
+            let render = methods::api_table()
                 .get("core.status")
                 .and_then(|d| d.render);
             out.result(&status, render);
