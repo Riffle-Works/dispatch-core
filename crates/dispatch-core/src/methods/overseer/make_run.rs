@@ -22,11 +22,13 @@ pub fn start_run(
     task: &str,
     agent: Option<&str>,
     model: Option<&str>,
+    context: Option<&str>,
 ) -> Result<String, RpcError> {
     let run = kernel.call(
         operator(),
         "run.start",
-        json!({ "project": project, "task": task, "agent": agent, "model": model }),
+        json!({ "project": project, "task": task, "agent": agent, "model": model,
+                "context": context }),
     )?;
     Ok(run["id"].as_str().unwrap_or("?").to_owned())
 }
@@ -46,6 +48,7 @@ fn start_runs(
             task,
             d.agent.as_deref(),
             d.model.as_deref(),
+            None,
         ) {
             Ok(run) => {
                 let said = format!("; run {run} started on {task}");

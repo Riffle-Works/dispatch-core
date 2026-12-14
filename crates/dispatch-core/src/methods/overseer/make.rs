@@ -193,6 +193,7 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     match canonical(&p.kind) {
         "dispatch" => {
             plain("task", &p.task)?;
+            runner::start::context(p.context.as_deref()).map_err(|e| e.message)?;
             check_dispatch(
                 &DispatchSpec {
                     agent: p.agent.clone(),
@@ -303,11 +304,17 @@ pub fn what(p: &ActParams) -> String {
                 titles.join(", ")
             )
         }
-        _ => format!(
-            "start a {} run on {}",
-            run_words(p.agent.as_deref(), p.model.as_deref()),
-            one_line(&p.task, 80)
-        ),
+        _ => {
+            let told = p
+                .context
+                .as_deref()
+                .map_or_else(String::new, |c| format!(", telling it {}", quoted(c)));
+            format!(
+                "start a {} run on {}{told}",
+                run_words(p.agent.as_deref(), p.model.as_deref()),
+                one_line(&p.task, 80)
+            )
+        }
     }
 }
 

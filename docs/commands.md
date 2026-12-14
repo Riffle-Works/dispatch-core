@@ -2541,7 +2541,7 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
@@ -2555,6 +2555,7 @@ Inputs:
   --parts          optional. For `split`: the tasks it becomes, two or more.
   --agent          optional. For `dispatch`: the agent (`claude` by default).
   --model          optional. For `dispatch`: the model, for agents that take one.
+  --context        optional. For `dispatch`: extra instructions for the run, added to its opening prompt; they take precedence over the task's description.
   --new-task       optional. For `create-task`: the task.
   --plan           optional. For `create-plan`: the milestone and its tasks.
   --dispatch       optional. For `create-task` and `create-plan`: start runs on what is made.
@@ -2824,7 +2825,7 @@ Calls `overseer.dismiss`. Add --json for the raw result.
 ## `dispatch-core overseer dispatch`
 
 ```text
-Usage: dispatch-core overseer dispatch --project <string> --task <string> [--agent <string>] [--model <string>] [--why <string>]
+Usage: dispatch-core overseer dispatch --project <string> --task <string> [--agent <string>] [--model <string>] [--context <string>] [--why <string>]
 
 Dispatch a run on a task that exists.
 
@@ -2835,6 +2836,7 @@ Inputs:
   --task           required. 
   --agent          optional. `claude` (the default) or `codex`.
   --model          optional. The model, for agents that take one.
+  --context        optional. Extra instructions for the run, added to its opening prompt; they take precedence over the task's description.
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.dispatch`. Add --json for the raw result.
@@ -4031,7 +4033,7 @@ Calls `run.sendBack`. Add --json for the raw result.
 ## `dispatch-core run start`
 
 ```text
-Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>]
+Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>] [--context <string>]
 
 Dispatch a task: start its agent in a worktree, in a held terminal.
 
@@ -4047,6 +4049,7 @@ Inputs:
   --max-turns      optional. Warn once the run has taken this many agent turns: a notice on the task, once. The run keeps going.
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
+  --context        optional. Extra instructions from the person dispatching, added to the opening prompt; they take precedence over the description where they conflict.
 
 Calls `run.start`. Add --json for the raw result.
 ```

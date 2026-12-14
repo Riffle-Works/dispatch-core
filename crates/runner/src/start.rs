@@ -45,6 +45,26 @@ pub struct StartParams {
     pub model: Option<String>,
     /// Extra environment for the agent.
     pub env: Option<BTreeMap<String, String>>,
+    /// Extra instructions from the person dispatching, added to the opening
+    /// prompt; they take precedence over the description where they conflict.
+    pub context: Option<String>,
+}
+
+/// The longest `context` a run starts with.
+pub const MAX_CONTEXT: usize = 20_000;
+
+/// `context` trimmed, with an empty one treated as absent; refused past
+/// `MAX_CONTEXT` characters.
+pub fn context(raw: Option<&str>) -> Result<Option<String>, RpcError> {
+    let Some(text) = raw.map(str::trim).filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    if text.chars().count() > MAX_CONTEXT {
+        return Err(RpcError::invalid_params(format!(
+            "`context` is longer than {MAX_CONTEXT} characters"
+        )));
+    }
+    Ok(Some(text.to_owned()))
 }
 
 /// A project as `project.list` shows it.
@@ -100,8 +120,16 @@ fn prompt_task(task: &Value) -> PromptTask {
     }
 }
 
-/// The opening prompt for `task`, with its comments and parent milestone.
-fn opening(runner: &Runner, kernel: &Kernel, project: &str, task: &Value, tools: bool) -> String {
+/// The opening prompt for `task`, with its comments, parent milestone and
+/// the dispatcher's context.
+fn opening(
+    runner: &Runner,
+    kernel: &Kernel,
+    project: &str,
+    task: &Value,
+    tools: bool,
+    context: Option<String>,
+) -> String {
     let milestone = task["fields"]["parent"]
         .as_str()
         .and_then(|parent| self::task(runner, kernel, project, parent).ok())
@@ -122,6 +150,7 @@ fn opening(runner: &Runner, kernel: &Kernel, project: &str, task: &Value, tools:
         task: prompt_task(task),
         milestone,
         comments,
+        context,
         dispatch_tools: tools,
         human: Some(human),
         ..PromptInput::default()
@@ -172,6 +201,7 @@ fn new_run(
         verdict: None,
         usage: crate::model::Usages::default(),
         model: p.model.clone(),
+        context: p.context.clone(),
         created_at_ms: now,
         updated_at_ms: now,
     }
@@ -207,7 +237,8 @@ fn names_a_user(out: &str) -> bool {
 }
 
 /// Dispatch a task: everything up to the agent starting.
-pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, RpcError> {
+pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run, RpcError> {
+    p.context = context(p.context.as_deref())?;
     let project = project(runner, kernel, &p.project)?;
     let config = RunnerConfig::read(Path::new(&project.path))?;
     let task = task(runner, kernel, &project.id, &p.task)?;
@@ -224,6 +255,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, p: StartParams) -> Result<Run, Rp
         &project.id,
         &task,
         agent.adapter.abilities().gates,
+        p.context.clone(),
     );
     // A milestone's tasks work on its branch, unless its pull requests go
     // straight to the default branch.

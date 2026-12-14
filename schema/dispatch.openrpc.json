@@ -7869,6 +7869,14 @@
                       "null"
                     ]
                   },
+                  "context": {
+                    "description": "Extra instructions the person gave when dispatching it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -22634,6 +22642,17 @@
           }
         },
         {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `dispatch`: extra instructions for the run, added to its opening\nprompt; they take precedence over the task's description."
+          }
+        },
+        {
           "name": "newTask",
           "required": false,
           "schema": {
@@ -25544,6 +25563,17 @@
               "null"
             ],
             "description": "The model, for agents that take one."
+          }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra instructions for the run, added to its opening prompt; they\ntake precedence over the task's description."
           }
         },
         {
@@ -35891,6 +35921,14 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -36695,6 +36733,14 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
             },
             "createdAtMs": {
               "type": "integer",
@@ -37520,6 +37566,14 @@
                     "null"
                   ],
                   "description": "The model, for agents that take one."
+                },
+                "context": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Extra instructions the person gave when dispatching it.",
+                  "default": null
                 },
                 "createdAtMs": {
                   "type": "integer",
@@ -38481,6 +38535,14 @@
                       "null"
                     ]
                   },
+                  "context": {
+                    "description": "Extra instructions the person gave when dispatching it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -39400,6 +39462,14 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
             },
             "createdAtMs": {
               "type": "integer",
@@ -40390,6 +40460,14 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -41204,6 +41282,14 @@
               ],
               "description": "The model, for agents that take one."
             },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -41369,6 +41455,17 @@
               "type": "string"
             },
             "description": "Extra environment for the agent."
+          }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra instructions from the person dispatching, added to the opening\nprompt; they take precedence over the description where they conflict."
           }
         }
       ],
@@ -42126,6 +42223,14 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
             },
             "createdAtMs": {
               "type": "integer",
@@ -42939,6 +43044,14 @@
                 "null"
               ],
               "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions the person gave when dispatching it.",
+              "default": null
             },
             "createdAtMs": {
               "type": "integer",
@@ -61342,6 +61455,14 @@
                 ],
                 "description": "The model, for agents that take one."
               },
+              "context": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Extra instructions the person gave when dispatching it.",
+                "default": null
+              },
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
@@ -62223,6 +62344,14 @@
                   "null"
                 ],
                 "description": "The model, for agents that take one."
+              },
+              "context": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Extra instructions the person gave when dispatching it.",
+                "default": null
               },
               "createdAtMs": {
                 "type": "integer",

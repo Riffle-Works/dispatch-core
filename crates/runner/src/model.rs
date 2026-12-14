@@ -197,6 +197,9 @@ pub struct Run {
     pub usage: Usages,
     /// The model, for agents that take one.
     pub model: Option<String>,
+    /// Extra instructions the person gave when dispatching it.
+    #[serde(default)]
+    pub context: Option<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }

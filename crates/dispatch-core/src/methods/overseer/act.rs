@@ -49,6 +49,10 @@ pub struct ActParams {
     pub agent: Option<String>,
     /// For `dispatch`: the model, for agents that take one.
     pub model: Option<String>,
+    /// For `dispatch`: extra instructions for the run, added to its opening
+    /// prompt; they take precedence over the task's description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     /// For `create-task`: the task.
     pub new_task: Option<NewTask>,
     /// For `create-plan`: the milestone and its tasks.
@@ -84,6 +88,7 @@ impl ActParams {
             parts: None,
             agent: None,
             model: None,
+            context: None,
             new_task: None,
             plan: None,
             dispatch: None,

@@ -75,3 +75,34 @@ fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
     assert!(up["fetchError"].is_string(), "{up:#}");
     assert_eq!(up["behind"], 1, "{up:#}");
 }
+
+/// `context` given at dispatch reaches the agent's opening prompt, trimmed,
+/// and is kept on the run; one past 20,000 characters is refused.
+#[test]
+fn a_runs_context_reaches_its_agents_prompt_and_stays_on_the_run() {
+    let repo = Repo::new("");
+    let task = repo.task("With context", &["x.txt"]);
+    let script = json!({ "echoPrompt": true, "work": [] });
+    let extra = json!({ "context": "  Use the blue button, not the red one.\n" });
+    let id = repo.start(&task, "claude", &script, &extra);
+    repo.wait_run(&id, |_| repo.log_text(&id).contains("prompt: "));
+    let log = repo.log_text(&id);
+    assert!(
+        log.contains(
+            "## From the person who dispatched this\n\nThese instructions take precedence \
+             over the description where they conflict.\n\nUse the blue button, not the red one."
+        ),
+        "{log}"
+    );
+    assert_eq!(
+        repo.run(&id)["context"],
+        "Use the blue button, not the red one."
+    );
+
+    let other = repo.task("Too much context", &["y.txt"]);
+    let refused = repo.refused(
+        "run.start",
+        &json!({ "project": "p", "task": other, "context": "a".repeat(20_001) }),
+    );
+    assert!(refused.contains("`context` is longer than"), "{refused}");
+}

@@ -38,6 +38,8 @@ pub struct PromptInput {
     pub docs: Option<String>,
     /// Oldest first.
     pub comments: Vec<PromptComment>,
+    /// Extra instructions from the person who dispatched the run.
+    pub context: Option<String>,
     /// False for agents with no Dispatch MCP: their prompt must not name
     /// tools they do not have.
     pub dispatch_tools: bool,
@@ -104,6 +106,13 @@ pub fn task_prompt(input: &PromptInput) -> String {
             m.id,
             inline(&m.title),
             m.body.trim()
+        ));
+    }
+    if let Some(context) = &input.context {
+        sections.push(format!(
+            "## From the person who dispatched this\n\nThese instructions take precedence over \
+             the description where they conflict.\n\n{}",
+            block(context)
         ));
     }
     sections.extend(input.memory.clone());

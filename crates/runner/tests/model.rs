@@ -44,6 +44,7 @@ fn run(state: RunState, round: u32) -> Run {
         verdict: None,
         usage: Usages::default(),
         model: None,
+        context: None,
         created_at_ms: 0,
         updated_at_ms: 0,
     }

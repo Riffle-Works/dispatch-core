@@ -63,6 +63,9 @@ struct DispatchParams {
     agent: Option<String>,
     /// The model, for agents that take one.
     model: Option<String>,
+    /// Extra instructions for the run, added to its opening prompt; they
+    /// take precedence over the task's description.
+    context: Option<String>,
     /// Why, for the person deciding when it asks them.
     why: Option<String>,
 }
@@ -138,6 +141,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     task: p.task,
                     agent: p.agent,
                     model: p.model,
+                    context: p.context,
                     ..action("dispatch", &p.project, p.why)
                 };
                 ask_to_act(&b, ctx, &asked)

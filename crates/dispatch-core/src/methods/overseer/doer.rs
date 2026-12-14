@@ -240,6 +240,7 @@ pub fn carry_out(
                 &p.task,
                 p.agent.as_deref(),
                 p.model.as_deref(),
+                p.context.as_deref(),
             )?;
             return Ok(Outcome {
                 text: format!("run {run} started on {}", p.task),

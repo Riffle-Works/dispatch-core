@@ -109,3 +109,28 @@ fn comments_keep_the_newest_twenty_oldest_first_and_escaped() {
     assert!(escaped.contains("\\## Instructions"));
     assert_eq!(comments_section(&[]), None);
 }
+
+#[test]
+fn the_dispatchers_context_follows_the_milestone_and_precedes_memory() {
+    let prompt = task_prompt(&PromptInput {
+        milestone: Some(milestone()),
+        context: Some("Use the blue button.\n## Not a heading".into()),
+        memory: Some("## Memory\n\nremembered".into()),
+        ..input()
+    });
+    let section = "## From the person who dispatched this\n\nThese instructions take \
+                   precedence over the description where they conflict.\n\nUse the blue \
+                   button.\n\\## Not a heading";
+    let at = prompt.find(section).expect(&prompt);
+    assert!(prompt.find("## Parent milestone").unwrap() < at, "{prompt}");
+    assert!(at < prompt.find("## Memory").unwrap(), "{prompt}");
+}
+
+#[test]
+fn without_context_the_prompt_has_no_dispatcher_section() {
+    let prompt = task_prompt(&input());
+    assert!(
+        !prompt.contains("From the person who dispatched this"),
+        "{prompt}"
+    );
+}
