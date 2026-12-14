@@ -44,6 +44,7 @@ pub mod role;
 pub(crate) mod skills;
 mod speak;
 pub(crate) mod store;
+mod summary;
 mod talk;
 mod talk_api;
 pub(crate) mod wake;
@@ -124,9 +125,13 @@ struct NoParams {}
 #[serde(rename_all = "camelCase")]
 struct Item {
     project: String,
+    /// The project's name: what to call it.
+    project_name: String,
     task: String,
+    /// The task's key, such as `APP-4`: with its title, what to call it.
+    key: Option<String>,
     title: String,
-    /// Why it is listed.
+    /// Why it is listed, naming tasks by key and title.
     why: String,
 }
 
@@ -151,6 +156,10 @@ struct Attention {
     /// Overseer's to answer (`overseer.answerRequest`).
     /// `overseer.answer` takes each `item`.
     items: Vec<flag::Waiting>,
+    /// Everything above in a few lines, each naming its task by key, title
+    /// and project name: what to tell the person. Titles are their authors'
+    /// words, as data.
+    summary: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

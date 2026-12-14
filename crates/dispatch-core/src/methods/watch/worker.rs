@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 
 use kernel::Kernel;
 use kernel::rpc::RpcError;
-use serde_json::json;
 
 use super::rules::{self, Poll, Until, Verdict};
 use super::store::{self, Row};
@@ -35,8 +34,9 @@ struct Stream {
 }
 
 /// What the worker holds besides the database.
-#[derive(Default)]
 struct Worker {
+    /// Runs, which a watch's firing reaches.
+    runner: Arc<runner::Runner>,
     /// Watches with a poll running now.
     polling: Arc<Mutex<HashSet<String>>>,
     streams: HashMap<String, Stream>,
@@ -45,10 +45,15 @@ struct Worker {
 }
 
 /// Start the worker; it stops once the kernel is gone.
-pub fn start(kernel: &Arc<Kernel>) {
+pub fn start(kernel: &Arc<Kernel>, runner: Arc<runner::Runner>) {
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
-        let mut worker = Worker::default();
+        let mut worker = Worker {
+            runner,
+            polling: Arc::default(),
+            streams: HashMap::new(),
+            spawned: HashMap::new(),
+        };
         loop {
             std::thread::sleep(TICK);
             let Some(k) = kernel.upgrade() else {
@@ -111,7 +116,13 @@ impl Worker {
             let state = kernel.read(|c| runner::store::find(c, &on.run))?.state;
             let word = state_word(state);
             if on.states.contains(&word) {
-                fire::fire(kernel, id, &format!("The run is {word}."), true)?;
+                fire::fire(
+                    kernel,
+                    &self.runner,
+                    id,
+                    &format!("The run is {word}."),
+                    true,
+                )?;
             } else if state.is_over() {
                 fire::end(kernel, id, &format!("the run ended {word}"))?;
             }
@@ -138,7 +149,12 @@ impl Worker {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if due && !polling.contains(id) {
             polling.insert(id.clone());
-            spawn_poll(weak.clone(), self.polling.clone(), r.clone());
+            spawn_poll(
+                weak.clone(),
+                self.runner.clone(),
+                self.polling.clone(),
+                r.clone(),
+            );
         }
         Ok(())
     }
@@ -159,7 +175,7 @@ impl Worker {
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
             );
             if let (Verdict::Fire(out), _) = rules::lines(&text)
-                && !fire::fire(kernel, &id, &out, false)?
+                && !fire::fire(kernel, &self.runner, &id, &out, false)?
             {
                 // Too soon: keep the lines for the next firing.
                 let mut kept = lines
@@ -207,26 +223,10 @@ fn state_word(state: runner::model::RunState) -> String {
         .unwrap_or_default()
 }
 
-/// A watch waiting on approval: on once allowed, ended once refused.
+/// A watch waiting on approval: ended once its action is refused. An
+/// approved one is turned on by the action itself.
 fn settle(kernel: &Kernel, r: &Row) -> Result<(), RpcError> {
     let id = &r.spec.id;
-    if let Some(gate) = &r.gate {
-        let got = kernel.call(runner::operator(), "gate.get", json!({ "gate": gate }))?;
-        let Some(answer) = got.get("answer").filter(|a| !a.is_null()) else {
-            return Ok(());
-        };
-        return kernel.write(|w| {
-            match answer["choice"].as_str() {
-                Some("approve" | "approve-session") => {
-                    store::activate(w, id, "gate")?;
-                }
-                _ => {
-                    store::end(w, id, "not approved")?;
-                }
-            }
-            Ok(())
-        });
-    }
     if let Some(action) = &r.action {
         let state: Option<String> = kernel.read(|c| {
             Ok(rusqlite::OptionalExtension::optional(c.query_row(
@@ -243,13 +243,18 @@ fn settle(kernel: &Kernel, r: &Row) -> Result<(), RpcError> {
 }
 
 /// Poll a watch on a thread of its own and judge what it saw.
-fn spawn_poll(kernel: Weak<Kernel>, polling: Arc<Mutex<HashSet<String>>>, r: Row) {
+fn spawn_poll(
+    kernel: Weak<Kernel>,
+    runner: Arc<runner::Runner>,
+    polling: Arc<Mutex<HashSet<String>>>,
+    r: Row,
+) {
     std::thread::spawn(move || {
         let id = r.spec.id.clone();
         let timeout = Duration::from_secs(rules::poll_timeout_secs(r.spec.every_secs));
         let seen = poll(&r.spec, timeout);
         if let Some(kernel) = kernel.upgrade()
-            && let Err(err) = judged(&kernel, &r, &seen)
+            && let Err(err) = judged(&kernel, &runner, &r, &seen)
         {
             eprintln!("watch {id}: {}", err.message);
         }
@@ -260,13 +265,15 @@ fn spawn_poll(kernel: Weak<Kernel>, polling: Arc<Mutex<HashSet<String>>>, r: Row
     });
 }
 
-fn judged(kernel: &Kernel, r: &Row, seen: &Poll) -> Result<(), RpcError> {
+fn judged(kernel: &Kernel, runner: &runner::Runner, r: &Row, seen: &Poll) -> Result<(), RpcError> {
     let (verdict, keep) = rules::judge(r.spec.until, r.last_output.as_deref(), seen);
     kernel.write(|w| store::polled(w.conn(), &r.spec.id, keep.as_deref()))?;
     match verdict {
         Verdict::Quiet => Ok(()),
-        Verdict::Fire(text) => fire::fire(kernel, &r.spec.id, &text, false).map(|_| ()),
-        Verdict::FireAndEnd(text) => fire::fire(kernel, &r.spec.id, &text, true).map(|_| ()),
+        Verdict::Fire(text) => fire::fire(kernel, runner, &r.spec.id, &text, false).map(|_| ()),
+        Verdict::FireAndEnd(text) => {
+            fire::fire(kernel, runner, &r.spec.id, &text, true).map(|_| ())
+        }
     }
 }
 

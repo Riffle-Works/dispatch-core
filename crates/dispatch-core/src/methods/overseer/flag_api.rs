@@ -133,6 +133,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
                 project: r.project.clone(),
                 task: r.task.clone(),
                 key: names.key(&r.project, &r.task),
+                project_name: names.projects.get(&r.project).cloned(),
             };
             (r.id.clone(), at)
         })

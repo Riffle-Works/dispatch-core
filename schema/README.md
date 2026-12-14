@@ -121,8 +121,8 @@ phases add rows, never a second mechanism.
 | `terminal.ended` | `terminal` | Replace the terminal whose `id` matches with `terminal`. |
 | `terminal.removed` | `id` | Remove the terminal whose `id` matches from `terminals`. |
 | `terminal.started` | `terminal` | Append `terminal` to `terminals`. |
-| `watch.changed` | `watch` | Replace the watch you hold with `watch`; drop it from live lists once `state` is `ended`. |
-| `watch.fired` | `watch`, `text`, `atMs` | Replace the watch you hold with `watch`; show `text` as what it saw. |
+| `watch.changed` | `watch` | Replace the element of `watches` whose `id` matches `watch.id`, or append it; remove it once its `state` is `ended`. |
+| `watch.fired` | `watch`, `text`, `atMs` | Replace the element of `watches` whose `id` matches `watch.id`; show `text` as what it saw. |
 <!-- events:end -->
 
 ## Only grows

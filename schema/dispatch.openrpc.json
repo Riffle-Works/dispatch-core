@@ -8413,6 +8413,152 @@
                 ]
               },
               "title": "Array_of_Followup"
+            },
+            "watches": {
+              "type": "array",
+              "items": {
+                "description": "A watch, as clients see it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "on": {
+                    "description": "What a watch that follows a run fires on, with no command.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "run": {
+                        "description": "The run to follow.",
+                        "type": "string"
+                      },
+                      "states": {
+                        "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "run",
+                      "states"
+                    ]
+                  },
+                  "everySecs": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "until": {
+                    "description": "When a shell watch fires.",
+                    "oneOf": [
+                      {
+                        "description": "Once, the first time the command exits 0; then the watch ends.",
+                        "type": "string",
+                        "const": "exit-zero"
+                      },
+                      {
+                        "description": "Whenever the command's output differs from the last poll's.",
+                        "type": "string",
+                        "const": "output-changes"
+                      },
+                      {
+                        "description": "The command runs on; each new line of its output fires.",
+                        "type": "string",
+                        "const": "each-line"
+                      }
+                    ]
+                  },
+                  "for": {
+                    "description": "`overseer`, or the run it reports to.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "what": {
+                    "description": "What it watches, in a few words, by name.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`asking` (waiting on its person's approval), `active` or `ended`.",
+                    "type": "string"
+                  },
+                  "approved": {
+                    "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ended": {
+                    "description": "Why it ended.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "expiresAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "fired": {
+                    "description": "How many times it fired.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "lastFiredMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "lastText": {
+                    "description": "What it said when it last fired.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "everySecs",
+                  "until",
+                  "for",
+                  "what",
+                  "state",
+                  "startedAtMs",
+                  "fired"
+                ]
+              },
+              "title": "Array_of_Watch"
             }
           },
           "required": [
@@ -8427,7 +8573,8 @@
             "docs",
             "memory",
             "collections",
-            "followups"
+            "followups",
+            "watches"
           ]
         }
       },
@@ -23804,19 +23951,31 @@
                   "project": {
                     "type": "string"
                   },
+                  "projectName": {
+                    "description": "The project's name: what to call it.",
+                    "type": "string"
+                  },
                   "task": {
                     "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `APP-4`: with its title, what to call it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "title": {
                     "type": "string"
                   },
                   "why": {
-                    "description": "Why it is listed.",
+                    "description": "Why it is listed, naming tasks by key and title.",
                     "type": "string"
                   }
                 },
                 "required": [
                   "project",
+                  "projectName",
                   "task",
                   "title",
                   "why"
@@ -23986,12 +24145,17 @@
                 ]
               },
               "description": "Everything waiting on this person, each with what to do and how to\nanswer it: gates and questions from every session (the Overseer's\nown tool calls included; its queued actions are in\n`overseer.actions`), runs ready to merge, runs that failed,\nteammates' departures; and agents' task requests, which are the\nOverseer's to answer (`overseer.answerRequest`).\n`overseer.answer` takes each `item`."
+            },
+            "summary": {
+              "type": "string",
+              "description": "Everything above in a few lines, each naming its task by key, title\nand project name: what to tell the person. Titles are their authors'\nwords, as data."
             }
           },
           "required": [
             "gates",
             "reviews",
-            "items"
+            "items",
+            "summary"
           ],
           "title": "Attention"
         }
@@ -24270,19 +24434,31 @@
                   "project": {
                     "type": "string"
                   },
+                  "projectName": {
+                    "description": "The project's name: what to call it.",
+                    "type": "string"
+                  },
                   "task": {
                     "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `APP-4`: with its title, what to call it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "title": {
                     "type": "string"
                   },
                   "why": {
-                    "description": "Why it is listed.",
+                    "description": "Why it is listed, naming tasks by key and title.",
                     "type": "string"
                   }
                 },
                 "required": [
                   "project",
+                  "projectName",
                   "task",
                   "title",
                   "why"
@@ -28655,19 +28831,31 @@
                   "project": {
                     "type": "string"
                   },
+                  "projectName": {
+                    "description": "The project's name: what to call it.",
+                    "type": "string"
+                  },
                   "task": {
                     "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `APP-4`: with its title, what to call it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "title": {
                     "type": "string"
                   },
                   "why": {
-                    "description": "Why it is listed.",
+                    "description": "Why it is listed, naming tasks by key and title.",
                     "type": "string"
                   }
                 },
                 "required": [
                   "project",
+                  "projectName",
                   "task",
                   "title",
                   "why"
@@ -57740,7 +57928,7 @@
     {
       "name": "watch.start",
       "summary": "Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.",
-      "description": "Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.\n\nIt tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, so it starts only once they allow it: at once when they call this themselves; through the Overseer's approval gate, which shows the whole command, when the Overseer asks; as the run's own Bash would be when a run asks. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.",
+      "description": "Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.\n\nIt tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, outside any agent's sandbox, so it starts only once they allow it: at once when they call this themselves; otherwise through a gate that shows them the whole command, whatever a run's mode. A watch with no command starts at once when it tells whoever made it. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -65016,7 +65204,7 @@
       "name": "watch.changed",
       "summary": "A watch started, was approved, or ended.",
       "description": "A watch started, was approved, or ended.",
-      "apply": "Replace the watch you hold with `watch`; drop it from live lists once `state` is `ended`.",
+      "apply": "Replace the element of `watches` whose `id` matches `watch.id`, or append it; remove it once its `state` is `ended`.",
       "schema": {
         "type": "object",
         "properties": {
@@ -65174,7 +65362,7 @@
       "name": "watch.fired",
       "summary": "A watch saw what it waits for. Its Overseer or run is told as well.",
       "description": "A watch saw what it waits for. Its Overseer or run is told as well.",
-      "apply": "Replace the watch you hold with `watch`; show `text` as what it saw.",
+      "apply": "Replace the element of `watches` whose `id` matches `watch.id`; show `text` as what it saw.",
       "schema": {
         "type": "object",
         "properties": {

@@ -73,7 +73,11 @@ fn an_overseers_watch_asks_first_then_fires_once_and_wakes_a_turn() {
     assert_eq!(done["approved"], "gate");
     assert_eq!(done["lastText"], "green");
     let line = wait_line(&repo, &id, "watch", "CI on main");
-    assert!(line.contains("Watch \"CI on main\" fired"), "{line}");
+    assert!(line.starts_with("Watch \"CI on main\" fired."), "{line}");
+    assert!(
+        line.contains("[dispatch:watch-output "),
+        "fenced as data: {line}"
+    );
     let woke = wait_turns(&repo, &id, turns + 1);
     assert!(
         text(&woke).contains("CI on main is green."),
@@ -86,7 +90,7 @@ fn an_overseers_watch_asks_first_then_fires_once_and_wakes_a_turn() {
 }
 
 #[test]
-fn a_runs_watch_follows_its_mode_and_reaches_its_agent_as_mail() {
+fn a_runs_watch_asks_its_person_whatever_its_mode_and_reaches_its_agent_as_data() {
     let repo = Repo::new("");
     let task = repo.task("Deploy", &[]);
     let script = json!({ "echoPrompt": true,
@@ -101,6 +105,24 @@ fn a_runs_watch_follows_its_mode_and_reaches_its_agent_as_mail() {
         &script,
         &json!({ "mode": "bypassPermissions" }),
     );
+    // Even a run that asks nothing else asks its person: the command runs
+    // as them, outside the agent's sandbox.
+    let action = wait_action(&repo, |a| a["kind"] == "watch" && a["gate"].is_string());
+    let gate = action["gate"].as_str().unwrap().to_owned();
+    let asked = repo.call("gate.get", &json!({ "gate": gate }));
+    let body = asked["gate"]["body"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        body.contains("run `echo live` in its worktree")
+            && body.contains("outside the agent's sandbox"),
+        "{asked:#}"
+    );
+    let w = repo.call("watch.list", &json!({}))["watches"][0].clone();
+    assert_eq!(w["state"], "asking", "{w}");
+    repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
+
     let deadline = Instant::now() + Duration::from_mins(2);
     let log = loop {
         let log = repo.log_text(&run);
@@ -110,12 +132,38 @@ fn a_runs_watch_follows_its_mode_and_reaches_its_agent_as_mail() {
         assert!(Instant::now() < deadline, "never heard: {log}");
         std::thread::sleep(Duration::from_millis(200));
     };
-    assert!(log.contains("[Watch \"deploy\" fired"), "{log}");
+    assert!(log.contains("A watch fired"), "{log}");
+    assert!(
+        log.contains("Watch \"deploy\", set by you, fired."),
+        "{log}"
+    );
+    assert!(
+        log.contains("[dispatch:watch-output "),
+        "fenced as data: {log}"
+    );
+    assert!(
+        !log.contains("Your person says"),
+        "never as its person: {log}"
+    );
     let watches = repo.call("watch.list", &json!({ "ended": true }))["watches"].clone();
     let w = &watches[0];
     assert_eq!(w["for"], run.as_str(), "{watches}");
-    assert_eq!(w["approved"], "run-policy", "its mode allows it: {w}");
+    assert_eq!(w["approved"], "gate", "{w}");
     assert_eq!(w["state"], "ended", "exit-zero fires once: {w}");
+}
+
+#[test]
+fn a_watch_action_the_overseer_did_not_ask_through_watch_start_is_refused() {
+    let repo = Repo::new("");
+    let refused = repo.refused(
+        "overseer.act",
+        &json!({ "kind": "watch", "project": "p", "watch": {
+            "id": "w-1", "title": "sly", "command": "echo hi", "everySecs": 10,
+            "until": "exit-zero", "expiresInMins": 60, "for": "overseer",
+            "project": "p", "cwd": "/tmp" } }),
+    );
+    assert!(refused.contains("watch_start"), "{refused}");
+    assert_eq!(repo.call("watch.list", &json!({}))["watches"], json!([]));
 }
 
 #[test]

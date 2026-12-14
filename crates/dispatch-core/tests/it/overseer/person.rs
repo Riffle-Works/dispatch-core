@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use super::first::{fail_a_run, wait_action, wait_turns};
+use super::first::{fail_a_run, key_of, wait_action, wait_turns};
 use super::talk::{open, say, text, wait_quiet};
 use crate::runs::{FAKE, Repo};
 
@@ -65,9 +65,10 @@ fn the_overseer_edits_a_task_on_words_asks_on_its_own_and_never_overwrites_a_new
     let gate = asked["gate"].as_str().unwrap().to_owned();
     let body = asked["summary"].clone();
     assert!(
-        body.as_str()
-            .unwrap()
-            .contains(&format!("edit {task}: priority to high")),
+        body.as_str().unwrap().contains(&format!(
+            "edit {} Fix the login form: priority to high",
+            key_of(&repo, &task)
+        )),
         "{body}"
     );
     assert_ne!(repo.task_view(&task)["fields"]["priority"], "high");
@@ -306,10 +307,10 @@ fn the_overseer_sends_a_run_back_on_its_persons_word_and_asks_on_its_own() {
     // Woken by the flag, on its own: it asks, and nothing is resumed.
     let asked = wait_action(&repo, |a| a["kind"] == "send-back" && a["queued"] == true);
     assert!(
-        asked["summary"]
-            .as_str()
-            .unwrap()
-            .contains(&format!("send run {run} back to its agent")),
+        asked["summary"].as_str().unwrap().contains(&format!(
+            "send the run on {} Add b back to its agent",
+            key_of(&repo, &task)
+        )),
         "{asked}"
     );
     wait_quiet(&repo, &id);

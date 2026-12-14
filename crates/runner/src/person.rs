@@ -21,9 +21,10 @@ use crate::model::{Phase, Run, RunState, Step};
 use crate::runtime::Runner;
 use crate::store;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "runner/0002-person-messages",
-    sql: "CREATE TABLE run_person (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "runner/0002-person-messages",
+        sql: "CREATE TABLE run_person (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               run TEXT NOT NULL,
@@ -31,7 +32,21 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               state TEXT NOT NULL,
               at_ms INTEGER NOT NULL
           );",
-}];
+    },
+    Migration {
+        // `watch` for a watch's firing, which the agent reads as data.
+        id: "runner/0006-person-source",
+        sql: "ALTER TABLE run_person ADD COLUMN source TEXT;",
+    },
+];
+
+/// Something queued for a run's agent: its person's words, or a watch's
+/// firing (data, never its person speaking).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    pub text: String,
+    pub watch: bool,
+}
 
 /// The longest message a person sends a run.
 pub const MAX_TEXT: usize = 20_000;
@@ -74,9 +89,9 @@ pub fn refusal(run: &Run) -> Option<String> {
         _ => "had its pull request closed",
     };
     Some(format!(
-        "run {} {ended}, so its agent is gone; start a new run on task {} to go on \
+        "this run {ended}, so its agent is gone; start a new run on its task to go on \
          (`dispatch-core run start {}`)",
-        run.id, run.task, run.task
+        run.task
     ))
 }
 
@@ -91,11 +106,30 @@ pub fn mid_turn(run: &Run, phase: Phase) -> bool {
     hearing(turn(run), true) == Hearing::NextToolCall && phase != Phase::Review
 }
 
-/// The next turn's prompt: what the person said, in order.
-pub fn resume_prompt(texts: &[String]) -> String {
-    let mut out = vec!["# Your person says".to_owned()];
-    for text in texts {
-        out.push(format!("\n{}", text.trim()));
+/// The texts of one source, in order.
+fn of(said: &[Said], watch: bool) -> Vec<String> {
+    said.iter()
+        .filter(|s| s.watch == watch)
+        .map(|s| s.text.trim().to_owned())
+        .collect()
+}
+
+/// The next turn's prompt: what the person said, then what watches saw
+/// (as data), in order.
+pub fn resume_prompt(said: &[Said]) -> String {
+    let mut out = Vec::new();
+    let person = of(said, false);
+    if !person.is_empty() {
+        out.push("# Your person says".to_owned());
+        out.extend(person.iter().map(|t| format!("\n{t}")));
+    }
+    let watched = of(said, true);
+    if !watched.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push("# A watch fired".to_owned());
+        out.extend(watched.iter().map(|t| format!("\n{t}")));
     }
     out.push(
         "\nGo on with the task with this in mind. If it changes nothing, say so and end \
@@ -106,23 +140,44 @@ pub fn resume_prompt(texts: &[String]) -> String {
 }
 
 /// What the agent is told mid-turn.
-pub fn heard_text(texts: &[String]) -> String {
-    format!(
-        "[Dispatch] Your person says, while you work:\n\n{}",
-        texts.join("\n\n")
-    )
+pub fn heard_text(said: &[Said]) -> String {
+    let mut out = Vec::new();
+    let person = of(said, false);
+    if !person.is_empty() {
+        out.push(format!(
+            "[Dispatch] Your person says, while you work:\n\n{}",
+            person.join("\n\n")
+        ));
+    }
+    let watched = of(said, true);
+    if !watched.is_empty() {
+        out.push(format!(
+            "[Dispatch] A watch fired while you work:\n\n{}",
+            watched.join("\n\n")
+        ));
+    }
+    out.join("\n\n")
 }
 
-fn queued(conn: &Connection, run: &str) -> Result<Vec<(String, String)>, RpcError> {
+fn queued(conn: &Connection, run: &str) -> Result<Vec<(String, Said)>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT id, text FROM run_person WHERE run = ?1 AND state = 'queued' ORDER BY n",
+        "SELECT id, text, source FROM run_person WHERE run = ?1 AND state = 'queued' ORDER BY n",
     )?;
-    let rows = stmt.query_map([run], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let rows = stmt.query_map([run], |r| {
+        let source: Option<String> = r.get(2)?;
+        Ok((
+            r.get(0)?,
+            Said {
+                text: r.get(1)?,
+                watch: source.as_deref() == Some("watch"),
+            },
+        ))
+    })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Mark every queued message to `run` delivered and log it; their texts.
-fn deliver(runner: &Runner, kernel: &Kernel, run: &str) -> Result<Vec<String>, RpcError> {
+/// Mark every queued message to `run` delivered and log it; what was said.
+fn deliver(runner: &Runner, kernel: &Kernel, run: &str) -> Result<Vec<Said>, RpcError> {
     let taken = kernel.write(|w| {
         let taken = queued(w.conn(), run)?;
         for (id, _) in &taken {
@@ -133,10 +188,11 @@ fn deliver(runner: &Runner, kernel: &Kernel, run: &str) -> Result<Vec<String>, R
         }
         Ok(taken)
     })?;
-    for (id, _) in &taken {
-        runner.log(kernel, run, "person", &format!("delivered {id}"))?;
+    for (id, said) in &taken {
+        let kind = if said.watch { "watch" } else { "person" };
+        runner.log(kernel, run, kind, &format!("delivered {id}"))?;
     }
-    Ok(taken.into_iter().map(|(_, text)| text).collect())
+    Ok(taken.into_iter().map(|(_, said)| said).collect())
 }
 
 /// Resume a run between turns with what its person said.
@@ -193,6 +249,27 @@ pub fn send(
     id: &str,
     text: &str,
 ) -> Result<PersonMessage, RpcError> {
+    queue(runner, kernel, id, text, None)
+}
+
+/// Queue a watch's firing for a run's agent, the way its person's words go
+/// but framed as data: it reaches the agent under `# A watch fired`.
+pub fn watch_fired(
+    runner: &Runner,
+    kernel: &Kernel,
+    id: &str,
+    text: &str,
+) -> Result<PersonMessage, RpcError> {
+    queue(runner, kernel, id, text, Some("watch"))
+}
+
+fn queue(
+    runner: &Runner,
+    kernel: &Kernel,
+    id: &str,
+    text: &str,
+    source: Option<&str>,
+) -> Result<PersonMessage, RpcError> {
     if text.trim().is_empty() {
         return Err(RpcError::invalid_params("`text` is empty"));
     }
@@ -208,15 +285,16 @@ pub fn send(
     let message = format!("p-{}", kernel::random_hex(4));
     kernel.write(|w| {
         w.conn().execute(
-            "INSERT INTO run_person (id, run, text, state, at_ms) VALUES (?1, ?2, ?3, 'queued', ?4)",
-            (&message, &run.id, text, kernel::now_ms()),
+            "INSERT INTO run_person (id, run, text, state, at_ms, source)
+             VALUES (?1, ?2, ?3, 'queued', ?4, ?5)",
+            (&message, &run.id, text, kernel::now_ms(), source),
         )?;
         Ok(())
     })?;
     runner.log(
         kernel,
         &run.id,
-        "person",
+        source.unwrap_or("person"),
         &format!("sending {message}: {text}"),
     )?;
     if between_turns(&run) {
@@ -244,7 +322,7 @@ pub fn heard(
     kernel: &Kernel,
     run: &Run,
     phase: Phase,
-) -> Result<Vec<String>, RpcError> {
+) -> Result<Vec<Said>, RpcError> {
     if !mid_turn(run, phase) {
         return Ok(Vec::new());
     }
@@ -325,10 +403,37 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
 mod tests {
     use super::*;
 
+    fn said(text: &str, watch: bool) -> Said {
+        Said {
+            text: text.into(),
+            watch,
+        }
+    }
+
     #[test]
     fn the_resumed_turn_carries_the_persons_words() {
-        let prompt = resume_prompt(&["Use IndexedDB.".into(), "And add a test.".into()]);
+        let prompt = resume_prompt(&[
+            said("Use IndexedDB.", false),
+            said("And add a test.", false),
+        ]);
         assert!(prompt.starts_with("# Your person says\n\nUse IndexedDB.\n\nAnd add a test."));
-        assert!(heard_text(&["Stop.".into()]).ends_with("while you work:\n\nStop."));
+        assert!(heard_text(&[said("Stop.", false)]).ends_with("while you work:\n\nStop."));
+    }
+
+    #[test]
+    fn a_watch_firing_reaches_the_agent_as_data_never_as_its_person() {
+        let only = resume_prompt(&[said("CI is green", true)]);
+        assert!(only.starts_with("# A watch fired\n\nCI is green"), "{only}");
+        assert!(!only.contains("Your person says"), "{only}");
+        let both = resume_prompt(&[said("ship it", false), said("deploy live", true)]);
+        assert!(
+            both.starts_with("# Your person says\n\nship it\n\n# A watch fired\n\ndeploy live"),
+            "{both}"
+        );
+        let mid = heard_text(&[said("deploy live", true)]);
+        assert_eq!(
+            mid,
+            "[Dispatch] A watch fired while you work:\n\ndeploy live"
+        );
     }
 }

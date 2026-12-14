@@ -17,7 +17,7 @@ use super::act::{self, ActParams, Outcome};
 use super::consent::{Consent, use_asked};
 use super::grants::granted;
 use super::live::say;
-use super::{make, role, words};
+use super::{make, names, role, words};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -222,7 +222,11 @@ fn take(
             ),
         ),
     };
-    let text = format!("Action {id} ({}) is {state}: {}.", p.kind, outcome.text);
+    let outcome = Outcome {
+        text: by_name(board, kernel, p, &outcome),
+        ..outcome
+    };
+    let text = format!("The {} you asked for is {state}: {}.", p.kind, outcome.text);
     // A gate answered later is news to the Overseer; anything taken at once
     // is in the answer it already has.
     let tell = (consent == Consent::Gate).then_some(text.as_str());
@@ -232,6 +236,20 @@ fn take(
         consent: Some(consent),
     };
     record(kernel, id, &settled, tell)
+}
+
+/// What came of an action, its ids replaced by what people call them.
+fn by_name(board: &Board, kernel: &Kernel, p: &ActParams, outcome: &Outcome) -> String {
+    let Ok(project) = kernel.read(|c| crate::methods::project::resolve(c, &p.project)) else {
+        return outcome.text.clone();
+    };
+    let mut ids: Vec<&str> = vec![p.task.as_str(), p.run.as_deref().unwrap_or("")];
+    ids.extend(outcome.tasks.iter().map(String::as_str));
+    ids.extend(outcome.runs.iter().map(String::as_str));
+    names::rename(
+        &outcome.text,
+        &names::id_names(kernel, board, &project, &ids),
+    )
 }
 
 /// The grant kinds an action needs to go ahead without asking.
@@ -273,6 +291,45 @@ fn consent_now(
 }
 
 pub fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Action, RpcError> {
+    if act::canonical(&asked.kind) == "watch" {
+        return Err(RpcError::invalid_params(
+            "a watch is started with `watch_start`, which shows its person the whole command",
+        ));
+    }
+    ask(board, ctx, asked, None, None)
+}
+
+/// Ask for the watch `watch.start` made, as action `id`, which it already
+/// recorded on the watch: only that action may turn it on.
+pub fn ask_watch(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    asked: &ActParams,
+    id: &str,
+) -> Result<Action, RpcError> {
+    ask(board, ctx, asked, Some(id), None)
+}
+
+/// Ask the person for a run's watch, as action `id`: always through a gate
+/// worded `summary`, whatever the run's mode or grants, and settled like
+/// the Overseer's own actions.
+pub fn ask_run_watch(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    asked: &ActParams,
+    id: &str,
+    summary: &str,
+) -> Result<Action, RpcError> {
+    ask(board, ctx, asked, Some(id), Some(summary))
+}
+
+fn ask(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    asked: &ActParams,
+    id: Option<&str>,
+    for_run: Option<&str>,
+) -> Result<Action, RpcError> {
     let asked = &ActParams {
         kind: act::canonical(&asked.kind).to_owned(),
         ..asked.clone()
@@ -291,11 +348,22 @@ pub fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Act
     };
     let p = &pinned;
     let conversation = match ctx.caller.session_row() {
-        Some(_) => Some(role::mine(ctx)?.id),
-        None => None,
+        Some(_) if for_run.is_none() => Some(role::mine(ctx)?.id),
+        _ => None,
     };
-    let id = format!("a-{}", kernel::random_hex(4));
-    let summary = act::summary(p);
+    let id = id.map_or_else(|| format!("a-{}", kernel::random_hex(4)), str::to_owned);
+    let ids = [p.task.as_str(), p.run.as_deref().unwrap_or("")];
+    // A watch's summary shows its command exactly as it will run.
+    let summary = if let Some(said) = for_run {
+        said.to_owned()
+    } else if p.kind == "watch" {
+        act::summary(p)
+    } else {
+        names::rename(
+            &act::summary(p),
+            &names::id_names(ctx.kernel, board, &project, &ids),
+        )
+    };
     let now = kernel::now_ms();
     ctx.kernel.write(|w| {
         w.conn().execute(
@@ -305,7 +373,11 @@ pub fn ask_to_act(board: &Board, ctx: &Ctx<'_>, asked: &ActParams) -> Result<Act
         )?;
         Ok(())
     })?;
-    if let Some(consent) = consent_now(ctx, conversation.as_deref(), p)? {
+    let at_once = match for_run {
+        Some(_) => None,
+        None => consent_now(ctx, conversation.as_deref(), p)?,
+    };
+    if let Some(consent) = at_once {
         return take(board, ctx.kernel, &id, p, consent);
     }
     // The gate carries the whole action, so the person sees each part's
@@ -354,8 +426,8 @@ pub fn settle(board: &Board, kernel: &Kernel) -> Result<(), RpcError> {
             let outcome =
                 Outcome::said(format!("your person denied it ({said}); it was not taken"));
             let text = format!(
-                "Action {} ({}) was denied: {said}. It was not taken.",
-                action.id, p.kind
+                "The {} you asked for was denied: {said}. It was not taken.",
+                p.kind
             );
             let settled = Settled {
                 state: "denied",

@@ -78,7 +78,7 @@ fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
         .find(|l| l.starts_with("[assistant] prompt:"))
         .unwrap();
     assert!(
-        told.contains("[Dispatch] Action") && told.contains("was denied: leave it to Sam"),
+        told.contains("you asked for was denied: leave it to Sam. It was not taken."),
         "{told}"
     );
 }

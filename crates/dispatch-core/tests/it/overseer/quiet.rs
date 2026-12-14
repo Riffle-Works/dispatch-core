@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::first::{fail_a_run, wait_line, wait_turns};
+use super::first::{fail_a_run, run_key, wait_line, wait_turns};
 use super::talk::{open, text};
 use crate::runs::{FAKE, Repo};
 
@@ -106,16 +106,22 @@ fn a_burst_of_flags_is_one_turn_of_its_own() {
     let mut runs = Vec::new();
     for title in ["One", "Two", "Three"] {
         let run = fail_a_run(&repo, title);
-        wait_line(&repo, &id, "report", &run);
+        wait_line(
+            &repo,
+            &id,
+            "report",
+            &format!("The run on {} ", run_key(&repo, &run)),
+        );
         std::thread::sleep(Duration::from_secs(1));
         runs.push(run);
     }
     let woke = wait_turns(&repo, &id, 1);
     let said = text(&woke);
     for run in &runs {
+        let named = format!("The run on {} ", run_key(&repo, run));
         assert!(
-            said.contains("prompt: ") && said.matches(run.as_str()).count() >= 2,
-            "the one turn was told of {run}: {said}"
+            said.contains("prompt: ") && said.matches(named.as_str()).count() >= 2,
+            "the one turn was told of {named}: {said}"
         );
     }
     // Past another quiet window and a tick: still the one turn.
@@ -151,7 +157,12 @@ fn a_flag_answered_before_its_turn_starts_wakes_nobody() {
         .as_str()
         .unwrap()
         .to_owned();
-    wait_line(&repo, &id, "report", &question);
+    wait_line(
+        &repo,
+        &id,
+        "report",
+        &format!("The run on {} ", run_key(&repo, &run)),
+    );
     repo.call(
         "message.reply",
         &json!({ "message": question, "body": "Use the disk cache." }),

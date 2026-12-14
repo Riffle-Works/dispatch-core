@@ -3,10 +3,11 @@
 //! green" is a watch whose command exits 0 once it is.
 //!
 //! A watch reports to the Overseer (a line in its person's conversation
-//! that wakes a turn) or to a run (mail its agent hears). Its command runs
-//! as the person, so it never runs before they approve it: created by them
-//! (the CLI or the app), approved through the Overseer's gate, or allowed
-//! by the run's own permission mode as its Bash would be.
+//! that wakes a turn) or to a run (a firing its agent hears); either way
+//! what it saw arrives fenced as data. Its command runs as the person,
+//! outside any agent's sandbox, so it never runs before they approve it:
+//! made by them (the CLI or the app), or approved through a gate that
+//! shows the whole command.
 
 mod fire;
 pub mod rules;
@@ -14,7 +15,7 @@ mod start;
 mod store;
 mod worker;
 
-use kernel::methods::{Access, Ctx, MethodTable, event, method};
+use kernel::methods::{Access, Ctx, MethodTable, event, method, snapshot};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -191,16 +192,23 @@ fn stop(ctx: &Ctx<'_>, p: &StopParams) -> Result<Watch, RpcError> {
 
 pub fn register(table: &mut MethodTable, board: &Board) {
     table.add_migrations(store::MIGRATIONS);
+    table.add_snapshot(snapshot("watches", |conn| {
+        Ok(store::list(conn, false)?
+            .iter()
+            .map(store::Row::view)
+            .collect::<Vec<Watch>>())
+    }));
     table.add_event(event::<ChangedEvent>(
         "watch.changed",
         "A watch started, was approved, or ended.",
-        "Replace the watch you hold with `watch`; drop it from live lists once `state` is \
-         `ended`.",
+        "Replace the element of `watches` whose `id` matches `watch.id`, or append it; \
+         remove it once its `state` is `ended`.",
     ));
     table.add_event(event::<FiredEvent>(
         "watch.fired",
         "A watch saw what it waits for. Its Overseer or run is told as well.",
-        "Replace the watch you hold with `watch`; show `text` as what it saw.",
+        "Replace the element of `watches` whose `id` matches `watch.id`; show `text` as \
+         what it saw.",
     ));
     let b = board.clone();
     table.add(
@@ -210,11 +218,12 @@ pub fn register(table: &mut MethodTable, board: &Board) {
              until it exits 0, whenever its output changes, or on each new line; or follow \
              a run (`on`) until it reaches a state.\n\nIt tells the Overseer (a line in its \
              person's conversation, which starts a turn) or a run (mail its agent hears). \
-             A command runs as the person, so it starts only once they allow it: at once \
-             when they call this themselves; through the Overseer's approval gate, which \
-             shows the whole command, when the Overseer asks; as the run's own Bash would \
-             be when a run asks. `queued` says it waits on them. It ends when it expires, \
-             when its condition is met, when stopped, or when its run ends.",
+             A command runs as the person, outside any agent's sandbox, so it starts only \
+             once they allow it: at once when they call this themselves; otherwise through \
+             a gate that shows them the whole command, whatever a run's mode. A watch with \
+             no command starts at once when it tells whoever made it. `queued` says it \
+             waits on them. It ends when it expires, when its condition is met, when \
+             stopped, or when its run ends.",
             move |ctx, p: StartParams| start::start(&b, ctx, &p),
         )
         .access(Access::Session),

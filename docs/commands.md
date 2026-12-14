@@ -5996,7 +5996,7 @@ Usage: dispatch-core watch start [--project <string>] --title <string> [--comman
 
 Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.
 
-It tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, so it starts only once they allow it: at once when they call this themselves; through the Overseer's approval gate, which shows the whole command, when the Overseer asks; as the run's own Bash would be when a run asks. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.
+It tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, outside any agent's sandbox, so it starts only once they allow it: at once when they call this themselves; otherwise through a gate that shows them the whole command, whatever a run's mode. A watch with no command starts at once when it tells whoever made it. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.
 
 Inputs:
   --project        optional. The project whose folder the command runs in: its name or id. Left out with one project, that one; a run's watch runs in its worktree.

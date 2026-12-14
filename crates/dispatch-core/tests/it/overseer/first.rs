@@ -84,6 +84,20 @@ pub fn fail_a_run(repo: &Repo, title: &str) -> String {
     run
 }
 
+/// The key people read a task by, as reports name it.
+pub fn key_of(repo: &Repo, task: &str) -> String {
+    repo.call("task.get", &json!({ "project": "p", "id": task }))["key"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The key of a run's task, as reports name the run.
+pub fn run_key(repo: &Repo, run: &str) -> String {
+    let task = repo.run(run)["task"].as_str().unwrap().to_owned();
+    key_of(repo, &task)
+}
+
 fn titled(repo: &Repo, title: &str) -> Option<Value> {
     repo.call("task.list", &json!({ "project": "p" }))["tasks"]
         .as_array()
@@ -188,20 +202,20 @@ fn a_runs_gate_reaches_the_conversation_and_is_answered_through_the_overseer() {
     ] });
     let run = repo.start(&task, "claude", &script, &json!({}));
     let gate = repo.wait_gate(&run);
-    let project = repo.run(&run)["project"].as_str().unwrap().to_owned();
-    // Flags name a task by its key, the one people read.
+    // Flags name a task by its key and a project by its name, never ids.
     let key = repo.call("task.get", &json!({ "project": "p", "id": task }))["key"]
         .as_str()
         .unwrap()
         .to_owned();
-    let line = wait_line(&repo, &id, "report", &gate);
+    let line = wait_line(&repo, &id, "report", "tool-approval gate");
     assert_eq!(
         line,
         format!(
-            "Run {run} on task {key} (project {project}) waits on you: a tool-approval gate, \
-             {gate}. Answer it: approve, approve-session, deny."
+            "The run on {key} (project p) waits on you: a tool-approval gate. Answer it: \
+             approve, approve-session, deny."
         )
     );
+    assert!(!line.contains(&run) && !line.contains(&gate), "{line}");
     let item = items(&repo)
         .into_iter()
         .find(|i| i["item"] == gate.as_str())
@@ -265,10 +279,7 @@ fn a_runs_pull_request_flags_its_person_once_and_merges_on_their_word() {
         .to_owned();
     assert_eq!(
         line,
-        format!(
-            "Run {run} on task {key} (project {}) opened pull request #1. Answer: merge, or dismiss.",
-            repo.run(&run)["project"].as_str().unwrap()
-        )
+        format!("The run on {key} (project p) opened pull request #1. Answer: merge, or dismiss.")
     );
     // Two more sweeps: still once.
     std::thread::sleep(Duration::from_secs(5));
@@ -307,7 +318,7 @@ fn an_unwilling_overseer_starts_no_turn_of_its_own() {
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
     let run = fail_a_run(&repo, "Doomed");
     // The person still sees it, at no cost.
-    let line = wait_line(&repo, &id, "report", &run);
+    let line = wait_line(&repo, &id, "report", &run_key(&repo, &run));
     assert!(
         line.contains("failed. Answer: retry, or dismiss."),
         "{line}"

@@ -19,6 +19,21 @@ pub(super) fn text(task: &home::Task, field: &str) -> String {
         .to_owned()
 }
 
+/// A task's key in its project, such as `APP-4`, when it has one.
+fn key_of(p: &project::Project, task: &home::Task) -> Option<String> {
+    let k = crate::methods::task::keys::project_key(p).ok()?;
+    home::model::keys::number_of(task).map(|n| home::model::keys::format_key(&k, n))
+}
+
+/// A task as a person names it: its key and title.
+fn label(key: Option<&str>, title: &str) -> String {
+    match key {
+        Some(k) if title.is_empty() => k.to_owned(),
+        Some(k) => format!("{k} {title}"),
+        None => title.to_owned(),
+    }
+}
+
 /// Session ids by observed or reported state, from the session registry.
 pub(super) fn session_states(ctx: &Ctx<'_>) -> BTreeMap<String, String> {
     let Ok(list) = ctx
@@ -61,7 +76,9 @@ pub(super) fn stuck(board: &Board, ctx: &Ctx<'_>) -> Result<Items, RpcError> {
                     };
                     items.push(Item {
                         project: p.id.clone(),
+                        project_name: p.name.clone(),
                         task: task_id.clone(),
+                        key: key_of(&p, task),
                         title: text(task, "title"),
                         why: why.into(),
                     });
@@ -79,8 +96,10 @@ struct Side {
     project: String,
     name: String,
     repo: Option<String>,
+    /// Each claimed task's id, its key and title, and the paths it writes.
     claims: Vec<(String, String, Vec<String>)>,
-    open: Vec<(String, String, Vec<String>)>,
+    /// Each open task's id, key, title and declared paths.
+    open: Vec<(String, Option<String>, String, Vec<String>)>,
 }
 
 fn declared(task: &home::Task) -> Vec<String> {
@@ -114,16 +133,21 @@ pub(super) fn collisions(board: &Board, ctx: &Ctx<'_>) -> Result<Items, RpcError
         ctx.kernel.read(|conn| {
             board.read(conn, &p, |state, _| {
                 for (id, claim) in &state.claims {
-                    side.claims.push((
-                        id.clone(),
-                        claim.holder.clone(),
-                        in_repo(claim.writes.clone()),
-                    ));
+                    let named = state.live(id).map_or_else(
+                        || id.clone(),
+                        |t| label(key_of(&p, t).as_deref(), &text(t, "title")),
+                    );
+                    side.claims
+                        .push((id.clone(), named, in_repo(claim.writes.clone())));
                 }
                 for (id, task) in state.tasks.iter().filter(|(_, t)| !t.removed) {
                     if text(task, "status") != "landed" {
-                        side.open
-                            .push((id.clone(), text(task, "title"), in_repo(declared(task))));
+                        side.open.push((
+                            id.clone(),
+                            key_of(&p, task),
+                            text(task, "title"),
+                            in_repo(declared(task)),
+                        ));
                     }
                 }
                 Ok(())
@@ -144,9 +168,9 @@ fn collide(sides: &[Side]) -> Vec<Item> {
             if !same && (a.repo.is_none() || a.repo != b.repo) {
                 continue;
             }
-            for (claimed, holder, writes) in &a.claims {
-                for (id, title, theirs) in &b.open {
-                    if same && id == claimed {
+            for (claimed_id, claimed, writes) in &a.claims {
+                for (id, key, title, theirs) in &b.open {
+                    if same && id == claimed_id {
                         continue;
                     }
                     let paths = overlapping(theirs, writes);
@@ -160,10 +184,12 @@ fn collide(sides: &[Side]) -> Vec<Item> {
                     };
                     items.push(Item {
                         project: b.project.clone(),
+                        project_name: b.name.clone(),
                         task: id.clone(),
+                        key: key.clone(),
                         title: title.clone(),
                         why: format!(
-                            "declares {} that {claimed}{whose} (held by {holder}) writes",
+                            "declares {}, which {claimed}{whose} writes under its claim",
                             paths.join(", ")
                         ),
                     });
@@ -191,7 +217,9 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
                     if text(task, "status") == model.roles.review {
                         reviews.push(Item {
                             project: p.id.clone(),
+                            project_name: p.name.clone(),
                             task: id.clone(),
+                            key: key_of(&p, task),
                             title: text(task, "title"),
                             why: "in review".into(),
                         });
@@ -219,10 +247,12 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
         items.retain(|i| i.project.as_deref().is_none_or(|p| p == project));
         reviews.retain(|i| i.project == project);
     }
+    let summary = super::summary::attention(&reviews, &items);
     Ok(Attention {
         gates,
         reviews,
         items,
+        summary,
     })
 }
 
@@ -237,17 +267,18 @@ mod tests {
         open: &[(&str, &[&str])],
     ) -> Side {
         let v = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let key = |t: &str| t.replace("t-", "APP-");
         Side {
             project: project.into(),
             name: project.into(),
             repo: repo.map(str::to_owned),
             claims: claims
                 .iter()
-                .map(|(t, w)| ((*t).into(), "r-1".into(), v(w)))
+                .map(|(t, w)| ((*t).into(), label(Some(&key(t)), "T"), v(w)))
                 .collect(),
             open: open
                 .iter()
-                .map(|(t, w)| ((*t).into(), "T".into(), v(w)))
+                .map(|(t, w)| ((*t).into(), Some(key(t)), "T".into(), v(w)))
                 .collect(),
         }
     }
@@ -260,7 +291,7 @@ mod tests {
         let items = collide(&[web, core, other]);
         assert_eq!(items.len(), 1, "{items:?}");
         assert_eq!(items[0].task, "t-2");
-        assert!(items[0].why.contains("t-1 in web"), "{}", items[0].why);
+        assert!(items[0].why.contains("APP-1 T in web"), "{}", items[0].why);
         let alone = side(
             "x",
             None,

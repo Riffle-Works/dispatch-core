@@ -54,7 +54,7 @@ fn start_runs(
             ContextFrom::Overseer,
         ) {
             Ok(run) => {
-                let said = format!("; run {run} started on {task}");
+                let said = format!("; started a run on {task}");
                 out.runs.push(run);
                 said
             }

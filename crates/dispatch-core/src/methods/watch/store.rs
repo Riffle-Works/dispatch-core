@@ -16,8 +16,8 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               spec TEXT NOT NULL,
               what TEXT NOT NULL,
               state TEXT NOT NULL,
+              by TEXT NOT NULL,
               approved TEXT,
-              gate TEXT,
               action TEXT,
               conversation TEXT,
               started_at_ms INTEGER NOT NULL,
@@ -39,8 +39,9 @@ pub struct Row {
     pub spec: Spec,
     pub what: String,
     pub state: String,
+    /// Who made it: `person`, `overseer` or `run`.
+    pub by: String,
     pub approved: Option<String>,
-    pub gate: Option<String>,
     pub action: Option<String>,
     pub conversation: Option<String>,
     pub started_at_ms: i64,
@@ -80,12 +81,12 @@ impl Row {
     }
 }
 
-const COLUMNS: &str = "spec, what, state, approved, gate, action, conversation, started_at_ms, \
-    expires_at_ms, last_poll_ms, last_output, fired, fired_at, last_fired_ms, last_text, ended";
+const COLUMNS: &str = "spec, what, state, approved, action, conversation, started_at_ms, \
+    expires_at_ms, last_poll_ms, last_output, fired, fired_at, last_fired_ms, last_text, ended, by";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     let spec: String = r.get(0)?;
-    let fired_at: String = r.get(12)?;
+    let fired_at: String = r.get(11)?;
     Ok(Row {
         spec: serde_json::from_str(&spec).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
@@ -93,18 +94,18 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         what: r.get(1)?,
         state: r.get(2)?,
         approved: r.get(3)?,
-        gate: r.get(4)?,
-        action: r.get(5)?,
-        conversation: r.get(6)?,
-        started_at_ms: r.get(7)?,
-        expires_at_ms: r.get(8)?,
-        last_poll_ms: r.get(9)?,
-        last_output: r.get(10)?,
-        fired: r.get(11)?,
+        action: r.get(4)?,
+        conversation: r.get(5)?,
+        started_at_ms: r.get(6)?,
+        expires_at_ms: r.get(7)?,
+        last_poll_ms: r.get(8)?,
+        last_output: r.get(9)?,
+        fired: r.get(10)?,
         fired_at: serde_json::from_str(&fired_at).unwrap_or_default(),
-        last_fired_ms: r.get(13)?,
-        last_text: r.get(14)?,
-        ended: r.get(15)?,
+        last_fired_ms: r.get(12)?,
+        last_text: r.get(13)?,
+        ended: r.get(14)?,
+        by: r.get(15)?,
     })
 }
 
@@ -150,26 +151,25 @@ pub fn changed(w: &mut Write<'_>, id: &str) -> Result<Watch, RpcError> {
 pub struct New<'a> {
     pub spec: &'a Spec,
     pub what: &'a str,
-    pub state: &'a str,
-    pub approved: Option<&'a str>,
+    pub by: &'a str,
+    pub action: Option<&'a str>,
     pub conversation: Option<&'a str>,
 }
 
-/// Add a watch, or, when it is there already (asked for, then approved),
-/// leave it as it is.
+/// Add a watch, asking until it is allowed.
 pub fn insert(w: &mut Write<'_>, n: &New<'_>) -> Result<(), RpcError> {
     let now = kernel::now_ms();
     let spec = serde_json::to_string(n.spec).map_err(|e| RpcError::internal(e.to_string()))?;
     w.conn().execute(
-        "INSERT OR IGNORE INTO watches
-           (id, spec, what, state, approved, conversation, started_at_ms, updated_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        "INSERT INTO watches
+           (id, spec, what, state, by, action, conversation, started_at_ms, updated_at_ms)
+         VALUES (?1, ?2, ?3, 'asking', ?4, ?5, ?6, ?7, ?7)",
         (
             &n.spec.id,
             &spec,
             n.what,
-            n.state,
-            n.approved,
+            n.by,
+            n.action,
             n.conversation,
             now,
         ),
@@ -204,16 +204,6 @@ pub fn end(w: &mut Write<'_>, id: &str, why: &str) -> Result<bool, RpcError> {
         changed(w, id)?;
     }
     Ok(n > 0)
-}
-
-pub fn set_gate(conn: &Connection, id: &str, gate: &str) -> Result<(), RpcError> {
-    conn.execute("UPDATE watches SET gate = ?2 WHERE id = ?1", (id, gate))?;
-    Ok(())
-}
-
-pub fn set_action(conn: &Connection, id: &str, action: &str) -> Result<(), RpcError> {
-    conn.execute("UPDATE watches SET action = ?2 WHERE id = ?1", (id, action))?;
-    Ok(())
 }
 
 /// Remember a poll: when, and the output a change is judged against.

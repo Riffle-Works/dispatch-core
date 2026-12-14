@@ -113,9 +113,9 @@ pub fn carry_out(
 ) -> Result<Outcome, RpcError> {
     if p.kind == "send-as-person" {
         let to = p.to.clone().unwrap_or_default();
-        let id = send(kernel, person, &to, p, taken)?;
+        send(kernel, person, &to, p, taken)?;
         return Ok(Outcome::said(format!(
-            "sent {id} as {person} to {}",
+            "sent as {person} to {}",
             to.join(", ")
         )));
     }
@@ -133,9 +133,9 @@ pub fn carry_out(
         ))
     })?;
     let to = [format!("agent:{person}/{session}")];
-    let sent = send(kernel, person, &to, p, taken)?;
+    send(kernel, person, &to, p, taken)?;
     Ok(Outcome {
-        text: format!("sent {sent} to run {id}"),
+        text: format!("sent to run {id}"),
         tasks: Vec::new(),
         runs: vec![id.to_owned()],
     })

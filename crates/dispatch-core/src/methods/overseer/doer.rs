@@ -240,12 +240,12 @@ fn clean_worktrees(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> 
 }
 
 /// Start the watch its person approved.
-fn start_watch(kernel: &Kernel, board: &Board, p: &ActParams) -> Result<Outcome, RpcError> {
+fn start_watch(kernel: &Kernel, p: &ActParams, action: &str) -> Result<Outcome, RpcError> {
     let spec = p
         .watch
         .as_ref()
         .ok_or_else(|| RpcError::invalid_params("`watch` needs `watch`"))?;
-    crate::methods::watch::approved(kernel, board, spec).map(Outcome::said)
+    crate::methods::watch::approved(kernel, spec, action).map(Outcome::said)
 }
 
 /// Carry an action out. Answers what came of it.
@@ -272,7 +272,7 @@ pub fn carry_out(
                 runner::model::ContextFrom::Overseer,
             )?;
             return Ok(Outcome {
-                text: format!("run {run} started on {}", p.task),
+                text: format!("started a run on {}", p.task),
                 tasks: Vec::new(),
                 runs: vec![run],
             });
@@ -282,7 +282,7 @@ pub fn carry_out(
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
         "clean-worktrees" => return clean_worktrees(kernel, p),
-        "watch" => return start_watch(kernel, board, p),
+        "watch" => return start_watch(kernel, p, taken.action),
         "send-back" => {
             let id = p.run.clone().unwrap_or_default();
             let run = kernel.read(|c| runner::store::find(c, &id))?;

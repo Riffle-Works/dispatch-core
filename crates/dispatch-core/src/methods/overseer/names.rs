@@ -140,10 +140,71 @@ pub fn task_name(kernel: &Kernel, board: &Board, project: &str, task: &str) -> S
     named.ok().flatten().unwrap_or_else(|| task.to_owned())
 }
 
+/// What people call each id in `ids`: a task its key and title, a run "the
+/// run on" its task, the project `project` its name. Ids it cannot name
+/// are left out.
+pub fn id_names(
+    kernel: &Kernel,
+    board: &Board,
+    project: &project::Project,
+    ids: &[&str],
+) -> Vec<(String, String)> {
+    let mut out = vec![(project.id.clone(), project.name.clone())];
+    for id in ids.iter().filter(|i| !i.is_empty()) {
+        if id.starts_with("r-") {
+            if let Ok(run) = kernel.read(|c| runner::store::find(c, id)) {
+                let task = task_name(kernel, board, &run.project, &run.task);
+                out.push((format!("run {id}"), format!("the run on {task}")));
+                out.push(((*id).to_owned(), format!("the run on {task}")));
+            }
+        } else if id.starts_with("t-") {
+            let name = task_name(kernel, board, &project.id, id);
+            if name != *id {
+                out.push(((*id).to_owned(), name));
+            }
+        }
+    }
+    out
+}
+
+/// `text` with each id in `pairs` replaced by its name, longer ids first
+/// so `run r-1` wins over `r-1`.
+pub fn rename(text: &str, pairs: &[(String, String)]) -> String {
+    let mut sorted: Vec<&(String, String)> = pairs.iter().collect();
+    sorted.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
+    sorted.iter().fold(text.to_owned(), |t, (id, name)| {
+        t.replace(id.as_str(), name)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::methods::overseer::flag::{self, RunRef, RunView};
+
+    #[test]
+    fn ids_in_a_line_become_names() {
+        let pairs = vec![
+            ("p-939854".to_owned(), "dispatch-app".to_owned()),
+            (
+                "run r-8438f9f9".to_owned(),
+                "the run on APP-4 Connectors".to_owned(),
+            ),
+            (
+                "r-8438f9f9".to_owned(),
+                "the run on APP-4 Connectors".to_owned(),
+            ),
+            ("t-30046c1c".to_owned(), "APP-4 Connectors".to_owned()),
+        ];
+        assert_eq!(
+            rename(
+                "send run r-8438f9f9 back (project p-939854); requeue t-30046c1c",
+                &pairs
+            ),
+            "send the run on APP-4 Connectors back (project dispatch-app); requeue APP-4 \
+             Connectors"
+        );
+    }
 
     #[test]
     fn an_item_is_named_by_its_task_key_title_and_project() {
@@ -161,6 +222,7 @@ mod tests {
             project: "p-1".into(),
             task: "t-1".into(),
             key: ix.key("p-1", "t-1"),
+            project_name: None,
         };
         let w = flag::run(
             &r,
@@ -175,6 +237,6 @@ mod tests {
         assert_eq!(n.title.as_deref(), Some("Edit every field"));
         assert_eq!(n.project.as_deref(), Some("dispatch-app"));
         assert_eq!(n.source, NAMES_SOURCE);
-        assert!(w.todo.contains("task APP-3"), "{}", w.todo);
+        assert!(w.todo.contains("The run on APP-3"), "{}", w.todo);
     }
 }
