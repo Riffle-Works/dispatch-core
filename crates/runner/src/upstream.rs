@@ -1,7 +1,7 @@
-//! How a run's base stands against its upstream. Runs branch from the
-//! project's local base; when that branch tracks one upstream, the runner
-//! fetches it first and says how far behind the local base is, so a stale
-//! checkout is seen rather than silently worked on. Offline, the fetch fails
+//! How a run's base stands against its upstream. When the project's base
+//! tracks one, the runner fetches it first; a local base that is only behind
+//! it is stale, so the run is cut from the fetched upstream instead. A local
+//! base with commits the upstream lacks is kept. Offline, the fetch fails
 //! and the run goes on from what is there, saying so.
 
 use std::path::Path;
@@ -29,6 +29,10 @@ pub struct Upstream {
     /// Why fetching it failed, when it did: then `behind` counts from what
     /// was fetched before.
     pub fetch_error: Option<String>,
+    /// The run was cut from the upstream, not the local base, because the
+    /// local base was only behind it.
+    #[serde(default)]
+    pub from_upstream: bool,
 }
 
 impl Upstream {
@@ -39,12 +43,22 @@ impl Upstream {
             .fetch_error
             .as_ref()
             .map(|e| format!("could not fetch {}: {e}", self.name));
+        let commits = |n: u64| format!("{n} commit{}", if n == 1 { "" } else { "s" });
         let behind = (self.behind > 0).then(|| {
+            if self.from_upstream {
+                return format!(
+                    "local {base} is {} behind {}; the run starts from {}",
+                    commits(self.behind),
+                    self.name,
+                    self.name
+                );
+            }
             format!(
-                "local {base} is {} commit{} behind {}; the run starts from local {base} \
-                 all the same (pull it to start from the latest)",
-                self.behind,
-                if self.behind == 1 { "" } else { "s" },
+                "local {base} is {} behind {} and {} ahead of it; the run starts from \
+                 local {base}, which has work {} lacks",
+                commits(self.behind),
+                self.name,
+                commits(self.ahead),
                 self.name
             )
         });
@@ -92,7 +106,14 @@ pub fn check(repo: &Path, branch: &str) -> Option<Upstream> {
         behind,
         ahead,
         fetch_error,
+        from_upstream: cut_from_upstream(behind, ahead),
     })
+}
+
+/// Whether a run starts from the upstream: only when the local base is
+/// behind it and has nothing of its own, so no local work is left out.
+pub fn cut_from_upstream(behind: u64, ahead: u64) -> bool {
+    behind > 0 && ahead == 0
 }
 
 /// `git fetch -q <remote>`, given up after [`FETCH_WAIT`].
@@ -131,27 +152,42 @@ fn fetch(repo: &Path, remote: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn up(behind: u64, fetch_error: Option<&str>) -> Upstream {
+    fn up(behind: u64, ahead: u64, fetch_error: Option<&str>) -> Upstream {
         Upstream {
             name: "origin/main".into(),
             behind,
-            ahead: 0,
+            ahead,
             fetch_error: fetch_error.map(str::to_owned),
+            from_upstream: cut_from_upstream(behind, ahead),
         }
     }
 
     #[test]
+    fn a_run_starts_from_the_upstream_only_when_local_is_just_behind() {
+        assert!(cut_from_upstream(2, 0));
+        assert!(!cut_from_upstream(0, 0), "level: local is the same");
+        assert!(!cut_from_upstream(2, 1), "local work would be left out");
+        assert!(!cut_from_upstream(0, 3));
+    }
+
+    #[test]
     fn a_base_says_when_it_is_behind_or_was_not_fetched() {
-        assert_eq!(up(0, None).notice("main"), None);
-        let one = up(1, None).notice("main").unwrap();
-        assert!(
-            one.starts_with("local main is 1 commit behind origin/main;"),
-            "{one}"
+        assert_eq!(up(0, 0, None).notice("main"), None);
+        let one = up(1, 0, None).notice("main").unwrap();
+        assert_eq!(
+            one,
+            "local main is 1 commit behind origin/main; the run starts from origin/main"
         );
-        let both = up(3, Some("offline")).notice("main").unwrap();
+        let both = up(3, 0, Some("offline")).notice("main").unwrap();
         assert!(
             both.starts_with("could not fetch origin/main: offline; local main is 3 commits"),
             "{both}"
+        );
+        let split = up(2, 1, None).notice("main").unwrap();
+        assert!(
+            split.contains("2 commits behind origin/main and 1 commit ahead of it")
+                && split.contains("starts from local main"),
+            "{split}"
         );
     }
 }

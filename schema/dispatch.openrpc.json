@@ -7230,6 +7230,11 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "fromUpstream": {
+                            "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                            "type": "boolean",
+                            "default": false
                           }
                         },
                         "required": [
@@ -35755,6 +35760,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -36724,6 +36734,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -37713,6 +37728,11 @@
                             "null"
                           ],
                           "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                        },
+                        "fromUpstream": {
+                          "type": "boolean",
+                          "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                          "default": false
                         }
                       },
                       "required": [
@@ -38858,6 +38878,11 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "fromUpstream": {
+                            "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                            "type": "boolean",
+                            "default": false
                           }
                         },
                         "required": [
@@ -39945,6 +39970,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -41098,6 +41128,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -42089,6 +42124,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -43187,6 +43227,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -44164,6 +44209,11 @@
                         "null"
                       ],
                       "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
                     }
                   },
                   "required": [
@@ -63341,6 +63391,11 @@
                           "null"
                         ],
                         "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                      },
+                      "fromUpstream": {
+                        "type": "boolean",
+                        "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                        "default": false
                       }
                     },
                     "required": [
@@ -64533,6 +64588,11 @@
                           "null"
                         ],
                         "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                      },
+                      "fromUpstream": {
+                        "type": "boolean",
+                        "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                        "default": false
                       }
                     },
                     "required": [

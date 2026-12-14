@@ -31,7 +31,7 @@ fn a_run_is_starting_until_its_agent_speaks_and_says_so_when_it_does_not() {
 }
 
 #[test]
-fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
+fn a_run_fetches_its_base_upstream_and_starts_from_it_when_local_is_behind() {
     let repo = Repo::new("");
     git(&repo.dir, &["branch", "--set-upstream-to", "origin/main"]);
     // Someone else pushes to origin; this checkout has not fetched since.
@@ -57,12 +57,31 @@ fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
     assert_eq!(up["name"], "origin/main", "{run:#}");
     assert_eq!(up["behind"], 1, "fetched before counting: {run:#}");
     assert!(up["fetchError"].is_null(), "{run:#}");
+    assert_eq!(up["fromUpstream"], true, "{run:#}");
+    let tip = git(&repo.dir, &["rev-parse", "origin/main"]);
+    assert_eq!(run["worktree"]["baseSha"], tip.as_str(), "{run:#}");
+    let wt = std::path::Path::new(run["worktree"]["path"].as_str().unwrap());
+    assert!(wt.join("NEW.md").exists(), "cut from the fetched upstream");
     assert!(
         repo.log_text(&id)
-            .contains("local main is 1 commit behind origin/main"),
+            .contains("local main is 1 commit behind origin/main; the run starts from origin/main"),
         "{}",
         repo.log_text(&id)
     );
+
+    // Local commits origin lacks are kept: the run starts from local main.
+    std::fs::write(repo.dir.join("LOCAL.md"), "mine\n").unwrap();
+    git(&repo.dir, &["add", "-A"]);
+    git(&repo.dir, &["commit", "-q", "-m", "unpushed"]);
+    let task = repo.task("Diverged", &["z.txt"]);
+    let id = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
+    let run = repo.run(&id);
+    assert_eq!(
+        run["worktree"]["upstream"]["fromUpstream"], false,
+        "{run:#}"
+    );
+    let local = git(&repo.dir, &["rev-parse", "main"]);
+    assert_eq!(run["worktree"]["baseSha"], local.as_str(), "{run:#}");
 
     // Offline, the run still starts, and says the fetch failed.
     git(

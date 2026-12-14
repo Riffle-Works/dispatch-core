@@ -2,7 +2,7 @@
 //! from filling the disk.
 //!
 //! Each run works on `dispatch/<task>-<run>`, branched from the project's
-//! base at dispatch time, in its own folder under the core's state
+//! base at dispatch time (its fetched upstream when the local base is stale), in its own folder under the core's state
 //! directory. Nothing a run does is visible to another run until it lands.
 
 use std::path::{Path, PathBuf};
@@ -182,7 +182,11 @@ impl Worktrees {
         } else {
             let base = base_branch(repo)?;
             let upstream = crate::upstream::check(repo, &base);
-            (base, git(repo, &["rev-parse", "HEAD"])?, upstream)
+            let from = match &upstream {
+                Some(u) if u.from_upstream => u.name.as_str(),
+                _ => "HEAD",
+            };
+            (base, git(repo, &["rev-parse", from])?, upstream)
         };
         let path = self.root.join(run);
         let branch = branch_name(task, run);
