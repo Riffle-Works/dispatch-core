@@ -175,12 +175,15 @@ pub fn check(g: &Given<'_>) -> Result<Checked, String> {
         (Some(c), false) if c.trim().is_empty() || c.chars().count() > MAX_COMMAND => {
             return Err(format!("`command` is 1 to {MAX_COMMAND} characters"));
         }
-        (Some(c), false) if g.strict && c.chars().any(deceptive) => {
-            return Err(
-                "`command` holds bidi or line-separator characters, which show text \
-                 in another order or on other lines than it runs; write it without them"
-                    .into(),
-            );
+        (Some(c), false) if g.strict => {
+            if let Some(bad) = c.chars().find(|&c| c != '\\' && !shows_as_itself(c)) {
+                return Err(format!(
+                    "`command` holds {}, which could show other than it runs (bidi, \
+                     invisible, control or private characters, or whitespace other than \
+                     spaces and line breaks); write it without them",
+                    bad.escape_unicode()
+                ));
+            }
         }
         _ => {}
     }
@@ -220,37 +223,72 @@ pub fn expires_at(now: i64, mins: f64) -> i64 {
     now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX))
 }
 
-/// Bidi controls and line separators: text holding them reads other than
-/// it runs.
-fn deceptive(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}'
-            | '\u{200E}'
-            | '\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{0085}'
-    )
+/// Default-ignorable code points (Unicode's DerivedCoreProperties): they
+/// draw as nothing, so they hide text. Includes Hangul fillers and tags.
+const IGNORABLE: &[(char, char)] = &[
+    ('\u{00AD}', '\u{00AD}'),
+    ('\u{034F}', '\u{034F}'),
+    ('\u{061C}', '\u{061C}'),
+    ('\u{115F}', '\u{1160}'),
+    ('\u{17B4}', '\u{17B5}'),
+    ('\u{180B}', '\u{180F}'),
+    ('\u{200B}', '\u{200F}'),
+    ('\u{202A}', '\u{202E}'),
+    ('\u{2060}', '\u{206F}'),
+    ('\u{3164}', '\u{3164}'),
+    ('\u{FE00}', '\u{FE0F}'),
+    ('\u{FEFF}', '\u{FEFF}'),
+    ('\u{FFA0}', '\u{FFA0}'),
+    ('\u{FFF0}', '\u{FFF8}'),
+    ('\u{1BCA0}', '\u{1BCA3}'),
+    ('\u{1D173}', '\u{1D17A}'),
+    ('\u{E0000}', '\u{E0FFF}'),
+];
+
+/// Wholly assigned blocks of punctuation and symbols shown as they are
+/// (the soft hyphen among them is caught as ignorable first).
+const SHOWN: &[(char, char)] = &[
+    ('\u{00A1}', '\u{00BF}'),
+    ('\u{00D7}', '\u{00D7}'),
+    ('\u{00F7}', '\u{00F7}'),
+    ('\u{2010}', '\u{2027}'),
+    ('\u{2030}', '\u{205E}'),
+    ('\u{20A0}', '\u{20C0}'),
+    ('\u{2190}', '\u{21FF}'),
+    ('\u{2200}', '\u{22FF}'),
+    ('\u{2500}', '\u{259F}'),
+];
+
+fn within(table: &[(char, char)], c: char) -> bool {
+    table.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
+}
+
+/// Whether a character shows as itself: printable ASCII, a space or line
+/// break, a letter, mark or digit of any script, or a listed symbol. All
+/// else (format, control, separator, private-use, unassigned, ignorable,
+/// other whitespace) could show other than it runs.
+fn shows_as_itself(c: char) -> bool {
+    if c == ' ' || c == '\n' || c.is_ascii_graphic() {
+        return true;
+    }
+    if c.is_ascii() || c.is_whitespace() || within(IGNORABLE, c) {
+        return false;
+    }
+    unicode_ident::is_xid_continue(c) || within(SHOWN, c)
 }
 
 /// A command as its person reads it: every character kept, a line break
-/// shown as ⏎ (then broken), and controls and invisible characters escaped.
+/// shown as ⏎ (then broken), a backslash doubled, and anything that could
+/// show other than it runs written as `\u{…}`.
 pub fn visible(command: &str) -> String {
     let mut out = String::with_capacity(command.len());
     for c in command.chars() {
         match c {
             '\n' => out.push_str("⏎\n"),
-            '⏎' => out.extend('⏎'.escape_unicode()),
-            c if c.is_control()
-                || deceptive(c)
-                || matches!(c, '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}') =>
-            {
-                out.extend(c.escape_unicode());
-            }
-            c => out.push(c),
+            '\\' => out.push_str("\\\\"),
+            '⏎' => out.extend(c.escape_unicode()),
+            c if shows_as_itself(c) => out.push(c),
+            c => out.extend(c.escape_unicode()),
         }
     }
     out
@@ -388,7 +426,7 @@ mod tests {
             strict: true,
             ..flipped
         };
-        assert!(check(&strict).unwrap_err().contains("bidi"));
+        assert!(check(&strict).unwrap_err().contains("u{202e}"));
         assert!(check(&Given { strict: true, ..ok }).is_ok());
     }
 
@@ -398,6 +436,46 @@ mod tests {
             visible("a\tb\nc\r\u{1b}[2J\u{200B}d⏎"),
             "a\\u{9}b⏎\nc\\u{d}\\u{1b}[2J\\u{200b}d\\u{23ce}"
         );
+        // Each kind that could hide or reorder text is escaped.
+        for c in [
+            '\u{202E}',  // Cf, bidi
+            '\u{00AD}',  // Cf, soft hyphen
+            '\u{2028}',  // Zl
+            '\u{2029}',  // Zp
+            '\u{E000}',  // Co
+            '\u{0378}',  // Cn
+            '\u{3164}',  // Hangul filler
+            '\u{FFA0}',  // halfwidth Hangul filler
+            '\u{E0041}', // tag
+            '\u{FE0F}',  // variation selector
+            '\u{00A0}',  // no-break space
+            '\u{3000}',  // ideographic space
+            '\u{0085}',  // next line
+        ] {
+            assert_eq!(
+                visible(&c.to_string()),
+                c.escape_unicode().to_string(),
+                "{c:?}"
+            );
+            let command = format!("echo {c}");
+            let strict = Given {
+                title: "t",
+                command: Some(&command),
+                strict: true,
+                ..Given::default()
+            };
+            assert!(check(&strict).is_err(), "{c:?} refused");
+        }
+        // A literal escape cannot pass for a real one.
+        assert_eq!(visible(r"echo \u{202e}"), r"echo \\u{202e}");
+        assert_eq!(visible("naïve 日本 ü → ±"), "naïve 日本 ü → ±");
+        let fine = Given {
+            title: "t",
+            command: Some("grep -r 'naïve' . | sed 's/\\n//'\necho → done"),
+            strict: true,
+            ..Given::default()
+        };
+        assert!(check(&fine).is_ok());
         assert_eq!(command_block("ls"), "```\nls\n```");
         assert_eq!(command_block("echo ```hi```"), "````\necho ```hi```\n````");
         let long = format!("echo {}", "x".repeat(MAX_COMMAND - 5));

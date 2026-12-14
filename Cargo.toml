@@ -48,6 +48,8 @@ schemars = "1"
 rusqlite = { version = "0.42", features = ["bundled"] }
 tempfile = "3"
 serde_norway = "0.9"
+# Already in the tree (via proc-macro2); tells which characters are letters, marks and digits.
+unicode-ident = "1"
 time = { version = "0.3", features = ["formatting", "parsing"] }
 nix = { version = "0.31", default-features = false }
 tokio-tungstenite = "0.30"
