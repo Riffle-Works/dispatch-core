@@ -109,11 +109,15 @@ fn bases(repo: &Path) -> Vec<String> {
     out
 }
 
-/// Whether `dir`'s head is in one of `bases`, or every file its commits
-/// changed reads the same there now (what a squash merge leaves).
+/// Whether `dir`'s head is in one of `bases`, every one of its commits is
+/// there by patch id (cherry-picked), or every file its commits changed
+/// reads the same there now (what a squash merge leaves).
 fn merged(dir: &Path, bases: &[String]) -> bool {
     bases.iter().any(|base| {
         if read_git(dir, &["merge-base", "--is-ancestor", "HEAD", base]).is_some() {
+            return true;
+        }
+        if read_git(dir, &["cherry", base, "HEAD"]).is_some_and(|c| all_picked(&c)) {
             return true;
         }
         let Some(fork) = read_git(dir, &["merge-base", "HEAD", base]) else {
@@ -130,6 +134,13 @@ fn merged(dir: &Path, bases: &[String]) -> bool {
         args.extend(files);
         read_git(dir, &args).is_some()
     })
+}
+
+/// Whether `git cherry` lists commits and every one is already upstream
+/// (`-`, a patch-id match) rather than missing (`+`).
+pub fn all_picked(cherry: &str) -> bool {
+    let mut lines = cherry.lines().filter(|l| !l.trim().is_empty()).peekable();
+    lines.peek().is_some() && lines.all(|l| l.starts_with('-'))
 }
 
 /// The newest modification time under a worktree's source and its git
@@ -262,6 +273,13 @@ pub fn size(root: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cherry_counts_as_merged_only_when_every_commit_matches() {
+        assert!(all_picked("- abc\n- def\n"));
+        assert!(!all_picked("- abc\n+ def\n"));
+        assert!(!all_picked(""), "no commits is not a merge");
+    }
 
     #[test]
     fn the_main_checkout_and_bare_or_missing_entries_are_never_listed() {

@@ -60459,7 +60459,7 @@
             },
             "pruneBuildOutput": {
               "type": "boolean",
-              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day, keeping the source."
+              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day or whose run failed or stopped."
             },
             "projects": {
               "type": "boolean",
@@ -60517,7 +60517,7 @@
             },
             "pruneBuildOutput": {
               "type": "boolean",
-              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day, keeping the source."
+              "description": "Delete `target/`, `node_modules` and `.next` (only where git ignores\nthem) in worktrees idle over a day or whose run failed or stopped."
             },
             "projects": {
               "type": "boolean",

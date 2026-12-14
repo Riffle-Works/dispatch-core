@@ -461,3 +461,65 @@ fn a_resting_run_whose_task_is_done_goes_only_once_merged_and_clean() {
     );
     assert!(!made[0].exists() && made[1].exists() && made[2].exists());
 }
+
+#[test]
+fn a_cherry_picked_worktree_counts_as_merged_only_when_every_commit_is() {
+    let f = Fixture::new();
+    let (all, half) = (f.worktree("wts", "feat-cp"), f.worktree("wts", "feat-half"));
+    commit(&all, "p.txt");
+    commit(&all, "q.txt");
+    commit(&half, "h1.txt");
+    commit(&half, "h2.txt");
+    git(
+        &f.repo,
+        &["cherry-pick", "feat-cp~1", "feat-cp", "feat-half~1"],
+    );
+    // Main moves p.txt on, so the squash check (same file contents) misses it.
+    std::fs::write(f.repo.join("p.txt"), "changed on main\n").unwrap();
+    git(&f.repo, &["commit", "-q", "-am", "later"]);
+    age(&all, 2);
+    age(&half, 2);
+    let done = f.clean(&projects_on(), false, true);
+    assert_eq!(item(&done, &all).action, "remove", "{done:#?}");
+    assert_eq!(item(&done, &half).action, "keep", "{done:#?}");
+}
+
+#[test]
+fn build_output_goes_from_an_over_run_now_and_an_idle_one_after_a_day() {
+    let f = Fixture::new();
+    let mut runs = BTreeMap::new();
+    let mut made = Vec::new();
+    for (name, now) in [
+        ("r-live", RunNow::Live),
+        ("r-over", RunNow::Over),
+        ("r-idle", RunNow::Idle),
+        ("r-idle-old", RunNow::Idle),
+    ] {
+        let wt = f.worktree("runs", name);
+        commit(&wt, &format!("{name}.txt"));
+        std::fs::create_dir_all(wt.join("target")).unwrap();
+        std::fs::write(wt.join("target/x"), "x").unwrap();
+        runs.insert(wt.clone(), (name.to_owned(), now));
+        made.push(wt);
+    }
+    age(&made[0], 2);
+    age(&made[3], 2);
+    let done = f.clean_runs(&Settings::default(), false, false, &runs);
+    let got: Vec<_> = made
+        .iter()
+        .map(|wt| item(&done, wt).action.as_str())
+        .collect();
+    assert_eq!(got, ["keep", "prune", "keep", "prune"], "{done:#?}");
+    assert!(made[0].join("target/x").exists() && made[2].join("target/x").exists());
+    assert!(!made[1].join("target").exists() && !made[3].join("target").exists());
+    assert!(made[3].join("r-idle-old.txt").exists(), "the source stays");
+    assert!(made.iter().all(|wt| wt.exists()), "no run's worktree goes");
+
+    let off = Settings {
+        prune_build_output: false,
+        ..Settings::default()
+    };
+    std::fs::create_dir_all(made[1].join("target")).unwrap();
+    let kept = f.clean_runs(&off, false, false, &runs);
+    assert_eq!(item(&kept, &made[1]).action, "keep");
+}

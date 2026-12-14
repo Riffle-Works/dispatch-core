@@ -80,7 +80,7 @@ pub fn run_now(run: &Run, task_done: impl FnOnce() -> bool) -> RunNow {
             if task_done() {
                 RunNow::Resting
             } else {
-                RunNow::Live
+                RunNow::Idle
             }
         }
         _ => RunNow::Live,

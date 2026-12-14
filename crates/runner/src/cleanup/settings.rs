@@ -28,7 +28,7 @@ pub struct Settings {
     /// For `after-days`: how many idle days.
     pub after_days: u32,
     /// Delete `target/`, `node_modules` and `.next` (only where git ignores
-    /// them) in worktrees idle over a day, keeping the source.
+    /// them) in worktrees idle over a day or whose run failed or stopped.
     pub prune_build_output: bool,
     /// Also clean the registered projects' own worktrees (`git worktree
     /// list`), not only the ones runs made.

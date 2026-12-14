@@ -28,6 +28,9 @@ pub enum Origin {
 pub enum RunNow {
     /// Still going: never touched.
     Live,
+    /// Resting (`ready`, `checks-failed`, `pr-open`) with its task open:
+    /// kept, but its build output goes once idle.
+    Idle,
     /// Landed, or its pull request closed.
     Ended,
     /// Failed or stopped, and its task is done or cancelled.
@@ -35,7 +38,7 @@ pub enum RunNow {
     /// Resting (`ready`, `checks-failed`, `pr-open`) and its task is done or
     /// cancelled: live unless its branch is merged and nothing is uncommitted.
     Resting,
-    /// Failed or stopped, its task still open.
+    /// Failed or stopped, its task still open: kept, its build output goes.
     Over,
     /// No run knows this folder.
     Unknown,
@@ -44,8 +47,8 @@ pub enum RunNow {
 /// Where a worktree's commits are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Commits {
-    /// Its head is in the base branch, or every file it changed now reads
-    /// the same there (a squash merge).
+    /// Its head is in the base branch, every commit is there by patch id
+    /// (cherry-picked), or every file it changed reads the same there.
     Merged,
     /// Not merged, but every commit is on a remote.
     Pushed,
@@ -114,11 +117,25 @@ fn due(s: &Settings, f: &Facts) -> Option<String> {
     }
 }
 
+/// Why its build output may go: its run is over, or it has been idle.
+fn prunable(s: &Settings, f: &Facts) -> Option<String> {
+    if !s.prune_build_output || !f.has_build {
+        return None;
+    }
+    if f.run == Some(RunNow::Over) {
+        return Some("its run is over".into());
+    }
+    (f.idle_ms >= PRUNE_IDLE_MS).then(|| format!("idle {} hours", f.idle_ms / (60 * 60 * 1000)))
+}
+
 /// Decide one worktree. `explicit` is a person's "Clean up now": it removes
 /// what the rules allow even when `cleanup` is `never`.
 pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
     if f.run == Some(RunNow::Live) {
         return keep("its run is live");
+    }
+    if f.run == Some(RunNow::Idle) {
+        return prunable(s, f).map_or_else(|| keep("its run is live"), Verdict::Prune);
     }
     if f.run == Some(RunNow::Resting) && f.dirty {
         return keep("its run is live (its task is done but it has uncommitted changes)");
@@ -148,8 +165,8 @@ pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
         }
         return Verdict::Remove(why);
     }
-    if s.prune_build_output && f.has_build && f.idle_ms >= PRUNE_IDLE_MS {
-        return Verdict::Prune(format!("idle {} hours", f.idle_ms / (60 * 60 * 1000)));
+    if let Some(why) = prunable(s, f) {
+        return Verdict::Prune(why);
     }
     if f.dirty {
         return Verdict::Keep {
