@@ -421,3 +421,43 @@ fn a_fresh_worktree_no_run_knows_is_left_while_a_run_may_be_starting() {
     let later = f.clean(&Settings::default(), true, false);
     assert_eq!(item(&later, &wt).action, "remove");
 }
+
+#[test]
+fn a_resting_run_whose_task_is_done_goes_only_once_merged_and_clean() {
+    let f = Fixture::new();
+    let mut runs = BTreeMap::new();
+    let mut made = Vec::new();
+    for name in ["r-merged", "r-pushed", "r-dirty"] {
+        let wt = f.worktree("runs", name);
+        commit(&wt, &format!("{name}.txt"));
+        git(&wt, &["push", "-q", "origin", name]);
+        runs.insert(wt.clone(), (name.to_owned(), RunNow::Resting));
+        made.push(wt);
+    }
+    f.merge("r-merged");
+    f.merge("r-dirty");
+    std::fs::write(made[2].join("notes.txt"), "left\n").unwrap();
+    let done = f.clean_runs(&Settings::default(), true, false, &runs);
+    let got: Vec<_> = made
+        .iter()
+        .map(|wt| {
+            let it = item(&done, wt);
+            (it.action.as_str(), it.why.as_str())
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("remove", "its task is done and its branch is merged"),
+            (
+                "keep",
+                "its run is live (its task is done but its branch is not merged)"
+            ),
+            (
+                "keep",
+                "its run is live (its task is done but it has uncommitted changes)"
+            ),
+        ]
+    );
+    assert!(!made[0].exists() && made[1].exists() && made[2].exists());
+}

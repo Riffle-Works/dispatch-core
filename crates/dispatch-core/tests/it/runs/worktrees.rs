@@ -1,12 +1,13 @@
 //! A run's worktree after it lands, by `worktrees.*`: removed, kept when it
-//! has uncommitted work or the setting is `never`; and `worktrees.usage` and
-//! `worktrees.clean` through a real core.
+//! has uncommitted work or the setting is `never`; `worktrees.usage` and
+//! `worktrees.clean` through a real core; and resting runs whose task is set
+//! done.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::Repo;
+use super::{Repo, git};
 
 const CONFIG: &str = "landing:\n  pollSeconds: 1\n";
 
@@ -98,4 +99,97 @@ fn usage_and_a_dry_run_see_a_live_runs_worktree_and_leave_it() {
         (Some("keep"), Some("its run is live"))
     );
     assert!(Path::new(&wt).exists());
+}
+
+/// Start a run of a new task that writes `file`; its task and run, once ready.
+fn ready(repo: &Repo, file: &str) -> (String, String) {
+    let task = repo.task(&format!("Add {file}"), &["src/**"]);
+    let script = json!({ "work": [{ "say": "Adding it." },
+        { "write": format!("src/{file}"), "content": "x\n" }, { "commit": format!("Add {file}") }] });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    repo.wait_state(&id, "ready");
+    (task, id)
+}
+
+fn worktree_of(repo: &Repo, id: &str) -> String {
+    let run = repo.run(id);
+    std::fs::canonicalize(run["worktree"]["path"].as_str().unwrap())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn set_done(repo: &Repo, task: &str) {
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": task, "status": "done" }),
+    );
+}
+
+#[test]
+fn a_ready_run_whose_task_landed_and_branch_merged_is_cleaned_and_an_unmerged_one_kept() {
+    let repo = Repo::new("");
+    let (merged_task, merged) = ready(&repo, "a.txt");
+    let (open_task, open) = ready(&repo, "b.txt");
+    let (merged_wt, open_wt) = (worktree_of(&repo, &merged), worktree_of(&repo, &open));
+    // The person merges one branch by hand.
+    let branch = repo.run(&merged)["worktree"]["branch"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    git(
+        &repo.dir,
+        &["merge", "-q", "--no-ff", "-m", "merge", &branch],
+    );
+    git(&repo.dir, &["push", "-q", "origin", "main"]);
+    set_done(&repo, &merged_task);
+    set_done(&repo, &open_task);
+    for id in [&merged, &open] {
+        repo.wait_state(id, "stopped");
+    }
+    let done = repo.call("worktrees.clean", &json!({}));
+    let item = |wt: &str| {
+        done["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["path"] == wt)
+            .cloned()
+            .unwrap_or_else(|| panic!("{done}"))
+    };
+    assert_eq!(item(&merged_wt)["action"], "remove", "{done}");
+    assert_eq!(item(&open_wt)["action"], "keep", "{done}");
+    assert_eq!(item(&open_wt)["flagged"], true, "{done}");
+    assert!(!Path::new(&merged_wt).exists());
+    assert!(Path::new(&open_wt).exists());
+}
+
+#[test]
+fn setting_a_task_done_stops_its_resting_run_but_not_a_working_one() {
+    let repo = Repo::new("");
+    let busy_task = repo.task("Take a while", &["src/**"]);
+    let busy = repo.start(
+        &busy_task,
+        "claude",
+        &json!({ "work": [{ "say": "Working on it." }, { "sleepMs": 60_000 }] }),
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    repo.wait_state(&busy, "working");
+    let (resting_task, resting) = ready(&repo, "a.txt");
+    // Events are handled in order: once the resting run stops, the busy
+    // task's change was seen too.
+    set_done(&repo, &busy_task);
+    set_done(&repo, &resting_task);
+    let stopped = repo.wait_state(&resting, "stopped");
+    assert_eq!(stopped["reason"], runner::rest::TASK_DONE);
+    assert_eq!(repo.run(&busy)["state"], "working");
+    assert!(
+        repo.log_text(&resting)
+            .contains("run stopped: its task was set done")
+    );
 }

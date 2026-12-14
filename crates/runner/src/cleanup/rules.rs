@@ -32,6 +32,9 @@ pub enum RunNow {
     Ended,
     /// Failed or stopped, and its task is done or cancelled.
     TaskDone,
+    /// Resting (`ready`, `checks-failed`, `pr-open`) and its task is done or
+    /// cancelled: live unless its branch is merged and nothing is uncommitted.
+    Resting,
     /// Failed or stopped, its task still open.
     Over,
     /// No run knows this folder.
@@ -94,6 +97,9 @@ fn due(s: &Settings, f: &Facts) -> Option<String> {
     match (f.origin, f.run) {
         (Origin::Run, Some(RunNow::Ended)) => Some("its run landed or closed".into()),
         (Origin::Run, Some(RunNow::TaskDone)) => Some("its task is done or cancelled".into()),
+        (Origin::Run, Some(RunNow::Resting)) => {
+            Some("its task is done and its branch is merged".into())
+        }
         // A new run's worktree exists a moment before its run does.
         (Origin::Run, Some(RunNow::Unknown))
             if f.commits == Commits::Merged && f.idle_ms >= GRACE_MS =>
@@ -113,6 +119,12 @@ fn due(s: &Settings, f: &Facts) -> Option<String> {
 pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
     if f.run == Some(RunNow::Live) {
         return keep("its run is live");
+    }
+    if f.run == Some(RunNow::Resting) && f.dirty {
+        return keep("its run is live (its task is done but it has uncommitted changes)");
+    }
+    if f.run == Some(RunNow::Resting) && f.commits != Commits::Merged {
+        return keep("its run is live (its task is done but its branch is not merged)");
     }
     if f.locked {
         return keep("it is locked (`git worktree lock`)");

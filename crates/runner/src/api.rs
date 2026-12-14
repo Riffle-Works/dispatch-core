@@ -264,16 +264,35 @@ pub fn stop(runner: &Runner, kernel: &kernel::Kernel, id: &str) -> Result<Run, R
     if before.state.is_over() {
         return Ok(before);
     }
-    let why = "stopped by a person".to_owned();
-    let (run, ()) = runner.update(kernel, id, |r| {
+    end(runner, kernel, id, "stopped by a person", |_| true)
+}
+
+/// Stop a run with `why`, when `may` allows its state as stored at that
+/// moment: its claim is released and its agent's terminal closed.
+pub(crate) fn end(
+    runner: &Runner,
+    kernel: &kernel::Kernel,
+    id: &str,
+    why: &str,
+    may: impl FnOnce(RunState) -> bool,
+) -> Result<Run, RpcError> {
+    let (run, session) = runner.update(kernel, id, |r| {
+        if r.state.is_over() || !may(r.state) {
+            return Err(RpcError::new(
+                ErrorKind::Conflict,
+                format!("run {id} is {:?} and was left as it is", r.state),
+            ));
+        }
         r.state = RunState::Stopped;
         r.phase = None;
-        r.reason = Some(why.clone());
-        r.pending = Some(Action::Release { why: why.clone() });
-        Ok(())
+        r.reason = Some(why.to_owned());
+        r.pending = Some(Action::Release {
+            why: why.to_owned(),
+        });
+        Ok(r.session.clone())
     })?;
-    if let Some(session) = &before.session {
-        let _ = runner.terminals.kill(kernel, session);
+    if let Some(session) = session {
+        let _ = runner.terminals.kill(kernel, &session);
     }
     runner.poke();
     Ok(run)

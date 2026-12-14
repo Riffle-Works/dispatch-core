@@ -40,6 +40,7 @@ pub mod protocol;
 pub mod pull;
 pub mod real;
 pub mod recover;
+pub mod rest;
 pub mod review;
 mod runtime;
 pub mod scope;

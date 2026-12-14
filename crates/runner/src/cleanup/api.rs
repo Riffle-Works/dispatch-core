@@ -176,7 +176,9 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
                 let s = ctx.kernel.read(settings::read)?;
                 terminals_blocking(|| {
                     let targets = gather(&r, ctx.kernel)?;
-                    Ok(clean(&targets, &s, true, p.dry_run, p.only.as_deref()))
+                    let done = clean(&targets, &s, true, p.dry_run, p.only.as_deref());
+                    crate::rest::cleaned(&r, ctx.kernel, &targets, &done);
+                    Ok(done)
                 })
             },
         )

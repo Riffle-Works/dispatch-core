@@ -50,6 +50,7 @@ fn once(runner: &Runner) {
         return;
     };
     let done = clean(&targets, &s, false, false, None);
+    crate::rest::cleaned(runner, &kernel, &targets, &done);
     for item in done.items.iter().filter(|i| i.action != "keep") {
         let what = match &item.error {
             Some(err) => format!("could not {} {}: {err}", item.action, item.path),

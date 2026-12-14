@@ -124,6 +124,11 @@ pub fn dir_size(root: &Path) -> (u64, bool) {
     (bytes, false)
 }
 
+/// What to do when run worktrees use up their budget.
+pub const BUDGET_HINT: &str = "See what can go with `dispatch-core worktrees clean --dry-run`, then free it \
+     with `dispatch-core worktrees clean`; or raise `runner.worktreeBudget` in \
+     .dispatch/config.yml.";
+
 /// Refuse a new worktree when the ones there already use the budget.
 pub fn check_budget(used: u64, budget: u64) -> Result<(), RpcError> {
     if used < budget {
@@ -137,7 +142,7 @@ pub fn check_budget(used: u64, budget: u64) -> Result<(), RpcError> {
             budget / (1024 * 1024)
         ),
     )
-    .hint("Land or remove finished runs (`dispatch-core run remove`), or raise `runner.worktreeBudget` in .dispatch/config.yml."))
+    .hint(BUDGET_HINT))
 }
 
 /// The runs' worktrees, under one folder.
@@ -237,6 +242,12 @@ mod tests {
         let err = check_budget(11, 11).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Unavailable);
         assert!(err.message.contains("budget"));
+        assert!(
+            err.hint
+                .contains("`dispatch-core worktrees clean --dry-run`")
+        );
+        assert!(err.hint.contains("`dispatch-core worktrees clean`"));
+        assert!(!err.hint.contains("run remove"), "{}", err.hint);
     }
 
     #[test]

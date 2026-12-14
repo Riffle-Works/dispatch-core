@@ -62,6 +62,15 @@ impl RunState {
             RunState::Landed | RunState::Failed | RunState::Stopped | RunState::Closed
         )
     }
+
+    /// Whether the run rests: no agent works in it and nothing waits on its
+    /// person, so ending it loses nothing.
+    pub fn is_resting(self) -> bool {
+        matches!(
+            self,
+            RunState::Ready | RunState::ChecksFailed | RunState::PrOpen
+        )
+    }
 }
 
 /// Which agent session the run's terminal holds now.

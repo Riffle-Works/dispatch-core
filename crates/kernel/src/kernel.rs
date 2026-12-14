@@ -220,6 +220,12 @@ impl Kernel {
         })
     }
 
+    /// A receiver for every event from now on, with no snapshot: for a
+    /// listener in this process that only reacts to changes.
+    pub fn listen(&self) -> broadcast::Receiver<Arc<Event>> {
+        self.bus.subscribe()
+    }
+
     /// The last `seq` written.
     pub fn seq(&self) -> Result<u64, RpcError> {
         self.read(last_seq)
