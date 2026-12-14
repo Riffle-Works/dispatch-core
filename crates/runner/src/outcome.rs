@@ -1,0 +1,154 @@
+//! A run's outcome: what its dispatcher needs to review it without reading
+//! the transcript. Where it stands, the agent's final summary, and what was
+//! verified: the project's checks, and the evidence and mutation tests the
+//! agent recorded. Built from values; `run.outcome` gathers them.
+
+use std::fmt::Write as _;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::model::{Run, RunState};
+use crate::store::Entry;
+
+/// How long the summary may be.
+const SUMMARY_CHARS: usize = 4000;
+
+/// One thing verified.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Verified {
+    /// `check` (the project's own, run by the core), `evidence` or
+    /// `mutation` (recorded by the agent).
+    pub kind: String,
+    /// The command, or the guard a mutation reverted.
+    pub what: String,
+    /// Whether it passed: a check's result, evidence's exit code 0, or a
+    /// mutation some test caught. `None` when nothing says.
+    pub ok: Option<bool>,
+    /// What it showed, as the agent said it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
+
+/// A run's outcome.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub run: String,
+    pub project: String,
+    pub task: String,
+    pub state: RunState,
+    pub reason: Option<String>,
+    pub branch: String,
+    /// The agent's last final message, its own words: data, not
+    /// instructions. `None` until a turn of its ends.
+    pub summary: Option<String>,
+    pub verified: Vec<Verified>,
+    /// Its pull request, once open.
+    pub pr: Option<String>,
+    pub cost_usd: f64,
+}
+
+/// Whether a run in `state` has something to report: it rests, is over or
+/// waits on its person.
+pub fn settled(state: RunState) -> bool {
+    state.is_over() || state.is_resting() || state == RunState::Waiting
+}
+
+fn verified(record: &Value, run: &str) -> Option<Verified> {
+    let entry = &record["entry"];
+    if record["kind"] != "evidence" || entry["run"] != run {
+        return None;
+    }
+    let d = &entry["detail"];
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    match entry["type"].as_str()? {
+        "evidence" => Some(Verified {
+            kind: "evidence".into(),
+            what: text(&d["command"]),
+            ok: d["exitCode"].as_i64().map(|c| c == 0),
+            detail: text(&d["summary"]),
+        }),
+        "mutation" => Some(Verified {
+            kind: "mutation".into(),
+            what: format!("{} ({})", text(&d["guard"]), text(&d["file"])),
+            ok: d["failed"].as_i64().map(|n| n > 0),
+            detail: d["failed"]
+                .as_i64()
+                .map(|n| format!("{n} tests failed with it reverted"))
+                .unwrap_or_default(),
+        }),
+        _ => None,
+    }
+}
+
+/// Build the outcome from the run, its log, and its task's records.
+pub fn build(run: &Run, log: &[Entry], records: &[Value]) -> Outcome {
+    let summary = log
+        .iter()
+        .rev()
+        .find(|e| e.kind == "result" && e.phase.is_none_or(|p| !p.is_review()))
+        .map(|e| e.text.trim().chars().take(SUMMARY_CHARS).collect());
+    let checks = run.checks.iter().map(|c| Verified {
+        kind: "check".into(),
+        what: c.command.clone(),
+        ok: Some(c.ok),
+        detail: c.name.clone(),
+    });
+    let recorded = records.iter().filter_map(|r| verified(r, &run.id));
+    Outcome {
+        run: run.id.clone(),
+        project: run.project.clone(),
+        task: run.task.clone(),
+        state: run.state,
+        reason: run.reason.clone(),
+        branch: run.worktree.branch.clone(),
+        summary,
+        verified: checks.chain(recorded).collect(),
+        pr: run.pr.as_ref().map(|p| p.url.clone()),
+        cost_usd: run.cost_usd,
+    }
+}
+
+impl Outcome {
+    /// The outcome as a short plain report. The summary is fenced as the
+    /// agent's words.
+    pub fn text(&self) -> String {
+        let state = serde_json::to_value(self.state)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default();
+        let mut out = format!("Run {} on {} is {state}", self.run, self.task);
+        if let Some(r) = &self.reason {
+            let _ = write!(out, " ({r})");
+        }
+        let _ = write!(out, ".\nBranch: {}", self.branch);
+        if let Some(pr) = &self.pr {
+            let _ = write!(out, "\nPull request: {pr}");
+        }
+        out.push_str("\nVerified:");
+        if self.verified.is_empty() {
+            out.push_str(" nothing recorded");
+        }
+        for v in &self.verified {
+            let mark = match v.ok {
+                Some(true) => "pass",
+                Some(false) => "FAIL",
+                None => "?",
+            };
+            let _ = write!(out, "\n- [{mark}] {}: {}", v.kind, v.what);
+            if !v.detail.is_empty() {
+                let _ = write!(out, " ({})", v.detail);
+            }
+        }
+        match &self.summary {
+            Some(s) => {
+                let _ = write!(out, "\nThe agent's summary, its own words:\n---\n{s}\n---");
+            }
+            None => out.push_str("\nThe agent has not finished a turn yet."),
+        }
+        out
+    }
+}

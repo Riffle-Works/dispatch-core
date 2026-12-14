@@ -237,6 +237,7 @@ Commands:
   dispatch-core run log                   Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge                 Merge a run.
   dispatch-core run message               Say something to a run's agent, as its person.
+  dispatch-core run outcome               A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
   dispatch-core run record                Record verification evidence on the run's task.
   dispatch-core run report                Report a run's log entries and what its agent has used.
   dispatch-core run review                Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
@@ -3972,6 +3973,20 @@ Inputs:
 Calls `run.message`. Add --json for the raw result.
 ```
 
+## `dispatch-core run outcome`
+
+```text
+Usage: dispatch-core run outcome <run> [--wait-ms <integer>]
+
+A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
+
+Inputs:
+  <run>            required. The run's id.
+  --wait-ms        optional. Until the run settles, hold the call up to this long (50000 at most) instead of answering at once.
+
+Calls `run.outcome`. Add --json for the raw result.
+```
+
 ## `dispatch-core run record`
 
 ```text
@@ -4040,7 +4055,7 @@ Calls `run.sendBack`. Add --json for the raw result.
 ## `dispatch-core run start`
 
 ```text
-Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>] [--context <string>]
+Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>] [--context <string>] [--wait]
 
 Dispatch a task: start its agent in a worktree, in a held terminal.
 
@@ -4057,6 +4072,7 @@ Inputs:
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
   --context        optional. Extra instructions from the person dispatching, added to the opening prompt; they take precedence over the description where they conflict.
+  --wait           optional. Hold the answer until the run settles (rests, ends or asks its person) and answer with its outcome too: a one-shot completion notice.
 
 Calls `run.start`. Add --json for the raw result.
 ```

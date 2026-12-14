@@ -53,6 +53,10 @@ pub struct StartParams {
     #[serde(default)]
     #[schemars(skip)]
     pub context_from: Option<ContextFrom>,
+    /// Hold the answer until the run settles (rests, ends or asks its
+    /// person) and answer with its outcome too: a one-shot completion notice.
+    #[serde(default)]
+    pub wait: bool,
 }
 
 /// The longest `context` a run starts with.

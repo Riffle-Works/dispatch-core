@@ -9,6 +9,7 @@ mod landing;
 mod mail;
 mod milestones;
 mod monorepo;
+mod outcome;
 mod scope;
 mod security;
 mod starting;

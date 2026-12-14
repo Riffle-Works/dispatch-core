@@ -29,6 +29,8 @@ pub mod mailed;
 pub mod merge;
 pub mod milestone;
 pub mod model;
+pub mod outcome;
+mod outcome_api;
 pub mod own;
 pub mod person;
 mod pipeline;

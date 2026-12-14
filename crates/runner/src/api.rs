@@ -84,6 +84,9 @@ struct Started {
     /// what that leaves out, and a config to start from.
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<String>,
+    /// With `wait`: the run's outcome once it settled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<crate::outcome::Outcome>,
 }
 
 /// The missing-config notice, on the first run of its project only.
@@ -106,10 +109,14 @@ fn first_without_config(
 }
 
 fn render_started(v: &Value) -> String {
-    match v["notice"].as_str() {
-        Some(notice) => format!("{}\n\n{notice}", line(v)),
-        None => line(v),
+    let mut out = line(v);
+    if let Some(notice) = v["notice"].as_str() {
+        out = format!("{out}\n\n{notice}");
     }
+    if let Some(text) = crate::outcome_api::rendered(&v["outcome"]) {
+        out = format!("{out}\n\n{text}");
+    }
+    out
 }
 
 fn render_list(v: &Value) -> String {
@@ -131,6 +138,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     register_methods(table, runner);
     register_follow(table, runner);
     crate::person::register(table, runner);
+    crate::outcome_api::register(table, runner);
 }
 
 fn register_events(table: &mut MethodTable) {
@@ -175,9 +183,20 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
                 if p.context_from.is_some() && ctx.caller.transport != Transport::InProcess {
                     return Err(RpcError::invalid_params("unknown field `contextFrom`"));
                 }
+                let wait = p.wait;
                 let run = start(&r, ctx.kernel, p)?;
                 let notice = first_without_config(&r, ctx.kernel, &run)?;
-                Ok(Started { run, notice })
+                let outcome = if wait {
+                    let o = crate::outcome_api::settle(&r, ctx.kernel, &run.id, None)?;
+                    Some(o)
+                } else {
+                    None
+                };
+                Ok(Started {
+                    run,
+                    notice,
+                    outcome,
+                })
             },
         )
         .positional(&["task"])
