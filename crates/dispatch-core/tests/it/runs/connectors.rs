@@ -57,7 +57,7 @@ fn connectors_are_listed_without_secrets_and_chosen_per_project() {
     assert_eq!(gh["source"], "user");
     assert_eq!(gh["transport"], "stdio");
     assert_eq!(gh["runAgents"], json!(["claude"]), "as runs had it: {gh}");
-    assert_eq!(gh["overseer"], false);
+    assert_eq!(gh["gets"], json!(["runs"]));
     assert_eq!(by(&list, "repl")["runAgents"], json!(["codex"]));
     assert_eq!(by(&list, "claude.ai Gmail")["available"], false);
 
@@ -65,11 +65,10 @@ fn connectors_are_listed_without_secrets_and_chosen_per_project() {
         "connector.set",
         &json!({ "project": "p", "name": "gh", "runs": false, "overseer": true }),
     );
-    assert_eq!(set["runs"], false);
-    assert_eq!(set["overseer"], true);
+    assert_eq!(set["gets"], json!(["overseer"]));
     assert_eq!(set["chosen"], true);
     let list = repo.call("connector.list", &json!({ "project": "p" }));
-    assert_eq!(by(&list, "gh")["runs"], false);
+    assert_eq!(by(&list, "gh")["gets"], json!(["overseer"]));
 
     let missing = repo.refused(
         "connector.set",

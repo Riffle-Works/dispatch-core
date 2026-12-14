@@ -169,10 +169,15 @@ fn render_list(v: &Value) -> String {
     for c in v["connectors"].as_array().into_iter().flatten() {
         let flag = |on: bool| if on { "on " } else { "off" };
         let state = if c["available"] == true {
+            let gets = |who: &str| {
+                c["gets"]
+                    .as_array()
+                    .is_some_and(|g| g.iter().any(|w| w == who))
+            };
             format!(
                 "runs {}  overseer {}",
-                flag(c["runs"] == true),
-                flag(c["overseer"] == true)
+                flag(gets("runs")),
+                flag(gets("overseer"))
             )
         } else {
             "not passable".to_owned()
@@ -206,7 +211,7 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              Read from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, \
              enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a \
              server's environment, headers, arguments or tokens. Agents get Dispatch's \
-             own server and exactly the ones on.",
+             own server and exactly the ones on: `gets` names who (`runs`, `overseer`).",
             move |ctx, p: ListParams| list(&r, ctx.kernel, &p),
         )
         .cli_fills(&["project"])

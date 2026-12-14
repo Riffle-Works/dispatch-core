@@ -569,7 +569,7 @@ Usage: dispatch-core connector list [--project <string>]
 
 Every MCP server an agent on the project could get, and whether its runs and its Overseer do.
 
-Read from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on.
+Read from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on: `gets` names who (`runs`, `overseer`).
 
 Inputs:
   --project        optional. The project: its id, name or folder.

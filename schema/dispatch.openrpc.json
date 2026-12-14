@@ -911,7 +911,7 @@
     {
       "name": "connector.list",
       "summary": "Every MCP server an agent on the project could get, and whether its runs and its Overseer do.",
-      "description": "Every MCP server an agent on the project could get, and whether its runs and its Overseer do.\n\nRead from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on.",
+      "description": "Every MCP server an agent on the project could get, and whether its runs and its Overseer do.\n\nRead from Claude Code's config (`~/.claude.json`, the project's `.mcp.json`, enabled plugins) and Codex's (`~/.codex/config.toml`). Never shows a server's environment, headers, arguments or tokens. Agents get Dispatch's own server and exactly the ones on: `gets` names who (`runs`, `overseer`).",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -1008,9 +1008,17 @@
                       "null"
                     ]
                   },
-                  "runs": {
-                    "description": "Whether this project's runs get it.",
-                    "type": "boolean"
+                  "gets": {
+                    "description": "Who gets it: the project's runs, its Overseer, both or neither.",
+                    "type": "array",
+                    "items": {
+                      "description": "Who is getting servers: a project's runs or its Overseer.",
+                      "type": "string",
+                      "enum": [
+                        "runs",
+                        "overseer"
+                      ]
+                    }
                   },
                   "runAgents": {
                     "description": "Which run agents get it: until someone chooses, only the agent whose\nconfig defines it.",
@@ -1023,10 +1031,6 @@
                         "codex"
                       ]
                     }
-                  },
-                  "overseer": {
-                    "description": "Whether this project's Overseer gets it.",
-                    "type": "boolean"
                   },
                   "chosen": {
                     "description": "Whether a person chose for it here; otherwise it is the default.",
@@ -1087,9 +1091,8 @@
                   "source",
                   "definedIn",
                   "transport",
-                  "runs",
+                  "gets",
                   "runAgents",
-                  "overseer",
                   "chosen",
                   "available",
                   "hides"
@@ -1234,9 +1237,17 @@
               ],
               "description": "What it starts (the program, without its arguments) or reaches (the\nURL's host)."
             },
-            "runs": {
-              "type": "boolean",
-              "description": "Whether this project's runs get it."
+            "gets": {
+              "type": "array",
+              "items": {
+                "description": "Who is getting servers: a project's runs or its Overseer.",
+                "type": "string",
+                "enum": [
+                  "runs",
+                  "overseer"
+                ]
+              },
+              "description": "Who gets it: the project's runs, its Overseer, both or neither."
             },
             "runAgents": {
               "type": "array",
@@ -1249,10 +1260,6 @@
                 ]
               },
               "description": "Which run agents get it: until someone chooses, only the agent whose\nconfig defines it."
-            },
-            "overseer": {
-              "type": "boolean",
-              "description": "Whether this project's Overseer gets it."
             },
             "chosen": {
               "type": "boolean",
@@ -1313,9 +1320,8 @@
             "source",
             "definedIn",
             "transport",
-            "runs",
+            "gets",
             "runAgents",
-            "overseer",
             "chosen",
             "available",
             "hides"

@@ -48,8 +48,9 @@ impl Agent {
     }
 }
 
-/// Who is getting servers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Who is getting servers: a project's runs or its Overseer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum Who {
     Runs,
     Overseer,
@@ -57,8 +58,6 @@ pub enum Who {
 
 /// One connector as `connector.list` shows it: never its environment,
 /// headers, arguments or tokens.
-// Independent switches and facts, each its own field for a client to show.
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Connector {
@@ -70,13 +69,11 @@ pub struct Connector {
     /// What it starts (the program, without its arguments) or reaches (the
     /// URL's host).
     pub target: Option<String>,
-    /// Whether this project's runs get it.
-    pub runs: bool,
+    /// Who gets it: the project's runs, its Overseer, both or neither.
+    pub gets: Vec<Who>,
     /// Which run agents get it: until someone chooses, only the agent whose
     /// config defines it.
     pub run_agents: Vec<Agent>,
-    /// Whether this project's Overseer gets it.
-    pub overseer: bool,
     /// Whether a person chose for it here; otherwise it is the default.
     pub chosen: bool,
     /// Whether Dispatch can pass it to an agent at all.
@@ -169,15 +166,21 @@ pub fn list(servers: &[Server], choices: &Choices) -> Vec<Connector> {
                 }
                 _ => None,
             };
+            let mut gets = Vec::new();
+            if !run_agents.is_empty() {
+                gets.push(Who::Runs);
+            }
+            if available && choice.overseer == Some(true) {
+                gets.push(Who::Overseer);
+            }
             Connector {
                 name: s.name.clone(),
                 source: s.source,
                 defined_in: s.defined_in.clone(),
                 transport: s.transport,
                 target: target(s),
-                runs: !run_agents.is_empty(),
+                gets,
                 run_agents,
-                overseer: available && choice.overseer == Some(true),
                 chosen: choice != Choice::default(),
                 available,
                 hides,
@@ -270,6 +273,10 @@ mod tests {
         list.iter().find(|c| c.name == name).unwrap()
     }
 
+    fn gets(c: &Connector, who: Who) -> bool {
+        c.gets.contains(&who)
+    }
+
     #[test]
     fn unchosen_servers_go_where_they_went_before() {
         let list = list(&fixture(), &Choices::new());
@@ -277,13 +284,19 @@ mod tests {
         assert_eq!(by(&list, "db").run_agents, [Agent::Claude]);
         assert_eq!(by(&list, "cx").run_agents, [Agent::Codex]);
         assert!(
-            !by(&list, "rail").runs,
+            !gets(by(&list, "rail"), Who::Runs),
             "a worktree never matched local scope"
         );
-        assert!(!by(&list, "repl").runs, "Codex had it turned off");
-        assert!(list.iter().all(|c| !c.overseer && !c.chosen), "{list:?}");
+        assert!(
+            !gets(by(&list, "repl"), Who::Runs),
+            "Codex had it turned off"
+        );
+        assert!(
+            list.iter().all(|c| !gets(c, Who::Overseer) && !c.chosen),
+            "{list:?}"
+        );
         let gmail = by(&list, "claude.ai Gmail");
-        assert!(!gmail.available && !gmail.runs && gmail.note.is_some());
+        assert!(!gmail.available && gmail.gets.is_empty() && gmail.note.is_some());
     }
 
     #[test]
@@ -319,8 +332,9 @@ mod tests {
         );
         let list = list(&fixture(), &choices);
         assert_eq!(by(&list, "cx").run_agents, [Agent::Claude, Agent::Codex]);
-        assert!(by(&list, "cx").overseer && by(&list, "cx").chosen);
-        assert!(!by(&list, "gh").runs);
+        assert_eq!(by(&list, "cx").gets, [Who::Runs, Who::Overseer]);
+        assert!(by(&list, "cx").chosen);
+        assert!(!gets(by(&list, "gh"), Who::Runs));
         assert_eq!(
             by(&list, "events").run_agents,
             [Agent::Claude],
@@ -328,7 +342,7 @@ mod tests {
         );
         let gmail = by(&list, "claude.ai Gmail");
         assert!(
-            !gmail.runs && !gmail.overseer,
+            gmail.gets.is_empty(),
             "an account connector is never passed"
         );
     }
