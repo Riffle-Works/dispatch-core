@@ -37,6 +37,8 @@ pub struct Runner {
     pub sessions: Arc<sessions::Sessions>,
     pub terminals: Arc<terminals::Terminals>,
     pub worktrees: Worktrees,
+    /// How many runs' checks may build at once, across this home's cores.
+    pub check_slots: crate::slots::Slots,
     /// This program, which hosts each run as `<exe> run-host <run>`.
     pub exe: PathBuf,
     /// Set when there is pipeline work; the worker waits on it.
@@ -76,6 +78,7 @@ impl Runner {
         sessions: Arc<sessions::Sessions>,
         terminals: Arc<terminals::Terminals>,
         worktrees: PathBuf,
+        check_slots: crate::slots::Slots,
         exe: PathBuf,
     ) -> Arc<Runner> {
         let (entries, _) = broadcast::channel(1024);
@@ -84,6 +87,7 @@ impl Runner {
             sessions,
             terminals,
             worktrees: Worktrees { root: worktrees },
+            check_slots,
             exe,
             wake: Mutex::new(false),
             woken: Condvar::new(),

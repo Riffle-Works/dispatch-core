@@ -12,6 +12,7 @@ mod monorepo;
 mod outcome;
 mod scope;
 mod security;
+mod slots;
 mod starting;
 mod talk;
 mod worktrees;

@@ -37,8 +37,12 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
         let _ = crate::stall::sweep(&r, &kernel);
-        while let Some(run) = next(&kernel) {
+        // One action per run each pass, so a run waiting for a check slot
+        // never holds up the rest; a poke starts the next pass at once.
+        let mut done = std::collections::BTreeSet::new();
+        while let Some(run) = next(&kernel, &done) {
             let id = run.id.clone();
+            done.insert(id.clone());
             if let Err(err) = carry_out(&r, &kernel, &run) {
                 let why = format!("the runner could not go on: {}", err.message);
                 let _ = r.update(&kernel, &id, |run| {
@@ -55,13 +59,13 @@ pub fn work(runner: &Weak<Runner>) {
     }
 }
 
-/// The oldest run with something pending.
-fn next(kernel: &Kernel) -> Option<Run> {
+/// The oldest run with something pending, of those not in `done`.
+fn next(kernel: &Kernel, done: &std::collections::BTreeSet<String>) -> Option<Run> {
     kernel
         .read(store::list)
         .ok()?
         .into_iter()
-        .find(|r| r.pending.is_some())
+        .find(|r| r.pending.is_some() && !done.contains(&r.id))
 }
 
 pub(crate) struct Ctx<'a> {
@@ -175,6 +179,9 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
 
 /// The agent finished its turn: run the checks on what it committed.
 fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    let Some(_slot) = cx.runner.check_slots.try_take()? else {
+        return wait_for_slot(cx, run);
+    };
     if merge::commit_leftovers(&run.worktree, &run.id)? {
         cx.log(
             &run.id,
@@ -252,6 +259,20 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             security,
         },
     )?;
+    Ok(())
+}
+
+/// Every check slot is held: check again on the next pass, saying so once.
+fn wait_for_slot(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    let first = run.reason.as_deref() != Some(crate::slots::WAITING);
+    cx.runner.update(cx.kernel, &run.id, |r| {
+        r.pending = Some(Action::Check);
+        r.reason = Some(crate::slots::WAITING.into());
+        Ok(())
+    })?;
+    if first {
+        cx.log(&run.id, "system", crate::slots::WAITING)?;
+    }
     Ok(())
 }
 

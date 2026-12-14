@@ -91,6 +91,11 @@ impl Modules {
             sessions.clone(),
             terminals.clone(),
             paths.dir.join("worktrees"),
+            runner::slots::Slots {
+                // Every core of the home shares them: the home is this user's.
+                dir: paths.dir.parent().unwrap_or(&paths.dir).join("check-slots"),
+                count: runner::slots::count(std::env::var("DISPATCH_CHECK_SLOTS").ok().as_deref()),
+            },
             exe.clone(),
         );
         let homes = Arc::new(Homes::new(paths.dir.join("projects")));
@@ -132,6 +137,10 @@ impl Modules {
             sessions.clone(),
             terminals.clone(),
             scratch.join("worktrees"),
+            runner::slots::Slots {
+                dir: scratch.join("check-slots"),
+                count: runner::slots::DEFAULT_SLOTS,
+            },
             PathBuf::from("dispatch-core"),
         );
         let homes = Arc::new(Homes::new(scratch.join("projects")));
