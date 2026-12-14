@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use kernel::Kernel;
 use kernel::methods::{Caller, Transport};
 use kernel::rpc::RpcError;
+use runner::model::ContextFrom;
 use serde_json::json;
 
 use super::act::{ActParams, Outcome};
@@ -15,7 +16,7 @@ fn operator() -> Caller {
     Caller::new(Transport::InProcess)
 }
 
-/// Start a run on a task; its id.
+/// Start a run on a task; its id. `from` says whose `context` it is.
 pub fn start_run(
     kernel: &Kernel,
     project: &str,
@@ -23,12 +24,13 @@ pub fn start_run(
     agent: Option<&str>,
     model: Option<&str>,
     context: Option<&str>,
+    from: ContextFrom,
 ) -> Result<String, RpcError> {
     let run = kernel.call(
         operator(),
         "run.start",
         json!({ "project": project, "task": task, "agent": agent, "model": model,
-                "context": context }),
+                "context": context, "contextFrom": from }),
     )?;
     Ok(run["id"].as_str().unwrap_or("?").to_owned())
 }
@@ -49,6 +51,7 @@ fn start_runs(
             d.agent.as_deref(),
             d.model.as_deref(),
             None,
+            ContextFrom::Overseer,
         ) {
             Ok(run) => {
                 let said = format!("; run {run} started on {task}");

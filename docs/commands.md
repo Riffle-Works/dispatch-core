@@ -2555,7 +2555,7 @@ Inputs:
   --parts          optional. For `split`: the tasks it becomes, two or more.
   --agent          optional. For `dispatch`: the agent (`claude` by default).
   --model          optional. For `dispatch`: the model, for agents that take one.
-  --context        optional. For `dispatch`: extra instructions for the run, added to its opening prompt; they take precedence over the task's description.
+  --context        optional. For `dispatch`: notes for the run, added to its opening prompt as the Overseer's; the task's description comes first.
   --new-task       optional. For `create-task`: the task.
   --plan           optional. For `create-plan`: the milestone and its tasks.
   --dispatch       optional. For `create-task` and `create-plan`: start runs on what is made.
@@ -2836,7 +2836,7 @@ Inputs:
   --task           required. 
   --agent          optional. `claude` (the default) or `codex`.
   --model          optional. The model, for agents that take one.
-  --context        optional. Extra instructions for the run, added to its opening prompt; they take precedence over the task's description.
+  --context        optional. Notes for the run, added to its opening prompt as the Overseer's; the task's description comes first.
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.dispatch`. Add --json for the raw result.

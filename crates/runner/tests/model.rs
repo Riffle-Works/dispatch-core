@@ -2,7 +2,8 @@
 //! and runs stored before landing went through pull requests.
 
 use runner::model::{
-    Action, Adapter, Caps, Mode, Pull, Run, RunState, Step, Usage, Usages, advance, reached,
+    Action, Adapter, Caps, ContextFrom, Mode, Pull, Run, RunState, Step, Usage, Usages, advance,
+    reached,
 };
 use runner::worktree::Worktree;
 
@@ -45,6 +46,7 @@ fn run(state: RunState, round: u32) -> Run {
         usage: Usages::default(),
         model: None,
         context: None,
+        context_from: ContextFrom::Person,
         created_at_ms: 0,
         updated_at_ms: 0,
     }

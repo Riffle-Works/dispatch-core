@@ -1,5 +1,6 @@
 //! Step 3: the opening prompt matches today's `prompt.ts` on its fixtures.
 
+use runner::model::ContextFrom;
 use runner::prompt::{PromptComment, PromptInput, PromptTask, comments_section, task_prompt};
 
 fn task() -> PromptTask {
@@ -124,6 +125,21 @@ fn the_dispatchers_context_follows_the_milestone_and_precedes_memory() {
     let at = prompt.find(section).expect(&prompt);
     assert!(prompt.find("## Parent milestone").unwrap() < at, "{prompt}");
     assert!(at < prompt.find("## Memory").unwrap(), "{prompt}");
+}
+
+#[test]
+fn the_overseers_context_is_labeled_as_its_notes_without_precedence() {
+    let prompt = task_prompt(&PromptInput {
+        context: Some("Use the blue button.".into()),
+        context_from: ContextFrom::Overseer,
+        ..input()
+    });
+    let section = "## From the Overseer\n\nNotes from the Overseer agent that dispatched this \
+                   run. The task description and the person's instructions come first.\n\nUse \
+                   the blue button.";
+    assert!(prompt.contains(section), "{prompt}");
+    assert!(!prompt.contains("From the person"), "{prompt}");
+    assert!(!prompt.contains("take precedence"), "{prompt}");
 }
 
 #[test]

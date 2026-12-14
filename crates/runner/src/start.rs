@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::agents::{self, Agent};
 use crate::config::RunnerConfig;
-use crate::model::{Caps, Mode, Phase, Run, RunState};
+use crate::model::{Caps, ContextFrom, Mode, Phase, Run, RunState};
 use crate::prompt::{PromptComment, PromptInput, PromptTask, task_prompt};
 use crate::runtime::{RunEvent, Runner};
 use crate::store::{self, Spec};
@@ -48,6 +48,11 @@ pub struct StartParams {
     /// Extra instructions from the person dispatching, added to the opening
     /// prompt; they take precedence over the description where they conflict.
     pub context: Option<String>,
+    /// Who gave `context`. Only in-process callers (the Overseer's actions)
+    /// may set it; over any transport it is the person.
+    #[serde(default)]
+    #[schemars(skip)]
+    pub context_from: Option<ContextFrom>,
 }
 
 /// The longest `context` a run starts with.
@@ -129,6 +134,7 @@ fn opening(
     task: &Value,
     tools: bool,
     context: Option<String>,
+    context_from: ContextFrom,
 ) -> String {
     let milestone = task["fields"]["parent"]
         .as_str()
@@ -151,6 +157,7 @@ fn opening(
         milestone,
         comments,
         context,
+        context_from,
         dispatch_tools: tools,
         human: Some(human),
         ..PromptInput::default()
@@ -202,6 +209,7 @@ fn new_run(
         usage: crate::model::Usages::default(),
         model: p.model.clone(),
         context: p.context.clone(),
+        context_from: p.context_from.unwrap_or_default(),
         created_at_ms: now,
         updated_at_ms: now,
     }
@@ -256,6 +264,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
         &task,
         agent.adapter.abilities().gates,
         p.context.clone(),
+        p.context_from.unwrap_or_default(),
     );
     // A milestone's tasks work on its branch, unless its pull requests go
     // straight to the default branch.

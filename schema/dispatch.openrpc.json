@@ -7870,12 +7870,21 @@
                     ]
                   },
                   "context": {
-                    "description": "Extra instructions the person gave when dispatching it.",
+                    "description": "Extra instructions given when dispatching it.",
                     "type": [
                       "string",
                       "null"
                     ],
                     "default": null
+                  },
+                  "contextFrom": {
+                    "description": "Who gave `context`: the person, or the Overseer agent.",
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "overseer"
+                    ],
+                    "default": "person"
                   },
                   "createdAtMs": {
                     "type": "integer",
@@ -22649,7 +22658,7 @@
               "string",
               "null"
             ],
-            "description": "For `dispatch`: extra instructions for the run, added to its opening\nprompt; they take precedence over the task's description."
+            "description": "For `dispatch`: notes for the run, added to its opening prompt as the\nOverseer's; the task's description comes first."
           }
         },
         {
@@ -25573,7 +25582,7 @@
               "string",
               "null"
             ],
-            "description": "Extra instructions for the run, added to its opening prompt; they\ntake precedence over the task's description."
+            "description": "Notes for the run, added to its opening prompt as the Overseer's; the\ntask's description comes first."
           }
         },
         {
@@ -35926,8 +35935,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -36739,8 +36757,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -37572,8 +37599,17 @@
                     "string",
                     "null"
                   ],
-                  "description": "Extra instructions the person gave when dispatching it.",
+                  "description": "Extra instructions given when dispatching it.",
                   "default": null
+                },
+                "contextFrom": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "overseer"
+                  ],
+                  "description": "Who gave `context`: the person, or the Overseer agent.",
+                  "default": "person"
                 },
                 "createdAtMs": {
                   "type": "integer",
@@ -38536,12 +38572,21 @@
                     ]
                   },
                   "context": {
-                    "description": "Extra instructions the person gave when dispatching it.",
+                    "description": "Extra instructions given when dispatching it.",
                     "type": [
                       "string",
                       "null"
                     ],
                     "default": null
+                  },
+                  "contextFrom": {
+                    "description": "Who gave `context`: the person, or the Overseer agent.",
+                    "type": "string",
+                    "enum": [
+                      "person",
+                      "overseer"
+                    ],
+                    "default": "person"
                   },
                   "createdAtMs": {
                     "type": "integer",
@@ -39468,8 +39513,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -40465,8 +40519,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -41287,8 +41350,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -42229,8 +42301,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -43050,8 +43131,17 @@
                 "string",
                 "null"
               ],
-              "description": "Extra instructions the person gave when dispatching it.",
+              "description": "Extra instructions given when dispatching it.",
               "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
             },
             "createdAtMs": {
               "type": "integer",
@@ -61460,8 +61550,17 @@
                   "string",
                   "null"
                 ],
-                "description": "Extra instructions the person gave when dispatching it.",
+                "description": "Extra instructions given when dispatching it.",
                 "default": null
+              },
+              "contextFrom": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "overseer"
+                ],
+                "description": "Who gave `context`: the person, or the Overseer agent.",
+                "default": "person"
               },
               "createdAtMs": {
                 "type": "integer",
@@ -62350,8 +62449,17 @@
                   "string",
                   "null"
                 ],
-                "description": "Extra instructions the person gave when dispatching it.",
+                "description": "Extra instructions given when dispatching it.",
                 "default": null
+              },
+              "contextFrom": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "overseer"
+                ],
+                "description": "Who gave `context`: the person, or the Overseer agent.",
+                "default": "person"
               },
               "createdAtMs": {
                 "type": "integer",

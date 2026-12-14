@@ -61,11 +61,11 @@ fn hidden(c: char) -> bool {
             | 0x2060..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0xE0000..=0xE007F)
 }
 
-/// Free text the Overseer wrote, made safe to show a person as one line:
-/// hidden characters become spaces, the quote marks the gate wraps its
-/// words in become plain quotes, and it is cut short.
-pub fn one_line(text: &str, max: usize) -> String {
-    let flat: String = text
+/// Free text the Overseer wrote, made safe to show a person as one line,
+/// whole: hidden characters and runs of whitespace become one space, and the
+/// quote marks the gate wraps its words in become plain quotes.
+pub fn flat(text: &str) -> String {
+    let shown: String = text
         .chars()
         .map(|c| match c {
             c if hidden(c) => ' ',
@@ -73,7 +73,12 @@ pub fn one_line(text: &str, max: usize) -> String {
             c => c,
         })
         .collect();
-    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    shown.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// [`flat`], cut short past `max` characters.
+pub fn one_line(text: &str, max: usize) -> String {
+    let flat = flat(text);
     if flat.chars().count() > max {
         format!("{}…", flat.chars().take(max).collect::<String>())
     } else {

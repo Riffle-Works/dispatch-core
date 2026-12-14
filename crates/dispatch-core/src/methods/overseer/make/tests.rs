@@ -150,3 +150,26 @@ fn dispatch_names_a_plain_task() {
     assert_eq!(what(&p), "start a claude (haiku) run on t-1");
     assert!(check(&act("dispatch")).is_err(), "a task is needed");
 }
+
+#[test]
+fn a_dispatchs_context_is_shown_whole_and_always_asks() {
+    let long = format!("Use the blue button.\n\n{} the end", "word ".repeat(60));
+    let p = ActParams {
+        task: "t-1".into(),
+        context: Some(long.clone()),
+        ..act("dispatch")
+    };
+    let shown = what(&p);
+    let whole = long.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        shown.ends_with(&format!(", telling it \"{whole}\"")),
+        "{shown}"
+    );
+    assert!(!shown.contains('…') && !shown.contains('\n'), "{shown}");
+    assert_eq!(kinds(&p), vec!["dispatch"]);
+    assert!(always_asks(&p), "a dispatch grant must not cover context");
+    assert!(!always_asks(&ActParams {
+        task: "t-1".into(),
+        ..act("dispatch")
+    }));
+}

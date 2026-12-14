@@ -236,6 +236,12 @@ pub fn kinds(p: &ActParams) -> Vec<&'static str> {
     }
 }
 
+/// Whether the action always asks its person, whatever they granted: a
+/// dispatch carrying the Overseer's own words for the run's prompt.
+pub fn always_asks(p: &ActParams) -> bool {
+    canonical(&p.kind) == "dispatch" && p.context.as_deref().is_some_and(|c| !c.trim().is_empty())
+}
+
 fn run_words(agent: Option<&str>, model: Option<&str>) -> String {
     let agent = one_line(agent.unwrap_or("claude"), 80);
     match model {
@@ -305,10 +311,9 @@ pub fn what(p: &ActParams) -> String {
             )
         }
         _ => {
-            let told = p
-                .context
-                .as_deref()
-                .map_or_else(String::new, |c| format!(", telling it {}", quoted(c)));
+            let told = p.context.as_deref().map_or_else(String::new, |c| {
+                format!(", telling it \"{}\"", words::flat(c))
+            });
             format!(
                 "start a {} run on {}{told}",
                 run_words(p.agent.as_deref(), p.model.as_deref()),

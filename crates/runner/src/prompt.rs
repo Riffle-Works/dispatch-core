@@ -4,6 +4,7 @@
 //! its output is exact-text stable. Repo orientation and A2A-origin fencing
 //! are not ported: the core has neither yet.
 
+use crate::model::ContextFrom;
 use crate::text::{block, get_section, inline, remove_section};
 
 /// The newest comments kept in a prompt, and the characters they may share.
@@ -38,13 +39,32 @@ pub struct PromptInput {
     pub docs: Option<String>,
     /// Oldest first.
     pub comments: Vec<PromptComment>,
-    /// Extra instructions from the person who dispatched the run.
+    /// Extra instructions from whoever dispatched the run.
     pub context: Option<String>,
+    /// Who gave `context`; the Overseer's carries no authority over the task.
+    pub context_from: ContextFrom,
     /// False for agents with no Dispatch MCP: their prompt must not name
     /// tools they do not have.
     pub dispatch_tools: bool,
     /// The address the agent asks; a placeholder when unknown.
     pub human: Option<String>,
+}
+
+/// The dispatcher's context, headed by whose it is: only the person's
+/// takes precedence over the description.
+fn context_section(input: &PromptInput) -> Option<String> {
+    let context = input.context.as_deref()?;
+    let head = match input.context_from {
+        ContextFrom::Person => {
+            "## From the person who dispatched this\n\nThese instructions take precedence \
+             over the description where they conflict."
+        }
+        ContextFrom::Overseer => {
+            "## From the Overseer\n\nNotes from the Overseer agent that dispatched this run. \
+             The task description and the person's instructions come first."
+        }
+    };
+    Some(format!("{head}\n\n{}", block(context)))
 }
 
 /// The task's comment thread, newest that fit, oldest first.
@@ -108,13 +128,7 @@ pub fn task_prompt(input: &PromptInput) -> String {
             m.body.trim()
         ));
     }
-    if let Some(context) = &input.context {
-        sections.push(format!(
-            "## From the person who dispatched this\n\nThese instructions take precedence over \
-             the description where they conflict.\n\n{}",
-            block(context)
-        ));
-    }
+    sections.extend(context_section(input));
     sections.extend(input.memory.clone());
     sections.extend(input.docs.clone());
     sections.push(

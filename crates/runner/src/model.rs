@@ -197,11 +197,23 @@ pub struct Run {
     pub usage: Usages,
     /// The model, for agents that take one.
     pub model: Option<String>,
-    /// Extra instructions the person gave when dispatching it.
+    /// Extra instructions given when dispatching it.
     #[serde(default)]
     pub context: Option<String>,
+    /// Who gave `context`: the person, or the Overseer agent.
+    #[serde(default)]
+    pub context_from: ContextFrom,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+/// Who supplied a run's `context`, so its prompt says whose words they are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ContextFrom {
+    #[default]
+    Person,
+    Overseer,
 }
 
 /// A run's pull request.

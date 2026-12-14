@@ -49,8 +49,8 @@ pub struct ActParams {
     pub agent: Option<String>,
     /// For `dispatch`: the model, for agents that take one.
     pub model: Option<String>,
-    /// For `dispatch`: extra instructions for the run, added to its opening
-    /// prompt; they take precedence over the task's description.
+    /// For `dispatch`: notes for the run, added to its opening prompt as the
+    /// Overseer's; the task's description comes first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
     /// For `create-task`: the task.

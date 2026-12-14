@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kernel::methods::{Access, MethodTable, event, method, snapshot};
+use kernel::methods::{Access, MethodTable, Transport, event, method, snapshot};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -166,6 +166,9 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
              project's checks to a pull request on GitHub, which lands the task once it \
              merges.",
             move |ctx, p: StartParams| {
+                if p.context_from.is_some() && ctx.caller.transport != Transport::InProcess {
+                    return Err(RpcError::invalid_params("unknown field `contextFrom`"));
+                }
                 let run = start(&r, ctx.kernel, p)?;
                 let notice = first_without_config(&r, ctx.kernel, &run)?;
                 Ok(Started { run, notice })

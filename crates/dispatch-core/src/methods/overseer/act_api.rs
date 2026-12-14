@@ -245,7 +245,8 @@ fn needs(p: &ActParams) -> Vec<&str> {
 
 /// Whether the action goes ahead now, and on whose word: the operator
 /// calling, every kind it needs granted, or its person's own words in the
-/// running turn (`consent`). `None` asks through a gate.
+/// running turn (`consent`). `None` asks through a gate, as a dispatch with
+/// the Overseer's context always does.
 fn consent_now(
     ctx: &Ctx<'_>,
     conversation: Option<&str>,
@@ -254,6 +255,9 @@ fn consent_now(
     let Some(c) = conversation else {
         return Ok(Some(Consent::Operator));
     };
+    if make::always_asks(p) {
+        return Ok(None);
+    }
     let all_granted = ctx.kernel.read(|conn| {
         needs(p)
             .iter()

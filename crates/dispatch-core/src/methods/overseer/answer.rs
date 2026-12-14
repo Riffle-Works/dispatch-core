@@ -120,6 +120,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
                 Some(&old.agent),
                 old.model.as_deref(),
                 old.context.as_deref(),
+                old.context_from,
             )?;
             Ok(format!("run {run} started on {} again", old.task))
         }

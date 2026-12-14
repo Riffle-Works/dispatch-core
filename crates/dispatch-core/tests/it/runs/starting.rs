@@ -77,7 +77,8 @@ fn a_run_fetches_its_base_upstream_and_says_when_local_is_behind() {
 }
 
 /// `context` given at dispatch reaches the agent's opening prompt, trimmed,
-/// and is kept on the run; one past 20,000 characters is refused.
+/// and is kept on the run as the person's; one past 20,000 characters, or
+/// one marked as the Overseer's over a socket, is refused.
 #[test]
 fn a_runs_context_reaches_its_agents_prompt_and_stays_on_the_run() {
     let repo = Repo::new("");
@@ -98,6 +99,7 @@ fn a_runs_context_reaches_its_agents_prompt_and_stays_on_the_run() {
         repo.run(&id)["context"],
         "Use the blue button, not the red one."
     );
+    assert_eq!(repo.run(&id)["contextFrom"], "person");
 
     let other = repo.task("Too much context", &["y.txt"]);
     let refused = repo.refused(
@@ -105,4 +107,11 @@ fn a_runs_context_reaches_its_agents_prompt_and_stays_on_the_run() {
         &json!({ "project": "p", "task": other, "context": "a".repeat(20_001) }),
     );
     assert!(refused.contains("`context` is longer than"), "{refused}");
+
+    // Only the Overseer's in-process dispatch may mark context as its own.
+    let marked = repo.refused(
+        "run.start",
+        &json!({ "project": "p", "task": other, "context": "x", "contextFrom": "overseer" }),
+    );
+    assert!(marked.contains("contextFrom"), "{marked}");
 }

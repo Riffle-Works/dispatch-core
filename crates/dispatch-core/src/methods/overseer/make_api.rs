@@ -63,8 +63,8 @@ struct DispatchParams {
     agent: Option<String>,
     /// The model, for agents that take one.
     model: Option<String>,
-    /// Extra instructions for the run, added to its opening prompt; they
-    /// take precedence over the task's description.
+    /// Notes for the run, added to its opening prompt as the Overseer's; the
+    /// task's description comes first.
     context: Option<String>,
     /// Why, for the person deciding when it asks them.
     why: Option<String>,
