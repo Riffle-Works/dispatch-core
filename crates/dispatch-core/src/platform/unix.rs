@@ -284,6 +284,26 @@ pub fn machine_name() -> String {
         .unwrap_or_else(|| "This computer".into())
 }
 
+/// `command` run by the platform shell (`/bin/sh -c`), in its own process
+/// group so [`kill_tree`] reaches everything it starts.
+pub fn shell(command: &str) -> Command {
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("-c").arg(command).process_group(0);
+    cmd
+}
+
+/// Kill a child started by [`shell`] and everything in its process group.
+pub fn kill_tree(child: &mut std::process::Child) {
+    if let Ok(pid) = i32::try_from(child.id()) {
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(pid),
+            nix::sys::signal::Signal::SIGKILL,
+        );
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

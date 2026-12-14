@@ -23030,6 +23030,113 @@
             },
             "description": "For `clean-worktrees`: the worktree folders to clean, as a\n`worktrees.clean` dry run listed them."
           }
+        },
+        {
+          "name": "watch",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The shell command it polls; none when it follows a run (`on`)."
+              },
+              "on": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "type": "string",
+                    "description": "The run to follow."
+                  },
+                  "states": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+                  }
+                },
+                "required": [
+                  "run",
+                  "states"
+                ],
+                "description": "What a watch that follows a run fires on, with no command."
+              },
+              "everySecs": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "until": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "exit-zero",
+                    "description": "Once, the first time the command exits 0; then the watch ends."
+                  },
+                  {
+                    "type": "string",
+                    "const": "output-changes",
+                    "description": "Whenever the command's output differs from the last poll's."
+                  },
+                  {
+                    "type": "string",
+                    "const": "each-line",
+                    "description": "The command runs on; each new line of its output fires."
+                  }
+                ],
+                "description": "When a shell watch fires."
+              },
+              "expiresInMins": {
+                "type": "number",
+                "format": "double"
+              },
+              "for": {
+                "type": "string",
+                "description": "`overseer`, or the run it reports to."
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The project, by id."
+              },
+              "cwd": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Where the command runs: the project's folder, or the run's worktree."
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "everySecs",
+              "until",
+              "expiresInMins",
+              "for"
+            ],
+            "description": "For `watch`: the watch to start, as `watch.start` made it. Its\nperson sees the whole command before it runs."
+          }
         }
       ],
       "result": {
@@ -57456,6 +57563,617 @@
       }
     },
     {
+      "name": "watch.list",
+      "summary": "The watches that are on or waiting on approval; a run sees its own.",
+      "description": "The watches that are on or waiting on approval; a run sees its own.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "ended",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Also the last day's ended watches.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "watches": {
+              "type": "array",
+              "items": {
+                "description": "A watch, as clients see it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "on": {
+                    "description": "What a watch that follows a run fires on, with no command.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "run": {
+                        "description": "The run to follow.",
+                        "type": "string"
+                      },
+                      "states": {
+                        "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "run",
+                      "states"
+                    ]
+                  },
+                  "everySecs": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "until": {
+                    "description": "When a shell watch fires.",
+                    "oneOf": [
+                      {
+                        "description": "Once, the first time the command exits 0; then the watch ends.",
+                        "type": "string",
+                        "const": "exit-zero"
+                      },
+                      {
+                        "description": "Whenever the command's output differs from the last poll's.",
+                        "type": "string",
+                        "const": "output-changes"
+                      },
+                      {
+                        "description": "The command runs on; each new line of its output fires.",
+                        "type": "string",
+                        "const": "each-line"
+                      }
+                    ]
+                  },
+                  "for": {
+                    "description": "`overseer`, or the run it reports to.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "what": {
+                    "description": "What it watches, in a few words, by name.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`asking` (waiting on its person's approval), `active` or `ended`.",
+                    "type": "string"
+                  },
+                  "approved": {
+                    "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ended": {
+                    "description": "Why it ended.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "expiresAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "fired": {
+                    "description": "How many times it fired.",
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "lastFiredMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "lastText": {
+                    "description": "What it said when it last fired.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "everySecs",
+                  "until",
+                  "for",
+                  "what",
+                  "state",
+                  "startedAtMs",
+                  "fired"
+                ]
+              }
+            }
+          },
+          "required": [
+            "watches"
+          ],
+          "title": "Watches"
+        }
+      }
+    },
+    {
+      "name": "watch.start",
+      "summary": "Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.",
+      "description": "Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.\n\nIt tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, so it starts only once they allow it: at once when they call this themselves; through the Overseer's approval gate, which shows the whole command, when the Overseer asks; as the run's own Bash would be when a run asks. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project whose folder the command runs in: its name or id. Left\nout with one project, that one; a run's watch runs in its worktree."
+          }
+        },
+        {
+          "name": "title",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What it watches, for a person: \"CI on main\"."
+          }
+        },
+        {
+          "name": "command",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The shell command to poll, run with the platform shell."
+          }
+        },
+        {
+          "name": "on",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "run": {
+                "type": "string",
+                "description": "The run to follow."
+              },
+              "states": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+              }
+            },
+            "required": [
+              "run",
+              "states"
+            ],
+            "description": "Instead of a command: fire when a run reaches one of `states`."
+          }
+        },
+        {
+          "name": "everySecs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "Seconds between polls: at least 10, 30 when left out."
+          }
+        },
+        {
+          "name": "until",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`exit-zero` (fire once, when the command first exits 0; the\ndefault), `output-changes` (fire whenever its output differs from\nthe last poll's) or `each-line` (the command runs on; each new line\nfires)."
+          }
+        },
+        {
+          "name": "expiresInMins",
+          "required": false,
+          "schema": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Minutes until it ends on its own: 60 when left out, at most a day."
+          }
+        },
+        {
+          "name": "for",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who is told: `overseer` (the default), or a run by id. A run's own\nwatches always tell that run."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "watch": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "on": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "run": {
+                      "type": "string",
+                      "description": "The run to follow."
+                    },
+                    "states": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+                    }
+                  },
+                  "required": [
+                    "run",
+                    "states"
+                  ],
+                  "description": "What a watch that follows a run fires on, with no command."
+                },
+                "everySecs": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "until": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "exit-zero",
+                      "description": "Once, the first time the command exits 0; then the watch ends."
+                    },
+                    {
+                      "type": "string",
+                      "const": "output-changes",
+                      "description": "Whenever the command's output differs from the last poll's."
+                    },
+                    {
+                      "type": "string",
+                      "const": "each-line",
+                      "description": "The command runs on; each new line of its output fires."
+                    }
+                  ],
+                  "description": "When a shell watch fires."
+                },
+                "for": {
+                  "type": "string",
+                  "description": "`overseer`, or the run it reports to."
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "what": {
+                  "type": "string",
+                  "description": "What it watches, in a few words, by name."
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`asking` (waiting on its person's approval), `active` or `ended`."
+                },
+                "approved": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`."
+                },
+                "ended": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it ended."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "expiresAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                },
+                "fired": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "How many times it fired."
+                },
+                "lastFiredMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                },
+                "lastText": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What it said when it last fired."
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "everySecs",
+                "until",
+                "for",
+                "what",
+                "state",
+                "startedAtMs",
+                "fired"
+              ],
+              "description": "A watch, as clients see it."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on its person's approval: say so, never that it\nis watching. `watch.state` is `active` once it is."
+            }
+          },
+          "required": [
+            "watch",
+            "queued"
+          ],
+          "title": "Started"
+        }
+      }
+    },
+    {
+      "name": "watch.stop",
+      "summary": "Stop a watch.",
+      "description": "Stop a watch.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "command": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "on": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "run": {
+                  "type": "string",
+                  "description": "The run to follow."
+                },
+                "states": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+                }
+              },
+              "required": [
+                "run",
+                "states"
+              ],
+              "description": "What a watch that follows a run fires on, with no command."
+            },
+            "everySecs": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "until": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "exit-zero",
+                  "description": "Once, the first time the command exits 0; then the watch ends."
+                },
+                {
+                  "type": "string",
+                  "const": "output-changes",
+                  "description": "Whenever the command's output differs from the last poll's."
+                },
+                {
+                  "type": "string",
+                  "const": "each-line",
+                  "description": "The command runs on; each new line of its output fires."
+                }
+              ],
+              "description": "When a shell watch fires."
+            },
+            "for": {
+              "type": "string",
+              "description": "`overseer`, or the run it reports to."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "what": {
+              "type": "string",
+              "description": "What it watches, in a few words, by name."
+            },
+            "state": {
+              "type": "string",
+              "description": "`asking` (waiting on its person's approval), `active` or `ended`."
+            },
+            "approved": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`."
+            },
+            "ended": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it ended."
+            },
+            "startedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "expiresAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "fired": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "How many times it fired."
+            },
+            "lastFiredMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "lastText": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it said when it last fired."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "everySecs",
+            "until",
+            "for",
+            "what",
+            "state",
+            "startedAtMs",
+            "fired"
+          ],
+          "description": "A watch, as clients see it.",
+          "title": "Watch"
+        }
+      }
+    },
+    {
       "name": "webhook.add",
       "summary": "Post a project's events to a URL as they happen, signed.",
       "description": "Post a project's events to a URL as they happen, signed.\n\nEach delivery carries `X-Dispatch-Signature: sha256=<hmac>` of `<X-Dispatch-Timestamp>.<body>` under the secret, shown once. A failed delivery is tried again with backoff, up to 8 times.",
@@ -64292,6 +65010,332 @@
           "terminal"
         ],
         "title": "TerminalEvent"
+      }
+    },
+    {
+      "name": "watch.changed",
+      "summary": "A watch started, was approved, or ended.",
+      "description": "A watch started, was approved, or ended.",
+      "apply": "Replace the watch you hold with `watch`; drop it from live lists once `state` is `ended`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "watch": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "on": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "type": "string",
+                    "description": "The run to follow."
+                  },
+                  "states": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+                  }
+                },
+                "required": [
+                  "run",
+                  "states"
+                ],
+                "description": "What a watch that follows a run fires on, with no command."
+              },
+              "everySecs": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "until": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "exit-zero",
+                    "description": "Once, the first time the command exits 0; then the watch ends."
+                  },
+                  {
+                    "type": "string",
+                    "const": "output-changes",
+                    "description": "Whenever the command's output differs from the last poll's."
+                  },
+                  {
+                    "type": "string",
+                    "const": "each-line",
+                    "description": "The command runs on; each new line of its output fires."
+                  }
+                ],
+                "description": "When a shell watch fires."
+              },
+              "for": {
+                "type": "string",
+                "description": "`overseer`, or the run it reports to."
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "what": {
+                "type": "string",
+                "description": "What it watches, in a few words, by name."
+              },
+              "state": {
+                "type": "string",
+                "description": "`asking` (waiting on its person's approval), `active` or `ended`."
+              },
+              "approved": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`."
+              },
+              "ended": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why it ended."
+              },
+              "startedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "expiresAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "fired": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "How many times it fired."
+              },
+              "lastFiredMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "lastText": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What it said when it last fired."
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "everySecs",
+              "until",
+              "for",
+              "what",
+              "state",
+              "startedAtMs",
+              "fired"
+            ],
+            "description": "A watch, as clients see it."
+          }
+        },
+        "required": [
+          "watch"
+        ],
+        "description": "What `watch.changed` carries.",
+        "title": "ChangedEvent"
+      }
+    },
+    {
+      "name": "watch.fired",
+      "summary": "A watch saw what it waits for. Its Overseer or run is told as well.",
+      "description": "A watch saw what it waits for. Its Overseer or run is told as well.",
+      "apply": "Replace the watch you hold with `watch`; show `text` as what it saw.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "watch": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "on": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "type": "string",
+                    "description": "The run to follow."
+                  },
+                  "states": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The states that fire it, such as `ready`, `pr-open`, `landed` or\n`failed`; it fires once, when the run first reaches one."
+                  }
+                },
+                "required": [
+                  "run",
+                  "states"
+                ],
+                "description": "What a watch that follows a run fires on, with no command."
+              },
+              "everySecs": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "until": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "exit-zero",
+                    "description": "Once, the first time the command exits 0; then the watch ends."
+                  },
+                  {
+                    "type": "string",
+                    "const": "output-changes",
+                    "description": "Whenever the command's output differs from the last poll's."
+                  },
+                  {
+                    "type": "string",
+                    "const": "each-line",
+                    "description": "The command runs on; each new line of its output fires."
+                  }
+                ],
+                "description": "When a shell watch fires."
+              },
+              "for": {
+                "type": "string",
+                "description": "`overseer`, or the run it reports to."
+              },
+              "project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "what": {
+                "type": "string",
+                "description": "What it watches, in a few words, by name."
+              },
+              "state": {
+                "type": "string",
+                "description": "`asking` (waiting on its person's approval), `active` or `ended`."
+              },
+              "approved": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who allowed it: `person`, `gate`, `run-policy` or `no-shell`."
+              },
+              "ended": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why it ended."
+              },
+              "startedAtMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "expiresAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "fired": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "How many times it fired."
+              },
+              "lastFiredMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "lastText": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What it said when it last fired."
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "everySecs",
+              "until",
+              "for",
+              "what",
+              "state",
+              "startedAtMs",
+              "fired"
+            ],
+            "description": "A watch, as clients see it."
+          },
+          "text": {
+            "type": "string",
+            "description": "What it saw: the command's output, at most 2 KB, its end kept."
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "watch",
+          "text",
+          "atMs"
+        ],
+        "description": "What `watch.fired` carries.",
+        "title": "FiredEvent"
       }
     }
   ],

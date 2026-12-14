@@ -75,6 +75,10 @@ pub struct ActParams {
     /// `worktrees.clean` dry run listed them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paths: Option<Vec<String>>,
+    /// For `watch`: the watch to start, as `watch.start` made it. Its
+    /// person sees the whole command before it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<crate::methods::watch::Spec>,
 }
 
 impl ActParams {
@@ -98,6 +102,7 @@ impl ActParams {
             body: None,
             why: None,
             paths: None,
+            watch: None,
         }
     }
 }
@@ -149,6 +154,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     if p.kind == "clean-worktrees" {
         return clean_paths(p);
     }
+    if p.kind == "watch" {
+        return watch_check(p);
+    }
     if p.kind == "send-back" {
         let run = p.run.as_deref().ok_or("`send-back` needs `run`")?;
         plain("run", run)?;
@@ -185,6 +193,51 @@ pub fn check(p: &ActParams) -> Result<(), String> {
             super::ACTIONS.join(", ")
         )),
     }
+}
+
+/// `watch` carries a watch whose numbers hold, running in an absolute folder.
+fn watch_check(p: &ActParams) -> Result<(), String> {
+    let w = p.watch.as_ref().ok_or("`watch` needs `watch`")?;
+    crate::methods::watch::rules::check(&crate::methods::watch::rules::Given {
+        title: &w.title,
+        command: w.command.as_deref(),
+        on_run: w.on.is_some(),
+        every_secs: Some(w.every_secs),
+        until: None,
+        expires_in_mins: Some(w.expires_in_mins),
+    })?;
+    plain("watch id", &w.id)?;
+    plain("for", &w.target)?;
+    match &w.cwd {
+        Some(cwd) if cwd.starts_with('/') && !cwd.contains(['\n', '\r']) => Ok(()),
+        _ => Err("a watch runs in an absolute folder (`cwd`)".into()),
+    }
+}
+
+/// The watch in words: the whole command, where, how often and for how long.
+fn watch_words(p: &ActParams) -> String {
+    let Some(w) = &p.watch else {
+        return "start a watch".into();
+    };
+    let told = if w.target == "overseer" {
+        "tell you".to_owned()
+    } else {
+        format!("tell run {}", one_line(&w.target, 80))
+    };
+    let what = match (&w.command, &w.on) {
+        (Some(c), _) => format!("run `{}`", one_line(c, 4_000)),
+        (None, Some(on)) => format!("follow run {}", one_line(&on.run, 80)),
+        (None, None) => "watch".into(),
+    };
+    format!(
+        "start a watch, \"{}\": {what} in {} every {}s {}, for up to {} minutes, and {told} \
+         when it fires",
+        one_line(&w.title, 120),
+        one_line(w.cwd.as_deref().unwrap_or("?"), 300),
+        w.every_secs,
+        w.until.words(),
+        w.expires_in_mins
+    )
 }
 
 /// `clean-worktrees` names one or more absolute folders, each on one line.
@@ -228,6 +281,7 @@ pub fn summary(p: &ActParams) -> String {
             format!("split {} into {}", short(&p.task), titles.join(", "))
         }
         "edit-task" => edit::what(p),
+        "watch" => watch_words(p),
         "message-run" | "send-as-person" => speak::what(p),
         "send-back" => format!(
             "send run {} back to its agent to fix what it says",

@@ -6,13 +6,13 @@ mod care;
 mod context;
 mod delegate;
 mod end;
-mod first;
+pub(crate) mod first;
 mod person;
 mod quiet;
 mod reach;
 mod requests;
 mod restart;
-mod talk;
+pub(crate) mod talk;
 mod tools;
 mod waiting;
 

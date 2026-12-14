@@ -269,12 +269,13 @@ pub fn drop_answered(conn: &Connection, conversation: &str) -> Result<usize, Rpc
     Ok(dropped)
 }
 
-/// Whether the agent has flag reports in `conversation` not yet given to
-/// it: only those are worth a turn of its own.
+/// Whether the agent has flag reports or fired watches in `conversation`
+/// not yet given to it: only those are worth a turn of its own.
 pub fn untold(conn: &Connection, conversation: &str) -> Result<bool, RpcError> {
     let n: i64 = conn.query_row(
         "SELECT count(*) FROM overseer_lines
-         WHERE conversation = ?1 AND delivered = 0 AND key LIKE 'flag:%'",
+         WHERE conversation = ?1 AND delivered = 0
+           AND (key LIKE 'flag:%' OR key LIKE 'watch:%')",
         [conversation],
         |r| r.get(0),
     )?;

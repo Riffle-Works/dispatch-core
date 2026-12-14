@@ -237,9 +237,12 @@ pub fn kinds(p: &ActParams) -> Vec<&'static str> {
 }
 
 /// Whether the action always asks its person, whatever they granted: a
-/// dispatch carrying the Overseer's own words for the run's prompt.
+/// dispatch carrying the Overseer's own words for the run's prompt, or a
+/// watch, whose command runs as them.
 pub fn always_asks(p: &ActParams) -> bool {
-    canonical(&p.kind) == "dispatch" && p.context.as_deref().is_some_and(|c| !c.trim().is_empty())
+    p.kind == "watch"
+        || (canonical(&p.kind) == "dispatch"
+            && p.context.as_deref().is_some_and(|c| !c.trim().is_empty()))
 }
 
 fn run_words(agent: Option<&str>, model: Option<&str>) -> String {

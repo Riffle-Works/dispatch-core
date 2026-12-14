@@ -38,6 +38,7 @@ pub(crate) mod template;
 mod triage;
 mod update;
 mod view;
+pub(crate) mod watch;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -180,6 +181,7 @@ impl Modules {
             sessions: self.sessions.clone(),
         };
         overseer::start(kernel, board, self.overseer.clone());
+        watch::start_worker(kernel);
         let shared = Arc::new(crate::links::team::Shared {
             kernel: Arc::downgrade(kernel),
             homes: self.homes.clone(),
@@ -288,6 +290,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     bgtasks::register(&mut table);
     sim::register(&mut table);
     skill::register(&mut table);
+    watch::register(&mut table, &board);
     register_lanes(&mut table, &board);
     crate::discord::methods::register(&mut table, &modules.discord);
     crate::phone::methods::register(&mut table, &modules.phones);

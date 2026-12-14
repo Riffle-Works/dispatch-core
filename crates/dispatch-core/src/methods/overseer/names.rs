@@ -114,6 +114,32 @@ impl Index {
     }
 }
 
+/// A task as a person names it: its key and title ("APP-4 Connectors"),
+/// or its id when its board cannot be read.
+pub fn task_name(kernel: &Kernel, board: &Board, project: &str, task: &str) -> String {
+    let Ok(p) = kernel.read(|c| project::resolve(c, project)) else {
+        return task.to_owned();
+    };
+    let key = project_key(&p).ok();
+    let named = kernel.read(|conn| {
+        board.read(conn, &p, |state, _| {
+            Ok(state.live(task).map(|t| {
+                let title = one_line(t.value("title").and_then(Value::as_str).unwrap_or(""), 80);
+                let key = key.as_deref().and_then(|k| {
+                    home::model::keys::number_of(t).map(|n| home::model::keys::format_key(k, n))
+                });
+                match key {
+                    Some(k) if title.is_empty() => k,
+                    Some(k) => format!("{k} {title}"),
+                    None if title.is_empty() => task.to_owned(),
+                    None => title,
+                }
+            }))
+        })
+    });
+    named.ok().flatten().unwrap_or_else(|| task.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

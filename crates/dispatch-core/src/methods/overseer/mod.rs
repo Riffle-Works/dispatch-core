@@ -7,8 +7,8 @@
 //! a person allow a kind of action for a while; anything outside a grant
 //! asks first.
 
-mod act;
-mod act_api;
+pub(crate) mod act;
+pub(crate) mod act_api;
 mod answer;
 mod attach;
 mod care;
@@ -33,7 +33,7 @@ mod look;
 mod make;
 mod make_api;
 mod make_run;
-mod names;
+pub(crate) mod names;
 mod projects;
 mod reads;
 pub mod recover;
@@ -43,12 +43,12 @@ mod request_store;
 pub mod role;
 pub(crate) mod skills;
 mod speak;
-mod store;
+pub(crate) mod store;
 mod talk;
 mod talk_api;
-mod wake;
+pub(crate) mod wake;
 mod warm_api;
-mod words;
+pub(crate) mod words;
 
 use std::collections::BTreeMap;
 

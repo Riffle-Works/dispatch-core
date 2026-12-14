@@ -277,3 +277,16 @@ pub fn claude_desktop_dir(home: &std::path::Path) -> std::path::PathBuf {
 pub fn machine_name() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This computer".into())
 }
+
+/// `command` run by the platform shell (`cmd /C`).
+pub fn shell(command: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.arg("/C").arg(command);
+    cmd
+}
+
+/// Kill a child started by [`shell`].
+pub fn kill_tree(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}

@@ -46,3 +46,4 @@ mod terminals;
 mod tiers;
 mod tokens;
 mod update;
+mod watches;

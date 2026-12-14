@@ -220,6 +220,34 @@ impl Doer<'_> {
     }
 }
 
+/// Clean the worktrees the action names.
+fn clean_worktrees(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
+    let done = kernel.call(
+        Caller::new(Transport::InProcess),
+        "worktrees.clean",
+        json!({ "only": p.paths }),
+    )?;
+    let gone = done["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|i| i["action"] != "keep" && i["error"].is_null())
+        .count();
+    let freed = done["freedBytes"].as_u64().unwrap_or(0) / (1024 * 1024);
+    Ok(Outcome::said(format!(
+        "cleaned {gone} worktrees, freeing {freed} MiB"
+    )))
+}
+
+/// Start the watch its person approved.
+fn start_watch(kernel: &Kernel, board: &Board, p: &ActParams) -> Result<Outcome, RpcError> {
+    let spec = p
+        .watch
+        .as_ref()
+        .ok_or_else(|| RpcError::invalid_params("`watch` needs `watch`"))?;
+    crate::methods::watch::approved(kernel, board, spec).map(Outcome::said)
+}
+
 /// Carry an action out. Answers what came of it.
 pub fn carry_out(
     board: &Board,
@@ -253,23 +281,8 @@ pub fn carry_out(
         "message-run" | "send-as-person" => {
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
-        "clean-worktrees" => {
-            let done = kernel.call(
-                Caller::new(Transport::InProcess),
-                "worktrees.clean",
-                json!({ "only": p.paths }),
-            )?;
-            let gone = done["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|i| i["action"] != "keep" && i["error"].is_null())
-                .count();
-            let freed = done["freedBytes"].as_u64().unwrap_or(0) / (1024 * 1024);
-            return Ok(Outcome::said(format!(
-                "cleaned {gone} worktrees, freeing {freed} MiB"
-            )));
-        }
+        "clean-worktrees" => return clean_worktrees(kernel, p),
+        "watch" => return start_watch(kernel, board, p),
         "send-back" => {
             let id = p.run.clone().unwrap_or_default();
             let run = kernel.read(|c| runner::store::find(c, &id))?;

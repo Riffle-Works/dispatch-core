@@ -365,6 +365,9 @@ Commands:
   dispatch-core view remove               Remove a view.
   dispatch-core view run                  Run a saved view: its tasks, groups and counts, as `task.query` answers.
   dispatch-core view set                  Change a view's name, query or display.
+  dispatch-core watch list                The watches that are on or waiting on approval; a run sees its own.
+  dispatch-core watch start               Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.
+  dispatch-core watch stop                Stop a watch.
   dispatch-core webhook add               Post a project's events to a URL as they happen, signed.
   dispatch-core webhook deliveries        A webhook's latest deliveries: what was sent, how it went, when it is tried next.
   dispatch-core webhook list              List a project's webhooks: never their secrets.
@@ -2541,7 +2544,7 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
@@ -2565,6 +2568,7 @@ Inputs:
   --body           optional. For `message-run` and `send-as-person`: the message.
   --why            optional. Why, for the person deciding; for `send-back`, what to fix, which its agent is given.
   --paths          optional. For `clean-worktrees`: the worktree folders to clean, as a `worktrees.clean` dry run listed them.
+  --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -5970,6 +5974,54 @@ Inputs:
   --description    optional. 
 
 Calls `view.set`. Add --json for the raw result.
+```
+
+## `dispatch-core watch list`
+
+```text
+Usage: dispatch-core watch list [--ended]
+
+The watches that are on or waiting on approval; a run sees its own.
+
+Inputs:
+  --ended          optional. Also the last day's ended watches.
+
+Calls `watch.list`. Add --json for the raw result.
+```
+
+## `dispatch-core watch start`
+
+```text
+Usage: dispatch-core watch start [--project <string>] --title <string> [--command <string>] [--on <object>] [--every-secs <integer>] [--until <string>] [--expires-in-mins <number>] [--for <string>]
+
+Watch something and be told when it changes: run `command` every `everySecs` until it exits 0, whenever its output changes, or on each new line; or follow a run (`on`) until it reaches a state.
+
+It tells the Overseer (a line in its person's conversation, which starts a turn) or a run (mail its agent hears). A command runs as the person, so it starts only once they allow it: at once when they call this themselves; through the Overseer's approval gate, which shows the whole command, when the Overseer asks; as the run's own Bash would be when a run asks. `queued` says it waits on them. It ends when it expires, when its condition is met, when stopped, or when its run ends.
+
+Inputs:
+  --project        optional. The project whose folder the command runs in: its name or id. Left out with one project, that one; a run's watch runs in its worktree.
+  --title          required. What it watches, for a person: "CI on main".
+  --command        optional. The shell command to poll, run with the platform shell.
+  --on             optional. Instead of a command: fire when a run reaches one of `states`.
+  --every-secs     optional. Seconds between polls: at least 10, 30 when left out.
+  --until          optional. `exit-zero` (fire once, when the command first exits 0; the default), `output-changes` (fire whenever its output differs from the last poll's) or `each-line` (the command runs on; each new line fires).
+  --expires-in-mins optional. Minutes until it ends on its own: 60 when left out, at most a day.
+  --for            optional. Who is told: `overseer` (the default), or a run by id. A run's own watches always tell that run.
+
+Calls `watch.start`. Add --json for the raw result.
+```
+
+## `dispatch-core watch stop`
+
+```text
+Usage: dispatch-core watch stop <id>
+
+Stop a watch.
+
+Inputs:
+  <id>             required. 
+
+Calls `watch.stop`. Add --json for the raw result.
 ```
 
 ## `dispatch-core webhook add`

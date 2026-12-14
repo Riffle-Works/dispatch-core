@@ -75,6 +75,10 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
     "mcp__dispatch__followup_done",
+    // A watch's command asks its person through the action gate instead.
+    "mcp__dispatch__watch_start",
+    "mcp__dispatch__watch_list",
+    "mcp__dispatch__watch_stop",
 ];
 
 /// Deleting a session: outright only without `force`, which stops live work
