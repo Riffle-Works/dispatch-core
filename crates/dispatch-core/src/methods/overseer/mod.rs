@@ -34,6 +34,7 @@ mod make;
 mod make_api;
 mod make_run;
 pub(crate) mod names;
+mod outcome;
 mod projects;
 mod reads;
 pub mod recover;

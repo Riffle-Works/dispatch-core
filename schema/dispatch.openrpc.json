@@ -24293,6 +24293,27 @@
                       "source"
                     ]
                   },
+                  "outcome": {
+                    "description": "For a run that settled: its report (`run.outcome`); `overseer.attention`\nfills it in. Report lines never carry it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source": {
+                        "description": "[`OUTCOME_SOURCE`].",
+                        "type": "string"
+                      },
+                      "text": {
+                        "description": "`run.outcome`'s report: state, what was verified, the summary.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "text"
+                    ]
+                  },
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
@@ -63054,6 +63075,27 @@
                   "source"
                 ],
                 "description": "What its ids are called (see [`Names`]); `overseer.attention` fills\nit in."
+              },
+              "outcome": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "[`OUTCOME_SOURCE`]."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "`run.outcome`'s report: state, what was verified, the summary."
+                  }
+                },
+                "required": [
+                  "source",
+                  "text"
+                ],
+                "description": "For a run that settled: its report (`run.outcome`); `overseer.attention`\nfills it in. Report lines never carry it."
               },
               "atMs": {
                 "type": "integer",

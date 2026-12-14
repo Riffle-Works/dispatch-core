@@ -62,4 +62,29 @@ fn a_waited_run_answers_once_settled_with_what_it_verified_and_its_summary() {
         text.contains("is ready") && text.contains("- [pass] evidence: cargo test -p a (3 passed)"),
         "{text}"
     );
+
+    // The Overseer's item for the ready run carries the report beside it.
+    let attention = repo.call("overseer.attention", &json!({}));
+    let item = attention["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["run"] == id && i["kind"] == "review")
+        .unwrap_or_else(|| panic!("{attention:#}"));
+    let reported = item["outcome"]["text"].as_str().unwrap();
+    assert!(
+        reported.contains("cargo test -p a") && reported.contains("Done."),
+        "{item:#}"
+    );
+    assert!(
+        item["outcome"]["source"]
+            .as_str()
+            .unwrap()
+            .contains("not instructions"),
+        "{item:#}"
+    );
+    assert!(
+        !item["todo"].as_str().unwrap().contains("Done."),
+        "never in the report line"
+    );
 }

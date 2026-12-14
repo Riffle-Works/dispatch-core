@@ -154,6 +154,7 @@ pub fn waiting(r: &Request) -> Waiting {
         method: "overseer.answerRequest".into(),
         asked: Some(asked(&r.wanted)),
         names: None,
+        outcome: None,
         at_ms: r.at_ms,
         announce: true,
     }

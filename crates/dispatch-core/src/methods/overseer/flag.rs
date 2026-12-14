@@ -139,6 +139,10 @@ pub struct Waiting {
     /// it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub names: Option<Names>,
+    /// For a run that settled: its report (`run.outcome`); `overseer.attention`
+    /// fills it in. Report lines never carry it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<super::outcome::Reported>,
     pub at_ms: i64,
     /// Whether it is reported in the conversation; a gate of a session
     /// that is not a run is care's to report.
@@ -198,6 +202,7 @@ fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         method: String::new(),
         asked: None,
         names: None,
+        outcome: None,
         at_ms,
         announce: true,
     }

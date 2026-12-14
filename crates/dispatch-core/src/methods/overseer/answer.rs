@@ -320,6 +320,7 @@ mod tests {
             method: String::new(),
             asked: None,
             names: None,
+            outcome: None,
             at_ms: 0,
             announce: true,
         }

@@ -247,6 +247,7 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
         items.retain(|i| i.project.as_deref().is_none_or(|p| p == project));
         reviews.retain(|i| i.project == project);
     }
+    super::outcome::fill(ctx.kernel, &mut items);
     let summary = super::summary::attention(&reviews, &items);
     Ok(Attention {
         gates,

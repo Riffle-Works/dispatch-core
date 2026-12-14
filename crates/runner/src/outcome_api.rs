@@ -67,8 +67,7 @@ pub fn settle(
 
 /// An outcome's report, from its JSON.
 pub fn rendered(v: &Value) -> Option<String> {
-    let o: Outcome = serde_json::from_value(v.clone()).ok()?;
-    Some(o.text())
+    Outcome::deserialize_text(v)
 }
 
 fn render(v: &Value) -> String {
