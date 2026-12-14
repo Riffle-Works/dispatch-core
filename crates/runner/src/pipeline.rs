@@ -3,8 +3,9 @@
 //! picks up where the last one stopped.
 //!
 //! After the agent's turn the only automatic step is the checks. A pass
-//! opens (or updates) the run's pull request, after a review when one is
-//! wanted; a failure waits on the Overseer and its person.
+//! runs the security pass on a head it has not read (`security`), then a
+//! review when one is wanted, then opens (or updates) the run's pull
+//! request; a failure waits on the Overseer and its person.
 
 use std::path::Path;
 use std::sync::Weak;
@@ -152,6 +153,8 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
         Action::Check => check(&cx, run),
         Action::Review => start_review(&cx, run),
         Action::Judge => judge(&cx, run),
+        Action::Security => crate::security_pass::start(&cx, run),
+        Action::JudgeSecurity => crate::security_pass::judge(&cx, run),
         Action::Open => crate::landing::open(&cx, run),
         Action::MergeLocal => crate::landing::merge_local(&cx, run),
         Action::Close => crate::landing::close(&cx, run),
@@ -233,6 +236,7 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         })
         .collect();
     let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);
+    let security = failed.is_none() && crate::security::wants(&cx.config.security, run, &head);
     let (_, ()) = cx.runner.update(cx.kernel, &run.id, |r| {
         r.checks = checks;
         r.reason = failed
@@ -245,6 +249,7 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         &Step::Checked {
             ok: failed.is_none(),
             review,
+            security,
         },
     )?;
     Ok(())

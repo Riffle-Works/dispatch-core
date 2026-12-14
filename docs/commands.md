@@ -182,7 +182,7 @@ Commands:
   dispatch-core overseer revoke           Withdraw a grant: that action asks again.
   dispatch-core overseer say              Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson     Send mail or a channel message as its person.
-  dispatch-core overseer sendBack         Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
+  dispatch-core overseer sendBack         Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.
   dispatch-core overseer status           Whether this core's Overseer is on and willing to lead.
   dispatch-core overseer stuck            Claimed work whose holder stalled, ended or is blocked.
   dispatch-core overseer willing          Say whether this core's Overseer is on and may lead. A core that is not willing is never named.
@@ -240,7 +240,7 @@ Commands:
   dispatch-core run record                Record verification evidence on the run's task.
   dispatch-core run report                Report a run's log entries and what its agent has used.
   dispatch-core run review                Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
-  dispatch-core run sendBack              Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
+  dispatch-core run sendBack              Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                 Dispatch a task: start its agent in a worktree, in a held terminal.
   dispatch-core run stop                  Stop a run: end its agent and free its task. Its worktree stays.
   dispatch-core sealed create             Make a sealed project for a hosted team.
@@ -2544,7 +2544,7 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
@@ -2569,6 +2569,7 @@ Inputs:
   --why            optional. Why, for the person deciding; for `send-back`, what to fix, which its agent is given.
   --paths          optional. For `clean-worktrees`: the worktree folders to clean, as a `worktrees.clean` dry run listed them.
   --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
+  --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -3165,16 +3166,17 @@ Calls `overseer.sendAsPerson`. Add --json for the raw result.
 ## `dispatch-core overseer sendBack`
 
 ```text
-Usage: dispatch-core overseer sendBack --project <string> --run <string> --why <string>
+Usage: dispatch-core overseer sendBack --project <string> --run <string> [--why <string>] [--security]
 
-Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.
+Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-back`; otherwise it waits on them through a gate: `queued`, not done.
 
 Inputs:
   --project        required. The project: its id or name.
   --run            required. The run whose agent goes back to work.
-  --why            required. What to fix. Its agent is given this, with what failed when its checks did.
+  --why            optional. What to fix. Its agent is given this, with what failed when its checks did. Needed unless `security` is set.
+  --security       optional. Also pass on every finding of the run's last security pass (`run.get` shows them under `security`).
 
 Calls `overseer.sendBack`. Add --json for the raw result.
 ```
@@ -4021,15 +4023,16 @@ Calls `run.review`. Add --json for the raw result.
 ## `dispatch-core run sendBack`
 
 ```text
-Usage: dispatch-core run sendBack <run> <why>
+Usage: dispatch-core run sendBack <run> [<why>] [--security]
 
-Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.
+Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
 
-For a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks again and update its pull request.
+For a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.
 
 Inputs:
   <run>            required. The run's id.
-  <why>            required. What to fix, for its agent.
+  <why>            optional. What to fix, for its agent. Needed unless `security` is set.
+  --security       optional. Pass on every finding of the run's last security pass as what to fix (after `why`, when given): one click from Needs you.
 
 Calls `run.sendBack`. Add --json for the raw result.
 ```

@@ -161,6 +161,11 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
             feedback_at_ms: r.pr.as_ref().and_then(|p| p.feedback_at_ms),
             moved: r.pr.as_ref().is_some_and(|p| p.moved_to.is_some()),
             updated_at_ms: r.updated_at_ms,
+            security_high: r
+                .security
+                .as_ref()
+                .map_or(0, runner::security::SecurityReview::high),
+            security_at_ms: r.security.as_ref().map_or(0, |s| s.at_ms),
         };
         out.extend(flag::run(&refs[&r.id], &view));
     }

@@ -47,8 +47,13 @@ struct SendBackParams {
     /// The run whose agent goes back to work.
     run: String,
     /// What to fix. Its agent is given this, with what failed when its
-    /// checks did.
-    why: String,
+    /// checks did. Needed unless `security` is set.
+    #[serde(default)]
+    why: Option<String>,
+    /// Also pass on every finding of the run's last security pass
+    /// (`run.get` shows them under `security`).
+    #[serde(default)]
+    security: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -138,14 +143,16 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "overseer.sendBack",
             "Send a run's agent back to fix something: for a run whose checks failed, or \
              whose pull request is open or that is ready. Its session resumes with `why`, \
-             and what failed when its checks did; its new commits go through the checks \
-             again and update its pull request.\n\nTaken at once when its person is the \
+             and what failed when its checks did; with `security`, every finding of its last \
+             security pass. Its new commits go through the checks again and update its pull \
+             request.\n\nTaken at once when its person is the \
              one asking, asked for it in their own words this turn, or granted `send-back`; \
              otherwise it waits on them through a gate: `queued`, not done.",
             move |ctx, p: SendBackParams| {
                 let asked = ActParams {
                     run: Some(p.run),
-                    why: Some(p.why),
+                    why: p.why,
+                    security: p.security.then_some(true),
                     ..ActParams::of("send-back", &p.project)
                 };
                 ask_to_act(&b, ctx, &asked)

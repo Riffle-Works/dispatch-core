@@ -1,5 +1,6 @@
 //! What the runner reads from a project's `.dispatch/config.yml`: the
-//! checks (`verifySteps`), when a review runs (`review`), how runs land
+//! checks (`verifySteps`), when a review runs (`review`) and the security
+//! pass (`review.security`), how runs land
 //! (`landing`, `milestone.prs`), the autonomy rung, agent programs and the
 //! worktree budget. People write and review that file, so it is read, never
 //! written, and a missing key takes its default. `fixLoop` is no longer
@@ -12,6 +13,8 @@ use home::model::StatusModel;
 use kernel::rpc::RpcError;
 use serde::Deserialize;
 use serde_json::Value;
+
+pub use crate::security::SecurityConfig;
 
 /// One verify step: a name and a shell command run in the worktree.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -49,6 +52,8 @@ pub struct RunnerConfig {
     pub review: ReviewWhen,
     /// For `review: risky`: the paths (globs) whose change asks for one.
     pub review_paths: Vec<String>,
+    /// The security pass on every run (`review.security`): on by default.
+    pub security: SecurityConfig,
     pub milestone_prs: MilestonePrs,
     /// With no GitHub connection, let `run.merge` merge a run into its base
     /// here (`landing.local`). Off by default.
@@ -124,6 +129,7 @@ impl RunnerConfig {
             _ => Vec::new(),
         };
         let (review, review_paths) = review(raw)?;
+        let security = SecurityConfig::from_value(raw.pointer("/review/security"))?;
         let milestone_prs = match raw.pointer("/milestone/prs").and_then(Value::as_str) {
             None | Some("branch") => MilestonePrs::Branch,
             Some("main") => MilestonePrs::Main,
@@ -170,6 +176,7 @@ impl RunnerConfig {
             verify_steps,
             review,
             review_paths,
+            security,
             milestone_prs,
             land_local,
             remote,

@@ -103,7 +103,7 @@ pub fn between_turns(run: &Run) -> bool {
 /// Whether the agent is mid-turn on the task, so its next tool call hears
 /// a message. A reviewer's session never does: it is not the agent.
 pub fn mid_turn(run: &Run, phase: Phase) -> bool {
-    hearing(turn(run), true) == Hearing::NextToolCall && phase != Phase::Review
+    hearing(turn(run), true) == Hearing::NextToolCall && !phase.is_review()
 }
 
 /// The texts of one source, in order.

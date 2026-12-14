@@ -41,7 +41,7 @@ fn cwd(spec: &Value) -> String {
 }
 
 fn is_review(spec: &Value) -> bool {
-    spec["phase"] == "review"
+    spec["phase"] == "review" || spec["phase"] == "security"
 }
 
 /// Let the agent exit, and make sure it has.
@@ -241,6 +241,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         // The Overseer's turn spec names its conversation; a run's never does.
         overseer: spec.get("conversation").is_some(),
         plugins: &skills,
+        effort: spec["effort"].as_str(),
         servers: file_path.as_deref(),
     });
     let overseer = spec.get("conversation").is_some();
@@ -272,6 +273,7 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
             .collect(),
         resume: spec["resume"].as_str().map(str::to_owned),
         model: model(&spec),
+        effort: spec["effort"].as_str().map(str::to_owned),
         review: is_review(&spec),
         forward: runner::codex::MCP_ENV
             .iter()

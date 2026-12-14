@@ -42,6 +42,7 @@ fn run(state: RunState, round: u32) -> Run {
         pr: None,
         checks: Vec::new(),
         review_asked: false,
+        security: None,
         verdict: None,
         usage: Usages::default(),
         model: None,
@@ -82,6 +83,7 @@ fn a_finished_turn_is_checked_and_a_pass_opens_a_pull_request() {
     let pass = Step::Checked {
         ok: true,
         review: false,
+        security: false,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &pass),
@@ -115,6 +117,7 @@ fn a_review_runs_only_when_wanted_and_never_blocks() {
     let wanted = Step::Checked {
         ok: true,
         review: true,
+        security: false,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &wanted),
@@ -123,6 +126,49 @@ fn a_review_runs_only_when_wanted_and_never_blocks() {
     assert_eq!(
         advance(&run(RunState::Reviewing, 0), &Step::Reviewed),
         (RunState::Reviewing, Action::Open)
+    );
+}
+
+#[test]
+fn the_security_pass_runs_before_ready_then_the_review_and_never_blocks() {
+    let both = Step::Checked {
+        ok: true,
+        review: true,
+        security: true,
+    };
+    // Commits landed and passed their checks: the pass goes first.
+    assert_eq!(
+        advance(&run(RunState::Checking, 0), &both),
+        (RunState::Reviewing, Action::Security)
+    );
+    // Then the review that was wanted, then the pull request: whatever
+    // the pass found.
+    assert_eq!(
+        advance(
+            &run(RunState::Reviewing, 0),
+            &Step::SecurityReviewed { review: true }
+        ),
+        (RunState::Reviewing, Action::Review)
+    );
+    assert_eq!(
+        advance(
+            &run(RunState::Reviewing, 0),
+            &Step::SecurityReviewed { review: false }
+        ),
+        (RunState::Reviewing, Action::Open)
+    );
+    // A send-back's fix goes through the checks and the pass again.
+    assert_eq!(
+        advance(&run(RunState::PrOpen, 1), &Step::SentBack),
+        (RunState::Fixing, Action::Rework)
+    );
+    assert_eq!(
+        advance(&run(RunState::Fixing, 1), &DONE),
+        (RunState::Checking, Action::Check)
+    );
+    assert_eq!(
+        advance(&run(RunState::Checking, 1), &both).1,
+        Action::Security
     );
 }
 
@@ -162,6 +208,7 @@ fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
     let fail = Step::Checked {
         ok: false,
         review: true,
+        security: true,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &fail),

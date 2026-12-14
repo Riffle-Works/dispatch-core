@@ -7,6 +7,7 @@ use crate::config::{ReviewWhen, RunnerConfig};
 use crate::forge::Said;
 use crate::model::{Check, Run};
 use crate::review::Finding;
+use crate::security::SecurityReview;
 use crate::text::{fenced, inline};
 
 /// How much of the agent's final message the description carries.
@@ -34,11 +35,13 @@ pub struct BodyInput<'a> {
     pub summary: Option<&'a str>,
     pub checks: &'a [Check],
     pub verdict: Option<&'a str>,
+    /// The last security pass, when one ran.
+    pub security: Option<&'a SecurityReview>,
 }
 
 /// A run's pull request description: the agent's summary, the task, the
-/// checks run and what they found, the reviewer's verdict when there was
-/// one, and who opened it.
+/// checks run and what they found, the security pass and the reviewer's
+/// verdict when there were any, and who opened it.
 pub fn body(b: &BodyInput<'_>) -> String {
     let mut out = match b.summary.map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => cut(s, SUMMARY_CHARS),
@@ -65,6 +68,13 @@ pub fn body(b: &BodyInput<'_>) -> String {
             "- {}: `{}` {word}",
             inline(&c.name),
             inline(&c.command)
+        );
+    }
+    if let Some(s) = b.security {
+        let _ = write!(
+            out,
+            "\n**Security review**\n\n{}\n",
+            crate::security::description(s).trim()
         );
     }
     if let Some(v) = b.verdict {
@@ -193,6 +203,7 @@ mod tests {
             summary: Some("Added a."),
             checks: &checks,
             verdict: Some("A reviewer agent (claude) read the diff and found nothing to fix."),
+            security: None,
         });
         assert!(text.starts_with("Added a.\n\n---"), "{text}");
         assert!(text.contains("**Task** `t-1`: Add a thing"), "{text}");

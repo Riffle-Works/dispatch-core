@@ -258,7 +258,7 @@ impl Runner {
         let (run, ()) = self.update(kernel, id, |r| {
             r.session = Some(t.id.clone());
             r.phase = Some(phase);
-            if phase != Phase::Review {
+            if !phase.is_review() {
                 r.usage.begin_round();
             }
             Ok(())
@@ -272,6 +272,7 @@ pub fn phase_word(phase: Phase) -> &'static str {
     match phase {
         Phase::Work => "work",
         Phase::Review => "review",
+        Phase::Security => "security",
         Phase::Fix => "fix",
         Phase::Answer => "answer",
     }

@@ -59,6 +59,8 @@ pub struct Start {
     pub images: Vec<String>,
     pub resume: Option<String>,
     pub model: Option<String>,
+    /// How hard it thinks; unset, Claude's [`super::claude::EFFORT`].
+    pub effort: Option<String>,
     /// A review phase: read-only, and nothing asked.
     pub review: bool,
     /// The environment the Dispatch MCP server needs, by name: Codex starts
@@ -133,6 +135,15 @@ impl Codex {
         vec![self.request(Req::Initialize, "initialize", &params)]
     }
 
+    /// The effort in Codex's words, which stop at `xhigh`.
+    fn effort(&self) -> &str {
+        match self.start.effort.as_deref() {
+            None => super::claude::EFFORT,
+            Some("max") => "xhigh",
+            Some(e) => e,
+        }
+    }
+
     fn thread_params(&self) -> Value {
         let (policy, sandbox) = match (self.start.review, self.start.mode) {
             (true, _) => ("never", "read-only"),
@@ -153,7 +164,7 @@ impl Codex {
             "cwd": self.start.cwd,
             "approvalPolicy": policy,
             "sandbox": sandbox,
-            "config": { "model_reasoning_effort": super::claude::EFFORT, "mcp_servers": servers },
+            "config": { "model_reasoning_effort": self.effort(), "mcp_servers": servers },
         });
         if let Some(model) = &self.start.model {
             params["model"] = Value::from(model.clone());
@@ -388,6 +399,7 @@ mod tests {
             images: Vec::new(),
             resume: None,
             model: None,
+            effort: None,
             review: false,
             forward: Vec::new(),
             servers: serde_json::Map::new(),

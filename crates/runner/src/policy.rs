@@ -177,7 +177,7 @@ pub fn decide(c: &Call<'_>) -> Decision {
             &json!({ "tool": c.tool, "input": c.input, "floor": what }),
         );
     }
-    if c.phase == Phase::Review {
+    if c.phase.is_review() {
         if writes {
             return Decision::Deny("a review is read-only".into());
         }

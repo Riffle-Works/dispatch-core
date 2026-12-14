@@ -79,6 +79,10 @@ pub struct ActParams {
     /// person sees the whole command before it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<crate::methods::watch::Spec>,
+    /// For `send-back`: also pass on every finding of the run's last
+    /// security pass, so `why` may be left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<bool>,
 }
 
 impl ActParams {
@@ -103,6 +107,7 @@ impl ActParams {
             why: None,
             paths: None,
             watch: None,
+            security: None,
         }
     }
 }
@@ -160,11 +165,15 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     if p.kind == "send-back" {
         let run = p.run.as_deref().ok_or("`send-back` needs `run`")?;
         plain("run", run)?;
-        let why = p
-            .why
-            .as_deref()
-            .ok_or("`send-back` needs `why`: what to fix")?;
-        return super::words::text("why", why, SEND_BACK_WHY);
+        return match (p.why.as_deref(), p.security) {
+            (Some(why), _) => super::words::text("why", why, SEND_BACK_WHY),
+            (None, Some(true)) => Ok(()),
+            (None, _) => Err(
+                "`send-back` needs `why`: what to fix, or `security` to pass on the \
+                     security review's findings"
+                    .into(),
+            ),
+        };
     }
     plain("task", &p.task)?;
     for (what, value) in [("assignee", &p.assignee), ("agent", &p.agent)] {
@@ -284,6 +293,10 @@ pub fn summary(p: &ActParams) -> String {
         "edit-task" => edit::what(p),
         "watch" => watch_words(p),
         "message-run" | "send-as-person" => speak::what(p),
+        "send-back" if p.security == Some(true) => format!(
+            "send run {} back to its agent to fix what its security review found",
+            short(p.run.as_deref().unwrap_or("?"))
+        ),
         "send-back" => format!(
             "send run {} back to its agent to fix what it says",
             short(p.run.as_deref().unwrap_or("?"))

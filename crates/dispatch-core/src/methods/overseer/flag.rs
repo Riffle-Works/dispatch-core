@@ -113,7 +113,8 @@ pub struct Waiting {
     /// `gate`, `question`, `checks-failed`, `pr` (a pull request opened),
     /// `pr-feedback` (it has review comments), `pr-moved` (it changed under
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
-    /// `review` (ready to merge, with no pull request), `failed`,
+    /// `review` (ready to merge, with no pull request), `security` (its
+    /// security review found high or critical findings), `failed`,
     /// `departure`, or `request` (an agent asks the Overseer for a task).
     pub kind: String,
     pub project: Option<String>,
@@ -287,6 +288,10 @@ pub struct RunView {
     /// Whether a merge was refused because its head moved.
     pub moved: bool,
     pub updated_at_ms: i64,
+    /// High or critical findings of its last security pass.
+    pub security_high: usize,
+    /// When that pass finished.
+    pub security_at_ms: i64,
 }
 
 fn item(
@@ -395,7 +400,29 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
             ));
         }
     }
+    out.extend(security(run, v));
     out
+}
+
+/// A run its security pass found high or critical findings in, while it
+/// rests: never a block, the run stays ready to merge beside it.
+fn security(run: &RunRef, v: &RunView) -> Option<Waiting> {
+    let resting = matches!(v.state.as_str(), "ready" | "pr-open");
+    (v.security_high > 0 && resting).then(|| {
+        item(
+            run,
+            "security",
+            format!(
+                "{}: its security review found {} high or critical finding(s). Answer: \
+                 send-back (with them), or dismiss.",
+                of_run(run),
+                v.security_high
+            ),
+            &["send-back", "dismiss"],
+            "run.sendBack",
+            v.security_at_ms,
+        )
+    })
 }
 
 /// A device a server says left a team. `why` is its word for it.
@@ -560,6 +587,42 @@ mod tests {
             words(&view("landed", None)).is_empty(),
             "a local merge is no news"
         );
+    }
+
+    #[test]
+    fn high_security_findings_put_a_resting_run_in_needs_you() {
+        let found = RunView {
+            security_high: 2,
+            security_at_ms: 30,
+            ..view("pr-open", Some(4))
+        };
+        let items = run(&r(), &found);
+        let kinds: Vec<&str> = items.iter().map(|w| w.kind.as_str()).collect();
+        assert_eq!(kinds, ["pr", "security"]);
+        let s = &items[1];
+        assert_eq!(
+            s.todo,
+            "The run on task t-1 (project p-1): its security review found 2 high or \
+             critical finding(s). Answer: send-back (with them), or dismiss."
+        );
+        assert_eq!((s.method.as_str(), s.at_ms), ("run.sendBack", 30));
+        assert_eq!(s.choices, ["send-back", "dismiss"]);
+        let ready = RunView {
+            security_high: 1,
+            ..view("ready", None)
+        };
+        assert_eq!(run(&r(), &ready)[1].kind, "security");
+        // None high, or the run already fixing: nothing waits on it.
+        assert!(
+            run(&r(), &view("pr-open", Some(4)))
+                .iter()
+                .all(|w| w.kind != "security")
+        );
+        let fixing = RunView {
+            security_high: 1,
+            ..view("fixing", None)
+        };
+        assert_eq!(run(&r(), &fixing), Vec::new());
     }
 
     #[test]

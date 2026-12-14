@@ -43,6 +43,10 @@ struct HostSpec {
     /// each server its config defines is named, `{"enabled": false}` when
     /// off. Holds their secrets: only the run's own session reads it.
     mcp_servers: BTreeMap<String, Value>,
+    /// The model this phase runs on, when it is not the run's own.
+    model: Option<String>,
+    /// How hard the agent thinks this phase, when not its usual.
+    effort: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -114,7 +118,13 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
     let (resume, spent) = match phase {
         Phase::Fix | Phase::Answer => (run.agent_session.clone(), run.usage.reviews),
         Phase::Work => (None, run.usage.reviews),
-        Phase::Review => (None, run.usage.work),
+        Phase::Review | Phase::Security => (None, run.usage.work),
+    };
+    // The security pass runs on its own model and effort; every other
+    // phase on the run's.
+    let (model, effort) = match (&run.security, phase) {
+        (Some(s), Phase::Security) => (s.model.clone(), Some(s.effort.clone())),
+        _ => (None, None),
     };
     let (mcp_servers, problems) = crate::connectors::grant_for_run(runner, ctx.kernel, &run)?;
     for problem in problems {
@@ -136,6 +146,8 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         prompt,
         env: spec.env,
         resume,
+        model,
+        effort,
         run,
     })
 }
@@ -152,7 +164,7 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
             runner.log_in(w, &run.id, None, "system", "the agent started", Some(phase))?;
         }
         let slot = match phase {
-            Phase::Review => &mut run.usage.review,
+            Phase::Review | Phase::Security => &mut run.usage.review,
             Phase::Work | Phase::Fix | Phase::Answer => &mut run.usage.work,
         };
         if let Some(v) = p.cost_usd {
@@ -164,7 +176,7 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
         if let Some(v) = p.tokens {
             slot.tokens = v;
         }
-        if phase != Phase::Review
+        if !phase.is_review()
             && let Some(id) = p.agent_session
         {
             run.agent_session = Some(id);
@@ -207,7 +219,7 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             .write(|w| runner.log_in(w, &run.id, Some(&key), "result", text, Some(phase)))?;
     }
     // A turn that ended on a question to its person waits for the answer.
-    let asked = if p.ok && phase != Phase::Review {
+    let asked = if p.ok && !phase.is_review() {
         ctx.kernel
             .read(|c| match runner.sessions.caller(c, ctx.caller)? {
                 Some(me) => crate::asked::open_from(c, &me.address),
@@ -219,6 +231,22 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
     let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
         r.phase = None;
         if r.state.is_over() {
+            return Ok(());
+        }
+        if phase == Phase::Security {
+            r.usage.close_review();
+            // It never blocks: one that did not finish is recorded as
+            // failed, and judging it moves the run on.
+            if !p.ok
+                && let Some(s) = &mut r.security
+            {
+                let said = p.error.as_deref().unwrap_or("no reason given");
+                let why =
+                    crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
+                s.status = crate::security::Status::Failed;
+                s.error = Some(format!("it did not finish: {why}"));
+            }
+            r.pending = Some(model::Action::JudgeSecurity);
             return Ok(());
         }
         if phase == Phase::Review {

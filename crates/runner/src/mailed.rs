@@ -61,7 +61,7 @@ impl messages::Kin for Runner {
         let Some((run, phase)) = store::run_of_session(conn, &session.id)? else {
             return Ok(Vec::new());
         };
-        if phase == Phase::Review {
+        if phase.is_review() {
             return Ok(Vec::new()); // a reviewer is not the run's agent
         }
         let all = addresses(conn, &self.sessions.reader.operator, &run)?;
@@ -154,7 +154,7 @@ pub(crate) fn heard(
     run: &Run,
     phase: Phase,
 ) -> Result<Option<String>, RpcError> {
-    if phase == Phase::Review || hearing(turn(run), has_hook(run)) != Hearing::NextToolCall {
+    if phase.is_review() || hearing(turn(run), has_hook(run)) != Hearing::NextToolCall {
         return Ok(None);
     }
     let mailed = take(runner, kernel, run, false)?;

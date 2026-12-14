@@ -159,10 +159,7 @@ pub fn own_call(tool: &str, input: &Value, own: &Own<'_>) -> bool {
 /// Dispatch calls never ask. The Overseer's agent is decided by [`decide`]
 /// alone: its Dispatch tools that write ask its person.
 pub fn decide_run(c: &Call<'_>, own: &Own<'_>) -> Decision {
-    if c.stage == Stage::Approval
-        && c.phase != crate::model::Phase::Review
-        && own_call(c.tool, c.input, own)
-    {
+    if c.stage == Stage::Approval && !c.phase.is_review() && own_call(c.tool, c.input, own) {
         return Decision::Allow;
     }
     decide(c)

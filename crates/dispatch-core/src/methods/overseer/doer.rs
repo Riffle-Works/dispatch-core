@@ -295,7 +295,8 @@ pub fn carry_out(
             kernel.call(
                 Caller::new(Transport::InProcess),
                 "run.sendBack",
-                serde_json::json!({ "run": id, "why": p.why }),
+                serde_json::json!({ "run": id, "why": p.why,
+                                    "security": p.security == Some(true) }),
             )?;
             return Ok(Outcome {
                 text: format!("run {id} is sent back to its agent"),

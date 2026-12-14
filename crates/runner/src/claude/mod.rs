@@ -25,6 +25,8 @@ pub struct Start<'a> {
     pub mode: Mode,
     pub resume: Option<&'a str>,
     pub model: Option<&'a str>,
+    /// How hard it thinks; unset, [`EFFORT`].
+    pub effort: Option<&'a str>,
     /// A review phase: read-only, nothing that would prompt is allowed.
     pub review: bool,
     /// The Overseer: it works through Dispatch, so it gets none of the
@@ -101,7 +103,7 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
         argv.extend(["--setting-sources".into(), "project,local".into()]);
     }
     // Medium thinking answers sooner; most steps need no more.
-    argv.extend(["--effort".into(), EFFORT.into()]);
+    argv.extend(["--effort".into(), s.effort.unwrap_or(EFFORT).to_owned()]);
     argv.extend(["--mcp-config".into(), mcp.to_string()]);
     if let Some(file) = s.servers {
         argv.push(file.to_owned());

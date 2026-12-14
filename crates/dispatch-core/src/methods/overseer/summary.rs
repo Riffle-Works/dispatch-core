@@ -19,6 +19,7 @@ fn about(w: &Waiting) -> String {
         "landed" => "merged and landed".to_owned(),
         "closed" => "had its pull request closed unmerged".to_owned(),
         "review" => "is ready to merge".to_owned(),
+        "security" => "has high security findings".to_owned(),
         "failed" => "failed".to_owned(),
         "request" => "an agent asks for a task".to_owned(),
         _ => return one_line(&w.todo, 200),

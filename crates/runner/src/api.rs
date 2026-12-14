@@ -153,6 +153,12 @@ fn register_events(table: &mut MethodTable) {
         "A line was added to a run's log.",
         "Nothing to apply to `runs`; follow a log with `run.log`.",
     ));
+    table.add_event(event::<crate::security_pass::SecurityEvent>(
+        "run.security",
+        "A run's security pass finished: what it found on which commit. High findings put \
+         the run in Needs you; none blocks a merge.",
+        "Replace `security` on the run whose `id` is `run`.",
+    ));
     table.add_snapshot(snapshot("runs", store::list));
 }
 

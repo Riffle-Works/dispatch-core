@@ -4,6 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::security::SecurityReview;
 use crate::worktree::Worktree;
 
 /// Where a run is.
@@ -34,8 +35,9 @@ pub enum RunState {
     /// The checks failed. The Overseer sends the agent back
     /// (`run.sendBack`) or brings it to its person; nothing happens alone.
     ChecksFailed,
-    /// An optional review of the diff is running. Its verdict goes in the
-    /// pull request's description; it never blocks.
+    /// A review of the diff is running: the security pass (on by default)
+    /// or an optional review, or one after the other. What they find goes
+    /// in the pull request's description; neither blocks.
     Reviewing,
     /// Checks passed but no pull request is open: the project has no GitHub
     /// connection, or opening one failed (`reason` says which).
@@ -81,11 +83,22 @@ pub enum Phase {
     Work,
     /// A separate agent reviewing the diff, read-only.
     Review,
+    /// A separate agent reading the diff for what an attacker could use,
+    /// read-only (`security`).
+    Security,
     /// The same agent, resumed to fix what it was sent back for or what
     /// its pull request's reviewers said (rounds 1 and up).
     Fix,
     /// The same agent, resumed with its person's answers to what it asked.
     Answer,
+}
+
+impl Phase {
+    /// Whether a reviewer, not the run's agent, holds the session: it is
+    /// read-only, asks no one, and is its own conversation.
+    pub fn is_review(self) -> bool {
+        matches!(self, Phase::Review | Phase::Security)
+    }
 }
 
 /// How an agent CLI is driven.
@@ -201,6 +214,10 @@ pub struct Run {
     /// The reviewer's verdict, for the pull request's description.
     #[serde(default)]
     pub verdict: Option<String>,
+    /// The last security pass on it: what it found on which commit. High
+    /// findings put the run in Needs you; none blocks a merge.
+    #[serde(default)]
+    pub security: Option<SecurityReview>,
     /// What each agent session reported, behind `costUsd`, `turns` and
     /// `tokens`.
     pub usage: Usages,
@@ -388,8 +405,16 @@ pub enum Step {
     /// It was sent back to fix something (by the Overseer or a person), or
     /// its pull request had feedback.
     SentBack,
-    /// The checks ran; `review` when a review runs next.
-    Checked { ok: bool, review: bool },
+    /// The checks ran; `security` when the security pass runs next, and
+    /// `review` when a review runs (after it, if both).
+    Checked {
+        ok: bool,
+        review: bool,
+        security: bool,
+    },
+    /// The security pass ended; its findings are on the run. `review` when
+    /// a review runs next.
+    SecurityReviewed { review: bool },
     /// The agent's turn left nothing new for its open pull request.
     Unchanged,
     /// The review ended; its verdict is on the run.
@@ -415,6 +440,10 @@ pub enum Action {
     Review,
     /// Read the finished review's verdict.
     Judge,
+    /// Start the security pass on the run's head.
+    Security,
+    /// Read the finished security pass's findings.
+    JudgeSecurity,
     /// Push the branch, and open its pull request or update it.
     Open,
     /// Merge it into its base here, with no GitHub (`landing.local`).
@@ -472,17 +501,30 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
             S::Checking,
             Step::Checked {
                 ok: true,
-                review: true,
+                security: true,
+                ..
             },
-        ) => (S::Reviewing, Action::Review),
+        ) => (S::Reviewing, Action::Security),
+        (
+            S::Checking,
+            Step::Checked {
+                ok: true,
+                review: true,
+                ..
+            },
+        )
+        | (S::Reviewing, Step::SecurityReviewed { review: true }) => (S::Reviewing, Action::Review),
         (
             S::Checking,
             Step::Checked {
                 ok: true,
                 review: false,
+                ..
             },
         )
-        | (S::Reviewing, Step::Reviewed) => (run.state, Action::Open),
+        | (S::Reviewing, Step::Reviewed | Step::SecurityReviewed { review: false }) => {
+            (run.state, Action::Open)
+        }
         (S::Checking, Step::Unchanged) => (S::PrOpen, Action::Nothing),
         (S::Checking | S::Reviewing | S::Ready | S::PrOpen, Step::Opened) => {
             (S::PrOpen, Action::Nothing)

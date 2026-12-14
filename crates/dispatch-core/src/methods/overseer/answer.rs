@@ -111,6 +111,17 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("run {} is sent back", w.item))
         }
+        ("security", _) => {
+            let mut params = json!({ "run": w.item, "security": true });
+            if let Some(b) = p.body.as_deref().filter(|b| !b.trim().is_empty()) {
+                params["why"] = json!(b);
+            }
+            kernel.call(operator(), "run.sendBack", params)?;
+            Ok(format!(
+                "run {} is sent back with its security findings",
+                w.item
+            ))
+        }
         ("failed" | "closed", _) => {
             let old = kernel.read(|c| runner::store::find(c, &w.item))?;
             let run = start_run(

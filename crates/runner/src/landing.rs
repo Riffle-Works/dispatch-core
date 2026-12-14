@@ -40,6 +40,7 @@ fn describe(cx: &Ctx<'_>, run: &Run) -> Result<(String, String), RpcError> {
         summary: summary.as_deref(),
         checks: &run.checks,
         verdict: run.verdict.as_deref(),
+        security: run.security.as_ref(),
     });
     let title = if title.trim().is_empty() {
         format!("Task {}", run.task)

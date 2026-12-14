@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::model::{Phase, Run};
+use crate::model::Run;
 use crate::policy::{self, Call, Decision, GateKind, Stage};
 use crate::runtime::Runner;
 
@@ -184,7 +184,7 @@ pub(crate) fn decide(
     // Declared files are advisory: a write they do not cover, once it may
     // go ahead, is recorded onto the task. One a person is asked about is
     // recorded when the run's diff is known.
-    if phase != Phase::Review && matches!(decision, Decision::Allow | Decision::Pass) {
+    if !phase.is_review() && matches!(decision, Decision::Allow | Decision::Pass) {
         let wrote = policy::written(&p.tool, &input, &root);
         crate::scope::record(runner, ctx.kernel, &run, &wrote);
     }

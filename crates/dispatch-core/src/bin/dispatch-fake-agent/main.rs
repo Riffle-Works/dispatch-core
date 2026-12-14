@@ -9,7 +9,8 @@
 //! agent whose last argument is the prompt.
 //!
 //! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
-//! steps), `reviews` (the findings object per review round), `when` (a
+//! steps), `reviews` (the findings object per review round), `security`
+//! (the security pass's findings object per round), `when` (a
 //! list of `{"contains", "steps"}`: the first whose text is in the prompt
 //! picks the steps), `cost`, `turns`, `calls` (each model call's context
 //! size, in order: each is reported as that call's own usage, and a
@@ -52,14 +53,21 @@ fn arg_after(args: &[String], flag: &str) -> Option<String> {
 
 /// Which steps the prompt calls for, and the review's answer if it is one.
 fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
-    if prompt.starts_with("# Adversarial review") {
+    let review = if prompt.starts_with("# Adversarial review") {
+        Some("reviews")
+    } else if prompt.starts_with("# Security review") {
+        Some("security")
+    } else {
+        None
+    };
+    if let Some(key) = review {
         let round: usize = prompt
             .split("Round ")
             .nth(1)
             .and_then(|r| r.split('.').next())
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
-        let findings = script["reviews"]
+        let findings = script[key]
             .get(round)
             .cloned()
             .unwrap_or_else(|| json!({ "findings": [] }));

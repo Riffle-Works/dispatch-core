@@ -112,7 +112,11 @@ pub fn instructions() -> String {
          they pass, Dispatch pushes the run's branch and opens a pull request on GitHub, \
          and GitHub does the merging. When they fail, you decide: `overseer_send_back` \
          sends the agent back with what to fix, or you bring it to your person. Review \
-         comments on a pull request reach its agent on their own.",
+         comments on a pull request reach its agent on their own. Before it is ready, a \
+         security reviewer reads each new head; what it found is the run's `security` \
+         (`run_list`) and goes in the pull request. It never blocks a merge, but high \
+         findings show in `overseer_attention` as a `security` item: \
+         `overseer_send_back` with `security: true` sends the agent back with them.",
         "`overseer_attention` lists what waits on your person: gates, questions, runs \
          whose checks failed, pull requests opened, with review comments, merged or \
          closed, failed runs, teammates who left. Each gate or question carries \

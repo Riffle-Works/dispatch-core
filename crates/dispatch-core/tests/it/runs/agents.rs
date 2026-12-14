@@ -1,5 +1,6 @@
-//! Steps 4 to 6 and 9: each kind of agent runs a task through its checks
-//! and a review (asked for by `review: true`), and caps only warn.
+//! Steps 4 to 6 and 9: each kind of agent runs a task through its checks,
+//! the security pass (on by default) and a review (asked for by `review:
+//! true`), and caps only warn.
 
 use serde_json::json;
 
@@ -34,6 +35,10 @@ fn check_worked(repo: &Repo, run: &serde_json::Value) {
         log.contains("[review] review round 0: 0 finding(s)"),
         "{log}"
     );
+    assert!(
+        log.contains("[security] security round 0: 0 finding(s), 0 high or critical"),
+        "{log}"
+    );
 }
 
 #[test]
@@ -56,12 +61,12 @@ fn a_fake_claude_completes_a_run_end_to_end() {
             .unwrap()
             .starts_with("fake-session-")
     );
-    // The work phase and the review each cost 0.25.
+    // The work phase, the security pass and the review each cost 0.25.
     assert!(
-        (run["costUsd"].as_f64().unwrap() - 0.5).abs() < 1e-9,
+        (run["costUsd"].as_f64().unwrap() - 0.75).abs() < 1e-9,
         "{run}"
     );
-    assert_eq!(run["turns"], 6);
+    assert_eq!(run["turns"], 9);
 }
 
 #[test]
@@ -77,7 +82,8 @@ fn a_fake_codex_completes_a_run_end_to_end() {
     let run = repo.wait_state(&id, "ready");
     check_worked(&repo, &run);
     assert!(run["agentSession"].as_str().unwrap().starts_with("th-"));
-    assert_eq!(run["tokens"], 2000, "{run}");
+    // The work, the security pass and the review: 1000 each.
+    assert_eq!(run["tokens"], 3000, "{run}");
     assert_eq!(run["costUsd"], 0.0, "Codex reports no dollars");
 }
 

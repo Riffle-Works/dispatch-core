@@ -121,7 +121,7 @@ static FENCE: LazyLock<Regex> =
 
 /// The findings object in whatever the reviewer wrote: the whole text, the
 /// last fenced block, or the outermost braces.
-fn extract_object(raw: &str) -> Option<&str> {
+pub(crate) fn extract_object(raw: &str) -> Option<&str> {
     let trimmed = raw.trim();
     if trimmed.starts_with('{') {
         return Some(trimmed);

@@ -7287,7 +7287,7 @@
                         "const": "checks-failed"
                       },
                       {
-                        "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks.",
+                        "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks.",
                         "type": "string",
                         "const": "reviewing"
                       },
@@ -7338,6 +7338,11 @@
                             "description": "A separate agent reviewing the diff, read-only.",
                             "type": "string",
                             "const": "review"
+                          },
+                          {
+                            "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`).",
+                            "type": "string",
+                            "const": "security"
                           },
                           {
                             "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up).",
@@ -7506,6 +7511,32 @@
                               "do": {
                                 "type": "string",
                                 "const": "judge"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Start the security pass on the run's head.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "security"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Read the finished security pass's findings.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "judgeSecurity"
                               }
                             },
                             "required": [
@@ -7745,6 +7776,122 @@
                     "type": [
                       "string",
                       "null"
+                    ],
+                    "default": null
+                  },
+                  "security": {
+                    "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "head": {
+                        "description": "The commit it reviewed.",
+                        "type": "string"
+                      },
+                      "round": {
+                        "description": "The run's round when it ran.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "model": {
+                        "description": "The model it ran on, when one was named.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "effort": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "description": "Where a run's pass is.",
+                        "oneOf": [
+                          {
+                            "description": "Its reviewer is reading the diff.",
+                            "type": "string",
+                            "const": "running"
+                          },
+                          {
+                            "description": "It finished and its findings were read.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at.",
+                            "type": "string",
+                            "const": "failed"
+                          }
+                        ]
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "description": "One thing an attacker could use, and how to close it.",
+                          "type": "object",
+                          "properties": {
+                            "severity": {
+                              "description": "`critical`, `high`, `medium` or `low`.",
+                              "type": "string"
+                            },
+                            "category": {
+                              "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "line": {
+                              "type": "integer",
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "why": {
+                              "description": "Why it is exploitable: who can reach it, and with what.",
+                              "type": "string"
+                            },
+                            "fix": {
+                              "description": "A suggested fix.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "severity",
+                            "title",
+                            "file",
+                            "line",
+                            "why",
+                            "fix"
+                          ]
+                        }
+                      },
+                      "error": {
+                        "description": "Why it failed, when it did.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "head",
+                      "round",
+                      "effort",
+                      "status",
+                      "findings",
+                      "atMs"
                     ],
                     "default": null
                   },
@@ -23284,6 +23431,17 @@
             ],
             "description": "For `watch`: the watch to start, as `watch.start` made it. Its\nperson sees the whole command before it runs."
           }
+        },
+        {
+          "name": "security",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For `send-back`: also pass on every finding of the run's last\nsecurity pass, so `why` may be left out."
+          }
         }
       ],
       "result": {
@@ -23994,7 +24152,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task).",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task).",
                     "type": "string"
                   },
                   "project": {
@@ -28680,8 +28838,8 @@
     },
     {
       "name": "overseer.sendBack",
-      "summary": "Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.",
-      "description": "Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; its new commits go through the checks again and update its pull request.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-back`; otherwise it waits on them through a gate: `queued`, not done.",
+      "summary": "Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.",
+      "description": "Send a run's agent back to fix something: for a run whose checks failed, or whose pull request is open or that is ready. Its session resumes with `why`, and what failed when its checks did; with `security`, every finding of its last security pass. Its new commits go through the checks again and update its pull request.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted `send-back`; otherwise it waits on them through a gate: `queued`, not done.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
@@ -28703,10 +28861,23 @@
         },
         {
           "name": "why",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
-            "description": "What to fix. Its agent is given this, with what failed when its\nchecks did."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to fix. Its agent is given this, with what failed when its\nchecks did. Needed unless `security` is set.",
+            "default": null
+          }
+        },
+        {
+          "name": "security",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Also pass on every finding of the run's last security pass\n(`run.get` shows them under `security`).",
+            "default": false
           }
         }
       ],
@@ -35644,7 +35815,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -35692,6 +35863,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -35865,6 +36041,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -36102,6 +36304,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -36466,7 +36784,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -36514,6 +36832,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -36687,6 +37010,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -36924,6 +37273,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -37308,7 +37773,7 @@
                     {
                       "type": "string",
                       "const": "reviewing",
-                      "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                      "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                     },
                     {
                       "type": "string",
@@ -37356,6 +37821,11 @@
                           "type": "string",
                           "const": "review",
                           "description": "A separate agent reviewing the diff, read-only."
+                        },
+                        {
+                          "type": "string",
+                          "const": "security",
+                          "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                         },
                         {
                           "type": "string",
@@ -37529,6 +37999,32 @@
                             "do"
                           ],
                           "description": "Read the finished review's verdict."
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "security"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Start the security pass on the run's head."
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "judgeSecurity"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Read the finished security pass's findings."
                         },
                         {
                           "type": "object",
@@ -37768,6 +38264,122 @@
                   "description": "The reviewer's verdict, for the pull request's description.",
                   "default": null
                 },
+                "security": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "head": {
+                      "type": "string",
+                      "description": "The commit it reviewed."
+                    },
+                    "round": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "The run's round when it ran."
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The model it ran on, when one was named."
+                    },
+                    "effort": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "running",
+                          "description": "Its reviewer is reading the diff."
+                        },
+                        {
+                          "type": "string",
+                          "const": "done",
+                          "description": "It finished and its findings were read."
+                        },
+                        {
+                          "type": "string",
+                          "const": "failed",
+                          "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                        }
+                      ],
+                      "description": "Where a run's pass is."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "description": "One thing an attacker could use, and how to close it.",
+                        "type": "object",
+                        "properties": {
+                          "severity": {
+                            "description": "`critical`, `high`, `medium` or `low`.",
+                            "type": "string"
+                          },
+                          "category": {
+                            "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "type": "integer",
+                            "format": "uint64",
+                            "minimum": 0
+                          },
+                          "why": {
+                            "description": "Why it is exploitable: who can reach it, and with what.",
+                            "type": "string"
+                          },
+                          "fix": {
+                            "description": "A suggested fix.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "severity",
+                          "title",
+                          "file",
+                          "line",
+                          "why",
+                          "fix"
+                        ]
+                      }
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why it failed, when it did."
+                    },
+                    "atMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "head",
+                    "round",
+                    "effort",
+                    "status",
+                    "findings",
+                    "atMs"
+                  ],
+                  "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+                  "default": null
+                },
                 "usage": {
                   "type": "object",
                   "properties": {
@@ -37957,6 +38569,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "security",
+                  "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                },
+                {
+                  "type": "string",
                   "const": "fix",
                   "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
                 },
@@ -38064,6 +38681,20 @@
               "type": "object",
               "additionalProperties": true,
               "description": "The MCP servers the agent gets besides Dispatch's own, by name, in\nits own config's shape (`connector.list` shows which). For Codex,\neach server its config defines is named, `{\"enabled\": false}` when\noff. Holds their secrets: only the run's own session reads it."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The model this phase runs on, when it is not the run's own."
+            },
+            "effort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How hard the agent thinks this phase, when not its usual."
             }
           },
           "required": [
@@ -38284,7 +38915,7 @@
                         "const": "checks-failed"
                       },
                       {
-                        "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks.",
+                        "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks.",
                         "type": "string",
                         "const": "reviewing"
                       },
@@ -38335,6 +38966,11 @@
                             "description": "A separate agent reviewing the diff, read-only.",
                             "type": "string",
                             "const": "review"
+                          },
+                          {
+                            "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`).",
+                            "type": "string",
+                            "const": "security"
                           },
                           {
                             "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up).",
@@ -38503,6 +39139,32 @@
                               "do": {
                                 "type": "string",
                                 "const": "judge"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Start the security pass on the run's head.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "security"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Read the finished security pass's findings.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "judgeSecurity"
                               }
                             },
                             "required": [
@@ -38742,6 +39404,122 @@
                     "type": [
                       "string",
                       "null"
+                    ],
+                    "default": null
+                  },
+                  "security": {
+                    "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "head": {
+                        "description": "The commit it reviewed.",
+                        "type": "string"
+                      },
+                      "round": {
+                        "description": "The run's round when it ran.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "model": {
+                        "description": "The model it ran on, when one was named.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "effort": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "description": "Where a run's pass is.",
+                        "oneOf": [
+                          {
+                            "description": "Its reviewer is reading the diff.",
+                            "type": "string",
+                            "const": "running"
+                          },
+                          {
+                            "description": "It finished and its findings were read.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at.",
+                            "type": "string",
+                            "const": "failed"
+                          }
+                        ]
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "description": "One thing an attacker could use, and how to close it.",
+                          "type": "object",
+                          "properties": {
+                            "severity": {
+                              "description": "`critical`, `high`, `medium` or `low`.",
+                              "type": "string"
+                            },
+                            "category": {
+                              "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "line": {
+                              "type": "integer",
+                              "format": "uint64",
+                              "minimum": 0
+                            },
+                            "why": {
+                              "description": "Why it is exploitable: who can reach it, and with what.",
+                              "type": "string"
+                            },
+                            "fix": {
+                              "description": "A suggested fix.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "severity",
+                            "title",
+                            "file",
+                            "line",
+                            "why",
+                            "fix"
+                          ]
+                        }
+                      },
+                      "error": {
+                        "description": "Why it failed, when it did.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "head",
+                      "round",
+                      "effort",
+                      "status",
+                      "findings",
+                      "atMs"
                     ],
                     "default": null
                   },
@@ -39000,6 +39778,11 @@
                             "const": "review"
                           },
                           {
+                            "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`).",
+                            "type": "string",
+                            "const": "security"
+                          },
+                          {
                             "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up).",
                             "type": "string",
                             "const": "fix"
@@ -39222,7 +40005,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -39270,6 +40053,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -39443,6 +40231,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -39680,6 +40494,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -40228,7 +41158,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -40276,6 +41206,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -40449,6 +41384,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -40686,6 +41647,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -40869,8 +41946,8 @@
     },
     {
       "name": "run.sendBack",
-      "summary": "Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.",
-      "description": "Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn.\n\nFor a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks again and update its pull request.",
+      "summary": "Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.",
+      "description": "Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.\n\nFor a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -40884,10 +41961,23 @@
         },
         {
           "name": "why",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
-            "description": "What to fix, for its agent."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to fix, for its agent. Needed unless `security` is set.",
+            "default": null
+          }
+        },
+        {
+          "name": "security",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Pass on every finding of the run's last security pass as what to fix\n(after `why`, when given): one click from Needs you.",
+            "default": false
           }
         }
       ],
@@ -41059,7 +42149,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -41107,6 +42197,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -41280,6 +42375,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -41517,6 +42638,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -42010,7 +43247,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -42058,6 +43295,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -42231,6 +43473,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -42468,6 +43736,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -42840,7 +44224,7 @@
                 {
                   "type": "string",
                   "const": "reviewing",
-                  "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                 },
                 {
                   "type": "string",
@@ -42888,6 +44272,11 @@
                       "type": "string",
                       "const": "review",
                       "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                     },
                     {
                       "type": "string",
@@ -43061,6 +44450,32 @@
                         "do"
                       ],
                       "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
                     },
                     {
                       "type": "object",
@@ -43298,6 +44713,122 @@
                 "null"
               ],
               "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
               "default": null
             },
             "usage": {
@@ -60987,7 +62518,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task)."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task)."
               },
               "project": {
                 "type": [
@@ -61870,7 +63401,7 @@
                   {
                     "type": "string",
                     "const": "reviewing",
-                    "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                    "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                   },
                   {
                     "type": "string",
@@ -61918,6 +63449,11 @@
                         "type": "string",
                         "const": "review",
                         "description": "A separate agent reviewing the diff, read-only."
+                      },
+                      {
+                        "type": "string",
+                        "const": "security",
+                        "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                       },
                       {
                         "type": "string",
@@ -62091,6 +63627,32 @@
                           "do"
                         ],
                         "description": "Read the finished review's verdict."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "security"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the security pass on the run's head."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "judgeSecurity"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Read the finished security pass's findings."
                       },
                       {
                         "type": "object",
@@ -62328,6 +63890,122 @@
                   "null"
                 ],
                 "description": "The reviewer's verdict, for the pull request's description.",
+                "default": null
+              },
+              "security": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "head": {
+                    "type": "string",
+                    "description": "The commit it reviewed."
+                  },
+                  "round": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "description": "The run's round when it ran."
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The model it ran on, when one was named."
+                  },
+                  "effort": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "running",
+                        "description": "Its reviewer is reading the diff."
+                      },
+                      {
+                        "type": "string",
+                        "const": "done",
+                        "description": "It finished and its findings were read."
+                      },
+                      {
+                        "type": "string",
+                        "const": "failed",
+                        "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                      }
+                    ],
+                    "description": "Where a run's pass is."
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "description": "One thing an attacker could use, and how to close it.",
+                      "type": "object",
+                      "properties": {
+                        "severity": {
+                          "description": "`critical`, `high`, `medium` or `low`.",
+                          "type": "string"
+                        },
+                        "category": {
+                          "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "why": {
+                          "description": "Why it is exploitable: who can reach it, and with what.",
+                          "type": "string"
+                        },
+                        "fix": {
+                          "description": "A suggested fix.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "severity",
+                        "title",
+                        "file",
+                        "line",
+                        "why",
+                        "fix"
+                      ]
+                    }
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why it failed, when it did."
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "head",
+                  "round",
+                  "effort",
+                  "status",
+                  "findings",
+                  "atMs"
+                ],
+                "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
                 "default": null
               },
               "usage": {
@@ -62557,6 +64235,11 @@
                       },
                       {
                         "type": "string",
+                        "const": "security",
+                        "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                      },
+                      {
+                        "type": "string",
                         "const": "fix",
                         "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
                       },
@@ -62593,6 +64276,147 @@
         ],
         "description": "What `run.entry` carries: one new line in a run's log.",
         "title": "EntryEvent"
+      }
+    },
+    {
+      "name": "run.security",
+      "summary": "A run's security pass finished: what it found on which commit. High findings put the run in Needs you; none blocks a merge.",
+      "description": "A run's security pass finished: what it found on which commit. High findings put the run in Needs you; none blocks a merge.",
+      "apply": "Replace `security` on the run whose `id` is `run`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "description": "The run's id."
+          },
+          "project": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "security": {
+            "type": "object",
+            "properties": {
+              "head": {
+                "type": "string",
+                "description": "The commit it reviewed."
+              },
+              "round": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "The run's round when it ran."
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The model it ran on, when one was named."
+              },
+              "effort": {
+                "type": "string"
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "running",
+                    "description": "Its reviewer is reading the diff."
+                  },
+                  {
+                    "type": "string",
+                    "const": "done",
+                    "description": "It finished and its findings were read."
+                  },
+                  {
+                    "type": "string",
+                    "const": "failed",
+                    "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                  }
+                ],
+                "description": "Where a run's pass is."
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "description": "One thing an attacker could use, and how to close it.",
+                  "type": "object",
+                  "properties": {
+                    "severity": {
+                      "description": "`critical`, `high`, `medium` or `low`.",
+                      "type": "string"
+                    },
+                    "category": {
+                      "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "why": {
+                      "description": "Why it is exploitable: who can reach it, and with what.",
+                      "type": "string"
+                    },
+                    "fix": {
+                      "description": "A suggested fix.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "severity",
+                    "title",
+                    "file",
+                    "line",
+                    "why",
+                    "fix"
+                  ]
+                }
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why it failed, when it did."
+              },
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "head",
+              "round",
+              "effort",
+              "status",
+              "findings",
+              "atMs"
+            ],
+            "description": "The last security pass on a run."
+          }
+        },
+        "required": [
+          "run",
+          "project",
+          "task",
+          "security"
+        ],
+        "description": "What `run.security` carries: a run's finished pass.",
+        "title": "SecurityEvent"
       }
     },
     {
@@ -62769,7 +64593,7 @@
                   {
                     "type": "string",
                     "const": "reviewing",
-                    "description": "An optional review of the diff is running. Its verdict goes in the\npull request's description; it never blocks."
+                    "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
                   },
                   {
                     "type": "string",
@@ -62817,6 +64641,11 @@
                         "type": "string",
                         "const": "review",
                         "description": "A separate agent reviewing the diff, read-only."
+                      },
+                      {
+                        "type": "string",
+                        "const": "security",
+                        "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
                       },
                       {
                         "type": "string",
@@ -62990,6 +64819,32 @@
                           "do"
                         ],
                         "description": "Read the finished review's verdict."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "security"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the security pass on the run's head."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "judgeSecurity"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Read the finished security pass's findings."
                       },
                       {
                         "type": "object",
@@ -63227,6 +65082,122 @@
                   "null"
                 ],
                 "description": "The reviewer's verdict, for the pull request's description.",
+                "default": null
+              },
+              "security": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "head": {
+                    "type": "string",
+                    "description": "The commit it reviewed."
+                  },
+                  "round": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "description": "The run's round when it ran."
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The model it ran on, when one was named."
+                  },
+                  "effort": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "running",
+                        "description": "Its reviewer is reading the diff."
+                      },
+                      {
+                        "type": "string",
+                        "const": "done",
+                        "description": "It finished and its findings were read."
+                      },
+                      {
+                        "type": "string",
+                        "const": "failed",
+                        "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                      }
+                    ],
+                    "description": "Where a run's pass is."
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "description": "One thing an attacker could use, and how to close it.",
+                      "type": "object",
+                      "properties": {
+                        "severity": {
+                          "description": "`critical`, `high`, `medium` or `low`.",
+                          "type": "string"
+                        },
+                        "category": {
+                          "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "why": {
+                          "description": "Why it is exploitable: who can reach it, and with what.",
+                          "type": "string"
+                        },
+                        "fix": {
+                          "description": "A suggested fix.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "severity",
+                        "title",
+                        "file",
+                        "line",
+                        "why",
+                        "fix"
+                      ]
+                    }
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why it failed, when it did."
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "head",
+                  "round",
+                  "effort",
+                  "status",
+                  "findings",
+                  "atMs"
+                ],
+                "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
                 "default": null
               },
               "usage": {

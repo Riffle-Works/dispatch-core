@@ -205,6 +205,7 @@ fn new_run(
         pr: None,
         checks: Vec::new(),
         review_asked: false,
+        security: None,
         verdict: None,
         usage: crate::model::Usages::default(),
         model: p.model.clone(),

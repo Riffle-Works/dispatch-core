@@ -106,6 +106,7 @@ phases add rows, never a second mechanism.
 | `project.removed` | `id` | Remove the project whose `id` matches from `projects`. |
 | `run.changed` | `run` | Replace the run whose `id` matches with `run`. |
 | `run.entry` | `run`, `entry` | Nothing to apply to `runs`; follow a log with `run.log`. |
+| `run.security` | `run`, `project`, `task`, `security` | Replace `security` on the run whose `id` is `run`. |
 | `run.started` | `run` | Append `run` to `runs`. |
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
 | `session.removed` | `id` | Remove the session whose `id` matches from `sessions`. |

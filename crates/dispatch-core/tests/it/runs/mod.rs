@@ -10,6 +10,7 @@ mod mail;
 mod milestones;
 mod monorepo;
 mod scope;
+mod security;
 mod starting;
 mod talk;
 mod worktrees;

@@ -97,6 +97,7 @@ fn the_argv_wires_the_prompt_tool_and_hook_and_no_limits() {
         review: false,
         overseer: false,
         plugins: &[],
+        effort: None,
         servers: None,
     });
     let has = |w: &str| a.iter().any(|x| x == w);
@@ -137,6 +138,7 @@ fn the_overseer_has_only_dispatch_and_its_tools_from_the_start() {
         review: false,
         overseer: true,
         plugins: &[],
+        effort: None,
         servers: None,
     });
     assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
@@ -161,6 +163,7 @@ fn the_chosen_servers_come_from_a_file_beside_dispatchs_own() {
             review: false,
             overseer,
             plugins: &[],
+            effort: None,
             servers: Some("/core/mcp/t1.json"),
         });
         let at = a.iter().position(|x| x == "--mcp-config").unwrap();
@@ -191,6 +194,7 @@ fn the_overseer_gets_each_projects_skills_as_a_plugin() {
         review: false,
         overseer: true,
         plugins: &plugins,
+        effort: None,
         servers: None,
     });
     let dirs: Vec<&str> = a
@@ -217,4 +221,24 @@ fn images_go_before_the_words_as_image_blocks() {
             { "type": "text", "text": "look" },
         ])
     );
+}
+
+#[test]
+fn the_security_pass_runs_read_only_on_its_own_model_and_effort() {
+    let a = argv(&Start {
+        program: "claude",
+        exe: "/bin/dispatch-core",
+        mode: Mode::BypassPermissions,
+        resume: None,
+        model: Some("sonnet"),
+        effort: Some("high"),
+        review: true,
+        overseer: false,
+        plugins: &[],
+        servers: None,
+    });
+    let after = |flag: &str| a[a.iter().position(|x| x == flag).unwrap() + 1].clone();
+    assert_eq!(after("--model"), "sonnet", "{a:?}");
+    assert_eq!(after("--effort"), "high", "{a:?}");
+    assert_eq!(after("--permission-mode"), "dontAsk", "{a:?}");
 }

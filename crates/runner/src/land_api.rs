@@ -30,8 +30,13 @@ struct RunParams {
 struct SendBackParams {
     /// The run's id.
     run: String,
-    /// What to fix, for its agent.
-    why: String,
+    /// What to fix, for its agent. Needed unless `security` is set.
+    #[serde(default)]
+    why: Option<String>,
+    /// Pass on every finding of the run's last security pass as what to fix
+    /// (after `why`, when given): one click from Needs you.
+    #[serde(default)]
+    security: bool,
 }
 
 fn word(run: &Run) -> String {
@@ -128,13 +133,28 @@ fn merge(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
 /// Send a run's agent back to fix something, with what failed when its
 /// checks did.
 fn send_back(runner: &Runner, kernel: &Kernel, p: &SendBackParams) -> Result<Run, RpcError> {
-    let why = p.why.trim();
-    if why.is_empty() || why.chars().count() > MAX_WHY {
+    let given = p.why.as_deref().map(str::trim).filter(|w| !w.is_empty());
+    if given.is_none() && !p.security || given.is_some_and(|w| w.chars().count() > MAX_WHY) {
         return Err(RpcError::invalid_params(format!(
-            "`why` says what to fix, in 1 to {MAX_WHY} characters"
+            "`why` says what to fix, in 1 to {MAX_WHY} characters, unless `security` passes \
+             on the security review's findings"
         )));
     }
     let run = kernel.read(|c| store::find(c, &p.run))?;
+    let findings = if p.security {
+        let pass = run
+            .security
+            .as_ref()
+            .filter(|s| s.status == crate::security::Status::Done && !s.findings.is_empty())
+            .ok_or_else(|| {
+                conflict(format!("{} has no security findings to send back", run.id))
+                    .hint("`run.get` shows its last security pass under `security`.")
+            })?;
+        Some(crate::security::sent_back(pass))
+    } else {
+        None
+    };
+    let why = given.unwrap_or("fix what its security review found");
     let between = matches!(
         run.state,
         RunState::ChecksFailed | RunState::Ready | RunState::PrOpen
@@ -157,7 +177,10 @@ fn send_back(runner: &Runner, kernel: &Kernel, p: &SendBackParams) -> Result<Run
         None
     };
     let round = run.round + 1;
-    let prompt = crate::pull::sent_back(round, why, failed.as_deref());
+    let mut prompt = crate::pull::sent_back(round, why, failed.as_deref());
+    if let Some(f) = &findings {
+        prompt = format!("{prompt}\n\n{f}");
+    }
     crate::pipeline::set_resume_prompt(kernel, &run, &prompt)?;
     runner.update(kernel, &run.id, |r| {
         r.round = round;
@@ -221,9 +244,10 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "run.sendBack",
             "Send a run's agent back to fix something: its session resumes with `why` (and \
-             what failed, when its checks did) as the next turn.\n\nFor a run whose checks \
+             what failed, when its checks did) as the next turn. With `security`, every \
+             finding of its last security pass goes with it.\n\nFor a run whose checks \
              failed, or that is ready or has its pull request open. Its new commits go \
-             through the checks again and update its pull request.",
+             through the checks and the security pass again and update its pull request.",
             move |ctx, p: SendBackParams| send_back(&r, ctx.kernel, &p),
         )
         .positional(&["run", "why"])
