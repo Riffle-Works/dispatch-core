@@ -48,6 +48,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__task_next",
     "mcp__dispatch__channel_list",
     "mcp__dispatch__run_list",
+    "mcp__dispatch__run_outcome",
     "mcp__dispatch__task_request",
     "mcp__dispatch__record_evidence",
     "mcp__dispatch__record_mutation",

@@ -63,6 +63,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__task_list",
     "mcp__dispatch__task_next",
     "mcp__dispatch__run_list",
+    "mcp__dispatch__run_outcome",
     "mcp__dispatch__run_diff",
     "mcp__dispatch__doc_list",
     "mcp__dispatch__doc_read",

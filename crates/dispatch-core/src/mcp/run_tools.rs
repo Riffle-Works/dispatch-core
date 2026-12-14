@@ -103,6 +103,7 @@ pub fn all() -> Vec<Tool> {
         task_tool("task_claim", "task.claim", true),
         task_tool("task_release", "task.release", true),
         method_tool("run_list", "run.list"),
+        method_tool("run_outcome", "run.outcome"),
         task_tool("task_request", "overseer.requestTask", false),
         record(
             "record_evidence",

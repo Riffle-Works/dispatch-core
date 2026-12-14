@@ -130,13 +130,17 @@ impl Outcome {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default();
-        let mut out = format!("Run {} on {} is {state}", self.run, self.task);
+        let mut out = format!(
+            "Run {} on {} is {state}",
+            inline(&self.run),
+            inline(&self.task)
+        );
         if let Some(r) = &self.reason {
-            let _ = write!(out, " ({r})");
+            let _ = write!(out, " ({})", inline(r));
         }
-        let _ = write!(out, ".\nBranch: {}", self.branch);
+        let _ = write!(out, ".\nBranch: {}", inline(&self.branch));
         if let Some(pr) = &self.pr {
-            let _ = write!(out, "\nPull request: {pr}");
+            let _ = write!(out, "\nPull request: {}", inline(pr));
         }
         out.push_str(
             "\nVerified (checks run by the core; evidence and mutations as the agent recorded them):",
