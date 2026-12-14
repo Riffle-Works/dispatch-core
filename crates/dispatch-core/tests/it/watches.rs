@@ -94,7 +94,11 @@ fn a_runs_watch_asks_its_person_whatever_its_mode_and_reaches_its_agent_as_data(
     let repo = Repo::new("");
     let task = repo.task("Deploy", &[]);
     let script = json!({ "echoPrompt": true,
-        "when": [{ "contains": "fired", "steps": [{ "say": "deploy is live" }] }],
+        "when": [
+            { "contains": "fired", "steps": [{ "say": "deploy is live" }] },
+            // Busy past the first poll, so the firing reaches a live run.
+            { "contains": "Your person answered", "steps": [
+                { "tool": "Bash", "input": { "command": "sleep 4" } }] }],
         "work": [
             { "mcp": "watch_start", "arguments": {
                 "title": "deploy", "command": "echo live", "everySecs": 10 } },

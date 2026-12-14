@@ -175,8 +175,15 @@ pub fn check(g: &Given<'_>) -> Result<Checked, String> {
         (Some(c), false) if c.trim().is_empty() || c.chars().count() > MAX_COMMAND => {
             return Err(format!("`command` is 1 to {MAX_COMMAND} characters"));
         }
+        (Some(c), false) if g.strict && c.contains("\\u{") => {
+            return Err(
+                "`command` holds `\\u{`, which reads like a hidden character shown escaped; \
+                 write it another way"
+                    .into(),
+            );
+        }
         (Some(c), false) if g.strict => {
-            if let Some(bad) = c.chars().find(|&c| c != '\\' && !shows_as_itself(c)) {
+            if let Some(bad) = c.chars().find(|&c| !shows_as_itself(c)) {
                 return Err(format!(
                     "`command` holds {}, which could show other than it runs (bidi, \
                      invisible, control or private characters, or whitespace other than \
@@ -278,14 +285,13 @@ fn shows_as_itself(c: char) -> bool {
 }
 
 /// A command as its person reads it: every character kept, a line break
-/// shown as ⏎ (then broken), a backslash doubled, and anything that could
-/// show other than it runs written as `\u{…}`.
+/// shown as ⏎ (then broken), and anything that could show other than it
+/// runs written as `\u{…}`.
 pub fn visible(command: &str) -> String {
     let mut out = String::with_capacity(command.len());
     for c in command.chars() {
         match c {
             '\n' => out.push_str("⏎\n"),
-            '\\' => out.push_str("\\\\"),
             '⏎' => out.extend(c.escape_unicode()),
             c if shows_as_itself(c) => out.push(c),
             c => out.extend(c.escape_unicode()),
@@ -466,8 +472,23 @@ mod tests {
             };
             assert!(check(&strict).is_err(), "{c:?} refused");
         }
-        // A literal escape cannot pass for a real one.
-        assert_eq!(visible(r"echo \u{202e}"), r"echo \\u{202e}");
+        // Backslashes show as typed; a literal escape marker is refused
+        // where it could pass for a real one.
+        assert_eq!(visible(r"printf 'a\tb\n'"), r"printf 'a\tb\n'");
+        let faked = Given {
+            title: "t",
+            command: Some(r"echo \u{202e}"),
+            strict: true,
+            ..Given::default()
+        };
+        assert!(check(&faked).unwrap_err().contains(r"\u{"));
+        assert!(
+            check(&Given {
+                strict: false,
+                ..faked
+            })
+            .is_ok()
+        );
         assert_eq!(visible("naïve 日本 ü → ±"), "naïve 日本 ü → ±");
         let fine = Given {
             title: "t",
