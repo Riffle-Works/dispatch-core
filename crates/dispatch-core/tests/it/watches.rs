@@ -51,7 +51,7 @@ fn an_overseers_watch_asks_first_then_fires_once_and_wakes_a_turn() {
         asked["summary"]
             .as_str()
             .unwrap()
-            .contains("run `echo green` in "),
+            .ends_with("```\necho green\n```"),
         "{asked}"
     );
     let watch = repo.call("watch.list", &json!({}))["watches"][0].clone();
@@ -115,8 +115,7 @@ fn a_runs_watch_asks_its_person_whatever_its_mode_and_reaches_its_agent_as_data(
         .unwrap_or_default()
         .to_owned();
     assert!(
-        body.contains("run `echo live` in its worktree")
-            && body.contains("outside the agent's sandbox"),
+        body.ends_with("```\necho live\n```") && body.contains("outside the agent's sandbox"),
         "{asked:#}"
     );
     let w = repo.call("watch.list", &json!({}))["watches"][0].clone();

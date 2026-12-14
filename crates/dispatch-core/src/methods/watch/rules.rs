@@ -17,8 +17,8 @@ pub const DEFAULT_EXPIRES_MINS: f64 = 60.0;
 pub const MAX_EXPIRES_MINS: f64 = 24.0 * 60.0;
 /// The most output one firing carries.
 pub const MAX_FIRED_BYTES: usize = 2_048;
-/// The longest command and title.
-const MAX_COMMAND: usize = 4_000;
+/// The longest command and title. A command is always shown whole.
+pub const MAX_COMMAND: usize = 4_000;
 const MAX_TITLE: usize = 120;
 /// No two firings closer than this.
 pub const MIN_GAP_MS: i64 = 10_000;
@@ -153,6 +153,9 @@ pub struct Given<'a> {
     pub title: &'a str,
     pub command: Option<&'a str>,
     pub on_run: bool,
+    /// Not the person's own: a command that would show other than it runs
+    /// is refused.
+    pub strict: bool,
     pub every_secs: Option<u32>,
     pub until: Option<&'a str>,
     pub expires_in_mins: Option<f64>,
@@ -171,6 +174,13 @@ pub fn check(g: &Given<'_>) -> Result<Checked, String> {
         (None, false) => return Err("a watch needs `command` or `on`".into()),
         (Some(c), false) if c.trim().is_empty() || c.chars().count() > MAX_COMMAND => {
             return Err(format!("`command` is 1 to {MAX_COMMAND} characters"));
+        }
+        (Some(c), false) if g.strict && c.chars().any(deceptive) => {
+            return Err(
+                "`command` holds bidi or line-separator characters, which show text \
+                 in another order or on other lines than it runs; write it without them"
+                    .into(),
+            );
         }
         _ => {}
     }
@@ -208,6 +218,50 @@ pub fn expires_at(now: i64, mins: f64) -> i64 {
     let ms =
         std::time::Duration::from_secs_f64(mins.clamp(0.0, MAX_EXPIRES_MINS) * 60.0).as_millis();
     now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX))
+}
+
+/// Bidi controls and line separators: text holding them reads other than
+/// it runs.
+fn deceptive(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{0085}'
+    )
+}
+
+/// A command as its person reads it: every character kept, a line break
+/// shown as ⏎ (then broken), and controls and invisible characters escaped.
+pub fn visible(command: &str) -> String {
+    let mut out = String::with_capacity(command.len());
+    for c in command.chars() {
+        match c {
+            '\n' => out.push_str("⏎\n"),
+            '⏎' => out.extend('⏎'.escape_unicode()),
+            c if c.is_control()
+                || deceptive(c)
+                || matches!(c, '\u{200B}'..='\u{200D}' | '\u{2060}' | '\u{FEFF}') =>
+            {
+                out.extend(c.escape_unicode());
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A command, whole and verbatim, in a code block no backtick in it can
+/// close.
+pub fn command_block(command: &str) -> String {
+    let longest = command.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest.max(2) + 1);
+    format!("{fence}\n{}\n{fence}", visible(command))
 }
 
 #[cfg(test)]
@@ -320,7 +374,33 @@ mod tests {
             ..ok.clone()
         };
         assert!(check(&odd).unwrap_err().contains("forever"));
-        let blank = Given { title: " ", ..ok };
+        let blank = Given {
+            title: " ",
+            ..ok.clone()
+        };
         assert!(check(&blank).is_err());
+        let flipped = Given {
+            command: Some("echo safe \u{202E}hs.lim\u{2028}rm -rf ~"),
+            ..ok.clone()
+        };
+        assert!(check(&flipped).is_ok(), "the person's own runs as typed");
+        let strict = Given {
+            strict: true,
+            ..flipped
+        };
+        assert!(check(&strict).unwrap_err().contains("bidi"));
+        assert!(check(&Given { strict: true, ..ok }).is_ok());
+    }
+
+    #[test]
+    fn a_command_is_shown_whole_with_nothing_hidden() {
+        assert_eq!(
+            visible("a\tb\nc\r\u{1b}[2J\u{200B}d⏎"),
+            "a\\u{9}b⏎\nc\\u{d}\\u{1b}[2J\\u{200b}d\\u{23ce}"
+        );
+        assert_eq!(command_block("ls"), "```\nls\n```");
+        assert_eq!(command_block("echo ```hi```"), "````\necho ```hi```\n````");
+        let long = format!("echo {}", "x".repeat(MAX_COMMAND - 5));
+        assert!(command_block(&long).contains(&long), "never cut");
     }
 }

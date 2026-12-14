@@ -202,6 +202,7 @@ fn watch_check(p: &ActParams) -> Result<(), String> {
         title: &w.title,
         command: w.command.as_deref(),
         on_run: w.on.is_some(),
+        strict: true,
         every_secs: Some(w.every_secs),
         until: None,
         expires_in_mins: Some(w.expires_in_mins),
@@ -225,7 +226,7 @@ fn watch_words(p: &ActParams) -> String {
         format!("tell run {}", one_line(&w.target, 80))
     };
     let what = match (&w.command, &w.on) {
-        (Some(c), _) => format!("run `{}`", one_line(c, 4_000)),
+        (Some(_), _) => "run the command below".to_owned(),
         (None, Some(on)) => format!("follow run {}", one_line(&on.run, 80)),
         (None, None) => "watch".into(),
     };
@@ -310,8 +311,15 @@ pub fn summary(p: &ActParams) -> String {
             one_line(w, 300)
         )
     });
+    // A watch's command closes the text, whole and verbatim.
+    let command = match p.watch.as_ref().and_then(|w| w.command.as_deref()) {
+        Some(c) if canonical(&p.kind) == "watch" => {
+            format!("\n\n{}", crate::methods::watch::rules::command_block(c))
+        }
+        _ => String::new(),
+    };
     format!(
-        "The Overseer asks to {what} (project {}).{why}",
+        "The Overseer asks to {what} (project {}).{why}{command}",
         short(&p.project)
     )
 }
@@ -325,6 +333,35 @@ mod tests {
             task: "t-1".into(),
             ..ActParams::of(kind, "p")
         }
+    }
+
+    #[test]
+    fn a_watch_gate_shows_its_command_whole_and_refuses_hidden_characters() {
+        use crate::methods::watch::{Spec, Until, rules::MAX_COMMAND};
+        let command = format!("true\n{}", "y".repeat(MAX_COMMAND - 5));
+        let mut w = Spec {
+            id: "w-1".into(),
+            title: "CI".into(),
+            command: Some(command.clone()),
+            on: None,
+            every_secs: 30,
+            until: Until::ExitZero,
+            expires_in_mins: 60.0,
+            target: "overseer".into(),
+            project: Some("p".into()),
+            cwd: Some("/p".into()),
+        };
+        let mut p = ActParams {
+            watch: Some(w.clone()),
+            ..ActParams::of("watch", "p")
+        };
+        let said = summary(&p);
+        let shown = command.replacen('\n', "⏎\n", 1);
+        assert!(said.ends_with(&format!("```\n{shown}\n```")), "{said}");
+        assert!(check(&p).is_ok());
+        w.command = Some("echo ok \u{202E}".into());
+        p.watch = Some(w);
+        assert!(check(&p).unwrap_err().contains("bidi"));
     }
 
     #[test]

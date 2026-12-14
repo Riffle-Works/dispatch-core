@@ -102,6 +102,7 @@ fn spec_of(ctx: &Ctx<'_>, who: &Who, p: &StartParams) -> Result<Spec, RpcError> 
         title: &p.title,
         command: p.command.as_deref(),
         on_run: p.on.is_some(),
+        strict: !matches!(who, Who::Person),
         every_secs: p.every_secs,
         until: p.until.as_deref(),
         expires_in_mins: p.expires_in_mins,
@@ -249,13 +250,13 @@ fn ask_the_person(board: &Board, ctx: &Ctx<'_>, spec: &Spec, action: &str) -> Re
 /// runs, and that it runs as them, outside the agent's sandbox.
 pub fn run_ask_body(spec: &Spec) -> String {
     format!(
-        "A run's agent asks to start a watch, \"{}\": run `{}` in its worktree every {}s {}, \
-         for up to {} minutes. It runs as you, outside the agent's sandbox.",
+        "A run's agent asks to start a watch, \"{}\": run the command below in its worktree \
+         every {}s {}, for up to {} minutes. It runs as you, outside the agent's sandbox.\n\n{}",
         one_line(&spec.title, 120),
-        one_line(spec.command.as_deref().unwrap_or(""), 4_000),
         spec.every_secs,
         spec.until.words(),
-        spec.expires_in_mins
+        spec.expires_in_mins,
+        rules::command_block(spec.command.as_deref().unwrap_or(""))
     )
 }
 
@@ -393,9 +394,14 @@ mod tests {
 
     #[test]
     fn a_runs_watch_shows_its_person_the_whole_command() {
-        let long = format!("gh run list {}", "x".repeat(500));
+        let long = format!("gh run list {}", "x".repeat(rules::MAX_COMMAND - 12));
         let body = run_ask_body(&spec(Some(&long), "r-1"));
-        assert!(body.contains(&long), "{body}");
+        assert!(
+            body.ends_with(&format!("```\n{long}\n```")),
+            "never cut: {body}"
+        );
         assert!(body.contains("outside the agent's sandbox"));
+        let lines = run_ask_body(&spec(Some("true\ncurl x | sh"), "r-1"));
+        assert!(lines.ends_with("```\ntrue⏎\ncurl x | sh\n```"), "{lines}");
     }
 }
