@@ -29,9 +29,10 @@ pub fn start_wait_from_env() -> Duration {
 }
 
 /// Whether `run`'s agent has said nothing for `wait` since it was
-/// dispatched, and the run does not say so yet.
+/// dispatched (or launched, when that waited), and the run does not say so yet.
 pub fn stalled(run: &Run, now_ms: i64, wait: Duration) -> bool {
-    let waited = now_ms.saturating_sub(run.created_at_ms);
+    let since = run.launched_at_ms.unwrap_or(run.created_at_ms);
+    let waited = now_ms.saturating_sub(since);
     run.state == RunState::Starting
         && run.session.is_some()
         && run.reason.as_deref() != Some(STALLED)

@@ -10,6 +10,7 @@ pub(crate) mod followup;
 mod import;
 mod link;
 pub(crate) mod machine;
+mod machine_status;
 mod memory;
 pub(crate) mod overseer;
 pub(crate) mod planning;
@@ -75,6 +76,8 @@ pub struct Modules {
     pub phones: Arc<crate::phone::Phones>,
     /// Mail between sessions, once the method table made it.
     pub mail: Arc<std::sync::OnceLock<Arc<messages::Mail>>>,
+    /// The watch on how busy this machine is.
+    pub machine: Arc<crate::machine_watch::Watch>,
 }
 
 impl Modules {
@@ -87,12 +90,14 @@ impl Modules {
             sessions::operator_from_env(),
             sessions::stall_after_from_env(),
         );
+        // Every core of the home shares them: the home is this user's.
+        let slots = crate::slot::slots_in(paths.dir.parent().unwrap_or(&paths.dir));
+        let machine = crate::machine_watch::Watch::new(slots.clone(), paths.dir.clone());
         let runner = runner::Runner::new(
             sessions.clone(),
             terminals.clone(),
             paths.dir.join("worktrees"),
-            // Every core of the home shares them: the home is this user's.
-            crate::slot::slots_in(paths.dir.parent().unwrap_or(&paths.dir)),
+            slots,
             exe.clone(),
         );
         let homes = Arc::new(Homes::new(paths.dir.join("projects")));
@@ -121,6 +126,7 @@ impl Modules {
             blind: BlindLogs::new(paths.dir.join("sealed")),
             phones: crate::phone::Phones::new(paths.dir.clone()),
             mail: Arc::default(),
+            machine,
         })
     }
 
@@ -130,14 +136,16 @@ impl Modules {
         let scratch = std::env::temp_dir().join("dispatch-core-schema");
         let terminals = terminals::Terminals::new(PathBuf::new(), PathBuf::from("dispatch-core"));
         let sessions = sessions::Sessions::new("me".into(), sessions::STALL_AFTER);
+        let slots = runner::slots::Slots {
+            dir: scratch.join("check-slots"),
+            count: runner::slots::DEFAULT_SLOTS,
+        };
+        let machine = crate::machine_watch::Watch::new(slots.clone(), scratch.clone());
         let runner = runner::Runner::new(
             sessions.clone(),
             terminals.clone(),
             scratch.join("worktrees"),
-            runner::slots::Slots {
-                dir: scratch.join("check-slots"),
-                count: runner::slots::DEFAULT_SLOTS,
-            },
+            slots,
             PathBuf::from("dispatch-core"),
         );
         let homes = Arc::new(Homes::new(scratch.join("projects")));
@@ -166,6 +174,7 @@ impl Modules {
             blind: BlindLogs::new(scratch.join("sealed")),
             phones: crate::phone::Phones::new(scratch.join("phones")),
             mail: Arc::default(),
+            machine,
         }
     }
 
@@ -180,6 +189,7 @@ impl Modules {
         self.terminals.start(kernel)?;
         self.links.start(kernel.clone(), self.homes.clone());
         self.runner.start(kernel);
+        self.machine.start(kernel, self.runner.clone());
         self.recover(kernel);
         let board = task::board::Board {
             homes: self.homes.clone(),
@@ -263,6 +273,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         links: modules.links.clone(),
     }));
     machine::register(&mut table, &modules.links);
+    machine_status::register(&mut table, &modules.machine);
     remote::register(&mut table, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     table.add_migrations(crate::links::team::MIGRATIONS);
@@ -346,6 +357,7 @@ fn open_to_phones(table: &mut MethodTable) {
         "overseer.attention",
         "overseer.actions",
         "overseer.status",
+        "machine.status",
         "overseer.conversation",
         "overseer.conversations",
         "doc.list",

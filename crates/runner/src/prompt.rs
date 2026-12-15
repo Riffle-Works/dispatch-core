@@ -199,8 +199,8 @@ pub fn task_prompt(input: &PromptInput) -> String {
             "Other runs build on this machine at the same time. Run heavy commands (the \
              project's checks, full test suites, release builds) through `{slot}`, as in \
              `{slot} just check` or `{slot} cargo test`: it waits for a free \
-             check slot, saying so, then runs the command as given, so two runs never build \
-             at once. Quick commands need no slot."
+             check slot, and while this machine is busy, saying so, then runs the command as \
+             given, so two runs never build at once. Quick commands need no slot."
         ));
     }
     sections.push(

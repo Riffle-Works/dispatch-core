@@ -37,15 +37,15 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
         let _ = crate::stall::sweep(&r, &kernel);
-        // A run waiting for a check slot is passed over until the next pass,
-        // so it never holds up the rest.
+        // A run waiting for room (a check slot, the busy machine) is passed
+        // over until the next pass, so it never holds up the rest.
         let mut waiting = std::collections::BTreeSet::new();
         while let Some(run) = next(&kernel, &waiting) {
             let id = run.id.clone();
             let carried = carry_out(&r, &kernel, &run);
             if kernel
                 .read(|c| store::find(c, &id))
-                .is_ok_and(|now| now.reason.as_deref() == Some(crate::slots::WAITING))
+                .is_ok_and(|now| crate::slots::is_waiting(now.reason.as_deref()))
             {
                 waiting.insert(id.clone());
             }
@@ -160,6 +160,7 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
             "system",
             "an action from before runs landed through pull requests was dropped",
         ),
+        Action::Launch => crate::room::launch(&cx, run),
         Action::Check => check(&cx, run),
         Action::Review => start_review(&cx, run),
         Action::Judge => judge(&cx, run),
@@ -185,8 +186,12 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
 
 /// The agent finished its turn: run the checks on what it committed.
 fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    if let Some(why) = cx.runner.check_slots.busy(kernel::now_ms()) {
+        let reason = crate::slots::busy_reason(&why);
+        return crate::room::wait(cx, run, &Action::Check, &reason);
+    }
     let Some(_slot) = cx.runner.check_slots.try_take()? else {
-        return wait_for_slot(cx, run);
+        return crate::room::wait(cx, run, &Action::Check, crate::slots::WAITING);
     };
     if merge::commit_leftovers(&run.worktree, &run.id)? {
         cx.log(
@@ -265,20 +270,6 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             security,
         },
     )?;
-    Ok(())
-}
-
-/// Every check slot is held: check again on the next pass, saying so once.
-fn wait_for_slot(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
-    let first = run.reason.as_deref() != Some(crate::slots::WAITING);
-    cx.runner.update(cx.kernel, &run.id, |r| {
-        r.pending = Some(Action::Check);
-        r.reason = Some(crate::slots::WAITING.into());
-        Ok(())
-    })?;
-    if first {
-        cx.log(&run.id, "system", crate::slots::WAITING)?;
-    }
     Ok(())
 }
 

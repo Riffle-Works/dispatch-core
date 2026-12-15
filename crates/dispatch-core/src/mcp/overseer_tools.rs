@@ -28,6 +28,7 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_status", "overseer.status"),
         method_tool("overseer_grants", "overseer.grants"),
         method_tool("overseer_cost", "overseer.cost"),
+        method_tool("machine_status", "machine.status"),
         method_tool("worktrees_usage", "worktrees.usage"),
         method_tool("worktrees_clean", "worktrees.clean"),
         method_tool("overseer_clean_worktrees", "overseer.cleanWorktrees"),

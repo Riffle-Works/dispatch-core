@@ -49,6 +49,8 @@ impl Session {
             .env("DISPATCH_SESSION", &self.name)
             // Shells in terminals start without anyone's dotfiles.
             .env("SHELL", "/bin/sh")
+            // A test core must not hold work because the test machine is busy.
+            .env("DISPATCH_MACHINE_WATCH", "off")
             .env_remove("NO_COLOR")
             .envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd

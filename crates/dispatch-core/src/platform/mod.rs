@@ -5,6 +5,9 @@
 //! crates below also need (the local transport's blocking side, links,
 //! private files) lives in `terminals::platform` and is used from there.
 
+mod load;
+pub use load::sample;
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

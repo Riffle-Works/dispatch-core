@@ -220,6 +220,7 @@ fn new_run(
         context: p.context.clone(),
         context_from: p.context_from.unwrap_or_default(),
         created_at_ms: now,
+        launched_at_ms: None,
         updated_at_ms: now,
     }
 }
@@ -344,13 +345,21 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
         "task.set",
         json!({ "project": project.id, "id": p.task, "status": dispatched }),
     );
-    // It stays `starting` until its agent first says something
-    // (`run.report`); one that never does is flagged by `stalled`.
-    match runner.start_phase(kernel, &id, Phase::Work) {
+    first_turn(runner, kernel, &id)
+}
+
+/// Start a new run's agent, unless a busy machine holds it (it waits,
+/// pending). It stays `starting` until its agent first says something
+/// (`run.report`); one that never does is flagged by `stalled`.
+fn first_turn(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
+    if let Some(why) = runner.check_slots.busy(kernel::now_ms()) {
+        return crate::room::hold_start(runner, kernel, id, &why);
+    }
+    match runner.start_phase(kernel, id, Phase::Work) {
         Ok(run) => Ok(run),
         Err(err) => {
             let reason = format!("its terminal did not start: {}", err.message);
-            let _ = runner.update(kernel, &id, |r| {
+            let _ = runner.update(kernel, id, |r| {
                 r.state = RunState::Failed;
                 r.reason = Some(reason.clone());
                 Ok(())

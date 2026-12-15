@@ -16,6 +16,7 @@ mod lifecycle;
 mod linear;
 mod links;
 mod login;
+mod machine_watch;
 mod mcp;
 mod methods;
 mod output;

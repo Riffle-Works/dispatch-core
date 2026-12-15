@@ -2,16 +2,50 @@
 //! Each slot is a lock file under one folder that every core of the home
 //! shares; a check takes a free one or waits. The lock goes with the
 //! process, so a core that dies frees its slot.
+//!
+//! While the machine is busy a core keeps a fresh `busy` mark there: no
+//! slot is granted and no run starts until it clears or goes stale.
 
 use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
 
 use kernel::rpc::RpcError;
+use serde::{Deserialize, Serialize};
 
 /// Slots when nothing sets a number: one, so two checks never build at once.
 pub const DEFAULT_SLOTS: usize = 1;
 /// Why a run's checks have not started yet.
 pub const WAITING: &str = "waiting for a check slot";
+
+/// What a run waiting on the busy machine says, before why.
+pub const MACHINE_BUSY: &str = "waiting: the machine is busy";
+/// A mark older than this is from a core that stopped looking.
+pub const BUSY_FRESH_MS: i64 = 30_000;
+const BUSY_FILE: &str = "busy";
+
+/// The busy mark: why, and when a core last saw it so.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Mark {
+    why: String,
+    at_ms: i64,
+}
+
+/// The reason a run gives while it waits on the busy machine.
+pub fn busy_reason(why: &str) -> String {
+    format!("{MACHINE_BUSY} ({why})")
+}
+
+/// Whether `reason` says a run waits for room: a check slot or the machine.
+pub fn is_waiting(reason: Option<&str>) -> bool {
+    reason.is_some_and(|r| r == WAITING || r.starts_with(MACHINE_BUSY))
+}
+
+/// Why the machine is busy, when the mark `text` is fresh at `now_ms`.
+pub fn fresh(text: &str, now_ms: i64) -> Option<String> {
+    let mark: Mark = serde_json::from_str(text).ok()?;
+    (now_ms - mark.at_ms < BUSY_FRESH_MS).then_some(mark.why)
+}
 
 /// The machine's check slots.
 #[derive(Debug, Clone)]
@@ -54,6 +88,37 @@ impl Slots {
         }
         Ok(None)
     }
+
+    /// Why the machine is busy, while a core says so.
+    pub fn busy(&self, now_ms: i64) -> Option<String> {
+        let text = std::fs::read_to_string(self.dir.join(BUSY_FILE)).ok()?;
+        fresh(&text, now_ms)
+    }
+
+    /// Say the machine is busy, and why, as of `now_ms`.
+    pub fn mark_busy(&self, why: &str, now_ms: i64) -> Result<(), RpcError> {
+        let io = |e: std::io::Error| RpcError::internal(format!("mark the machine busy: {e}"));
+        std::fs::create_dir_all(&self.dir).map_err(io)?;
+        let mark = serde_json::to_string(&Mark {
+            why: why.to_owned(),
+            at_ms: now_ms,
+        })
+        .map_err(|e| RpcError::internal(e.to_string()))?;
+        // Written whole, then moved in, so a reader never sees half a mark.
+        let tmp = self.dir.join(format!("{BUSY_FILE}.{}", std::process::id()));
+        std::fs::write(&tmp, mark).map_err(io)?;
+        std::fs::rename(&tmp, self.dir.join(BUSY_FILE)).map_err(io)
+    }
+
+    /// The machine has room again.
+    pub fn clear_busy(&self) -> Result<(), RpcError> {
+        match std::fs::remove_file(self.dir.join(BUSY_FILE)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(RpcError::internal(format!(
+                "clear the machine's busy mark: {e}"
+            ))),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -73,6 +138,34 @@ mod tests {
         assert!(slots.try_take().unwrap().is_none(), "both held");
         drop(a);
         assert!(slots.try_take().unwrap().is_some(), "one freed");
+    }
+
+    #[test]
+    fn a_busy_mark_holds_until_cleared_or_stale() {
+        let tmp = tempfile::tempdir().unwrap();
+        let slots = Slots {
+            dir: tmp.path().join("slots"),
+            count: 1,
+        };
+        assert_eq!(slots.busy(1_000), None);
+        slots.mark_busy("memory pressure is high", 1_000).unwrap();
+        assert_eq!(
+            slots.busy(1_000).as_deref(),
+            Some("memory pressure is high")
+        );
+        assert_eq!(slots.busy(1_000 + BUSY_FRESH_MS), None, "stale");
+        slots.clear_busy().unwrap();
+        slots.clear_busy().unwrap();
+        assert_eq!(slots.busy(1_000), None);
+        assert_eq!(fresh("not a mark", 0), None);
+    }
+
+    #[test]
+    fn waiting_for_a_slot_or_the_machine_is_waiting() {
+        assert!(is_waiting(Some(WAITING)));
+        assert!(is_waiting(Some(&busy_reason("CPU load 30 on 16 cores"))));
+        assert!(!is_waiting(Some("check `check` failed")));
+        assert!(!is_waiting(None));
     }
 
     #[test]

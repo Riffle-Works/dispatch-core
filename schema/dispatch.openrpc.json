@@ -7485,6 +7485,19 @@
                             ]
                           },
                           {
+                            "description": "Start the agent's first turn: held while the machine is busy.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "launch"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
                             "description": "Run the project's checks (`verify` is its old name).",
                             "type": "object",
                             "properties": {
@@ -8046,6 +8059,14 @@
                   },
                   "createdAtMs": {
                     "type": "integer",
+                    "format": "int64"
+                  },
+                  "launchedAtMs": {
+                    "description": "When its agent started, if that waited for the machine to have room.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
                     "format": "int64"
                   },
                   "updatedAtMs": {
@@ -17522,6 +17543,120 @@
           "title": "Removed"
         }
       }
+    },
+    {
+      "name": "machine.status",
+      "summary": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.",
+      "description": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "busy": {
+              "type": "boolean",
+              "description": "Whether new run starts and checks wait for the machine."
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it is busy, in a few words."
+            },
+            "waiting": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Runs waiting on it now."
+            },
+            "watching": {
+              "type": "boolean",
+              "description": "Whether this core watches the machine (`DISPATCH_MACHINE_WATCH=off`\nstops it; another core of this home may still mark it busy)."
+            },
+            "sinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When this core last saw it turn busy or calm."
+            },
+            "sample": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "memory": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "normal",
+                    "warn",
+                    "critical",
+                    null
+                  ],
+                  "description": "How hard the OS says memory is pressed."
+                },
+                "swapUsedMb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Swap in use, in MiB."
+                },
+                "load1": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "description": "The one-minute load average."
+                },
+                "cpus": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                },
+                "diskFreeMb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Free space on the worktrees' volume, in MiB."
+                }
+              },
+              "required": [
+                "atMs",
+                "cpus"
+              ],
+              "description": "This core's last look at the machine."
+            }
+          },
+          "required": [
+            "busy",
+            "waiting",
+            "watching"
+          ],
+          "description": "How this machine is doing, as `machine.status` and its event say.",
+          "title": "MachineStatus"
+        }
+      },
+      "x-phone": true
     },
     {
       "name": "machine.terminals",
@@ -36040,6 +36175,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -36600,6 +36748,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -37014,6 +37170,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -37574,6 +37743,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -38002,6 +38179,19 @@
                           "required": [
                             "do"
                           ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "launch"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Start the agent's first turn: held while the machine is busy."
                         },
                         {
                           "type": "object",
@@ -38568,6 +38758,14 @@
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "launchedAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When its agent started, if that waited for the machine to have room."
                 },
                 "updatedAtMs": {
                   "type": "integer",
@@ -39154,6 +39352,19 @@
                             ]
                           },
                           {
+                            "description": "Start the agent's first turn: held while the machine is busy.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "launch"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
                             "description": "Run the project's checks (`verify` is its old name).",
                             "type": "object",
                             "properties": {
@@ -39717,6 +39928,14 @@
                     "type": "integer",
                     "format": "int64"
                   },
+                  "launchedAtMs": {
+                    "description": "When its agent started, if that waited for the machine to have room.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -40244,6 +40463,19 @@
                       "required": [
                         "do"
                       ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
                     },
                     {
                       "type": "object",
@@ -40810,6 +41042,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -41595,6 +41835,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -42155,6 +42408,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -42591,6 +42852,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -43151,6 +43425,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -43703,6 +43985,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -44263,6 +44558,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -44841,6 +45144,19 @@
                       "properties": {
                         "do": {
                           "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
                           "const": "check"
                         }
                       },
@@ -45401,6 +45717,14 @@
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
             },
             "updatedAtMs": {
               "type": "integer",
@@ -61793,6 +62117,114 @@
       }
     },
     {
+      "name": "machine.status",
+      "summary": "This machine turned busy or calm. While busy, new runs wait to start and checks wait for room; nothing running is stopped.",
+      "description": "This machine turned busy or calm. While busy, new runs wait to start and checks wait for room; nothing running is stopped.",
+      "apply": "Replace the machine's status with these fields.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "busy": {
+            "type": "boolean",
+            "description": "Whether new run starts and checks wait for the machine."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is busy, in a few words."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "description": "Runs waiting on it now."
+          },
+          "watching": {
+            "type": "boolean",
+            "description": "Whether this core watches the machine (`DISPATCH_MACHINE_WATCH=off`\nstops it; another core of this home may still mark it busy)."
+          },
+          "sinceMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When this core last saw it turn busy or calm."
+          },
+          "sample": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "atMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "memory": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "normal",
+                  "warn",
+                  "critical",
+                  null
+                ],
+                "description": "How hard the OS says memory is pressed."
+              },
+              "swapUsedMb": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0,
+                "description": "Swap in use, in MiB."
+              },
+              "load1": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double",
+                "description": "The one-minute load average."
+              },
+              "cpus": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "diskFreeMb": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0,
+                "description": "Free space on the worktrees' volume, in MiB."
+              }
+            },
+            "required": [
+              "atMs",
+              "cpus"
+            ],
+            "description": "This core's last look at the machine."
+          }
+        },
+        "required": [
+          "busy",
+          "waiting",
+          "watching"
+        ],
+        "description": "How this machine is doing, as `machine.status` and its event say.",
+        "title": "MachineStatus"
+      }
+    },
+    {
       "name": "memory.changed",
       "summary": "A memory entry was saved, superseded or retired.",
       "description": "A memory entry was saved, superseded or retired.",
@@ -64044,6 +64476,19 @@
                         "properties": {
                           "do": {
                             "type": "string",
+                            "const": "launch"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the agent's first turn: held while the machine is busy."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
                             "const": "check"
                           }
                         },
@@ -64604,6 +65049,14 @@
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "launchedAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "When its agent started, if that waited for the machine to have room."
               },
               "updatedAtMs": {
                 "type": "integer",
@@ -65241,6 +65694,19 @@
                         "properties": {
                           "do": {
                             "type": "string",
+                            "const": "launch"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the agent's first turn: held while the machine is busy."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
                             "const": "check"
                           }
                         },
@@ -65801,6 +66267,14 @@
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "launchedAtMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "When its agent started, if that waited for the machine to have room."
               },
               "updatedAtMs": {
                 "type": "integer",

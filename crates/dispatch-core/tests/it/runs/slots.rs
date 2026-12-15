@@ -1,6 +1,7 @@
 //! Heavy-job pacing: a run's checks take one of the machine's check slots
 //! (one by default), shared by every core of this home. A run that finds
-//! none free waits, saying so, and checks once one frees.
+//! none free waits, saying so, and checks once one frees. While a core marks
+//! the machine busy, new runs wait to start and `slot run` waits too.
 
 use std::fs::File;
 
@@ -88,4 +89,128 @@ fn slot_run_waits_for_a_free_slot_then_runs_the_command_verbatim() {
     assert!(mark.exists());
     assert_eq!(String::from_utf8_lossy(&out.stdout), "ran --json -h\n");
     assert_eq!(out.status.code(), Some(3), "its exit code passes through");
+}
+
+/// Mark this home's machine busy, as a watching core does, as of now.
+fn mark_busy(home: &std::path::Path, why: &str) -> std::path::PathBuf {
+    let dir = home.join("check-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let mark = dir.join("busy");
+    std::fs::write(&mark, json!({ "why": why, "atMs": now }).to_string()).unwrap();
+    mark
+}
+
+/// A busy machine holds a new run's start, saying why, without starting its
+/// agent; `machine.status` counts it; it starts once the machine calms.
+#[test]
+fn a_new_run_waits_to_start_while_the_machine_is_busy() {
+    let repo = Repo::new(VERIFY);
+    let mark = mark_busy(repo.session.home.path(), "memory pressure is high");
+    let task = repo.task("Add a", &["src/**"]);
+    let script = json!({
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }],
+        "security": [{ "findings": [] }],
+    });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let held = repo.run(&id);
+    assert_eq!(held["state"], "starting", "{held:#}");
+    assert_eq!(
+        held["reason"], "waiting: the machine is busy (memory pressure is high)",
+        "{held:#}"
+    );
+    assert!(held["session"].is_null(), "no agent yet: {held:#}");
+    let status = repo.call("machine.status", &json!({}));
+    assert_eq!(status["busy"], true, "{status:#}");
+    assert_eq!(status["why"], "memory pressure is high");
+    assert_eq!(status["waiting"], 1);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    assert!(repo.run(&id)["session"].is_null(), "still held");
+
+    std::fs::remove_file(&mark).unwrap();
+    let ready = repo.wait_state(&id, "ready");
+    assert!(
+        !ready["reason"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("waiting"),
+        "{ready:#}"
+    );
+    let log = repo.log_text(&id);
+    assert_eq!(
+        log.matches("the machine is busy").count(),
+        1,
+        "said once: {log}"
+    );
+    assert!(
+        log.contains("starting the agent") && log.contains("passed has-a"),
+        "{log}"
+    );
+    assert_eq!(repo.call("machine.status", &json!({}))["busy"], false);
+}
+
+/// A run whose agent finished waits to check while the machine is busy, and
+/// a busy mark no core refreshed is stale and holds nothing.
+#[test]
+fn checks_wait_while_the_machine_is_busy_and_a_stale_mark_holds_nothing() {
+    let repo = Repo::new(VERIFY);
+    let task = repo.task("Add a", &["src/**"]);
+    // Busy only once the agent has started: its turn ends into a busy machine.
+    let script = json!({
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" },
+                 { "sleepMs": 1500 }],
+        "security": [{ "findings": [] }],
+    });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let mark = mark_busy(repo.session.home.path(), "CPU load 30 on 16 cores");
+    let waiting = repo.wait_run(&id, |r| {
+        r["reason"] == "waiting: the machine is busy (CPU load 30 on 16 cores)"
+    });
+    assert_eq!(waiting["state"], "checking", "{waiting:#}");
+    assert!(!repo.log_text(&id).contains("passed has-a"));
+
+    std::fs::write(&mark, json!({ "why": "old", "atMs": 1 }).to_string()).unwrap();
+    repo.wait_state(&id, "ready");
+    assert!(repo.log_text(&id).contains("passed has-a"));
+}
+
+/// `slot run` waits while the machine is busy, saying why once, then runs.
+#[test]
+fn slot_run_waits_while_the_machine_is_busy() {
+    let session = crate::common::Session::new();
+    let mark = mark_busy(session.home.path(), "swap grew 600 MB");
+    let ran = session.home.path().join("ran");
+    let script = format!("touch '{}'", ran.display());
+    let mut child = session
+        .command()
+        .args(["slot", "run", "--", "sh", "-c", &script])
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = String::new();
+    let mut stderr = std::io::BufReader::new(child.stderr.take().unwrap());
+    std::io::BufRead::read_line(&mut stderr, &mut said).unwrap();
+    assert!(
+        said.contains("the machine is busy (swap grew 600 MB)"),
+        "{said}"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(!ran.exists(), "nothing runs while the machine is busy");
+
+    std::fs::remove_file(&mark).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(ran.exists());
 }

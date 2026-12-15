@@ -230,6 +230,9 @@ pub struct Run {
     #[serde(default)]
     pub context_from: ContextFrom,
     pub created_at_ms: i64,
+    /// When its agent started, if that waited for the machine to have room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launched_at_ms: Option<i64>,
     pub updated_at_ms: i64,
 }
 
@@ -434,6 +437,8 @@ pub enum Step {
 #[serde(rename_all = "camelCase", tag = "do")]
 pub enum Action {
     Nothing,
+    /// Start the agent's first turn: held while the machine is busy.
+    Launch,
     /// Run the project's checks (`verify` is its old name).
     #[serde(alias = "verify")]
     Check,

@@ -7,14 +7,15 @@ use std::process::Command;
 use std::time::Duration;
 
 use kernel::rpc::RpcError;
-use runner::slots::{Slots, WAITING, count};
+use runner::slots::{Slots, WAITING, busy_reason, count};
 
 pub const USAGE: &str = "slot run -- <command>...";
 pub const DOC: &str = "Run a heavy command once one of this machine's check slots is free.\n\n\
     The slots are the ones a run's checks take (one by default; \
     `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so \
-    two builds never run at once. Waits while every slot is held, saying so once \
-    on stderr, then runs the command as given, without a shell, and exits with \
+    two builds never run at once. Waits while every slot is held, or while this \
+    machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying \
+    so once on stderr, then runs the command as given, without a shell, and exits with \
     its code.";
 
 /// How often a wait looks for a free slot.
@@ -51,14 +52,19 @@ pub fn run(command: &[String]) -> Result<i32, RpcError> {
         crate::platform::data_root(),
     )?;
     let slots = slots_in(&home);
-    let mut said = false;
+    // Each kind of wait is said once.
+    let (mut said_busy, mut said_slot) = (false, false);
     let _slot = loop {
-        if let Some(slot) = slots.try_take()? {
+        if let Some(why) = slots.busy(kernel::now_ms()) {
+            if !said_busy {
+                eprintln!("dispatch-core: {}", busy_reason(&why));
+                said_busy = true;
+            }
+        } else if let Some(slot) = slots.try_take()? {
             break slot;
-        }
-        if !said {
+        } else if !said_slot {
             eprintln!("dispatch-core: {WAITING} ({} in use)", slots.count);
-            said = true;
+            said_slot = true;
         }
         std::thread::sleep(LOOK);
     };

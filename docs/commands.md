@@ -107,6 +107,7 @@ Commands:
   dispatch-core machine call              Call a method on one of your other machines and return its answer.
   dispatch-core machine list              List your machines and whether each is reachable.
   dispatch-core machine remove            Forget a machine. Refused while a project's home is on it.
+  dispatch-core machine status            Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.
   dispatch-core machine terminals         Every terminal on this machine and on your other machines, in one list.
   dispatch-core machine whoami            This core's machine id.
   dispatch-core memory decide             Approve or reject a memory proposal. Only a person can.
@@ -1958,6 +1959,16 @@ Inputs:
   <name>           required. 
 
 Calls `machine.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core machine status`
+
+```text
+Usage: dispatch-core machine status
+
+Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.
+
+Calls `machine.status`. Add --json for the raw result.
 ```
 
 ## `dispatch-core machine terminals`
@@ -4580,7 +4591,7 @@ Usage: dispatch-core slot run -- <command>...
 
 Run a heavy command once one of this machine's check slots is free.
 
-The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
+The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 ```
 
 ## `dispatch-core sync release`
