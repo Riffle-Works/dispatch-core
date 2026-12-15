@@ -25,8 +25,13 @@ fn a_parked_claude_call_survives_a_core_restart_and_is_still_answerable() {
     let task = repo.task("Run a command", &["made.txt"]);
     let id = repo.start(&task, "claude", &asks_for_bash(), &json!({}));
     let gate = repo.wait_gate(&id);
-    let run = repo.run(&id);
+    // The run says it waits on its person, and a held wait returns on it.
+    let run = repo.wait_run(&id, |r| r["waitingOn"] == json!([gate]));
     assert_eq!(run["state"], "working");
+    let at = std::time::Instant::now();
+    let outcome = repo.call("run.outcome", &json!({ "run": id, "waitMs": 50_000 }));
+    assert!(at.elapsed().as_secs() < 20, "the wait was not held");
+    assert_eq!(outcome["waitingOn"], json!([gate]), "{outcome}");
     let session = repo.call("session.get", &json!({ "session": run["session"] }));
     assert_eq!(session["state"], "blocked", "{session}");
     let wt = run["worktree"]["path"].as_str().unwrap().to_owned();
@@ -43,6 +48,7 @@ fn a_parked_claude_call_survives_a_core_restart_and_is_still_answerable() {
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
 
     let run = repo.wait_state(&id, "ready");
+    assert_eq!(run["waitingOn"], json!([]), "answered: {run}");
     let branch = run["worktree"]["branch"].as_str().unwrap();
     assert_eq!(
         git(&repo.dir, &["show", &format!("{branch}:made.txt")]),

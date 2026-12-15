@@ -176,6 +176,10 @@ impl Runner {
         kernel.write(|w| {
             let mut run = store::find(w.conn(), id)?;
             let out = f(&mut run)?;
+            // No agent session runs: nothing waits on a person mid-turn.
+            if run.phase.is_none() {
+                run.waiting_on.clear();
+            }
             run.updated_at_ms = kernel::now_ms();
             store::save(w.conn(), &run)?;
             w.emit("run.changed", &RunEvent { run: run.clone() })?;

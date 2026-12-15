@@ -191,6 +191,10 @@ pub struct Run {
     /// and waits on.
     #[serde(default)]
     pub asked: Vec<String>,
+    /// While its agent runs: the questions (message ids) it asked a person
+    /// and waits on mid-turn, such as a tool approval.
+    #[serde(default)]
+    pub waiting_on: Vec<String>,
     /// Tools a person approved for the rest of the run.
     pub approved_tools: Vec<String>,
     /// The landed commit, once landed.

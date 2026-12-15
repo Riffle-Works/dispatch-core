@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::outcome::{Outcome, build, settled};
+use crate::outcome::{Outcome, build, run_settled};
 use crate::runtime::Runner;
 use crate::store;
 
@@ -45,7 +45,7 @@ pub fn outcome(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Outcome, Rp
     Ok(build(&run, &log, &records))
 }
 
-/// Wait until the run settles, or `max` passes (`None`: no limit); then its
+/// Wait until the run settles or waits on its person, or `max` passes (`None`: no limit); then its
 /// outcome.
 pub fn settle(
     runner: &Runner,
@@ -56,8 +56,8 @@ pub fn settle(
     let deadline = max.map(|m| Instant::now() + m);
     crate::start::terminals_blocking(|| {
         loop {
-            let state = kernel.read(|c| store::find(c, id))?.state;
-            if settled(state) || deadline.is_some_and(|d| Instant::now() >= d) {
+            let run = kernel.read(|c| store::find(c, id))?;
+            if run_settled(&run) || deadline.is_some_and(|d| Instant::now() >= d) {
                 return outcome(runner, kernel, id);
             }
             std::thread::sleep(LOOK);

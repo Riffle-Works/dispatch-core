@@ -7444,6 +7444,14 @@
                     },
                     "default": []
                   },
+                  "waitingOn": {
+                    "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
                   "approvedTools": {
                     "description": "Tools a person approved for the rest of the run.",
                     "type": "array",
@@ -36132,6 +36140,14 @@
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
               "default": []
             },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
             "approvedTools": {
               "type": "array",
               "items": {
@@ -37125,6 +37141,14 @@
                 "type": "string"
               },
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
               "default": []
             },
             "approvedTools": {
@@ -38140,6 +38164,14 @@
                     "type": "string"
                   },
                   "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                  "default": []
+                },
+                "waitingOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
                   "default": []
                 },
                 "approvedTools": {
@@ -39311,6 +39343,14 @@
                     },
                     "default": []
                   },
+                  "waitingOn": {
+                    "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "default": []
+                  },
                   "approvedTools": {
                     "description": "Tools a person approved for the rest of the run.",
                     "type": "array",
@@ -40426,6 +40466,14 @@
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
               "default": []
             },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
             "approvedTools": {
               "type": "array",
               "items": {
@@ -41255,6 +41303,13 @@
                 "null"
               ]
             },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The questions its agent waits on a person for mid-turn."
+            },
             "branch": {
               "type": "string"
             },
@@ -41790,6 +41845,14 @@
                 "type": "string"
               },
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
               "default": []
             },
             "approvedTools": {
@@ -42807,6 +42870,14 @@
                 "type": "string"
               },
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
               "default": []
             },
             "approvedTools": {
@@ -43942,6 +44013,14 @@
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
               "default": []
             },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
             "approvedTools": {
               "type": "array",
               "items": {
@@ -44669,6 +44748,13 @@
                     "null"
                   ]
                 },
+                "waitingOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The questions its agent waits on a person for mid-turn."
+                },
                 "branch": {
                   "type": "string"
                 },
@@ -45099,6 +45185,14 @@
                 "type": "string"
               },
               "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
               "default": []
             },
             "approvedTools": {
@@ -64433,6 +64527,14 @@
                 "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
                 "default": []
               },
+              "waitingOn": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+                "default": []
+              },
               "approvedTools": {
                 "type": "array",
                 "items": {
@@ -65649,6 +65751,14 @@
                   "type": "string"
                 },
                 "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+                "default": []
+              },
+              "waitingOn": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
                 "default": []
               },
               "approvedTools": {

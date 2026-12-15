@@ -190,6 +190,12 @@ pub fn decide(c: &Call<'_>) -> Decision {
             .into_iter()
             .filter(|p| crate::real::inside(c.worktree, p).is_none())
             .collect();
+        // The agent's own scratchpad is its to write, like its worktree.
+        let scratch =
+            !outside.is_empty() && outside.iter().all(|p| crate::scratch::mine(c.worktree, p));
+        if scratch {
+            return Decision::Allow;
+        }
         if !outside.is_empty() {
             return gate(
                 GateKind::Scope,
@@ -294,6 +300,25 @@ mod tests {
         c.input = &away;
         assert!(matches!(
             decide(&c),
+            Decision::Gate {
+                kind: GateKind::Scope,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn its_own_scratchpad_is_written_without_asking_anywhere_else_asks() {
+        let pad = "/tmp/claude-501/-w-r-1/0b1c/scratchpad/notes.md";
+        let input = json!({ "file_path": pad, "content": "" });
+        assert_eq!(decide(&call("Write", &input, Stage::Hook)), Decision::Allow);
+        assert_eq!(
+            decide(&call("Write", &input, Stage::Approval)),
+            Decision::Allow
+        );
+        let both = json!({ "paths": [pad, "/tmp/claude-501/-w-r-2/0b1c/scratchpad/x"] });
+        assert!(matches!(
+            decide(&call("codex.fileChange", &both, Stage::Hook)),
             Decision::Gate {
                 kind: GateKind::Scope,
                 ..

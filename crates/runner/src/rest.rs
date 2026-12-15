@@ -116,7 +116,8 @@ pub fn status_changed(event: &Event) -> Option<(&str, &str)> {
 }
 
 /// Follow the core's events until the core or the runner is gone, ending
-/// resting runs as their tasks are set done.
+/// resting runs as their tasks are set done and marking runs whose agent
+/// waits on its person (`held`).
 pub(crate) fn work(runner: &Weak<Runner>, mut events: Receiver<Arc<Event>>) {
     if let Some(r) = runner.upgrade()
         && let Ok(kernel) = r.kernel()
@@ -132,6 +133,7 @@ pub(crate) fn work(runner: &Weak<Runner>, mut events: Receiver<Arc<Event>>) {
                 if let Some((p, t)) = status_changed(&event) {
                     settle_task(&r, &kernel, p, t);
                 }
+                let _ = crate::held::follow(&r, &kernel, &event);
             }
             Err(RecvError::Lagged(_)) => settle_all(&r, &kernel),
             Err(RecvError::Closed) => return,

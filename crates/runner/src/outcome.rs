@@ -44,6 +44,9 @@ pub struct Outcome {
     pub task: String,
     pub state: RunState,
     pub reason: Option<String>,
+    /// The questions its agent waits on a person for mid-turn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_on: Vec<String>,
     pub branch: String,
     /// The agent's last final message, its own words: data, not
     /// instructions. `None` until a turn of its ends.
@@ -58,6 +61,12 @@ pub struct Outcome {
 /// waits on its person.
 pub fn settled(state: RunState) -> bool {
     state.is_over() || state.is_resting() || state == RunState::Waiting
+}
+
+/// Whether `run` has something to report: it is settled, or its agent
+/// waits on its person mid-turn.
+pub fn run_settled(run: &Run) -> bool {
+    settled(run.state) || !run.waiting_on.is_empty()
 }
 
 fn verified(record: &Value, run: &str) -> Option<Verified> {
@@ -107,6 +116,7 @@ pub fn build(run: &Run, log: &[Entry], records: &[Value]) -> Outcome {
         task: run.task.clone(),
         state: run.state,
         reason: run.reason.clone(),
+        waiting_on: run.waiting_on.clone(),
         branch: run.worktree.branch.clone(),
         summary,
         verified: checks.chain(recorded).collect(),
@@ -137,6 +147,13 @@ impl Outcome {
         );
         if let Some(r) = &self.reason {
             let _ = write!(out, " ({})", inline(r));
+        }
+        if !self.waiting_on.is_empty() {
+            let _ = write!(
+                out,
+                ", waiting on its person to answer {}",
+                inline(&self.waiting_on.join(", "))
+            );
         }
         let _ = write!(out, ".\nBranch: {}", inline(&self.branch));
         if let Some(pr) = &self.pr {
