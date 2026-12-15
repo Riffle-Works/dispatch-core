@@ -50,6 +50,8 @@ pub struct Runner {
     remote: OnceLock<Arc<dyn RemoteLog>>,
     /// Where pull requests are opened and watched.
     forge: OnceLock<Arc<dyn crate::forge::Forge>>,
+    /// Each other machine's runs as last seen, shown while it is out of reach.
+    pub(crate) seen_elsewhere: Mutex<crate::elsewhere::Seen>,
 }
 
 /// A teammate's run's log, read from where their core sends it.
@@ -94,6 +96,7 @@ impl Runner {
             entries,
             remote: OnceLock::new(),
             forge: OnceLock::new(),
+            seen_elsewhere: Mutex::default(),
         })
     }
 

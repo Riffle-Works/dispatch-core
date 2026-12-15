@@ -1,0 +1,169 @@
+//! `cloud add ssh <host>` end to end, with a fake `ssh` that runs the remote
+//! side against a second test core: no real host, `~/.ssh` or agent. PATH
+//! holds only the fakes and the system's tools, so no real CLI answers.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::common::{BIN, Session};
+
+fn script(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A machine with an SSH config naming `box`, and a "box" whose home holds a
+/// dispatch-core that is the `remote` test core.
+struct Setup {
+    here: Session,
+    remote: Session,
+    remote_home: tempfile::TempDir,
+    _fakes: tempfile::TempDir,
+}
+
+fn setup() -> Setup {
+    let fakes = tempfile::tempdir().unwrap();
+    let bin = fakes.path().join("bin");
+    let my_home = fakes.path().join("home");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(my_home.join(".ssh")).unwrap();
+    std::fs::write(
+        my_home.join(".ssh/config"),
+        "Host *\nHost box\n  HostName 10.9.9.9\n",
+    )
+    .unwrap();
+    let remote_home = tempfile::tempdir().unwrap();
+    let mut remote = Session::new();
+    remote.name = "remote".into();
+    // The remote's own program: this binary, serving the `remote` core.
+    std::fs::create_dir_all(remote_home.path().join(".local/bin")).unwrap();
+    script(
+        &remote_home.path().join(".local/bin/dispatch-core"),
+        &format!(
+            "#!/bin/sh\nexec env DISPATCH_SESSION=remote DISPATCH_CORE_HOME='{}' \
+             DISPATCH_MACHINE_WATCH=off '{BIN}' \"$@\"\n",
+            remote.home.path().display()
+        ),
+    );
+    // ssh: drop its options and host, run the command "there".
+    script(
+        &bin.join("ssh"),
+        &format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -T) shift;; -o) shift 2;; *) break;; esac; done\n\
+             shift\nexport HOME='{}'\nexec sh -c \"$*\"\n",
+            remote_home.path().display()
+        ),
+    );
+    script(&bin.join("gh"), "#!/bin/sh\necho ghp_fake_token\n");
+    script(&bin.join("claude"), "#!/bin/sh\necho ready\n");
+    let mut here = Session::new();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    here.env.push(("PATH".into(), path));
+    here.env
+        .push(("HOME".into(), my_home.display().to_string()));
+    Setup {
+        here,
+        remote,
+        remote_home,
+        _fakes: fakes,
+    }
+}
+
+#[test]
+fn cloud_check_finds_ssh_hosts_and_sign_ins_without_asking_anything() {
+    let s = setup();
+    let found = s.here.run_json(&["cloud", "check"]);
+    assert_eq!(found["sshHosts"], serde_json::json!(["box"]), "{found}");
+    assert_eq!(found["railway"]["installed"], false, "{found}");
+    let github = &found["signIns"][1];
+    assert_eq!(
+        (github["name"].as_str(), github["found"].as_bool()),
+        (Some("github"), Some(true))
+    );
+    assert_eq!(
+        found["signIns"][2]["found"], false,
+        "no ~/.codex/auth.json here"
+    );
+    assert!(
+        !found.to_string().contains("ghp_fake_token"),
+        "values never leave: {found}"
+    );
+}
+
+#[test]
+fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
+    let s = setup();
+    let added: Value = s
+        .here
+        .run_json(&["cloud", "add", "ssh", "box", "--sign-ins", "github"]);
+    let steps: Vec<&str> = added["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|st| st["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(steps, ["reach", "install", "sign-ins"], "{added}");
+    assert!(
+        added["steps"][1]["said"]
+            .as_str()
+            .unwrap()
+            .contains("already there")
+    );
+    assert_eq!(added["machine"]["cloud"], "ssh", "{added}");
+    assert_eq!(added["core"]["ok"], true, "{added}");
+    assert_eq!(added["agent"]["ok"], true, "{added}");
+
+    // The sign-in is there, readable by its user only.
+    let env = s.remote_home.path().join(".config/dispatch/cloud.env");
+    assert!(
+        std::fs::read_to_string(&env)
+            .unwrap()
+            .contains("GH_TOKEN='ghp_fake_token'")
+    );
+    let mode = std::fs::metadata(&env).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    // It is a machine like any other, marked as a cloud machine, and its core answers.
+    let machines = s.here.run_json(&["machine", "list"]);
+    assert_eq!(machines["machines"][0]["cloud"], "ssh", "{machines}");
+    let there = s.here.run_json(&[
+        "machine",
+        "call",
+        "--machine",
+        "cloud",
+        "--method",
+        "machine.whoami",
+    ]);
+    assert!(there["id"].as_str().unwrap().starts_with("m-"), "{there}");
+    let everywhere = s.here.run_json(&["run", "list", "--everywhere"]);
+    assert!(everywhere.get("unreachable").is_none(), "{everywhere}");
+
+    // Set up again: the same machine, pointed at the same place, not a second one.
+    s.here.run_json(&["cloud", "add", "ssh", "box"]);
+    assert_eq!(
+        s.here.run_json(&["machine", "list"])["machines"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    drop(s.remote);
+}
+
+#[test]
+fn cloud_add_will_not_take_over_a_machine_added_by_hand() {
+    let s = setup();
+    s.here
+        .run_json(&["machine", "add", "cloud", "--target", "me@elsewhere"]);
+    let out = s
+        .here
+        .run(&["cloud", "add", "ssh", "box", "--sign-ins", "github"]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("already named `cloud`"), "{err}");
+    // Refused before any step: nothing was written on the box.
+    let env = s.remote_home.path().join(".config/dispatch/cloud.env");
+    assert!(!env.exists(), "the sign-in was copied before the refusal");
+}

@@ -26,12 +26,24 @@ pub fn start_run(
     context: Option<&str>,
     from: ContextFrom,
 ) -> Result<String, RpcError> {
-    let run = kernel.call(
-        operator(),
-        "run.start",
-        json!({ "project": project, "task": task, "agent": agent, "model": model,
-                "context": context, "contextFrom": from }),
-    )?;
+    start_run_on(kernel, project, task, (agent, model, context), from, None)
+}
+
+/// The same, on another machine when `on` names one.
+pub fn start_run_on(
+    kernel: &Kernel,
+    project: &str,
+    task: &str,
+    (agent, model, context): (Option<&str>, Option<&str>, Option<&str>),
+    from: ContextFrom,
+    on: Option<&str>,
+) -> Result<String, RpcError> {
+    let mut params = json!({ "project": project, "task": task, "agent": agent,
+                             "model": model, "context": context, "contextFrom": from });
+    if let Some(machine) = on {
+        params["on"] = json!(machine);
+    }
+    let run = kernel.call(operator(), "run.start", params)?;
     Ok(run["id"].as_str().unwrap_or("?").to_owned())
 }
 

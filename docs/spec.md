@@ -329,6 +329,23 @@ encryption are SSH's.
 
 This is one person's trust domain. It is not a way to share with a teammate.
 
+### Cloud machines
+
+`dispatch-core cloud add ssh <host>` or `cloud add railway` sets up a machine
+for runs in one step (see `docs/cloud.md`). It looks at what you have first:
+hosts in `~/.ssh/config`, a signed-in Railway CLI, and your agents' sign-ins.
+It installs this release there, copies only the sign-ins you agree to, links it
+as a machine marked `cloud`, and tests that its core and agent answer.
+
+- `run start <task> --on <machine>` starts the run there once the base is
+  pushed. The run belongs to that machine. Here it shows in
+  `run.list --everywhere` with its `machine`.
+- A machine out of reach is listed in `unreachable`. Its runs show as last
+  seen (`unreachableSinceMs`) and are never shown as `failed`.
+- While this machine is busy and a cloud machine is up, `machine.status`
+  carries an `offer`. The Overseer offers to run new work there and starts
+  nothing there without a yes.
+
 ## Dispatch server
 
 One per team, hosted at app.dispatch.foo or self-hosted. It is the team's

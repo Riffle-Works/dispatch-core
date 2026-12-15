@@ -83,6 +83,10 @@ pub struct ActParams {
     /// security pass, so `why` may be left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security: Option<bool>,
+    /// For `dispatch`: start it on this cloud machine of the person's
+    /// (`machine_status` names those up) instead of here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
 }
 
 impl ActParams {
@@ -108,6 +112,7 @@ impl ActParams {
             paths: None,
             watch: None,
             security: None,
+            on: None,
         }
     }
 }

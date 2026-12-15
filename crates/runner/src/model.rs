@@ -238,6 +238,14 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launched_at_ms: Option<i64>,
     pub updated_at_ms: i64,
+    /// The machine the run lives on, in `run.list --everywhere`; absent
+    /// when it is this core's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    /// Set when its machine could not be reached: the run is shown as it was
+    /// last seen, since then. Never a sign that it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreachable_since_ms: Option<i64>,
 }
 
 /// Who supplied a run's `context`, so its prompt says whose words they are.

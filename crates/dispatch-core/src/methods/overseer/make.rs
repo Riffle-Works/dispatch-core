@@ -193,6 +193,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     match canonical(&p.kind) {
         "dispatch" => {
             plain("task", &p.task)?;
+            if let Some(machine) = &p.on {
+                plain("on", machine)?;
+            }
             runner::start::context(p.context.as_deref()).map_err(|e| e.message)?;
             check_dispatch(
                 &DispatchSpec {
@@ -317,8 +320,11 @@ pub fn what(p: &ActParams) -> String {
             let told = p.context.as_deref().map_or_else(String::new, |c| {
                 format!(", telling it \"{}\"", words::flat(c))
             });
+            let there =
+                p.on.as_deref()
+                    .map_or_else(String::new, |m| format!(" on machine {m}"));
             format!(
-                "start a {} run on {}{told}",
+                "start a {} run on {}{there}{told}",
                 run_words(p.agent.as_deref(), p.model.as_deref()),
                 one_line(&p.task, 80)
             )

@@ -262,14 +262,13 @@ pub fn carry_out(
     };
     match canonical(&p.kind) {
         "dispatch" => {
-            let run = make_run::start_run(
+            let run = make_run::start_run_on(
                 kernel,
                 &p.project,
                 &p.task,
-                p.agent.as_deref(),
-                p.model.as_deref(),
-                p.context.as_deref(),
+                (p.agent.as_deref(), p.model.as_deref(), p.context.as_deref()),
                 runner::model::ContextFrom::Overseer,
+                p.on.as_deref(),
             )?;
             return Ok(Outcome {
                 text: format!("started a run on {}", p.task),

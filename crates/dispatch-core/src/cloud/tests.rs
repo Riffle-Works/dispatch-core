@@ -1,0 +1,281 @@
+//! The setup steps against a fake shell: what each target runs, in order,
+//! and what it does when a step fails. No real host or Railway project.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use super::shell::{Cmd, Out, Shell};
+use super::signins::Secret;
+use super::{railway, ssh};
+
+/// Answers each program by the first rule whose words it starts with, and
+/// keeps every call.
+#[derive(Debug, Default)]
+struct Fake {
+    rules: Vec<(Vec<String>, Out)>,
+    calls: Mutex<Vec<Cmd>>,
+}
+
+impl Fake {
+    fn on(mut self, words: &[&str], out: Out) -> Fake {
+        self.rules
+            .push((words.iter().map(|w| (*w).to_owned()).collect(), out));
+        self
+    }
+
+    fn calls(&self) -> Vec<Cmd> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    /// Each call's words, joined, for reading in order.
+    fn lines(&self) -> Vec<String> {
+        self.calls().iter().map(|c| c.argv.join(" ")).collect()
+    }
+}
+
+impl Shell for Fake {
+    fn run(&self, cmd: &Cmd) -> Out {
+        self.calls.lock().unwrap().push(cmd.clone());
+        let joined = cmd.argv.join(" ");
+        let rule = self
+            .rules
+            .iter()
+            .find(|(words, _)| joined.starts_with(&words.join(" ")));
+        rule.map_or_else(|| Out::failed("no rule"), |(_, out)| out.clone())
+    }
+}
+
+fn secret(name: &'static str, var: &'static str, value: &str) -> Secret {
+    Secret {
+        name,
+        var,
+        value: value.into(),
+    }
+}
+
+const PROBE_LINUX: &str = "os=Linux\narch=x86_64\ncore=\nhas=git\nhas=claude\n";
+
+#[test]
+fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
+    let fake = Fake::default().on(&["ssh"], Out::ok(PROBE_LINUX));
+    let secrets = [secret(
+        "claude",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "sk-ant-oat01-x",
+    )];
+    let setup = ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap();
+    let calls = fake.calls();
+    assert_eq!(
+        calls.len(),
+        3,
+        "probe, install, sign-ins: {:?}",
+        fake.lines()
+    );
+    // Never a password prompt: the core has no terminal.
+    assert!(
+        calls
+            .iter()
+            .all(|c| c.argv.contains(&"BatchMode=yes".to_owned()))
+    );
+    assert!(
+        calls[1]
+            .argv
+            .last()
+            .unwrap()
+            .contains("DISPATCH_VERSION=v1.2.3")
+    );
+    assert!(
+        calls[1]
+            .stdin
+            .as_deref()
+            .unwrap()
+            .contains("Install dispatch-core")
+    );
+    // The token goes on stdin, never on a command line.
+    assert!(calls.iter().all(|c| !c.argv.join(" ").contains("sk-ant")));
+    assert!(
+        calls[2]
+            .stdin
+            .as_deref()
+            .unwrap()
+            .contains("sk-ant-oat01-x")
+    );
+    let reach = setup.reach.join(" ");
+    assert!(
+        reach.contains("cloud.env") && reach.ends_with("connect'"),
+        "{reach}"
+    );
+    let names: Vec<&str> = setup.steps.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["reach", "install", "sign-ins"]);
+    assert!(setup.agent_test.is_some(), "it has claude");
+    assert!(setup.notes[0].contains("codex, gh"), "{:?}", setup.notes);
+}
+
+#[test]
+fn ssh_skips_the_install_when_the_version_is_there_and_copies_nothing_unasked() {
+    let probe = "os=Darwin\narch=arm64\ncore=dispatch-core 1.2.3\n";
+    let fake = Fake::default().on(&["ssh"], Out::ok(probe));
+    let setup = ssh::setup(&fake, "mac-mini", "1.2.3", &[]).unwrap();
+    assert_eq!(fake.calls().len(), 1, "{:?}", fake.lines());
+    assert!(setup.steps[1].said.contains("already there"));
+    assert!(setup.agent_test.is_none(), "no claude there");
+}
+
+#[test]
+fn ssh_that_needs_a_password_or_is_unsupported_says_so_and_does_nothing_else() {
+    let fake = Fake::default().on(
+        &["ssh"],
+        Out::failed("me@box: Permission denied (publickey)."),
+    );
+    let err = ssh::setup(&fake, "box", "1.2.3", &[]).unwrap_err();
+    assert!(err.message.contains("Permission denied"), "{}", err.message);
+    assert!(err.hint.contains("without a password"));
+    assert_eq!(fake.calls().len(), 1);
+
+    let fake = Fake::default().on(&["ssh"], Out::ok("os=FreeBSD\narch=amd64\n"));
+    let err = ssh::setup(&fake, "bsd", "1.2.3", &[]).unwrap_err();
+    assert!(err.message.contains("FreeBSD"), "{}", err.message);
+    assert_eq!(fake.calls().len(), 1, "nothing installed");
+}
+
+#[test]
+fn a_failed_install_stops_before_any_sign_in_is_written() {
+    let fake = Fake::default()
+        .on(
+            &[
+                "ssh",
+                "-T",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=15",
+                "box",
+                "sh -s",
+            ],
+            Out::ok(PROBE_LINUX),
+        )
+        .on(&["ssh"], Out::failed("install: could not download"));
+    let secrets = [secret("github", "GH_TOKEN", "ghp_x")];
+    let err = ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap_err();
+    assert!(err.message.contains("could not download"));
+    assert_eq!(fake.calls().len(), 2, "{:?}", fake.lines());
+}
+
+const STATUS: &str = r#"{"id":"proj-1","name":"dispatch-cloud"}"#;
+
+#[test]
+fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
+    let fake = Fake::default()
+        .on(
+            &["railway", "status"],
+            Out::failed("No linked project found"),
+        )
+        .on(&["railway"], Out::ok("{}"));
+    let dir = Path::new("/scratch/cloud/cloud");
+    let secrets = [secret("github", "GH_TOKEN", "ghp_secret")];
+    let err = railway::setup(&fake, dir, "cloud", "w1", "1.2.3", &secrets).unwrap_err();
+    // The fake never links, so the project id cannot be read: said as seen.
+    assert!(
+        err.message.contains("could not read the project"),
+        "{}",
+        err.message
+    );
+    let lines = fake.lines();
+    assert_eq!(lines[0], "railway status --json");
+    assert_eq!(
+        lines[1],
+        "railway init --name dispatch-cloud --workspace w1 --json"
+    );
+    assert!(lines[2].starts_with(
+        "railway add --service dispatch-core --image ghcr.io/wsoule/dispatch-core-cloud:v1.2.3"
+    ));
+    assert_eq!(
+        lines[3],
+        "railway volume --service dispatch-core add --mount-path /data --json"
+    );
+    assert_eq!(
+        lines[4],
+        "railway variable set GH_TOKEN --stdin --service dispatch-core --skip-deploys"
+    );
+    assert_eq!(lines[5], "railway redeploy --service dispatch-core --yes");
+    let calls = fake.calls();
+    assert_eq!(calls[4].stdin.as_deref(), Some("ghp_secret"));
+    assert!(lines.iter().all(|l| !l.contains("ghp_secret")));
+    // Every call runs in this machine's own folder, linked to nothing else.
+    assert!(calls.iter().all(|c| c.dir.as_deref() == Some(dir)));
+}
+
+#[test]
+fn railway_set_up_again_reuses_the_project_and_reaches_the_core_by_railway_ssh() {
+    let fake = Fake::default()
+        .on(&["railway", "status"], Out::ok(STATUS))
+        .on(
+            &["railway", "add"],
+            Out::failed("Service dispatch-core already exists"),
+        )
+        .on(&["railway"], Out::ok("{}"));
+    let setup = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[]).unwrap();
+    assert!(
+        !fake.lines().iter().any(|l| l.contains("init")),
+        "{:?}",
+        fake.lines()
+    );
+    assert_eq!(
+        setup.reach,
+        [
+            "railway",
+            "ssh",
+            "--project",
+            "proj-1",
+            "--service",
+            "dispatch-core",
+            "--environment",
+            "production",
+            "--",
+            "dispatch-core",
+            "connect"
+        ]
+    );
+    assert!(
+        setup
+            .agent_test
+            .unwrap()
+            .argv
+            .contains(&"claude".to_owned())
+    );
+}
+
+#[test]
+fn a_railway_step_that_fails_stops_there_and_says_what_railway_said() {
+    let fake = Fake::default()
+        .on(&["railway", "status"], Out::ok(STATUS))
+        .on(&["railway", "add"], Out::failed("Unauthorized"));
+    let err = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[]).unwrap_err();
+    assert!(
+        err.message
+            .contains("adding the service failed: Unauthorized"),
+        "{}",
+        err.message
+    );
+    assert_eq!(fake.calls().len(), 2);
+}
+
+#[test]
+fn the_railway_workspace_is_the_only_one_or_must_be_named() {
+    use super::detect::Workspace;
+    let one = [Workspace {
+        id: "w1".into(),
+        name: "Mine".into(),
+    }];
+    assert_eq!(railway::workspace(&one, None).unwrap(), "w1");
+    let two = [
+        one[0].clone(),
+        Workspace {
+            id: "w2".into(),
+            name: "Team".into(),
+        },
+    ];
+    let err = railway::workspace(&two, None).unwrap_err();
+    assert!(err.message.contains("Mine, Team"), "{}", err.message);
+    assert_eq!(railway::workspace(&two, Some("Team")).unwrap(), "w2");
+}

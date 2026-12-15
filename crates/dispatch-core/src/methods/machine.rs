@@ -9,6 +9,7 @@ use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::machine_install;
 use crate::links::server::Reach;
 use crate::links::{Links, Status};
 
@@ -27,6 +28,11 @@ const MIGRATIONS: &[Migration] = &[
         id: "machine/0002-identity",
         sql: "CREATE TABLE identity (key TEXT PRIMARY KEY, value TEXT NOT NULL);
               INSERT INTO identity VALUES ('machine_id', 'm-' || lower(hex(randomblob(6))));",
+    },
+    // What `cloud add` set it up as (`ssh` or `railway`); null for others.
+    Migration {
+        id: "machine/0003-cloud",
+        sql: "ALTER TABLE machines ADD COLUMN cloud TEXT;",
     },
 ];
 
@@ -59,6 +65,9 @@ pub struct Machine {
     pub server: Option<String>,
     pub added_at_ms: i64,
     pub status: Status,
+    /// Set for a machine `cloud add` set up: `ssh` or `railway`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -122,83 +131,6 @@ pub fn ssh_command(target: &str) -> Vec<String> {
         .to_vec()
 }
 
-/// Where `--install` puts the program, relative to the remote home.
-const INSTALLED: &str = ".local/bin/dispatch-core";
-
-/// The pipe to a machine where `--install` put the program.
-fn installed_command(target: &str) -> Vec<String> {
-    ["ssh", "-T", target, INSTALLED, "connect"]
-        .map(str::to_owned)
-        .to_vec()
-}
-
-/// What `uname -sm` prints on a machine that can run this build.
-fn this_platform() -> String {
-    let os = match std::env::consts::OS {
-        "macos" => "Darwin",
-        "linux" => "Linux",
-        "windows" => "Windows",
-        other => other,
-    };
-    let arch = match std::env::consts::ARCH {
-        "aarch64" if os == "Darwin" => "arm64",
-        other => other,
-    };
-    format!("{os} {arch}")
-}
-
-/// The commands that copy this program to `target`, in order.
-fn install_steps(target: &str, exe: &str) -> Vec<Vec<String>> {
-    vec![
-        ["ssh", "-T", target, "mkdir", "-p", ".local/bin"]
-            .map(str::to_owned)
-            .to_vec(),
-        vec![
-            "scp".into(),
-            "-q".into(),
-            exe.to_owned(),
-            format!("{target}:{INSTALLED}"),
-        ],
-    ]
-}
-
-fn run(argv: &[String]) -> Result<String, RpcError> {
-    let out = crate::links::blocking(|| {
-        std::process::Command::new(&argv[0])
-            .args(&argv[1..])
-            .output()
-    })
-    .map_err(|e| RpcError::internal(format!("run `{}`: {e}", argv[0])))?;
-    if !out.status.success() {
-        return Err(RpcError::new(
-            kernel::rpc::ErrorKind::Unavailable,
-            format!(
-                "`{}` failed: {}",
-                argv.join(" "),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ),
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
-}
-
-/// Copy this program to `target`, after checking it can run there.
-fn install(target: &str) -> Result<(), RpcError> {
-    let uname = run(&["ssh", "-T", target, "uname", "-sm"].map(str::to_owned))?;
-    if uname != this_platform() {
-        return Err(RpcError::conflict(format!(
-            "`{target}` is {uname}; this program is built for {}",
-            this_platform()
-        ))
-        .hint("Install a dispatch-core release for that machine there instead."));
-    }
-    let exe = std::env::current_exe().map_err(|e| RpcError::internal(e.to_string()))?;
-    for step in install_steps(target, &exe.to_string_lossy()) {
-        run(&step)?;
-    }
-    Ok(())
-}
-
 fn render_list(v: &serde_json::Value) -> String {
     let machines = v["machines"]
         .as_array()
@@ -237,8 +169,8 @@ fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> 
     check_name(&p.name)?;
     let reach = match (p.target, p.command, p.server) {
         (Some(target), None, None) if p.install => {
-            install(&target)?;
-            Reach::Command(installed_command(&target))
+            machine_install::install(&target)?;
+            Reach::Command(machine_install::installed_command(&target))
         }
         (Some(target), None, None) => Reach::Command(ssh_command(&target)),
         (None, Some(command), None) if !command.is_empty() => Reach::Command(command),
@@ -281,6 +213,74 @@ fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> 
     Ok(machine(p.name, &reach, at, links))
 }
 
+/// Refuse `name` for a cloud machine when one added by hand has it, so
+/// setup stops before it changes anything.
+pub fn cloud_name_free(kernel: &kernel::Kernel, name: &str) -> Result<(), RpcError> {
+    check_name(name)?;
+    let by_hand: Option<Option<String>> = kernel.read(|conn| {
+        Ok(conn
+            .query_row("SELECT cloud FROM machines WHERE name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    })?;
+    match by_hand {
+        Some(None) => Err(
+            RpcError::conflict(format!("a machine is already named `{name}`"))
+                .hint("Pick another --name, or `machine remove` it first."),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Link a machine `cloud add` set up as `kind`, or point that machine at its
+/// new reach. Refused for a machine of the same name added by hand.
+pub fn link_cloud(
+    kernel: &kernel::Kernel,
+    links: &Links,
+    name: &str,
+    reach: &Reach,
+    kind: &str,
+) -> Result<Machine, RpcError> {
+    check_name(name)?;
+    let json = serde_json::to_string(reach).map_err(|e| RpcError::internal(e.to_string()))?;
+    let at = kernel.write(|w| {
+        let had: Option<(Option<String>, i64)> = w
+            .conn()
+            .query_row(
+                "SELECT cloud, added_at_ms FROM machines WHERE name = ?1",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match had {
+            Some((None, _)) => Err(RpcError::conflict(format!(
+                "a machine is already named `{name}`"
+            ))
+            .hint("Pick another --name, or `machine remove` it first.")),
+            Some((Some(_), at)) => {
+                w.conn().execute(
+                    "UPDATE machines SET command = ?2, cloud = ?3 WHERE name = ?1",
+                    (name, &json, kind),
+                )?;
+                Ok(at)
+            }
+            None => {
+                let at = kernel::now_ms();
+                w.conn().execute(
+                    "INSERT INTO machines (name, command, added_at_ms, cloud) VALUES (?1, ?2, ?3, ?4)",
+                    (name, &json, at, kind),
+                )?;
+                Ok(at)
+            }
+        }
+    })?;
+    links.refresh();
+    let mut m = machine(name.to_owned(), reach, at, links);
+    m.cloud = Some(kind.to_owned());
+    Ok(m)
+}
+
 /// A machine as the API shows it.
 fn machine(name: String, reach: &Reach, added_at_ms: i64, links: &Links) -> Machine {
     let (command, server) = match reach {
@@ -293,21 +293,26 @@ fn machine(name: String, reach: &Reach, added_at_ms: i64, links: &Links) -> Mach
         command,
         server,
         added_at_ms,
+        cloud: None,
     }
 }
 
 fn list(ctx: &Ctx<'_>, links: &Links) -> Result<MachineList, RpcError> {
-    let rows: Vec<(String, String, i64)> = ctx.kernel.read(|conn| {
+    type Row = (String, String, i64, Option<String>);
+    let rows: Vec<Row> = ctx.kernel.read(|conn| {
         let mut stmt =
-            conn.prepare("SELECT name, command, added_at_ms FROM machines ORDER BY name")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            conn.prepare("SELECT name, command, added_at_ms, cloud FROM machines ORDER BY name")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     })?;
     let machines = rows
         .into_iter()
-        .map(|(name, command, added_at_ms)| {
+        .map(|(name, command, added_at_ms, cloud)| {
             let reach = Reach::parse(&command).unwrap_or(Reach::Command(Vec::new()));
-            machine(name, &reach, added_at_ms, links)
+            Machine {
+                cloud,
+                ..machine(name, &reach, added_at_ms, links)
+            }
         })
         .collect();
     Ok(MachineList { machines })
@@ -385,42 +390,4 @@ pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
         .positional(&["name"])
         .render(|v| format!("Removed {}.", v["removed"].as_str().unwrap_or(""))),
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn install_copies_to_the_users_bin_and_the_pipe_runs_it_there() {
-        let steps = install_steps("me@box", "/opt/dispatch-core");
-        assert_eq!(
-            steps[0],
-            ["ssh", "-T", "me@box", "mkdir", "-p", ".local/bin"]
-        );
-        assert_eq!(
-            steps[1],
-            [
-                "scp",
-                "-q",
-                "/opt/dispatch-core",
-                "me@box:.local/bin/dispatch-core"
-            ]
-        );
-        assert_eq!(
-            installed_command("me@box"),
-            ["ssh", "-T", "me@box", ".local/bin/dispatch-core", "connect"]
-        );
-    }
-
-    #[test]
-    fn this_platform_reads_like_uname() {
-        let p = this_platform();
-        assert!(
-            ["Darwin ", "Linux ", "Windows "]
-                .iter()
-                .any(|os| p.starts_with(os)),
-            "{p}"
-        );
-    }
 }

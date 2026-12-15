@@ -97,7 +97,9 @@ const PACING: &str = "Runs' checks build one at a time on this machine (its chec
     start and checks wait, each with a reason that starts `waiting: the machine is busy` \
     and says why; nothing running is stopped, and they go on once it calms. \
     `machine_status` says whether it is busy, why and how many wait: tell your person \
-    that, not that work is stuck.";
+    that, not that work is stuck. When it has an `offer`, a cloud machine of theirs is \
+    up: offer to run new work there (`run start <task> --on <machine>`), and start \
+    nothing there without their yes.";
 
 /// The Overseer's job, at the start of every fresh agent session.
 pub fn instructions() -> String {

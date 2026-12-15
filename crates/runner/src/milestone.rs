@@ -329,6 +329,7 @@ pub(crate) fn child_landed(cx: &Ctx<'_>, run: &Run) {
         MilestonePrs::Branch => {
             let project = ProjectRef {
                 id: run.project.clone(),
+                name: run.project.clone(),
                 path: cx.project.clone(),
             };
             let connected = cx

@@ -12,6 +12,8 @@ Commands:
   dispatch-core channel join              Join a channel, creating it if it is new.
   dispatch-core channel leave             Leave a channel.
   dispatch-core channel list              List channels and their members.
+  dispatch-core cloud add                 Set up a machine for runs: your own box over SSH, or a service in your Railway account.
+  dispatch-core cloud check               What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
   dispatch-core collection list           List the live items of one collection in a project.
   dispatch-core comment add               Comment on a task, or reply to a comment (the reply joins its root's thread).
   dispatch-core comment delete            Delete your comment. Its replies stay, under an empty root.
@@ -109,7 +111,7 @@ Commands:
   dispatch-core machine pace get          The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all.
   dispatch-core machine pace set          Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults.
   dispatch-core machine remove            Forget a machine. Refused while a project's home is on it.
-  dispatch-core machine status            Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.
+  dispatch-core machine status            Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs.
   dispatch-core machine terminals         Every terminal on this machine and on your other machines, in one list.
   dispatch-core machine whoami            This core's machine id.
   dispatch-core memory decide             Approve or reject a memory proposal. Only a person can.
@@ -471,6 +473,37 @@ Usage: dispatch-core channel list
 List channels and their members.
 
 Calls `channel.list`. Add --json for the raw result.
+```
+
+## `dispatch-core cloud add`
+
+```text
+Usage: dispatch-core cloud add <target> [<host>] [--name <string>] [--sign-ins <array>] [--claude-token <string>] [--workspace <string>] [--wait-seconds <integer>]
+
+Set up a machine for runs: your own box over SSH, or a service in your Railway account.
+
+Installs this release there (over SSH the release build, on Railway its Docker image with a volume at /data), copies the sign-ins you name, links it as a machine, and tests that its core and agent answer.
+
+Inputs:
+  <target>         required. `ssh` (a box of yours) or `railway` (a service in your Railway account).
+  <host>           optional. For `ssh`: the host, as `ssh` takes it (`user@host` or a config name).
+  --name           optional. What to call the machine here (default `cloud`).
+  --sign-ins       optional. The sign-ins the person agreed to copy there: `claude`, `github`, `codex`. None are copied unless named.
+  --claude-token   optional. A token from `claude setup-token`, when this core's environment has none.
+  --workspace      optional. For `railway`: the workspace, when the account has several.
+  --wait-seconds   optional. How long to wait for the core there to answer (default 30 s over SSH, 120 s on Railway, whose first deploy pulls an image).
+
+Calls `cloud.add`. Add --json for the raw result.
+```
+
+## `dispatch-core cloud check`
+
+```text
+Usage: dispatch-core cloud check
+
+What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
+
+Calls `cloud.check`. Add --json for the raw result.
 ```
 
 ## `dispatch-core collection list`
@@ -2011,7 +2044,7 @@ Calls `machine.remove`. Add --json for the raw result.
 ```text
 Usage: dispatch-core machine status
 
-Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.
+Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs.
 
 Calls `machine.status`. Add --json for the raw result.
 ```
@@ -2602,7 +2635,7 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security] [--on <string>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
@@ -2628,6 +2661,7 @@ Inputs:
   --paths          optional. For `clean-worktrees`: the worktree folders to clean, as a `worktrees.clean` dry run listed them.
   --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
   --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
+  --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -3972,13 +4006,14 @@ Calls `run.hello`. Add --json for the raw result.
 ## `dispatch-core run list`
 
 ```text
-Usage: dispatch-core run list [--all] [--project <string>]
+Usage: dispatch-core run list [--all] [--project <string>] [--everywhere]
 
 List runs: live ones unless --all, of every project unless --project.
 
 Inputs:
   --all            optional. Include runs that are over (landed, closed, failed, stopped).
   --project        optional. Only this project's runs: its id, name or folder.
+  --everywhere     optional. Your other machines' runs too, each with its `machine`. A machine out of reach is named in `unreachable`, its runs as last seen.
 
 Calls `run.list`. Add --json for the raw result.
 ```
@@ -4112,7 +4147,7 @@ Calls `run.sendBack`. Add --json for the raw result.
 ## `dispatch-core run start`
 
 ```text
-Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>] [--context <string>] [--wait]
+Usage: dispatch-core run start <task> [--project <string>] [--agent <string>] [--program <string>] [--mode <string>] [--max-usd <number>] [--max-turns <integer>] [--model <string>] [--env <object>] [--context <string>] [--wait] [--on <string>]
 
 Dispatch a task: start its agent in a worktree, in a held terminal.
 
@@ -4130,6 +4165,7 @@ Inputs:
   --env            optional. Extra environment for the agent.
   --context        optional. Extra instructions from the person dispatching, added to the opening prompt; they take precedence over the description where they conflict.
   --wait           optional. Hold the answer until the run settles (rests, ends or asks its person) and answer with its outcome too: a one-shot completion notice.
+  --on             optional. Start it on another of your machines (`machine list`), in its project of the same name, once the base is pushed. The run is that machine's.
 
 Calls `run.start`. Add --json for the raw result.
 ```

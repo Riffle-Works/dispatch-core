@@ -6,6 +6,7 @@
 mod attach;
 mod auth_tokens;
 mod client;
+mod cloud;
 mod commands;
 mod connect;
 mod discord;
@@ -149,8 +150,14 @@ fn help(api: &kernel::methods::MethodTable, words: &[&str]) -> Result<(), RpcErr
 
 /// A command generated from the method table: one call.
 fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcError> {
-    let (on, args) = take_on(args)?;
+    let (mut on, args) = take_on(args)?;
     let mut params = kernel::cli::parse_args(def, &args)?;
+    // A run started elsewhere is started from here: its project and base are here.
+    if def.name == "run.start"
+        && let Some(machine) = on.take()
+    {
+        params["on"] = Value::from(machine);
+    }
     if let Some(machine) = on.or_else(|| machine_in_terminal(&mut params)) {
         return run_on(def, &machine, params, out);
     }
@@ -183,6 +190,7 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
         }
         "terminal.attach" => attach::run(&paths, params)?,
         "linear.signIn" => linear::sign_in(&paths, &params, out)?,
+        "cloud.add" => cloud::cli::add(&paths, params, out)?,
         "events.subscribe" => {
             let mut client = lifecycle::connect_or_start(&paths)?;
             println!("{}", client.call(def.name, &params)?);

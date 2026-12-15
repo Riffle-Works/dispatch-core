@@ -51,6 +51,8 @@ fn run(state: RunState, round: u32) -> Run {
         context_from: ContextFrom::Person,
         created_at_ms: 0,
         launched_at_ms: None,
+        machine: None,
+        unreachable_since_ms: None,
         updated_at_ms: 0,
     }
 }

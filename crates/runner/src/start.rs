@@ -57,6 +57,9 @@ pub struct StartParams {
     /// person) and answer with its outcome too: a one-shot completion notice.
     #[serde(default)]
     pub wait: bool,
+    /// Start it on another of your machines (`machine list`), in its project
+    /// of the same name, once the base is pushed. The run is that machine's.
+    pub on: Option<String>,
 }
 
 /// The longest `context` a run starts with.
@@ -80,6 +83,7 @@ pub fn context(raw: Option<&str>) -> Result<Option<String>, RpcError> {
 #[derive(Debug, Clone)]
 pub struct ProjectRef {
     pub id: String,
+    pub name: String,
     pub path: String,
 }
 
@@ -93,6 +97,7 @@ pub fn project(runner: &Runner, kernel: &Kernel, key: &str) -> Result<ProjectRef
         .find(|p| p["id"] == key || p["name"] == key || p["path"] == key)
         .map(|p| ProjectRef {
             id: p["id"].as_str().unwrap_or_default().to_owned(),
+            name: p["name"].as_str().unwrap_or_default().to_owned(),
             path: p["path"].as_str().unwrap_or_default().to_owned(),
         })
         .ok_or_else(|| {
@@ -222,6 +227,8 @@ fn new_run(
         context_from: p.context_from.unwrap_or_default(),
         created_at_ms: now,
         launched_at_ms: None,
+        machine: None,
+        unreachable_since_ms: None,
         updated_at_ms: now,
     }
 }

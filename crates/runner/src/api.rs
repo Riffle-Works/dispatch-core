@@ -21,11 +21,18 @@ struct ListParams {
     all: bool,
     /// Only this project's runs: its id, name or folder.
     project: Option<String>,
+    /// Your other machines' runs too, each with its `machine`. A machine
+    /// out of reach is named in `unreachable`, its runs as last seen.
+    #[serde(default)]
+    everywhere: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 struct RunList {
     runs: Vec<Run>,
+    /// With `everywhere`: the machines that could not be asked, and since when.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unreachable: Vec<crate::elsewhere::Unreachable>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -120,17 +127,29 @@ fn render_started(v: &Value) -> String {
 }
 
 fn render_list(v: &Value) -> String {
-    let lines: Vec<String> = v["runs"]
+    let mut lines: Vec<String> = v["runs"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(line)
+        .map(|r| match r["machine"].as_str() {
+            Some(m) if r["unreachableSinceMs"].is_i64() => {
+                format!("{}  (on {m}, as last seen)", line(r))
+            }
+            Some(m) => format!("{}  (on {m})", line(r)),
+            None => line(r),
+        })
         .collect();
     if lines.is_empty() {
-        "No runs.".into()
-    } else {
-        lines.join("\n")
+        lines.push("No runs.".into());
     }
+    for away in v["unreachable"].as_array().into_iter().flatten() {
+        lines.push(format!(
+            "{} is unreachable: {}",
+            away["machine"].as_str().unwrap_or("?"),
+            away["error"].as_str().unwrap_or("")
+        ));
+    }
+    lines.join("\n")
 }
 
 pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
@@ -183,6 +202,15 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
                 if p.context_from.is_some() && ctx.caller.transport != Transport::InProcess {
                     return Err(RpcError::invalid_params("unknown field `contextFrom`"));
                 }
+                if let Some(machine) = p.on.clone().filter(|m| !m.is_empty()) {
+                    let run = crate::start_on::start(&r, ctx.kernel, &p, &machine)?;
+                    let (notice, outcome) = (None, None);
+                    return Ok(Started {
+                        run,
+                        notice,
+                        outcome,
+                    });
+                }
                 let wait = p.wait;
                 let run = start(&r, ctx.kernel, p)?;
                 let notice = first_without_config(&r, ctx.kernel, &run)?;
@@ -214,16 +242,23 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
                     Some(key) => {
                         let key = std::fs::canonicalize(key)
                             .map_or_else(|_| key.clone(), |p| p.to_string_lossy().into_owned());
-                        Some(crate::start::project(&r, ctx.kernel, &key)?.id)
+                        Some(crate::start::project(&r, ctx.kernel, &key)?)
                     }
                     None => None,
                 };
                 let mut runs = ctx.kernel.read(store::list)?;
                 runs.retain(|run| {
                     (p.all || !run.state.is_over())
-                        && project.as_ref().is_none_or(|id| &run.project == id)
+                        && project.as_ref().is_none_or(|pr| run.project == pr.id)
                 });
-                Ok(RunList { runs })
+                let mut unreachable = Vec::new();
+                if p.everywhere {
+                    let name = project.as_ref().map(|pr| pr.name.as_str());
+                    let (theirs, away) = crate::elsewhere::gather(&r, ctx.kernel, p.all, name)?;
+                    runs.extend(theirs);
+                    unreachable = away;
+                }
+                Ok(RunList { runs, unreachable })
             },
         )
         .access(Access::Session)

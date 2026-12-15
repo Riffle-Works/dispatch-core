@@ -10,6 +10,7 @@ pub(crate) mod followup;
 mod import;
 mod link;
 pub(crate) mod machine;
+mod machine_install;
 mod machine_status;
 mod memory;
 pub(crate) mod overseer;
@@ -78,6 +79,8 @@ pub struct Modules {
     pub mail: Arc<std::sync::OnceLock<Arc<messages::Mail>>>,
     /// The watch on how busy this machine is.
     pub machine: Arc<crate::machine_watch::Watch>,
+    /// Setting up cloud machines.
+    pub cloud: Arc<crate::cloud::Cloud>,
 }
 
 impl Modules {
@@ -127,6 +130,10 @@ impl Modules {
             phones: crate::phone::Phones::new(paths.dir.clone()),
             mail: Arc::default(),
             machine,
+            cloud: Arc::new(crate::cloud::Cloud {
+                dir: paths.dir.join("cloud"),
+                shell: Arc::new(crate::cloud::shell::Real),
+            }),
         })
     }
 
@@ -175,6 +182,10 @@ impl Modules {
             phones: crate::phone::Phones::new(scratch.join("phones")),
             mail: Arc::default(),
             machine,
+            cloud: Arc::new(crate::cloud::Cloud {
+                dir: scratch.join("cloud"),
+                shell: Arc::new(crate::cloud::shell::Real),
+            }),
         }
     }
 
@@ -273,8 +284,9 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         links: modules.links.clone(),
     }));
     machine::register(&mut table, &modules.links);
-    machine_status::register(&mut table, &modules.machine);
+    machine_status::register(&mut table, &modules.machine, &modules.links);
     remote::register(&mut table, &modules.links);
+    crate::cloud::register(&mut table, &modules.cloud, &modules.links);
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     table.add_migrations(crate::links::team::MIGRATIONS);
     table.add_migrations(crate::links::teammail::MIGRATIONS);

@@ -2,6 +2,7 @@
 
 mod attach;
 mod cli;
+mod cloud;
 mod common;
 mod discord;
 mod docs;
