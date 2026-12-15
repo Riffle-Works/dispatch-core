@@ -1,21 +1,35 @@
 //! Who may move sign-ins to another machine or join it to teams, decided in
 //! the method, never by a client. The person's own terminal (the operator
 //! over the socket or stdio) is the person: the CLI's question was theirs. A
-//! session (an agent, the Overseer) asks its person through a gate that shows
-//! the machine, its host, the sign-ins that go and the teams it joins, then
-//! calls again with that gate: once, for exactly what was shown. Anyone else
+//! session (an agent, the Overseer) gets a gate only this method can raise,
+//! its text made from the very `Shown` that is stored with the pending call;
+//! the session goes on once, with that gate, for exactly that. Anyone else
 //! (a token's script, code in the core, a phone) is refused.
 
 use kernel::methods::{Caller, Ctx, Tier, Transport};
 use kernel::rpc::{ErrorKind, RpcError};
 use kernel::store::Migration;
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "cloud/0001-approvals",
-    sql: "CREATE TABLE cloud_approvals (gate TEXT PRIMARY KEY, used_ms INTEGER NOT NULL);",
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "cloud/0001-approvals",
+        sql: "CREATE TABLE cloud_approvals (gate TEXT PRIMARY KEY, used_ms INTEGER NOT NULL);",
+    },
+    // Each gate cloud setup raised: who asked, exactly what it shows, and
+    // when its yes was used.
+    Migration {
+        id: "cloud/0002-pending",
+        sql: "CREATE TABLE cloud_pending (
+                  gate TEXT PRIMARY KEY,
+                  session INTEGER NOT NULL,
+                  shown TEXT NOT NULL,
+                  used_ms INTEGER
+              );",
+    },
+];
 
 /// Who is calling, for consent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +56,9 @@ pub struct Shown {
     pub machine: String,
     pub target: Option<String>,
     pub host: Option<String>,
+    /// The Railway workspace the project is made in.
+    #[serde(default)]
+    pub workspace: Option<String>,
     pub sign_ins: Vec<String>,
     pub teams: Vec<String>,
 }
@@ -66,9 +83,15 @@ impl Shown {
             machine: machine.into(),
             target: target.map(str::to_owned),
             host: host.map(str::to_owned),
+            workspace: None,
             sign_ins: sorted(sign_ins),
             teams: sorted(teams),
         }
+    }
+
+    pub fn in_workspace(mut self, workspace: Option<&str>) -> Shown {
+        self.workspace = workspace.map(str::to_owned);
+        self
     }
 }
 
@@ -81,9 +104,10 @@ pub fn body(s: &Shown) -> String {
             v.join(", ")
         }
     };
-    let place = match (&s.target, &s.host) {
-        (Some(t), Some(h)) => format!(" ({t} host {h})"),
-        (Some(t), None) => format!(" ({t})"),
+    let place = match (&s.target, &s.host, &s.workspace) {
+        (Some(t), Some(h), _) => format!(" ({t} host {h})"),
+        (Some(t), None, Some(w)) => format!(" ({t} workspace {w})"),
+        (Some(t), None, None) => format!(" ({t})"),
         _ => String::new(),
     };
     let what = if s.action == "add" {
@@ -100,23 +124,33 @@ pub fn body(s: &Shown) -> String {
     )
 }
 
-/// Whether a gate's answer allows `now`: a cloud-setup gate, approved, for
-/// exactly what was shown, not used before.
+/// A gate cloud setup raised, as stored with its pending call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    pub session: i64,
+    pub shown: Shown,
+    pub used: bool,
+}
+
+/// Whether a gate's answer allows this call: a gate this method raised for
+/// this session, for exactly `now`, approved, not used before.
 pub fn check_answer(
-    data: &Value,
+    pending: Option<&Pending>,
+    session: i64,
     choice: Option<&str>,
     now: &Shown,
-    used: bool,
 ) -> Result<(), String> {
-    if data["type"] != "cloud-setup" {
-        return Err("that gate is not a cloud setup".into());
+    let Some(p) = pending else {
+        return Err("that gate was not raised by cloud setup".into());
+    };
+    if p.session != session {
+        return Err("that gate was asked by another session".into());
     }
-    let shown: Shown = serde_json::from_value(data["shown"].clone()).map_err(|e| e.to_string())?;
-    if &shown != now {
+    if &p.shown != now {
         return Err("this is not what your person was shown; ask again".into());
     }
     match choice {
-        Some("approve") if !used => Ok(()),
+        Some("approve") if !p.used => Ok(()),
         Some("approve") => Err("that approval was used already".into()),
         Some(_) => Err("your person said no".into()),
         None => Err("your person has not answered yet".into()),
@@ -129,50 +163,71 @@ pub enum Allowed {
     Asked(String),
 }
 
+fn pending(conn: &rusqlite::Connection, gate: &str) -> Result<Option<Pending>, RpcError> {
+    let row: Option<(i64, String, Option<i64>)> = conn
+        .query_row(
+            "SELECT session, shown, used_ms FROM cloud_pending WHERE gate = ?1",
+            [gate],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    row.map(|(session, shown, used)| {
+        let shown = serde_json::from_str(&shown).map_err(|e| RpcError::internal(e.to_string()))?;
+        Ok(Pending {
+            session,
+            shown,
+            used: used.is_some(),
+        })
+    })
+    .transpose()
+}
+
 /// Decide for this call: the person goes; a session asks, or goes on its gate's yes.
 pub fn allow(ctx: &Ctx<'_>, shown: &Shown, approval: Option<&str>) -> Result<Allowed, RpcError> {
-    match who(ctx.caller.tier, ctx.caller.transport) {
-        Who::Person => return Ok(Allowed::Go(ctx.caller)),
-        Who::Refused => {
+    let session = match (
+        who(ctx.caller.tier, ctx.caller.transport),
+        ctx.caller.session_row(),
+    ) {
+        (Who::Person, _) => return Ok(Allowed::Go(ctx.caller)),
+        (Who::Session, Some(n)) => n,
+        _ => {
             return Err(RpcError::new(
                 ErrorKind::Forbidden,
                 "only you, from your own terminal, or an agent through your gate may do this",
             ));
         }
-        Who::Session => {}
-    }
+    };
     let Some(gate) = approval else {
-        let data = json!({ "type": "cloud-setup", "shown": shown });
-        let ask = json!({ "type": "cloud-setup", "body": body(shown), "data": { "shown": data["shown"] } });
-        let asked = ctx.kernel.call(ctx.caller, "gate.ask", ask)?;
-        return Ok(Allowed::Asked(
-            asked["message"]["id"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-        ));
+        // In process: only this method raises a cloud-setup gate (`gate.ask` refuses clients).
+        let inside = Caller {
+            transport: Transport::InProcess,
+            ..ctx.caller
+        };
+        let ask = json!({ "type": "cloud-setup", "body": body(shown), "data": { "shown": shown } });
+        let asked = ctx.kernel.call(inside, "gate.ask", ask)?;
+        let id = asked["message"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let text = serde_json::to_string(shown).map_err(|e| RpcError::internal(e.to_string()))?;
+        ctx.kernel.write(|w| {
+            w.conn().execute(
+                "INSERT INTO cloud_pending (gate, session, shown) VALUES (?1, ?2, ?3)",
+                (&id, session, &text),
+            )?;
+            Ok(())
+        })?;
+        return Ok(Allowed::Asked(id));
     };
     let got = ctx
         .kernel
         .call(ctx.caller, "gate.get", json!({ "gate": gate }))?;
     ctx.kernel.write(|w| {
-        let used: bool = w
-            .conn()
-            .query_row(
-                "SELECT 1 FROM cloud_approvals WHERE gate = ?1",
-                [gate],
-                |_| Ok(()),
-            )
-            .is_ok();
-        check_answer(
-            &got["gate"]["data"],
-            got["answer"]["choice"].as_str(),
-            shown,
-            used,
-        )
-        .map_err(|why| RpcError::new(ErrorKind::Forbidden, why))?;
+        let p = pending(w.conn(), gate)?;
+        check_answer(p.as_ref(), session, got["answer"]["choice"].as_str(), shown)
+            .map_err(|why| RpcError::new(ErrorKind::Forbidden, why))?;
         w.conn().execute(
-            "INSERT INTO cloud_approvals (gate, used_ms) VALUES (?1, ?2)",
+            "UPDATE cloud_pending SET used_ms = ?2 WHERE gate = ?1 AND used_ms IS NULL",
             (gate, kernel::now_ms()),
         )?;
         Ok(())
@@ -184,6 +239,17 @@ pub fn allow(ctx: &Ctx<'_>, shown: &Shown, approval: Option<&str>) -> Result<All
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shown() -> Shown {
+        Shown::new(
+            "add",
+            "cloud",
+            Some("ssh"),
+            Some("box"),
+            &["github".into()],
+            &[],
+        )
+    }
 
     #[test]
     fn only_the_persons_own_terminal_is_the_person() {
@@ -197,24 +263,34 @@ mod tests {
     }
 
     #[test]
-    fn a_gate_allows_exactly_what_it_showed_once() {
-        let shown = Shown::new(
-            "add",
-            "cloud",
-            Some("ssh"),
-            Some("box"),
-            &["github".into()],
-            &[],
-        );
-        let data = json!({ "type": "cloud-setup", "shown": shown });
-        assert_eq!(check_answer(&data, Some("approve"), &shown, false), Ok(()));
+    fn a_gate_allows_exactly_what_it_stored_once_for_the_session_that_asked() {
+        let p = Pending {
+            session: 3,
+            shown: shown(),
+            used: false,
+        };
+        assert_eq!(check_answer(Some(&p), 3, Some("approve"), &shown()), Ok(()));
         assert!(
-            check_answer(&data, Some("approve"), &shown, true)
+            check_answer(None, 3, Some("approve"), &shown())
+                .unwrap_err()
+                .contains("not raised")
+        );
+        assert!(
+            check_answer(Some(&p), 4, Some("approve"), &shown())
+                .unwrap_err()
+                .contains("another session")
+        );
+        let used = Pending {
+            used: true,
+            ..p.clone()
+        };
+        assert!(
+            check_answer(Some(&used), 3, Some("approve"), &shown())
                 .unwrap_err()
                 .contains("used")
         );
-        assert!(check_answer(&data, Some("deny"), &shown, false).is_err());
-        assert!(check_answer(&data, None, &shown, false).is_err());
+        assert!(check_answer(Some(&p), 3, Some("deny"), &shown()).is_err());
+        assert!(check_answer(Some(&p), 3, None, &shown()).is_err());
         let more = Shown::new(
             "add",
             "cloud",
@@ -224,17 +300,15 @@ mod tests {
             &[],
         );
         assert!(
-            check_answer(&data, Some("approve"), &more, false)
+            check_answer(Some(&p), 3, Some("approve"), &more)
                 .unwrap_err()
                 .contains("not what")
         );
-        let other = json!({ "type": "tool-approval", "shown": shown });
-        assert!(check_answer(&other, Some("approve"), &shown, false).is_err());
     }
 
     #[test]
-    fn the_gate_names_the_host_the_sign_ins_and_the_teams() {
-        let shown = Shown::new(
+    fn the_gate_names_the_host_or_workspace_the_sign_ins_and_the_teams() {
+        let s = Shown::new(
             "add",
             "cloud",
             Some("ssh"),
@@ -242,10 +316,28 @@ mod tests {
             &["github".into(), "claude".into()],
             &["t-1".into()],
         );
-        let text = body(&shown);
+        let text = body(&s);
         assert!(
             text.contains("me@box") && text.contains("claude, github") && text.contains("t-1"),
             "{text}"
+        );
+        let r = Shown::new("add", "cloud", Some("railway"), None, &[], &[])
+            .in_workspace(Some("w-team"));
+        assert!(
+            body(&r).contains("railway workspace w-team"),
+            "{}",
+            body(&r)
+        );
+        let other = r.clone().in_workspace(Some("w-mine"));
+        let p = Pending {
+            session: 1,
+            shown: r,
+            used: false,
+        };
+        assert!(
+            check_answer(Some(&p), 1, Some("approve"), &other)
+                .unwrap_err()
+                .contains("not what")
         );
     }
 }

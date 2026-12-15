@@ -168,8 +168,14 @@ fn found(ctx: &Ctx<'_>, cloud: &Cloud) -> Result<Found, RpcError> {
     })
 }
 
-/// Refuse what is wrong before anyone is asked: the gate shows only what can run.
-fn checked(ctx: &Ctx<'_>, p: &AddParams, name: &str) -> Result<(), RpcError> {
+/// Refuse what is wrong before anyone is asked: the gate shows only what can
+/// run. For Railway, the workspace it will use, resolved now so it is shown.
+fn checked(
+    ctx: &Ctx<'_>,
+    cloud: &Cloud,
+    p: &AddParams,
+    name: &str,
+) -> Result<Option<String>, RpcError> {
     check::safe_component("machine", name)?;
     cloud_name_free(ctx.kernel, name)?;
     match (p.target.as_str(), p.host.as_deref()) {
@@ -185,6 +191,16 @@ fn checked(ctx: &Ctx<'_>, p: &AddParams, name: &str) -> Result<(), RpcError> {
             )));
         }
     }
+    let workspace = if p.target == "railway" {
+        let who = detect::railway_here(&*cloud.shell);
+        if !who.signed_in {
+            return Err(RpcError::conflict("the Railway CLI is not signed in here")
+                .hint("Run `railway login`, then this again."));
+        }
+        Some(railway::workspace(&who.workspaces, p.workspace.as_deref())?)
+    } else {
+        None
+    };
     signins::chosen(Vec::new(), &p.sign_ins).map_err(RpcError::invalid_params)?;
     team::picked(&team::teams(ctx.kernel)?, &p.teams).map_err(RpcError::invalid_params)?;
     if p.claude_token.is_some()
@@ -194,7 +210,7 @@ fn checked(ctx: &Ctx<'_>, p: &AddParams, name: &str) -> Result<(), RpcError> {
             "only you pass a `claudeToken`, from your own terminal",
         ));
     }
-    Ok(())
+    Ok(workspace)
 }
 
 /// Check, ask or take consent, then set up.
@@ -205,7 +221,7 @@ fn add_answer(
     p: &AddParams,
 ) -> Result<AddAnswer, RpcError> {
     let name = p.name.clone().unwrap_or_else(|| "cloud".into());
-    checked(ctx, p, &name)?;
+    let workspace = checked(ctx, cloud, p, &name)?;
     let shown = consent::Shown::new(
         "add",
         &name,
@@ -213,14 +229,15 @@ fn add_answer(
         p.host.as_deref(),
         &p.sign_ins,
         &p.teams,
-    );
+    )
+    .in_workspace(workspace.as_deref());
     match consent::allow(ctx, &shown, p.approval.as_deref())? {
         consent::Allowed::Asked(gate) => Ok(AddAnswer {
             added: None,
             asked: Some(gate),
         }),
         consent::Allowed::Go(by) => Ok(AddAnswer {
-            added: Some(add(ctx, cloud, links, p, by)?),
+            added: Some(add(ctx, cloud, links, p, by, workspace.as_deref())?),
             asked: None,
         }),
     }
@@ -233,6 +250,7 @@ fn add(
     links: &Links,
     p: &AddParams,
     by: kernel::methods::Caller,
+    workspace: Option<&str>,
 ) -> Result<Added, RpcError> {
     let name = p.name.clone().unwrap_or_else(|| "cloud".into());
     let (_, secrets) = signins::gather(&*cloud.shell, p.claude_token.as_deref());
@@ -245,12 +263,8 @@ fn add(
                 .hint("`cloud add ssh <host>`; `cloud check` lists your SSH config's hosts."));
         }
         ("railway", _) => {
-            let who = detect::railway_here(&*cloud.shell);
-            if !who.signed_in {
-                return Err(RpcError::conflict("the Railway CLI is not signed in here")
-                    .hint("Run `railway login`, then this again."));
-            }
-            let ws = railway::workspace(&who.workspaces, p.workspace.as_deref())?;
+            // The workspace the person was shown, resolved before asking.
+            let ws = workspace.unwrap_or_default().to_owned();
             let dir = cloud.dir.join(&name);
             std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(e.to_string()))?;
             let setup = railway::setup(&*cloud.shell, &dir, &name, &ws, version, &secrets)?;

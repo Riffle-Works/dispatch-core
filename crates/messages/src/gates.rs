@@ -144,6 +144,16 @@ impl Mail {
         caller: kernel::methods::Caller,
         p: AskParams,
     ) -> Result<Sent, RpcError> {
+        // Only cloud setup raises its gate, from inside the core: a client's
+        // gate.ask could show one thing and carry another.
+        if p.r#type == GateType::CloudSetup
+            && caller.transport != kernel::methods::Transport::InProcess
+        {
+            return Err(RpcError::new(
+                kernel::rpc::ErrorKind::Forbidden,
+                "a cloud-setup gate is raised by `cloud.add` or `cloud.join`, not asked for",
+            ));
+        }
         let sender = self.sender(w.conn(), caller)?;
         let Some(session) = sender.session.clone() else {
             return Err(RpcError::invalid_params(

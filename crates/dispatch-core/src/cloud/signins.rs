@@ -104,28 +104,41 @@ pub const ENV_FILE: &str = ".config/dispatch/cloud.env";
 /// A script, fed to `sh -s` there, that writes the sign-ins readable by its
 /// user only: variables in [`ENV_FILE`], Codex's `auth.json` in place.
 pub fn ssh_script(secrets: &[Secret]) -> String {
-    let mut lines = vec![
-        "set -e".to_owned(),
-        "umask 077".to_owned(),
-        "mkdir -p \"$HOME/.config/dispatch\"".to_owned(),
-        format!(": > \"$HOME/{ENV_FILE}\""),
-    ];
-    for secret in secrets {
-        if secret.name == "codex" {
-            lines.push("mkdir -p \"$HOME/.codex\"".to_owned());
-            lines.push(format!(
-                "printf '%s\\n' {} > \"$HOME/.codex/auth.json\"",
-                quote(&secret.value)
-            ));
-        } else {
-            let line = format!("export {}={}", secret.var, quote(&secret.value));
-            lines.push(format!(
-                "printf '%s\\n' {} >> \"$HOME/{ENV_FILE}\"",
-                quote(&line)
-            ));
-        }
+    let env: Vec<String> = secrets
+        .iter()
+        .filter(|s| s.name != "codex")
+        .map(|s| format!("export {}={}", s.var, quote(&s.value)))
+        .collect();
+    let mut lines = vec!["set -e".to_owned(), "umask 077".to_owned()];
+    lines.extend(private_file(".config/dispatch", ENV_FILE, &env));
+    if let Some(codex) = secrets.iter().find(|s| s.name == "codex") {
+        lines.extend(private_file(
+            ".codex",
+            ".codex/auth.json",
+            std::slice::from_ref(&codex.value),
+        ));
     }
     lines.join("\n") + "\n"
+}
+
+/// Lines that write `file` (from the home) through a temp file and `mv`, then
+/// set 700 on `dir` and 600 on the file, even when they were there already.
+fn private_file(dir: &str, file: &str, lines: &[String]) -> Vec<String> {
+    let mut out = vec![
+        format!("mkdir -p \"$HOME/{dir}\""),
+        format!("chmod 700 \"$HOME/{dir}\""),
+        format!("tmp=\"$HOME/{file}.tmp.$$\""),
+        ": > \"$tmp\"".to_owned(),
+        "chmod 600 \"$tmp\"".to_owned(),
+    ];
+    out.extend(
+        lines
+            .iter()
+            .map(|l| format!("printf '%s\\n' {} >> \"$tmp\"", quote(l))),
+    );
+    out.push(format!("mv -f \"$tmp\" \"$HOME/{file}\""));
+    out.push(format!("chmod 600 \"$HOME/{file}\""));
+    out
 }
 
 #[cfg(test)]
@@ -157,6 +170,30 @@ mod tests {
         assert!(s.contains(r"CLAUDE_CODE_OAUTH_TOKEN="), "{s}");
         assert!(s.contains(".codex/auth.json"));
         assert!(!s.contains("tok'en"), "the quote is escaped: {s}");
+    }
+
+    #[test]
+    fn each_secret_file_goes_through_a_private_temp_file_then_strict_modes() {
+        let s = ssh_script(&[secret("github", "g"), secret("codex", "{}")]);
+        let at = |needle: &str| {
+            s.find(needle)
+                .unwrap_or_else(|| panic!("no `{needle}` in {s}"))
+        };
+        assert!(at("umask 077") < at("mkdir -p"));
+        for (dir, file) in [
+            (".config/dispatch", ENV_FILE),
+            (".codex", ".codex/auth.json"),
+        ] {
+            let tmp = format!("tmp=\"$HOME/{file}.tmp.$$\"");
+            let mv = format!("mv -f \"$tmp\" \"$HOME/{file}\"");
+            assert!(at(&format!("chmod 700 \"$HOME/{dir}\"")) < at(&tmp), "{s}");
+            assert!(at(&tmp) < at(&mv), "{s}");
+            assert!(at(&mv) < at(&format!("chmod 600 \"$HOME/{file}\"")), "{s}");
+        }
+        assert!(
+            !s.contains("> \"$HOME/.codex/auth.json\""),
+            "never written in place: {s}"
+        );
     }
 
     #[test]
