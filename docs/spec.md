@@ -337,12 +337,15 @@ hosts in `~/.ssh/config`, a signed-in Railway CLI, and your agents' sign-ins.
 It installs this release there, copies only the sign-ins you agree to, links it
 as a machine marked `cloud`, and tests that its core and agent answer.
 
-- `cloud add` also joins the machine to your teams. It gives the machine this
-  core's way to each team's host and an invite from here, so you do nothing
-  by hand.
+- `cloud add` also joins the machine to the teams you pick. It gives the
+  machine this core's way to each team's host and an invite from here.
+- Consent lives in the method. Your own terminal counts as you. An agent or
+  the Overseer gets a gate naming the host, the sign-ins and the teams, and
+  goes on once, for exactly that, after your yes.
 - `run start <task> --on <machine>` works on team projects. The board is the
-  team's, so the task is the same task there. The first time, the machine
-  clones the repo and links its copy. A base that is not pushed is refused, and
+  team's, so the task is the same task there. The machine must already be in
+  the team (`cloud join`). The first time, it clones the repo and links its
+  copy. A base that is not pushed is refused, and
   so is a project only on this machine, with the command that shares it. The
   run belongs to that machine. Here it shows in `run.list --everywhere` with
   its `machine`.

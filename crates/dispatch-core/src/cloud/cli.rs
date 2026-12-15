@@ -47,38 +47,8 @@ pub fn offered(sign_ins: &Value) -> (Vec<String>, Vec<String>) {
 pub fn add(paths: &Paths, mut params: Value, out: Output) -> Result<(), RpcError> {
     let mut client = lifecycle::connect_or_start(paths)?;
     let talk = std::io::stdin().is_terminal() && std::io::stderr().is_terminal() && !out.json;
-    if params.get("claudeToken").is_none()
-        && let Ok(token) = std::env::var("CLAUDE_CODE_OAUTH_TOKEN")
-    {
-        params["claudeToken"] = Value::from(token);
-    }
-    let mut found = client.call("cloud.check", &json!({}))?;
-    if talk && params["target"] == "railway" && found["railway"]["signedIn"] != true {
-        let installed = found["railway"]["installed"] == true;
-        if !installed {
-            eprintln!("The Railway CLI is not installed: https://docs.railway.com/guides/cli");
-        } else if yes("The Railway CLI is not signed in. Sign in now?") {
-            let _ = std::process::Command::new("railway").arg("login").status();
-            found = client.call("cloud.check", &json!({}))?;
-        }
-    }
-    if talk && params.get("signIns").is_none() {
-        let claude_here =
-            params.get("claudeToken").is_some() || found["signIns"][0]["found"] == true;
-        if !claude_here {
-            let token =
-                ask("No Claude token here. Paste one from `claude setup-token` (Enter to skip):");
-            if !token.is_empty() {
-                params["claudeToken"] = Value::from(token);
-                found["signIns"][0]["found"] = Value::from(true);
-                found["signIns"][0]["from"] = Value::from("given");
-            }
-        }
-        let (shown, names) = offered(&found["signIns"]);
-        let machine = params["name"].as_str().unwrap_or("cloud");
-        if !names.is_empty() && yes(&format!("Copy {} to {machine}?", shown.join(", "))) {
-            params["signIns"] = json!(names);
-        }
+    if talk {
+        ask_the_person(&mut client, &mut params)?;
     } else if params.get("signIns").is_none() {
         eprintln!("No sign-ins are copied without --sign-ins (claude, github, codex).");
     }
@@ -93,6 +63,58 @@ pub fn add(paths: &Paths, mut params: Value, out: Output) -> Result<(), RpcError
     out.result(&added, render);
     if talk {
         sign_in_to_teams(&mut client, &added)?;
+    }
+    Ok(())
+}
+
+/// In a terminal: offer what is missing, and ask the person which sign-ins
+/// go and which teams the machine joins. The method takes this as theirs only
+/// over their own terminal's connection.
+fn ask_the_person(client: &mut crate::client::Client, params: &mut Value) -> Result<(), RpcError> {
+    if params.get("claudeToken").is_none()
+        && let Ok(token) = std::env::var("CLAUDE_CODE_OAUTH_TOKEN")
+    {
+        params["claudeToken"] = Value::from(token);
+    }
+    let mut found = client.call("cloud.check", &json!({}))?;
+    if params["target"] == "railway" && found["railway"]["signedIn"] != true {
+        if found["railway"]["installed"] != true {
+            eprintln!("The Railway CLI is not installed: https://docs.railway.com/guides/cli");
+        } else if yes("The Railway CLI is not signed in. Sign in now?") {
+            let _ = std::process::Command::new("railway").arg("login").status();
+            found = client.call("cloud.check", &json!({}))?;
+        }
+    }
+    let machine = params["name"].as_str().unwrap_or("cloud").to_owned();
+    if params.get("signIns").is_none() {
+        let claude_here =
+            params.get("claudeToken").is_some() || found["signIns"][0]["found"] == true;
+        if !claude_here {
+            let token =
+                ask("No Claude token here. Paste one from `claude setup-token` (Enter to skip):");
+            if !token.is_empty() {
+                params["claudeToken"] = Value::from(token);
+                found["signIns"][0]["found"] = Value::from(true);
+                found["signIns"][0]["from"] = Value::from("given");
+            }
+        }
+        let (shown, names) = offered(&found["signIns"]);
+        if !names.is_empty() && yes(&format!("Copy {} to {machine}?", shown.join(", "))) {
+            params["signIns"] = json!(names);
+        }
+    }
+    if params.get("teams").is_none() {
+        let mut teams = Vec::new();
+        for t in found["teams"].as_array().into_iter().flatten() {
+            let id = t["id"].as_str().unwrap_or_default();
+            let host = t["host"].as_str().unwrap_or_default();
+            if yes(&format!(
+                "Join {machine} to team {id} (hosted on {host})? It gets the team's keys."
+            )) {
+                teams.push(id.to_owned());
+            }
+        }
+        params["teams"] = json!(teams);
     }
     Ok(())
 }
@@ -135,7 +157,13 @@ fn sign_in_to_teams(client: &mut crate::client::Client, added: &Value) -> Result
         }
     }
     if signed {
-        let joined = client.call("cloud.join", &json!({ "machine": machine }))?;
+        let teams: Vec<&Value> = added["teams"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|t| &t["team"])
+            .collect();
+        let joined = client.call("cloud.join", &json!({ "machine": machine, "teams": teams }))?;
         for team in joined["teams"].as_array().into_iter().flatten() {
             eprintln!("{}", super::team::line(team));
         }

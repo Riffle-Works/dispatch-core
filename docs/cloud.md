@@ -40,11 +40,26 @@ only the sign-ins you name with `--sign-ins`.
    - On Railway it is `railway ssh … dispatch-core connect`.
 5. **Tests.** It waits for the core there to answer, then asks its `claude`
    for one word.
-6. **Joins your teams.** The machine gets this machine's own way to each
-   team's host, then an invite from here, which it takes at once. If the host
-   is a Dispatch server the machine is not signed in to, the terminal offers
-   to run `server login` there, where you approve a code in your browser.
-   Then it joins. `cloud join <machine>` does this step again.
+6. **Joins the teams you pick.** For each of your teams the terminal asks
+   (or `--teams` names them), because joining gives the machine that team's
+   keys. The machine gets this machine's own way to the team's host and an
+   invite from here. If the host is a Dispatch server the machine is not
+   signed in to, the terminal offers to run `server login` there, where you
+   approve a code in your browser. `cloud join <machine> --teams <t>` does
+   this step on its own.
+
+**Who decides.** The method decides, not the CLI. Your own terminal counts
+as you. An agent or the Overseer gets a gate first. It names the machine, its
+host, the sign-ins that would go and the teams it would join. The agent then
+calls again with `--approval <gate>`, which works once and only for exactly
+what you were shown. A token's script, a phone or code inside the core is
+refused.
+
+Hosts, names and URLs are checked before anything runs:
+- An SSH host or a git URL may not start with `-`.
+- A machine name or clone folder must be one folder name. It has no `/`, `\`
+  or `..`, and does not start with `.` or `-`.
+- Every `ssh`, `scp` and `git clone` puts `--` before the host or URL.
 
 Running it again updates the same machine. It refuses a name that a machine
 added by hand already has.
@@ -55,9 +70,10 @@ added by hand already has.
 team's board is the same on every device, so the task is the same task there.
 
 1. The base must be on the remote, because the machine clones from there.
-2. The first time, the machine joins the team if needed. It clones the repo
-   into its `clones` folder and links its copy of the project. It waits until
-   the task shows on its copy of the board.
+2. The machine must already be in the project's team. If it isn't, the start
+   is refused with `cloud join <machine> --teams <team>`. `--on` never joins a
+   team on its own. The first time, the machine clones the repo into its
+   `clones` folder, links its copy, and waits until the task shows there.
 3. It runs the task. The run belongs to that machine.
 
 A project that is only on this machine is refused with the one command that

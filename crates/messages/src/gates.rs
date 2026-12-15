@@ -34,6 +34,9 @@ pub enum GateType {
     AgentRegistration,
     /// An action the Overseer proposes: `conversation`, `actionId`, `summary`.
     OverseerAction,
+    /// Setting up a cloud machine, or joining it to teams: `shown`, the
+    /// machine, its host, the sign-ins that go and the teams it joins.
+    CloudSetup,
 }
 
 impl GateType {
@@ -44,6 +47,7 @@ impl GateType {
             GateType::Wake => &["target", "message"],
             GateType::AgentRegistration => &["agent", "client"],
             GateType::OverseerAction => &["conversation", "actionId", "summary"],
+            GateType::CloudSetup => &["shown"],
         }
     }
 
@@ -60,7 +64,7 @@ impl GateType {
             GateType::ToolApproval | GateType::Scope | GateType::AgentRegistration => {
                 BlockedOn::Permission
             }
-            GateType::Wake | GateType::OverseerAction => BlockedOn::Question,
+            GateType::Wake | GateType::OverseerAction | GateType::CloudSetup => BlockedOn::Question,
         }
     }
 

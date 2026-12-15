@@ -64,6 +64,7 @@ fn ssh(host: &str) -> Cmd {
         "BatchMode=yes",
         "-o",
         "ConnectTimeout=15",
+        "--",
         host,
     ])
 }
@@ -95,6 +96,7 @@ pub fn setup(
     version: &str,
     secrets: &[Secret],
 ) -> Result<Setup, RpcError> {
+    super::check::host(host)?;
     let mut steps = Vec::new();
     let out = shell.run(&ssh(host).arg("sh -s").stdin(PROBE));
     if !out.ok {

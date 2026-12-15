@@ -108,6 +108,7 @@ struct MachineList {
 }
 
 fn check_name(name: &str) -> Result<(), RpcError> {
+    crate::cloud::check::safe_component("machine", name)?;
     let ok = !name.is_empty()
         && name.len() <= 64
         && name
@@ -126,7 +127,7 @@ fn check_name(name: &str) -> Result<(), RpcError> {
 /// The program that reaches a target over SSH. `-T`: no terminal, so the
 /// pipe carries only the protocol.
 pub fn ssh_command(target: &str) -> Vec<String> {
-    ["ssh", "-T", target, "dispatch-core", "connect"]
+    ["ssh", "-T", "--", target, "dispatch-core", "connect"]
         .map(str::to_owned)
         .to_vec()
 }
@@ -167,6 +168,9 @@ struct Removed {
 
 fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> {
     check_name(&p.name)?;
+    if let Some(target) = &p.target {
+        crate::cloud::check::host(target)?;
+    }
     let reach = match (p.target, p.command, p.server) {
         (Some(target), None, None) if p.install => {
             machine_install::install(&target)?;

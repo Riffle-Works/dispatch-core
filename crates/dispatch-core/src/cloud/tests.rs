@@ -149,6 +149,7 @@ fn a_failed_install_stops_before_any_sign_in_is_written() {
                 "BatchMode=yes",
                 "-o",
                 "ConnectTimeout=15",
+                "--",
                 "box",
                 "sh -s",
             ],
@@ -278,4 +279,46 @@ fn the_railway_workspace_is_the_only_one_or_must_be_named() {
     let err = railway::workspace(&two, None).unwrap_err();
     assert!(err.message.contains("Mine, Team"), "{}", err.message);
     assert_eq!(railway::workspace(&two, Some("Team")).unwrap(), "w2");
+}
+
+#[test]
+fn an_ssh_host_that_reads_as_an_option_never_runs_and_every_host_follows_a_double_dash() {
+    let fake = Fake::default().on(&["ssh"], Out::ok(PROBE_LINUX));
+    let err = ssh::setup(&fake, "-oProxyCommand=x", "1.2.3", &[]).unwrap_err();
+    assert!(err.message.contains("not an SSH host"), "{}", err.message);
+    assert_eq!(fake.calls().len(), 0, "nothing ran");
+
+    let secrets = [secret("github", "GH_TOKEN", "ghp_x")];
+    ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap();
+    for call in fake.calls() {
+        let at = call.argv.iter().position(|w| w == "box").unwrap();
+        assert_eq!(call.argv[at - 1], "--", "{:?}", call.argv);
+    }
+    let reach = ssh::reach("box");
+    let at = reach.iter().position(|w| w == "box").unwrap();
+    assert_eq!(reach[at - 1], "--");
+}
+
+#[test]
+fn a_clone_takes_one_safe_folder_and_a_url_that_is_no_option() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = std::sync::Arc::new(Fake::default().on(&["git"], Out::ok("")));
+    let cloud = super::Cloud {
+        dir: dir.path().to_path_buf(),
+        shell: fake.clone(),
+    };
+    for name in ["../escape", ".hidden", "-x", "a/b"] {
+        let err = super::place::clone(&cloud, "https://github.com/a/b", name).unwrap_err();
+        assert!(err.message.contains("name"), "{name}: {}", err.message);
+    }
+    let err = super::place::clone(&cloud, "--upload-pack=touch /tmp/x", "app").unwrap_err();
+    assert!(err.message.contains("not a repo"), "{}", err.message);
+    assert_eq!(fake.calls().len(), 0, "nothing ran");
+    super::place::clone(&cloud, "https://github.com/a/b", "app").unwrap();
+    let argv = &fake.calls()[0].argv;
+    let at = argv
+        .iter()
+        .position(|w| w == "https://github.com/a/b")
+        .unwrap();
+    assert_eq!(argv[at - 1], "--", "{argv:?}");
 }

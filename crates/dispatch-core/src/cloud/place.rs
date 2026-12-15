@@ -107,13 +107,16 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
     if let Some(id) = copy_there(links, machine, &home.project)? {
         return Ok(id);
     }
-    let joined = super::team::join(kernel, links, machine, &team, &home.machine);
-    if !joined.ok {
-        return Err(
-            RpcError::new(ErrorKind::Unavailable, joined.said).hint(format!(
-                "`dispatch-core cloud join {machine}` tries again and says what it needs."
-            )),
-        );
+    // Joining a team moves its key: only `cloud join`, with the person's yes, does it.
+    match links.call(machine, "team.devices", json!({ "team": team })) {
+        Err(e) if e.kind == ErrorKind::NotFound => {
+            return Err(
+                RpcError::conflict(format!("`{machine}` is not in team `{team}`")).hint(format!(
+                    "Join it first: `dispatch-core cloud join {machine} --teams {team}`."
+                )),
+            );
+        }
+        other => other.map(|_| ())?,
     }
     let (repo, subdir) = super::super::methods::repo::locate(Path::new(&project.path))
         .ok_or_else(|| RpcError::conflict(format!("`{}` is not in a git repo", project.name)))?;
@@ -128,6 +131,8 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
     .ok_or_else(|| {
         RpcError::conflict(format!("`{}` has no `origin` to clone from", project.name))
     })?;
+    super::check::safe_component("project", &project.name)?;
+    super::check::url(&url)?;
     let cloned = links.call(
         machine,
         "cloud.clone",
@@ -154,6 +159,7 @@ pub fn clone_cmd(url: &str, into: &Path, gh_token: bool) -> Cmd {
     }
     cmd.arg("clone")
         .arg("-q")
+        .arg("--")
         .arg(url)
         .arg(into.to_string_lossy())
 }
@@ -170,6 +176,8 @@ pub struct Cloned {
 /// On the cloud machine: clone `url` once into its clones folder.
 pub fn clone(cloud: &Cloud, url: &str, name: &str) -> Result<Cloned, RpcError> {
     project::check_name(name)?;
+    super::check::safe_component("project", name)?;
+    super::check::url(url)?;
     let into = cloud.dir.join("clones").join(name);
     if into.join(".git").exists() {
         return Ok(Cloned {
@@ -221,12 +229,12 @@ mod tests {
         let cmd = clone_cmd("https://github.com/a/b", Path::new("/c/b"), true);
         let line = cmd.argv.join(" ");
         assert!(
-            line.contains("$GH_TOKEN") && line.ends_with("clone -q https://github.com/a/b /c/b"),
+            line.contains("$GH_TOKEN") && line.ends_with("clone -q -- https://github.com/a/b /c/b"),
             "{line}"
         );
         assert_eq!(
             clone_cmd("/srv/b.git", Path::new("/c/b"), false).argv,
-            ["git", "clone", "-q", "/srv/b.git", "/c/b"]
+            ["git", "clone", "-q", "--", "/srv/b.git", "/c/b"]
         );
     }
 }

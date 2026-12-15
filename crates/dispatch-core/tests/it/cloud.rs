@@ -51,7 +51,7 @@ fn setup() -> Setup {
     script(
         &bin.join("ssh"),
         &format!(
-            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -T) shift;; -o) shift 2;; *) break;; esac; done\n\
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -T) shift;; -o) shift 2;; --) shift; break;; *) break;; esac; done\n\
              shift\nexport HOME='{}'\nexec sh -c \"$*\"\n",
             remote_home.path().display()
         ),
@@ -166,4 +166,83 @@ fn cloud_add_will_not_take_over_a_machine_added_by_hand() {
     // Refused before any step: nothing was written on the box.
     let env = s.remote_home.path().join(".config/dispatch/cloud.env");
     assert!(!env.exists(), "the sign-in was copied before the refusal");
+}
+
+#[test]
+fn an_agent_asks_its_person_first_and_goes_on_only_for_what_they_were_shown() {
+    let s = setup();
+    let env = s.remote_home.path().join(".config/dispatch/cloud.env");
+    let (_, token) = s.here.token_terminal();
+    let agent = |args: &[&str]| {
+        let mut all = vec!["cloud", "add", "ssh", "box", "--json"];
+        all.extend_from_slice(args);
+        let out = s.here.run_as(&token, &all);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (out.status.success(), text)
+    };
+
+    // Asking moves nothing: a gate names the host and the sign-ins that would go.
+    let (ok, said) = agent(&["--sign-ins", "github"]);
+    assert!(ok, "{said}");
+    let gate = serde_json::from_str::<Value>(said.lines().next().unwrap()).unwrap()["asked"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(!env.exists(), "nothing copied before a yes");
+    let shown = s.here.run_json(&["gate", "get", &gate]);
+    let body = shown["gate"]["body"].as_str().unwrap();
+    assert!(body.contains("box") && body.contains("github"), "{body}");
+    let (ok, said) = agent(&["--sign-ins", "github", "--approval", &gate]);
+    assert!(!ok && said.contains("not answered"), "{said}");
+
+    // A yes covers exactly what was shown, once.
+    s.here.run_json(&["gate", "answer", &gate, "approve"]);
+    let (ok, said) = agent(&[
+        "--sign-ins",
+        "github",
+        "--sign-ins",
+        "claude",
+        "--approval",
+        &gate,
+    ]);
+    assert!(
+        !ok && said.contains("not what your person was shown"),
+        "{said}"
+    );
+    let (ok, said) = agent(&["--sign-ins", "github", "--approval", &gate]);
+    assert!(ok, "{said}");
+    assert!(env.exists(), "copied on the person's yes");
+    let (ok, said) = agent(&["--sign-ins", "github", "--approval", &gate]);
+    assert!(!ok && said.contains("used already"), "{said}");
+
+    // A secret never comes from an agent.
+    let (ok, said) = agent(&["--claude-token", "sk-ant-x"]);
+    assert!(!ok && said.contains("claudeToken"), "{said}");
+}
+
+#[test]
+fn names_and_hosts_that_read_as_paths_or_options_are_refused_before_anything_runs() {
+    let s = setup();
+    for args in [
+        vec!["cloud", "add", "ssh", "-oProxyCommand=x"],
+        vec!["cloud", "add", "ssh", "box", "--name", "../up"],
+        vec!["cloud", "add", "ssh", "box", "--name", ".hidden"],
+        vec!["machine", "add", "m", "--target", "-oProxyCommand=x"],
+        vec!["machine", "add", "-rf", "--target", "box"],
+    ] {
+        let out = s.here.run(&args);
+        assert!(!out.status.success(), "{args:?} should be refused");
+    }
+    assert_eq!(
+        s.here.run_json(&["machine", "list"])["machines"],
+        serde_json::json!([])
+    );
+    assert!(
+        !s.remote_home.path().join(".config").exists(),
+        "nothing ran there"
+    );
 }

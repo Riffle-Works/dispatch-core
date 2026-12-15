@@ -6,7 +6,7 @@
 use std::time::{Duration, Instant};
 
 use kernel::Kernel;
-use kernel::methods::{Caller, Transport};
+use kernel::methods::Caller;
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -108,8 +108,16 @@ fn joined(team: &str, host: &str, ok: bool, said: String) -> Joined {
 }
 
 /// Join `cloud` to `team` (hosted on `host`), unless it is in it already.
-pub fn join(kernel: &Kernel, links: &Links, cloud: &str, team: &str, host: &str) -> Joined {
-    match try_join(kernel, links, cloud, team, host) {
+/// The invite is made as `by`: the person's own call, or theirs by a gate's yes.
+pub fn join(
+    kernel: &Kernel,
+    links: &Links,
+    by: Caller,
+    cloud: &str,
+    team: &str,
+    host: &str,
+) -> Joined {
+    match try_join(kernel, links, by, cloud, team, host) {
         Ok(j) => j,
         Err(e) => joined(team, host, false, e.message),
     }
@@ -118,6 +126,7 @@ pub fn join(kernel: &Kernel, links: &Links, cloud: &str, team: &str, host: &str)
 fn try_join(
     kernel: &Kernel,
     links: &Links,
+    by: Caller,
     cloud: &str,
     team: &str,
     host: &str,
@@ -139,8 +148,7 @@ fn try_join(
         Err(e) if e.kind == ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    let op = Caller::new(Transport::InProcess);
-    let invite = kernel.call(op, "team.invite", json!({ "team": team, "hours": 1 }))?;
+    let invite = kernel.call(by, "team.invite", json!({ "team": team, "hours": 1 }))?;
     let link = invite["link"].as_str().unwrap_or_default();
     links.call(
         cloud,
@@ -164,17 +172,53 @@ pub fn line(j: &Value) -> String {
     )
 }
 
-/// Join `cloud` to every team of this core.
-pub fn join_all(kernel: &Kernel, links: &Links, cloud: &str) -> Result<Vec<Joined>, RpcError> {
-    Ok(teams(kernel)?
+/// The teams the person picked, with their hosts; a name not one of this
+/// core's teams is refused. None picked joins none.
+pub fn picked(all: &[(String, String)], names: &[String]) -> Result<Vec<(String, String)>, String> {
+    names
+        .iter()
+        .map(|n| {
+            all.iter()
+                .find(|(team, _)| team == n)
+                .cloned()
+                .ok_or_else(|| format!("you are in no team `{n}`"))
+        })
+        .collect()
+}
+
+/// Join `cloud` to the teams picked, as `by`.
+pub fn join_picked(
+    kernel: &Kernel,
+    links: &Links,
+    by: Caller,
+    cloud: &str,
+    names: &[String],
+) -> Result<Vec<Joined>, RpcError> {
+    let teams = picked(&teams(kernel)?, names).map_err(RpcError::invalid_params)?;
+    Ok(teams
         .into_iter()
-        .map(|(team, host)| join(kernel, links, cloud, &team, &host))
+        .map(|(team, host)| join(kernel, links, by, cloud, &team, &host))
         .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_teams_picked_are_joined() {
+        let all = [
+            ("t-1".to_owned(), "hub".to_owned()),
+            ("t-2".to_owned(), "hub".to_owned()),
+        ];
+        assert_eq!(picked(&all, &[]).unwrap(), Vec::<(String, String)>::new());
+        assert_eq!(picked(&all, &["t-2".into()]).unwrap(), [all[1].clone()]);
+        assert!(
+            picked(&all, &["t-9".into()])
+                .unwrap_err()
+                .contains("no team `t-9`")
+        );
+    }
 
     #[test]
     fn the_cloud_machine_gets_this_cores_own_way_to_the_host() {

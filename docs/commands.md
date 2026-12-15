@@ -15,8 +15,8 @@ Commands:
   dispatch-core cloud add                 Set up a machine for runs: your own box over SSH, or a service in your Railway account.
   dispatch-core cloud check               What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
   dispatch-core cloud clone               Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.
-  dispatch-core cloud join                Join one of your machines to each of your teams, so runs started `--on` it reach your shared projects. It is given this core's way to each team's host and an invite from here; nothing else is asked of you.
-  dispatch-core cloud place               The id of a machine's copy of one of your shared projects, made when missing: it joins the team, clones the repo and links the project. A project only on this machine is refused with the command that shares it.
+  dispatch-core cloud join                Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate.
+  dispatch-core cloud place               The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it.
   dispatch-core collection list           List the live items of one collection in a project.
   dispatch-core comment add               Comment on a task, or reply to a comment (the reply joins its root's thread).
   dispatch-core comment delete            Delete your comment. Its replies stay, under an empty root.
@@ -481,7 +481,7 @@ Calls `channel.list`. Add --json for the raw result.
 ## `dispatch-core cloud add`
 
 ```text
-Usage: dispatch-core cloud add <target> [<host>] [--name <string>] [--sign-ins <array>] [--claude-token <string>] [--workspace <string>] [--wait-seconds <integer>]
+Usage: dispatch-core cloud add <target> [<host>] [--name <string>] [--sign-ins <array>] [--claude-token <string>] [--workspace <string>] [--wait-seconds <integer>] [--teams <array>] [--approval <string>]
 
 Set up a machine for runs: your own box over SSH, or a service in your Railway account.
 
@@ -495,6 +495,8 @@ Inputs:
   --claude-token   optional. A token from `claude setup-token`, when this core's environment has none.
   --workspace      optional. For `railway`: the workspace, when the account has several.
   --wait-seconds   optional. How long to wait for the core there to answer (default 30 s over SSH, 120 s on Railway, whose first deploy pulls an image).
+  --teams          optional. Your teams to join it to, by id (`cloud check` lists them). None unless named: joining gives the machine a team's keys.
+  --approval       optional. For an agent: the gate its person approved for exactly this.
 
 Calls `cloud.add`. Add --json for the raw result.
 ```
@@ -526,12 +528,14 @@ Calls `cloud.clone`. Add --json for the raw result.
 ## `dispatch-core cloud join`
 
 ```text
-Usage: dispatch-core cloud join <machine>
+Usage: dispatch-core cloud join <machine> --teams <array> [--approval <string>]
 
-Join one of your machines to each of your teams, so runs started `--on` it reach your shared projects. It is given this core's way to each team's host and an invite from here; nothing else is asked of you.
+Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate.
 
 Inputs:
   <machine>        required. The machine, as `machine list` names it.
+  --teams          required. Your teams to join it to, by id. Joining gives it a team's keys.
+  --approval       optional. For an agent: the gate its person approved for exactly this.
 
 Calls `cloud.join`. Add --json for the raw result.
 ```
@@ -541,7 +545,7 @@ Calls `cloud.join`. Add --json for the raw result.
 ```text
 Usage: dispatch-core cloud place --machine <string> --project <string> [--task <string>]
 
-The id of a machine's copy of one of your shared projects, made when missing: it joins the team, clones the repo and links the project. A project only on this machine is refused with the command that shares it.
+The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it.
 
 Inputs:
   --machine        required. 

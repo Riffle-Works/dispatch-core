@@ -154,8 +154,22 @@ fn a_run_started_on_a_cloud_machine_joins_it_to_the_team_and_runs_there() {
     );
     assert_eq!(cloud.run_json(&["project", "list"])["projects"], json!([]));
 
-    // Pushed: the cloud joins the team, clones, links its copy and runs the same task.
+    // Pushed, but the cloud is not in the team: `--on` never joins it on its own.
     git(&mac.dir, &["push", "-q", "origin", "main"]);
+    let refused = mac.refused("run.start", &only_here);
+    assert!(
+        refused.contains(&format!("cloud join cloud --teams {team}")),
+        "{refused}"
+    );
+    // Joining only the team named, from the person's own terminal.
+    let joined = mac.call(
+        "cloud.join",
+        &json!({ "machine": "cloud", "teams": [team] }),
+    );
+    assert_eq!(joined["teams"][0]["ok"], true, "{joined}");
+    let none = mac.call("cloud.join", &json!({ "machine": "cloud", "teams": [] }));
+    assert_eq!(none["teams"], json!([]), "none named, none joined");
+    // Now it clones, links its copy and runs the same task.
     let out = mac
         .session
         .command()
@@ -194,7 +208,10 @@ fn a_run_started_on_a_cloud_machine_joins_it_to_the_team_and_runs_there() {
     );
 
     // Joining again finds it in the team already.
-    let joined = mac.call("cloud.join", &json!({ "machine": "cloud" }));
+    let joined = mac.call(
+        "cloud.join",
+        &json!({ "machine": "cloud", "teams": [team] }),
+    );
     assert_eq!(joined["teams"][0]["said"], "already in it", "{joined}");
 
     // A Dispatch server holds no runs: never a place to start one.

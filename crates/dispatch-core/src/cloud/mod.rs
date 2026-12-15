@@ -2,7 +2,9 @@
 //! up, and `cloud.add` sets one up over SSH or on Railway, links it as a
 //! machine, copies the sign-ins the person agreed to, and ends with a test.
 
+pub mod check;
 pub mod cli;
+pub mod consent;
 pub mod detect;
 mod join_api;
 pub mod place;
@@ -18,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kernel::methods::{Ctx, MethodTable, method};
+use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -77,6 +79,15 @@ struct Found {
     railway: detect::Railway,
     /// The agents' sign-ins here that a cloud machine can be given.
     sign_ins: Vec<signins::SignIn>,
+    /// Your teams, by id, with the machine hosting each.
+    teams: Vec<TeamHere>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct TeamHere {
+    id: String,
+    host: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -99,6 +110,24 @@ struct AddParams {
     /// How long to wait for the core there to answer (default 30 s over SSH,
     /// 120 s on Railway, whose first deploy pulls an image).
     wait_seconds: Option<u64>,
+    /// Your teams to join it to, by id (`cloud check` lists them). None
+    /// unless named: joining gives the machine a team's keys.
+    #[serde(default)]
+    teams: Vec<String>,
+    /// For an agent: the gate its person approved for exactly this.
+    approval: Option<String>,
+}
+
+/// What `cloud.add` came to: the machine set up, or a gate asked.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct AddAnswer {
+    #[serde(flatten)]
+    added: Option<Added>,
+    /// Asked of an agent: the gate its person answers. Once they approve,
+    /// call again with `approval` set to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    asked: Option<String>,
 }
 
 /// What a test saw.
@@ -126,18 +155,86 @@ struct Added {
     teams: Vec<team::Joined>,
 }
 
-fn found(cloud: &Cloud) -> Found {
-    Found {
+fn found(ctx: &Ctx<'_>, cloud: &Cloud) -> Result<Found, RpcError> {
+    let teams = team::teams(ctx.kernel)?
+        .into_iter()
+        .map(|(id, host)| TeamHere { id, host })
+        .collect();
+    Ok(Found {
         ssh_hosts: detect::ssh_hosts_here(),
         railway: detect::railway_here(&*cloud.shell),
         sign_ins: signins::gather(&*cloud.shell, None).0,
+        teams,
+    })
+}
+
+/// Refuse what is wrong before anyone is asked: the gate shows only what can run.
+fn checked(ctx: &Ctx<'_>, p: &AddParams, name: &str) -> Result<(), RpcError> {
+    check::safe_component("machine", name)?;
+    cloud_name_free(ctx.kernel, name)?;
+    match (p.target.as_str(), p.host.as_deref()) {
+        ("ssh", Some(host)) => check::host(host)?,
+        ("ssh", None) => {
+            return Err(RpcError::invalid_params("`ssh` needs a host")
+                .hint("`cloud add ssh <host>`; `cloud check` lists your SSH config's hosts."));
+        }
+        ("railway", _) => {}
+        (other, _) => {
+            return Err(RpcError::invalid_params(format!(
+                "`{other}` is not a cloud target; use `ssh` or `railway`"
+            )));
+        }
+    }
+    signins::chosen(Vec::new(), &p.sign_ins).map_err(RpcError::invalid_params)?;
+    team::picked(&team::teams(ctx.kernel)?, &p.teams).map_err(RpcError::invalid_params)?;
+    if p.claude_token.is_some()
+        && consent::who(ctx.caller.tier, ctx.caller.transport) != consent::Who::Person
+    {
+        return Err(RpcError::invalid_params(
+            "only you pass a `claudeToken`, from your own terminal",
+        ));
+    }
+    Ok(())
+}
+
+/// Check, ask or take consent, then set up.
+fn add_answer(
+    ctx: &Ctx<'_>,
+    cloud: &Cloud,
+    links: &Links,
+    p: &AddParams,
+) -> Result<AddAnswer, RpcError> {
+    let name = p.name.clone().unwrap_or_else(|| "cloud".into());
+    checked(ctx, p, &name)?;
+    let shown = consent::Shown::new(
+        "add",
+        &name,
+        Some(&p.target),
+        p.host.as_deref(),
+        &p.sign_ins,
+        &p.teams,
+    );
+    match consent::allow(ctx, &shown, p.approval.as_deref())? {
+        consent::Allowed::Asked(gate) => Ok(AddAnswer {
+            added: None,
+            asked: Some(gate),
+        }),
+        consent::Allowed::Go(by) => Ok(AddAnswer {
+            added: Some(add(ctx, cloud, links, p, by)?),
+            asked: None,
+        }),
     }
 }
 
 /// Set up the target, then link, then test.
-fn add(ctx: &Ctx<'_>, cloud: &Cloud, links: &Links, p: &AddParams) -> Result<Added, RpcError> {
+fn add(
+    ctx: &Ctx<'_>,
+    cloud: &Cloud,
+    links: &Links,
+    p: &AddParams,
+    by: kernel::methods::Caller,
+) -> Result<Added, RpcError> {
     let name = p.name.clone().unwrap_or_else(|| "cloud".into());
-    cloud_name_free(ctx.kernel, &name)?;
     let (_, secrets) = signins::gather(&*cloud.shell, p.claude_token.as_deref());
     let secrets = signins::chosen(secrets, &p.sign_ins).map_err(RpcError::invalid_params)?;
     let version = kernel::VERSION;
@@ -185,7 +282,7 @@ fn add(ctx: &Ctx<'_>, cloud: &Cloud, links: &Links, p: &AddParams) -> Result<Add
         }
     });
     let teams = if core.ok {
-        team::join_all(ctx.kernel, links, &name)?
+        team::join_picked(ctx.kernel, links, by, &name, &p.teams)?
     } else {
         Vec::new()
     };
@@ -240,6 +337,11 @@ fn test_core(links: &Links, name: &str, wait: Duration) -> Observed {
 }
 
 fn render_added(v: &serde_json::Value) -> String {
+    if let Some(gate) = v["asked"].as_str() {
+        return format!(
+            "Asked your person: gate {gate}. Once they approve, call again with --approval {gate}."
+        );
+    }
     let mut lines = Vec::new();
     for s in v["steps"].as_array().into_iter().flatten() {
         lines.push(format!(
@@ -273,13 +375,14 @@ fn render_added(v: &serde_json::Value) -> String {
 }
 
 pub fn register(table: &mut MethodTable, cloud: &Arc<Cloud>, links: &Arc<Links>) {
+    table.add_migrations(consent::MIGRATIONS);
     join_api::register(table, cloud, links);
     let c = cloud.clone();
     table.add(method(
         "cloud.check",
         "What this machine has for setting up a cloud machine: the hosts in your SSH config, \
          whether the Railway CLI is signed in, and which agent sign-ins could be copied.",
-        move |_ctx, _: CheckParams| Ok(found(&c)),
+        move |ctx, _: CheckParams| found(ctx, &c),
     ));
     let (c, l) = (cloud.clone(), links.clone());
     table.add(
@@ -289,9 +392,11 @@ pub fn register(table: &mut MethodTable, cloud: &Arc<Cloud>, links: &Arc<Links>)
              account.\n\nInstalls this release there (over SSH the release build, on Railway its \
              Docker image with a volume at /data), copies the sign-ins you name, links it as a \
              machine, and tests that its core and agent answer.",
-            move |ctx, p: AddParams| add(ctx, &c, &l, &p),
+            move |ctx, p: AddParams| add_answer(ctx, &c, &l, &p),
         )
         .positional(&["target", "host"])
+        // An agent may ask; it goes on only with its person's yes (`consent`).
+        .access(Access::Session)
         .render(render_added),
     );
 }
