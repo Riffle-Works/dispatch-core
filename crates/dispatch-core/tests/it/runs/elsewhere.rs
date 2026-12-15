@@ -87,42 +87,80 @@ fn another_machines_runs_list_here_with_their_machine_and_stay_when_it_is_out_of
     repo.call("run.stop", &json!({ "run": run }));
 }
 
+/// `machine add <name>` on `from`, through a `connect` pipe to `to`'s core; waits until it is up.
+fn add_pipe(from: &Session, name: &str, to: &Session) {
+    let home = format!("DISPATCH_CORE_HOME={}", to.home.path().display());
+    let session = format!("DISPATCH_SESSION={}", to.name);
+    let mut add = from.command();
+    add.args(["machine", "add", name, "--json"]);
+    for word in [
+        "env",
+        &session,
+        &home,
+        "DISPATCH_MACHINE_WATCH=off",
+        BIN,
+        "connect",
+    ] {
+        add.args(["--command", word]);
+    }
+    assert!(add.output().unwrap().status.success());
+    wait_until(&format!("{name} to be up"), || {
+        from.run_json(&["machine", "list"])["machines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["name"] == name && m["status"]["state"] == "up")
+    });
+}
+
 #[test]
-fn a_run_started_on_another_machine_runs_there_once_its_base_is_pushed() {
-    // The remote's agent is the fake one, by its project's config: never a real model.
+fn a_run_started_on_a_cloud_machine_joins_it_to_the_team_and_runs_there() {
+    // The cloud's agent is the fake one, by the project's own config: never a real model.
     let config = format!(
         "landing:\n  local: true\nrunner:\n  agents:\n    claude:\n      program: {FAKE}\n"
     );
-    let remote = Repo::new(&config);
-    let local = Repo::new("landing:\n  local: true\n");
-    link(&local.session, &remote);
-    wait_until("box to be up", || {
-        local.call("machine.list", &json!({}))["machines"][0]["status"]["state"] == "up"
-    });
-    let task = remote.task("Do it there", &[]);
+    let mac = Repo::new(&config);
+    let host = Session::new();
+    host.run_json(&["project", "list"]);
+    let mut cloud = Session::new();
+    cloud.name = "cloud".into();
+    cloud.run_json(&["project", "list"]);
+    add_pipe(&mac.session, "hostbox", &host);
+    add_pipe(&mac.session, "cloud", &cloud);
+    let task = mac.task("Do it there", &[]);
 
-    // A base the remote lacks: refused, and nothing starts there.
-    std::fs::write(local.dir.join("new.txt"), "x").unwrap();
-    git(&local.dir, &["add", "-A"]);
-    git(&local.dir, &["commit", "-qm", "local only"]);
-    let params = json!({ "project": "p", "task": task, "on": "box" });
-    let refused = local.refused("run.start", &params);
+    // A project only on this machine: refused, with the command that shares it.
+    let founded = mac
+        .session
+        .run_json(&["team", "found", "--machine", "hostbox", "--name", "mac"]);
+    let team = founded["team"].as_str().unwrap().to_owned();
+    let only_here = json!({ "project": "p", "task": task, "on": "cloud" });
+    let refused = mac.refused("run.start", &only_here);
+    assert!(refused.contains("only on this machine"), "{refused}");
+    assert!(
+        refused.contains(&format!("project share p --team {team}")),
+        "{refused}"
+    );
+
+    mac.call("project.share", &json!({ "project": "p", "team": team }));
+    // A base the remote lacks: refused, and the cloud is not touched.
+    std::fs::write(mac.dir.join("new.txt"), "x").unwrap();
+    git(&mac.dir, &["add", "-A"]);
+    git(&mac.dir, &["commit", "-qm", "local only"]);
+    let refused = mac.refused("run.start", &only_here);
     assert!(
         refused.contains("1 commit that origin/main lacks"),
         "{refused}"
     );
-    assert_eq!(
-        remote.call("run.list", &json!({ "all": true }))["runs"],
-        json!([])
-    );
+    assert_eq!(cloud.run_json(&["project", "list"])["projects"], json!([]));
 
-    // Pushed: it starts there, from the CLI in the project's folder.
-    git(&local.dir, &["push", "-q", "origin", "main"]);
-    let out = local
+    // Pushed: the cloud joins the team, clones, links its copy and runs the same task.
+    git(&mac.dir, &["push", "-q", "origin", "main"]);
+    let out = mac
         .session
         .command()
-        .current_dir(&local.dir)
-        .args(["run", "start", &task, "--on", "box", "--json"])
+        .current_dir(&mac.dir)
+        .args(["run", "start", &task, "--on", "cloud", "--json"])
         .output()
         .unwrap();
     assert!(
@@ -131,24 +169,61 @@ fn a_run_started_on_another_machine_runs_there_once_its_base_is_pushed() {
         String::from_utf8_lossy(&out.stderr)
     );
     let started: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(started["machine"], "box", "{started}");
+    assert_eq!(started["machine"], "cloud", "{started}");
     let id = started["id"].as_str().unwrap().to_owned();
+    let there = cloud.run_json(&["run", "get", &id]);
     assert_eq!(
-        remote.run(&id)["task"],
+        there["task"],
         task.as_str(),
-        "the run is the remote's"
+        "the same task, on the cloud: {there}"
     );
+    let copy = &cloud.run_json(&["project", "list"])["projects"][0];
+    assert_eq!(copy["name"], "p", "{copy}");
+    assert!(copy["path"].as_str().unwrap().contains("clones"), "{copy}");
     assert_eq!(
-        local.call("run.list", &json!({ "all": true }))["runs"],
+        mac.call("run.list", &json!({ "all": true }))["runs"],
         json!([])
     );
-    let listed = local.call("run.list", &json!({ "all": true, "everywhere": true }));
+    let listed = mac.call("run.list", &json!({ "all": true, "everywhere": true }));
+    let theirs = listed["runs"].as_array().unwrap();
     assert!(
-        listed["runs"]
-            .as_array()
-            .unwrap()
+        theirs
             .iter()
-            .any(|r| r["id"] == id.as_str() && r["machine"] == "box"),
+            .any(|r| r["id"] == id.as_str() && r["machine"] == "cloud"),
         "{listed}"
+    );
+
+    // Joining again finds it in the team already.
+    let joined = mac.call("cloud.join", &json!({ "machine": "cloud" }));
+    assert_eq!(joined["teams"][0]["said"], "already in it", "{joined}");
+
+    // A Dispatch server holds no runs: never a place to start one.
+    mac.session
+        .run_json(&["machine", "add", "srv", "--server", "http://127.0.0.1:9"]);
+    let on_server = json!({ "project": "p", "task": task, "on": "srv" });
+    wait_until("the server to be refused", || {
+        mac.refused("run.start", &on_server).contains("is a server")
+    });
+}
+
+#[test]
+fn only_the_operator_lists_other_machines_runs() {
+    let repo = Repo::new("landing:\n  local: true\n");
+    let (_, token) = repo.session.token_terminal();
+    let out = repo
+        .session
+        .run_as(&token, &["run", "list", "--everywhere"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "token {token:?}: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(said.contains("needs the operator"), "{said}");
+    assert!(
+        repo.session
+            .run_as(&token, &["run", "list"])
+            .status
+            .success()
     );
 }

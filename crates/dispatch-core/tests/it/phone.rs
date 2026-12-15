@@ -227,8 +227,8 @@ fn param<'a>(url: &'a str, name: &str) -> &'a str {
         .unwrap()
 }
 
-/// A phone starts runs and moves tasks, but never with a program, a field
-/// by name, or a doc write.
+/// A phone starts runs and moves tasks, but never with a program, on another
+/// machine, with a field by name, or a doc write.
 async fn refuses_what_a_phone_may_not_set(phone: &mut Phone, socket: &mut Socket) {
     // Starting work, but never a program of the phone's choosing.
     let program = phone
@@ -245,6 +245,22 @@ async fn refuses_what_a_phone_may_not_set(phone: &mut Phone, socket: &mut Socket
             .as_str()
             .unwrap()
             .contains("may not set `program`")
+    );
+    // Never on another machine: a lost phone must not reach past this one.
+    let on = phone
+        .call_with(
+            socket,
+            5,
+            "run.start",
+            json!({ "project": "p", "task": "t", "on": "cloud" }),
+        )
+        .await;
+    assert_eq!(on["error"]["data"]["kind"], "forbidden");
+    assert!(
+        on["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("may not set `on`")
     );
     // Moving a task, but never setting a field by name.
     let fields = phone

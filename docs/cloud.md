@@ -40,17 +40,33 @@ only the sign-ins you name with `--sign-ins`.
    - On Railway it is `railway ssh … dispatch-core connect`.
 5. **Tests.** It waits for the core there to answer, then asks its `claude`
    for one word.
+6. **Joins your teams.** The machine gets this machine's own way to each
+   team's host, then an invite from here, which it takes at once. If the host
+   is a Dispatch server the machine is not signed in to, the terminal offers
+   to run `server login` there, where you approve a code in your browser.
+   Then it joins. `cloud join <machine>` does this step again.
 
 Running it again updates the same machine. It refuses a name that a machine
 added by hand already has.
 
 ## Runs there
 
-`run start <task> --on <machine>` sends the run only once the base is on the
-remote, because the machine clones from there. The machine must have a project
-of the same name. The run belongs to that machine. Here,
-`run list --everywhere` shows it with its `machine`. A machine out of reach is
-listed as unreachable, and its runs show as last seen, never as failed.
+`run start <task> --on <machine>` works on projects shared into your team. A
+team's board is the same on every device, so the task is the same task there.
+
+1. The base must be on the remote, because the machine clones from there.
+2. The first time, the machine joins the team if needed. It clones the repo
+   into its `clones` folder and links its copy of the project. It waits until
+   the task shows on its copy of the board.
+3. It runs the task. The run belongs to that machine.
+
+A project that is only on this machine is refused with the one command that
+shares it: `dispatch-core project share <name> --team <team>`.
+
+Here, `run list --everywhere` shows the run with its `machine`. A machine out
+of reach is listed as unreachable, and its runs show as last seen, never as
+failed. Only the operator may ask for `--everywhere`. Phones cannot pass
+`--on`.
 
 While this machine is busy, `machine status` names the cloud machines that are
 up. The Overseer offers to run new work there and waits for your yes.

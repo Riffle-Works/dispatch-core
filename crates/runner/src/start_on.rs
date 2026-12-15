@@ -1,6 +1,7 @@
-//! `run.start --on <machine>`: start the run on another of your machines,
-//! which clones from the remote, so only once the base is pushed there. The
-//! run belongs to that machine; this one shows it from its `run.list`.
+//! `run.start --on <machine>`: start the run on another of your machines, in
+//! its copy of the project (a team project's, so the task is the same task),
+//! once the base is pushed: it clones from the remote. The run belongs to that
+//! machine; this one shows it from its `run.list`.
 
 use std::path::Path;
 
@@ -95,15 +96,15 @@ pub fn start(
             "Push it first (`git push -u origin {base}`), then start again."
         ))
     })?;
-    let call =
-        json!({ "machine": machine, "method": "run.start", "params": forwarded(p, &project.name) });
-    let answer = runner.op(kernel, "machine.call", call).map_err(|e| match e.kind {
-        ErrorKind::NotFound => RpcError::not_found(format!("{} (on `{machine}`)", e.message)).hint(format!(
-            "Add the project there by the same name: `dispatch-core project add <folder> --name {} --on {machine}`.",
-            project.name
-        )),
-        _ => e,
-    })?;
+    // The machine's copy of the project; the core places it (a team project only).
+    let place = json!({ "machine": machine, "project": project.id, "task": p.task });
+    let there = match runner.op(kernel, "cloud.place", place) {
+        Ok(v) => v["project"].as_str().unwrap_or_default().to_owned(),
+        Err(e) if e.kind == ErrorKind::MethodNotFound => project.name.clone(),
+        Err(e) => return Err(e),
+    };
+    let call = json!({ "machine": machine, "method": "run.start", "params": forwarded(p, &there) });
+    let answer = runner.op(kernel, "machine.call", call)?;
     let mut run: Run = serde_json::from_value(answer).map_err(|e| {
         RpcError::internal(format!(
             "`{machine}` answered a run this core cannot read: {e}"

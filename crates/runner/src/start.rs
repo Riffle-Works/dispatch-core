@@ -57,8 +57,9 @@ pub struct StartParams {
     /// person) and answer with its outcome too: a one-shot completion notice.
     #[serde(default)]
     pub wait: bool,
-    /// Start it on another of your machines (`machine list`), in its project
-    /// of the same name, once the base is pushed. The run is that machine's.
+    /// Start it on another of your machines (`machine list`) once the base is
+    /// pushed. A team project only: that machine joins the team and gets its
+    /// copy first if needed. The run is that machine's.
     pub on: Option<String>,
 }
 

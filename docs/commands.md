@@ -14,6 +14,9 @@ Commands:
   dispatch-core channel list              List channels and their members.
   dispatch-core cloud add                 Set up a machine for runs: your own box over SSH, or a service in your Railway account.
   dispatch-core cloud check               What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
+  dispatch-core cloud clone               Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.
+  dispatch-core cloud join                Join one of your machines to each of your teams, so runs started `--on` it reach your shared projects. It is given this core's way to each team's host and an invite from here; nothing else is asked of you.
+  dispatch-core cloud place               The id of a machine's copy of one of your shared projects, made when missing: it joins the team, clones the repo and links the project. A project only on this machine is refused with the command that shares it.
   dispatch-core collection list           List the live items of one collection in a project.
   dispatch-core comment add               Comment on a task, or reply to a comment (the reply joins its root's thread).
   dispatch-core comment delete            Delete your comment. Its replies stay, under an empty root.
@@ -504,6 +507,48 @@ Usage: dispatch-core cloud check
 What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
 
 Calls `cloud.check`. Add --json for the raw result.
+```
+
+## `dispatch-core cloud clone`
+
+```text
+Usage: dispatch-core cloud clone --url <string> --name <string>
+
+Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.
+
+Inputs:
+  --url            required. What `git clone` takes.
+  --name           required. The folder's name under this core's clones.
+
+Calls `cloud.clone`. Add --json for the raw result.
+```
+
+## `dispatch-core cloud join`
+
+```text
+Usage: dispatch-core cloud join <machine>
+
+Join one of your machines to each of your teams, so runs started `--on` it reach your shared projects. It is given this core's way to each team's host and an invite from here; nothing else is asked of you.
+
+Inputs:
+  <machine>        required. The machine, as `machine list` names it.
+
+Calls `cloud.join`. Add --json for the raw result.
+```
+
+## `dispatch-core cloud place`
+
+```text
+Usage: dispatch-core cloud place --machine <string> --project <string> [--task <string>]
+
+The id of a machine's copy of one of your shared projects, made when missing: it joins the team, clones the repo and links the project. A project only on this machine is refused with the command that shares it.
+
+Inputs:
+  --machine        required. 
+  --project        required. This core's project: its id, name or folder.
+  --task           optional. Wait until this task shows on that machine's copy of the board.
+
+Calls `cloud.place`. Add --json for the raw result.
 ```
 
 ## `dispatch-core collection list`
@@ -4165,7 +4210,7 @@ Inputs:
   --env            optional. Extra environment for the agent.
   --context        optional. Extra instructions from the person dispatching, added to the opening prompt; they take precedence over the description where they conflict.
   --wait           optional. Hold the answer until the run settles (rests, ends or asks its person) and answer with its outcome too: a one-shot completion notice.
-  --on             optional. Start it on another of your machines (`machine list`), in its project of the same name, once the base is pushed. The run is that machine's.
+  --on             optional. Start it on another of your machines (`machine list`) once the base is pushed. A team project only: that machine joins the team and gets its copy first if needed. The run is that machine's.
 
 Calls `run.start`. Add --json for the raw result.
 ```

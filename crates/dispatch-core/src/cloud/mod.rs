@@ -4,10 +4,13 @@
 
 pub mod cli;
 pub mod detect;
+mod join_api;
+pub mod place;
 pub mod railway;
 pub mod shell;
 pub mod signins;
 pub mod ssh;
+pub mod team;
 #[cfg(test)]
 mod tests;
 
@@ -119,6 +122,8 @@ struct Added {
     agent: Option<Observed>,
     /// What still needs the person, such as tools the machine lacks.
     notes: Vec<String>,
+    /// Each of your teams it joined, so `--on` reaches your shared projects.
+    teams: Vec<team::Joined>,
 }
 
 fn found(cloud: &Cloud) -> Found {
@@ -179,6 +184,11 @@ fn add(ctx: &Ctx<'_>, cloud: &Cloud, links: &Links, p: &AddParams) -> Result<Add
             said: out.said(),
         }
     });
+    let teams = if core.ok {
+        team::join_all(ctx.kernel, links, &name)?
+    } else {
+        Vec::new()
+    };
     let mut notes = setup.notes;
     notes.push(format!(
         "Next: `dispatch-core run start <task> --on {name}`."
@@ -192,6 +202,7 @@ fn add(ctx: &Ctx<'_>, cloud: &Cloud, links: &Links, p: &AddParams) -> Result<Add
         core,
         agent,
         notes,
+        teams,
     })
 }
 
@@ -250,6 +261,7 @@ fn render_added(v: &serde_json::Value) -> String {
             v["agent"]["said"].as_str().unwrap_or("")
         ));
     }
+    lines.extend(v["teams"].as_array().into_iter().flatten().map(team::line));
     lines.extend(
         v["notes"]
             .as_array()
@@ -261,6 +273,7 @@ fn render_added(v: &serde_json::Value) -> String {
 }
 
 pub fn register(table: &mut MethodTable, cloud: &Arc<Cloud>, links: &Arc<Links>) {
+    join_api::register(table, cloud, links);
     let c = cloud.clone();
     table.add(method(
         "cloud.check",

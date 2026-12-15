@@ -395,8 +395,8 @@ fn open_to_phones(table: &mut MethodTable) {
     }
     // Starting work, but only with the core's own agent settings: a program,
     // its environment or a permission mode from a phone would make a lost
-    // phone a way to run anything here.
-    table.open_to_phone_without("run.start", &["program", "env", "mode"]);
+    // phone a way to run anything here; `on` would reach other machines.
+    table.open_to_phone_without("run.start", &["program", "env", "mode", "on"]);
     // Replying as the person, never as someone else.
     table.open_to_phone_without("message.reply", &["as"]);
     // Moving a task on the board: its status, title, priority and assignee,

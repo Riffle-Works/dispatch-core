@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kernel::methods::{Access, MethodTable, Transport, event, method, snapshot};
+use kernel::methods::{Access, MethodTable, Tier, Transport, event, method, snapshot};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -252,6 +252,13 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
                         && project.as_ref().is_none_or(|pr| run.project == pr.id)
                 });
                 let mut unreachable = Vec::new();
+                // Other machines answer the operator: a session or phone asks this core only.
+                if p.everywhere && ctx.caller.tier != Tier::Operator {
+                    return Err(RpcError::new(
+                        ErrorKind::Forbidden,
+                        "`everywhere` needs the operator",
+                    ));
+                }
                 if p.everywhere {
                     let name = project.as_ref().map(|pr| pr.name.as_str());
                     let (theirs, away) = crate::elsewhere::gather(&r, ctx.kernel, p.all, name)?;

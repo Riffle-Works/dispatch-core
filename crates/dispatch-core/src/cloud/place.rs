@@ -1,0 +1,232 @@
+//! Where a run started `--on` a machine works: that machine's copy of the
+//! project, which only a team project has. Its board is the team's, so the
+//! task is the same task there. A missing copy is made: the machine joins the
+//! team, clones the repo and links the sealed project. A project only here
+//! is refused with the one command that shares it.
+
+use std::path::{Path, PathBuf};
+
+use kernel::Kernel;
+use kernel::rpc::{ErrorKind, RpcError};
+use rusqlite::OptionalExtension;
+use schemars::JsonSchema;
+use serde::Serialize;
+use serde_json::json;
+
+use super::Cloud;
+use super::shell::Cmd;
+use crate::links::Links;
+use crate::methods::project::{self, Project};
+
+/// A project of this core and the team it is shared into, if any.
+fn with_team(kernel: &Kernel, key: &str) -> Result<(Project, Option<String>), RpcError> {
+    kernel.read(|conn| {
+        let p = project::resolve(conn, key)?;
+        let team: Option<String> = conn
+            .query_row("SELECT team FROM projects WHERE id = ?1", [&p.id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .flatten();
+        Ok((p, team))
+    })
+}
+
+/// The refusal for a project not in a team: the one command that shares it.
+pub fn share_first(name: &str, machine: &str, teams: &[String]) -> RpcError {
+    let hint = match teams {
+        [team] => format!("Share it: `dispatch-core project share {name} --team {team}`, then start it again."),
+        [] => "Found a team first (`dispatch-core team found --machine <host>`), then `project share`.".into(),
+        many => format!("Share it into one of {}: `dispatch-core project share {name} --team <team>`.", many.join(", ")),
+    };
+    RpcError::conflict(format!(
+        "`{name}` is only on this machine; `{machine}` can work on it once it is shared into your team"
+    ))
+    .hint(hint)
+}
+
+/// The id of `machine`'s copy of the sealed project `sealed`, if it has one.
+fn copy_there(links: &Links, machine: &str, sealed: &str) -> Result<Option<String>, RpcError> {
+    let theirs = links.call(machine, "project.list", json!({}))?;
+    Ok(theirs["projects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["home"]["project"] == sealed)
+        .and_then(|p| p["id"].as_str().map(str::to_owned)))
+}
+
+/// `machine`'s project for this core's project `key`, made when missing.
+pub fn place(
+    kernel: &Kernel,
+    links: &Links,
+    machine: &str,
+    key: &str,
+    task: Option<&str>,
+) -> Result<String, RpcError> {
+    let id = copy(kernel, links, machine, key)?;
+    if let Some(task) = task {
+        caught_up(links, machine, &id, task)?;
+    }
+    Ok(id)
+}
+
+/// Wait (up to 30 s) for `task` to show on `machine`'s copy, whose board
+/// comes from the team's host in the background.
+fn caught_up(links: &Links, machine: &str, project: &str, task: &str) -> Result<(), RpcError> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let get = json!({ "project": project, "id": task });
+    while links.call(machine, "task.get", get.clone()).is_err() {
+        if std::time::Instant::now() >= until {
+            return Err(RpcError::new(
+                ErrorKind::Unavailable,
+                format!("`{machine}`'s copy of the board does not show `{task}` yet"),
+            )
+            .hint("It catches up from the team's host; start it again in a moment."));
+        }
+        crate::links::blocking(|| std::thread::sleep(std::time::Duration::from_millis(250)));
+    }
+    Ok(())
+}
+
+/// `machine`'s copy of the project, made when missing.
+fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<String, RpcError> {
+    if links.servers().contains_key(machine) {
+        return Err(RpcError::invalid_params(format!(
+            "`{machine}` is a server; runs start on a core"
+        )));
+    }
+    let (project, team) = with_team(kernel, key)?;
+    let (Some(team), Some(home)) = (team, project.home.clone()) else {
+        let teams: Vec<String> = super::team::teams(kernel)?
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect();
+        return Err(share_first(&project.name, machine, &teams));
+    };
+    if let Some(id) = copy_there(links, machine, &home.project)? {
+        return Ok(id);
+    }
+    let joined = super::team::join(kernel, links, machine, &team, &home.machine);
+    if !joined.ok {
+        return Err(
+            RpcError::new(ErrorKind::Unavailable, joined.said).hint(format!(
+                "`dispatch-core cloud join {machine}` tries again and says what it needs."
+            )),
+        );
+    }
+    let (repo, subdir) = super::super::methods::repo::locate(Path::new(&project.path))
+        .ok_or_else(|| RpcError::conflict(format!("`{}` is not in a git repo", project.name)))?;
+    let url = crate::links::blocking(|| {
+        std::process::Command::new("git")
+            .args(["-C", &repo, "remote", "get-url", "origin"])
+            .output()
+    })
+    .ok()
+    .filter(|o| o.status.success())
+    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    .ok_or_else(|| {
+        RpcError::conflict(format!("`{}` has no `origin` to clone from", project.name))
+    })?;
+    let cloned = links.call(
+        machine,
+        "cloud.clone",
+        json!({ "url": url, "name": project.name }),
+    )?;
+    let mut path = PathBuf::from(cloned["path"].as_str().unwrap_or_default());
+    if let Some(sub) = subdir {
+        path = path.join(sub);
+    }
+    let link = json!({ "machine": home.machine, "project": home.project, "team": team,
+                       "path": path, "name": project.name });
+    let linked = links.call(machine, "project.link", link)?;
+    Ok(linked["id"].as_str().unwrap_or_default().to_owned())
+}
+
+/// `git clone`, using `GH_TOKEN` for GitHub when this core has one.
+pub fn clone_cmd(url: &str, into: &Path, gh_token: bool) -> Cmd {
+    let mut cmd = Cmd::new(&["git"]);
+    if gh_token {
+        let helper = "!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f";
+        cmd = cmd
+            .arg("-c")
+            .arg(format!("credential.https://github.com.helper={helper}"));
+    }
+    cmd.arg("clone")
+        .arg("-q")
+        .arg(url)
+        .arg(into.to_string_lossy())
+}
+
+/// A clone made, or found from before.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Cloned {
+    pub path: PathBuf,
+    /// False when it was there already.
+    pub cloned: bool,
+}
+
+/// On the cloud machine: clone `url` once into its clones folder.
+pub fn clone(cloud: &Cloud, url: &str, name: &str) -> Result<Cloned, RpcError> {
+    project::check_name(name)?;
+    let into = cloud.dir.join("clones").join(name);
+    if into.join(".git").exists() {
+        return Ok(Cloned {
+            path: into,
+            cloned: false,
+        });
+    }
+    std::fs::create_dir_all(cloud.dir.join("clones"))
+        .map_err(|e| RpcError::internal(e.to_string()))?;
+    let out = cloud.shell.run(&clone_cmd(
+        url,
+        &into,
+        std::env::var_os("GH_TOKEN").is_some(),
+    ));
+    if !out.ok {
+        return Err(RpcError::new(
+            ErrorKind::Unavailable,
+            format!("cloning {url} failed: {}", out.said()),
+        ));
+    }
+    Ok(Cloned {
+        path: into,
+        cloned: true,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_only_here_is_refused_with_the_command_that_shares_it() {
+        let one = share_first("app", "cloud", &["t-1".into()]);
+        assert!(
+            one.message.contains("only on this machine"),
+            "{}",
+            one.message
+        );
+        assert!(
+            one.hint.contains("project share app --team t-1"),
+            "{}",
+            one.hint
+        );
+        assert!(share_first("app", "cloud", &[]).hint.contains("team found"));
+    }
+
+    #[test]
+    fn the_github_token_is_named_never_written_into_the_command() {
+        let cmd = clone_cmd("https://github.com/a/b", Path::new("/c/b"), true);
+        let line = cmd.argv.join(" ");
+        assert!(
+            line.contains("$GH_TOKEN") && line.ends_with("clone -q https://github.com/a/b /c/b"),
+            "{line}"
+        );
+        assert_eq!(
+            clone_cmd("/srv/b.git", Path::new("/c/b"), false).argv,
+            ["git", "clone", "-q", "/srv/b.git", "/c/b"]
+        );
+    }
+}

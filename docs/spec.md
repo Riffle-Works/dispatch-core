@@ -337,9 +337,15 @@ hosts in `~/.ssh/config`, a signed-in Railway CLI, and your agents' sign-ins.
 It installs this release there, copies only the sign-ins you agree to, links it
 as a machine marked `cloud`, and tests that its core and agent answer.
 
-- `run start <task> --on <machine>` starts the run there once the base is
-  pushed. The run belongs to that machine. Here it shows in
-  `run.list --everywhere` with its `machine`.
+- `cloud add` also joins the machine to your teams. It gives the machine this
+  core's way to each team's host and an invite from here, so you do nothing
+  by hand.
+- `run start <task> --on <machine>` works on team projects. The board is the
+  team's, so the task is the same task there. The first time, the machine
+  clones the repo and links its copy. A base that is not pushed is refused, and
+  so is a project only on this machine, with the command that shares it. The
+  run belongs to that machine. Here it shows in `run.list --everywhere` with
+  its `machine`.
 - A machine out of reach is listed in `unreachable`. Its runs show as last
   seen (`unreachableSinceMs`) and are never shown as `failed`.
 - While this machine is busy and a cloud machine is up, `machine.status`

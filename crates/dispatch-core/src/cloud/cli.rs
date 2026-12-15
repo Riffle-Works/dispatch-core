@@ -91,12 +91,86 @@ pub fn add(paths: &Paths, mut params: Value, out: Output) -> Result<(), RpcError
         .get("cloud.add")
         .and_then(|d| d.render);
     out.result(&added, render);
+    if talk {
+        sign_in_to_teams(&mut client, &added)?;
+    }
+    Ok(())
+}
+
+/// The command that runs `server login <url>` on the machine, from its reach:
+/// the reach's final `connect` becomes `server login <url>`.
+pub fn login_argv(reach: &[String], url: &str) -> Option<Vec<String>> {
+    let (last, rest) = reach.split_last()?;
+    let mut argv = rest.to_vec();
+    if last == "connect" {
+        argv.extend(["server".into(), "login".into(), url.to_owned()]);
+    } else {
+        let inner = last.strip_suffix("connect'")?;
+        argv.push(format!("{inner}server login {url}'"));
+    }
+    Some(argv)
+}
+
+/// For each team whose server host the new machine cannot reach: offer to
+/// sign it in there (a code to approve in the browser), then join again.
+fn sign_in_to_teams(client: &mut crate::client::Client, added: &Value) -> Result<(), RpcError> {
+    let reach: Vec<String> =
+        serde_json::from_value(added["machine"]["command"].clone()).unwrap_or_default();
+    let machine = added["machine"]["name"].as_str().unwrap_or("cloud");
+    let mut signed = false;
+    for team in added["teams"].as_array().into_iter().flatten() {
+        let Some(url) = team["signIn"].as_str() else {
+            continue;
+        };
+        let Some(argv) = login_argv(&reach, url) else {
+            continue;
+        };
+        if yes(&format!(
+            "Sign {machine} in to {url}? You approve a code in your browser."
+        )) {
+            let _ = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .status();
+            signed = true;
+        }
+    }
+    if signed {
+        let joined = client.call("cloud.join", &json!({ "machine": machine }))?;
+        for team in joined["teams"].as_array().into_iter().flatten() {
+            eprintln!("{}", super::team::line(team));
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signing_in_runs_server_login_where_the_reach_runs_connect() {
+        let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let railway = words(&["railway", "ssh", "--", "dispatch-core", "connect"]);
+        assert_eq!(
+            login_argv(&railway, "https://t.example").unwrap(),
+            words(&[
+                "railway",
+                "ssh",
+                "--",
+                "dispatch-core",
+                "server",
+                "login",
+                "https://t.example"
+            ])
+        );
+        let ssh = super::super::ssh::reach("box");
+        let line = login_argv(&ssh, "https://t.example").unwrap().join(" ");
+        assert!(
+            line.ends_with("dispatch-core\" server login https://t.example'"),
+            "{line}"
+        );
+        assert_eq!(login_argv(&words(&["nc", "host"]), "u"), None);
+    }
 
     #[test]
     fn only_found_sign_ins_are_offered() {
