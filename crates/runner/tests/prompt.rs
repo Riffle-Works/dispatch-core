@@ -150,3 +150,31 @@ fn without_context_the_prompt_has_no_dispatcher_section() {
         "{prompt}"
     );
 }
+
+#[test]
+fn heavy_builds_are_asked_to_go_through_a_check_slot() {
+    let prompt = task_prompt(&PromptInput {
+        slot_command: Some("'/opt/my apps/dispatch-core' slot run --".into()),
+        ..input()
+    });
+    assert!(
+        prompt.contains("`'/opt/my apps/dispatch-core' slot run -- just check`"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("waits for a free check slot"), "{prompt}");
+    assert!(
+        !task_prompt(&input()).contains("slot run"),
+        "only when the core gives one"
+    );
+}
+
+#[test]
+fn a_programs_path_is_quoted_for_a_shell_only_when_it_needs_to_be() {
+    use runner::prompt::shell_word;
+    assert_eq!(
+        shell_word("/usr/local/bin/dispatch-core"),
+        "/usr/local/bin/dispatch-core"
+    );
+    assert_eq!(shell_word("/opt/my apps/dc"), "'/opt/my apps/dc'");
+    assert_eq!(shell_word("/tmp/it's"), "'/tmp/it'\\''s'");
+}

@@ -386,6 +386,7 @@ Also:
   dispatch-core server login <url> [--client <name>]                                          Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
   dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]  Reach people in Discord from this core: one command, nothing else to run.
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
+  dispatch-core slot run -- <command>...                                                      Run a heavy command once one of this machine's check slots is free.
   dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
   dispatch-core mcp install [<client>...|all] [--project <dir>]                               Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.
@@ -4570,6 +4571,16 @@ Usage: dispatch-core slack status
 Whether the Slack gateway is set up, and how its connection stands.
 
 Calls `slack.status`. Add --json for the raw result.
+```
+
+## `dispatch-core slot run`
+
+```text
+Usage: dispatch-core slot run -- <command>...
+
+Run a heavy command once one of this machine's check slots is free.
+
+The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 ```
 
 ## `dispatch-core sync release`

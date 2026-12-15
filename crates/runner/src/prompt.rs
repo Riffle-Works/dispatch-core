@@ -48,6 +48,22 @@ pub struct PromptInput {
     pub dispatch_tools: bool,
     /// The address the agent asks; a placeholder when unknown.
     pub human: Option<String>,
+    /// What heavy builds run through to take a check slot, such as
+    /// `/usr/local/bin/dispatch-core slot run --`; none leaves it unsaid.
+    pub slot_command: Option<String>,
+}
+
+/// `text` as one word for a POSIX shell: as it is when only plain
+/// characters, else single-quoted.
+pub fn shell_word(text: &str) -> String {
+    let plain = !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-+:@%=,".contains(c));
+    if plain {
+        return text.to_owned();
+    }
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// The dispatcher's context, headed by whose it is: only the person's
@@ -177,6 +193,15 @@ pub fn task_prompt(input: &PromptInput) -> String {
              and report how many failed. Zero means the guard or its test is not doing its job."
                 .into(),
         );
+    }
+    if let Some(slot) = &input.slot_command {
+        sections.push(format!(
+            "Other runs build on this machine at the same time. Run heavy commands (the \
+             project's checks, full test suites, release builds) through `{slot}`, as in \
+             `{slot} just check` or `{slot} cargo test`: it waits for a free \
+             check slot, saying so, then runs the command as given, so two runs never build \
+             at once. Quick commands need no slot."
+        ));
     }
     sections.push(
         "Commit your work (git add / git commit) before finishing — an uncommitted worktree \

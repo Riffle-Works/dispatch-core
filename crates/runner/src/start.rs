@@ -164,6 +164,10 @@ fn opening(
         context_from,
         dispatch_tools: tools,
         human: Some(human),
+        slot_command: Some(format!(
+            "{} slot run --",
+            crate::prompt::shell_word(&runner.exe.to_string_lossy())
+        )),
         ..PromptInput::default()
     })
 }

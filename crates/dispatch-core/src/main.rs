@@ -25,6 +25,7 @@ mod platform;
 mod run;
 mod server;
 mod slack;
+mod slot;
 mod team;
 mod update;
 mod watchdog;
@@ -42,6 +43,16 @@ use crate::paths::Paths;
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // Before any flag is taken: the command it wraps gets its own, untouched.
+    if let Some(command) = slot::wanted(&args) {
+        return match slot::run(command) {
+            Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Err(err) => {
+                Output { json: false }.error(&err);
+                ExitCode::from(u8::try_from(err.kind.exit_code()).unwrap_or(1))
+            }
+        };
+    }
     let out = Output {
         json: take_flag(&mut args, "--json"),
     };

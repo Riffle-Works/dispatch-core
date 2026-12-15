@@ -51,3 +51,41 @@ fn a_run_waits_for_a_free_check_slot_and_says_so() {
     assert_ne!(ready["reason"], "waiting for a check slot", "{ready:#}");
     assert!(repo.log_text(&id).contains("passed has-a"));
 }
+
+/// `slot run` is how an agent asks for a slot for its own heavy builds: it
+/// waits while every slot is held, then runs the command exactly as given
+/// and exits with its code.
+#[test]
+fn slot_run_waits_for_a_free_slot_then_runs_the_command_verbatim() {
+    let session = crate::common::Session::new();
+    let dir = session.home.path().join("check-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let held = File::create(dir.join("0.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let mark = session.home.path().join("ran");
+    let script = format!("touch '{}'; echo ran --json -h; exit 3", mark.display());
+    let mut child = session
+        .command()
+        .args(["slot", "run", "--", "sh", "-c", &script])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // It says it waits; the command has not run.
+    let mut said = String::new();
+    let mut stderr = std::io::BufReader::new(child.stderr.take().unwrap());
+    std::io::BufRead::read_line(&mut stderr, &mut said).unwrap();
+    assert!(said.contains("waiting for a check slot"), "{said}");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(!mark.exists(), "nothing runs while the slot is held");
+
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    let mut rest = String::new();
+    std::io::Read::read_to_string(&mut stderr, &mut rest).unwrap();
+    assert!(!rest.contains("waiting"), "said once: {rest}");
+    assert!(mark.exists());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "ran --json -h\n");
+    assert_eq!(out.status.code(), Some(3), "its exit code passes through");
+}

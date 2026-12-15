@@ -91,11 +91,8 @@ impl Modules {
             sessions.clone(),
             terminals.clone(),
             paths.dir.join("worktrees"),
-            runner::slots::Slots {
-                // Every core of the home shares them: the home is this user's.
-                dir: paths.dir.parent().unwrap_or(&paths.dir).join("check-slots"),
-                count: runner::slots::count(std::env::var("DISPATCH_CHECK_SLOTS").ok().as_deref()),
-            },
+            // Every core of the home shares them: the home is this user's.
+            crate::slot::slots_in(paths.dir.parent().unwrap_or(&paths.dir)),
             exe.clone(),
         );
         let homes = Arc::new(Homes::new(paths.dir.join("projects")));

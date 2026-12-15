@@ -1,0 +1,85 @@
+//! `slot run -- <command>`: run a heavy command (a build, the project's
+//! checks) holding one of the machine's check slots, the same ones the
+//! core's checks take. Agents are asked to use it; nothing makes them.
+
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use kernel::rpc::RpcError;
+use runner::slots::{Slots, WAITING, count};
+
+pub const USAGE: &str = "slot run -- <command>...";
+pub const DOC: &str = "Run a heavy command once one of this machine's check slots is free.\n\n\
+    The slots are the ones a run's checks take (one by default; \
+    `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so \
+    two builds never run at once. Waits while every slot is held, saying so once \
+    on stderr, then runs the command as given, without a shell, and exits with \
+    its code.";
+
+/// How often a wait looks for a free slot.
+const LOOK: Duration = Duration::from_millis(250);
+
+/// The check slots of the core home `home`.
+pub fn slots_in(home: &Path) -> Slots {
+    Slots {
+        dir: home.join("check-slots"),
+        count: count(std::env::var("DISPATCH_CHECK_SLOTS").ok().as_deref()),
+    }
+}
+
+/// The command `args` (the program's own, untouched) asks `slot run` for,
+/// when they are a `slot run`.
+pub fn wanted(args: &[String]) -> Option<&[String]> {
+    let rest = args.strip_prefix(&["slot".to_owned(), "run".to_owned()])?;
+    Some(rest.strip_prefix(&["--".to_owned()]).unwrap_or(rest))
+}
+
+/// Wait for a slot, run `command` holding it, and answer its exit code.
+pub fn run(command: &[String]) -> Result<i32, RpcError> {
+    let Some((program, args)) = command.split_first() else {
+        return Err(RpcError::invalid_params(format!(
+            "usage: dispatch-core {USAGE}"
+        )));
+    };
+    let home = crate::paths::core_home(
+        std::env::var_os("DISPATCH_CORE_HOME"),
+        crate::platform::data_root(),
+    )?;
+    let slots = slots_in(&home);
+    let mut said = false;
+    let _slot = loop {
+        if let Some(slot) = slots.try_take()? {
+            break slot;
+        }
+        if !said {
+            eprintln!("dispatch-core: {WAITING} ({} in use)", slots.count);
+            said = true;
+        }
+        std::thread::sleep(LOOK);
+    };
+    let status = Command::new(program)
+        .args(args)
+        .status()
+        .map_err(|e| RpcError::invalid_params(format!("run {program}: {e}")))?;
+    Ok(status.code().unwrap_or(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(w: &[&str]) -> Vec<String> {
+        w.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_command_is_everything_after_slot_run_and_its_marker() {
+        let a = words(&["slot", "run", "--", "cargo", "test", "--json", "-h"]);
+        assert_eq!(wanted(&a).unwrap(), &a[3..]);
+        let b = words(&["slot", "run", "just", "check"]);
+        assert_eq!(wanted(&b).unwrap(), &b[2..]);
+        assert!(wanted(&words(&["slot"])).is_none());
+        assert!(wanted(&words(&["run", "list"])).is_none());
+    }
+}

@@ -68,6 +68,11 @@ pub const BUILTINS: &[Builtin] = &[
               replaces the release list's address.",
     },
     Builtin {
+        words: &["slot", "run"],
+        usage: crate::slot::USAGE,
+        doc: crate::slot::DOC,
+    },
+    Builtin {
         words: &["call"],
         usage: "call <method> [<params-json>]",
         doc: "Call any method by name with JSON params, and print the raw result.",
