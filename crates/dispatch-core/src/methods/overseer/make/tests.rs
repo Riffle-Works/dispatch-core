@@ -173,3 +173,25 @@ fn a_dispatchs_context_is_shown_whole_and_always_asks() {
         ..act("dispatch")
     }));
 }
+
+#[test]
+fn a_dispatch_to_another_machine_always_asks_and_shows_where_and_how() {
+    let p = ActParams {
+        task: "t-1".into(),
+        on: Some("cloud".into()),
+        context: Some("Use the blue button.".into()),
+        ..act("dispatch")
+    };
+    let shown = what(&p);
+    assert!(shown.contains("on t-1 on machine cloud"), "{shown}");
+    assert!(shown.contains("permission mode"), "{shown}");
+    assert!(
+        shown.contains("telling it \"Use the blue button.\""),
+        "{shown}"
+    );
+    let bare = ActParams { context: None, ..p };
+    assert!(
+        always_asks(&bare),
+        "a grant never sends work to another machine"
+    );
+}

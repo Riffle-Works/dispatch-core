@@ -120,15 +120,22 @@ fn ask_the_person(client: &mut crate::client::Client, params: &mut Value) -> Res
 }
 
 /// The command that runs `server login <url>` on the machine, from its reach:
-/// the reach's final `connect` becomes `server login <url>`.
+/// the reach's final `connect` becomes `server login '<url>'`. `None` for an
+/// address that is not a safe server URL.
 pub fn login_argv(reach: &[String], url: &str) -> Option<Vec<String>> {
+    super::check::server_url(url).ok()?;
     let (last, rest) = reach.split_last()?;
     let mut argv = rest.to_vec();
+    let word = super::shell::quote(url);
     if last == "connect" {
-        argv.extend(["server".into(), "login".into(), url.to_owned()]);
+        argv.extend(["server".into(), "login".into(), word]);
     } else {
+        // Inside the reach's own single-quoted `sh -c '…'`.
         let inner = last.strip_suffix("connect'")?;
-        argv.push(format!("{inner}server login {url}'"));
+        argv.push(format!(
+            "{inner}server login {}'",
+            word.replace('\'', r"'\''")
+        ));
     }
     Some(argv)
 }
@@ -179,23 +186,39 @@ mod tests {
     fn signing_in_runs_server_login_where_the_reach_runs_connect() {
         let words = |w: &[&str]| w.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         let railway = words(&["railway", "ssh", "--", "dispatch-core", "connect"]);
+        let url = "https://t.example/a;b&c";
+        let argv = login_argv(&railway, url).unwrap();
         assert_eq!(
-            login_argv(&railway, "https://t.example").unwrap(),
-            words(&[
-                "railway",
-                "ssh",
-                "--",
+            argv[3..],
+            [
                 "dispatch-core",
                 "server",
                 "login",
-                "https://t.example"
-            ])
+                "'https://t.example/a;b&c'"
+            ]
         );
+        // Over SSH: the remote shell reads `sh -c '<inner>'`; the URL is one word in it.
         let ssh = super::super::ssh::reach("box");
-        let line = login_argv(&ssh, "https://t.example").unwrap().join(" ");
-        assert!(
-            line.ends_with("dispatch-core\" server login https://t.example'"),
-            "{line}"
+        let last = login_argv(&ssh, url).unwrap().pop().unwrap();
+        let sh = |script: String| {
+            let out = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(script)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let inner = sh(format!(
+            "set -- {}; printf %s \"$1\"",
+            last.strip_prefix("sh -c ").unwrap()
+        ));
+        let tail = inner.split("server login ").nth(1).unwrap();
+        let parsed = sh(format!("set -- {tail}; printf '%s\\n' \"$@\""));
+        assert_eq!(parsed.lines().collect::<Vec<_>>(), [url], "{inner}");
+        assert_eq!(
+            login_argv(&railway, "https://x'; rm -rf ~"),
+            None,
+            "an unsafe address is refused"
         );
         assert_eq!(login_argv(&words(&["nc", "host"]), "u"), None);
     }

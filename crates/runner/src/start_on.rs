@@ -5,7 +5,6 @@
 
 use std::path::Path;
 
-use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 use serde_json::{Value, json};
 
@@ -13,6 +12,17 @@ use crate::model::Run;
 use crate::runtime::Runner;
 use crate::start::StartParams;
 use crate::upstream::Upstream;
+
+/// Who may send a run to another machine: the person's own terminal, or the
+/// core itself, as the Overseer's dispatch does once its gate said yes.
+pub fn may_send(caller: kernel::methods::Caller) -> bool {
+    use kernel::methods::{Tier, Transport};
+    caller.tier == Tier::Operator
+        && matches!(
+            caller.transport,
+            Transport::Socket | Transport::Stdio | Transport::InProcess
+        )
+}
 
 /// Whether the machine can start from what the remote has: `Err` says why not.
 pub fn base_pushed(base: &str, upstream: Option<&Upstream>) -> Result<(), String> {
@@ -78,10 +88,17 @@ fn forwarded(p: &StartParams, project: &str) -> Value {
 /// Start the run on `machine` and return it as that machine reports it.
 pub fn start(
     runner: &Runner,
-    kernel: &Kernel,
+    ctx: &kernel::methods::Ctx<'_>,
     p: &StartParams,
     machine: &str,
 ) -> Result<Run, RpcError> {
+    if !may_send(ctx.caller) {
+        return Err(RpcError::new(
+            ErrorKind::Forbidden,
+            "`on` takes your own terminal, or the Overseer through your gate",
+        ));
+    }
+    let kernel = ctx.kernel;
     if p.program.is_some() || p.env.is_some() || p.wait {
         return Err(RpcError::invalid_params(
             "`program`, `env` and `wait` are this machine's; leave them out with `on`",
@@ -126,6 +143,18 @@ mod tests {
             fetch_error: fetch_error.map(str::to_owned),
             from_upstream: false,
         }
+    }
+
+    #[test]
+    fn only_the_persons_terminal_or_the_gated_overseer_sends_a_run_elsewhere() {
+        use kernel::methods::{Caller, Transport};
+        assert!(may_send(Caller::new(Transport::Socket)));
+        assert!(may_send(Caller::new(Transport::Stdio)));
+        assert!(may_send(Caller::new(Transport::InProcess)));
+        assert!(!may_send(Caller::new(Transport::WebSocket)));
+        assert!(!may_send(Caller::session(Transport::Socket, 1)));
+        assert!(!may_send(Caller::token(Transport::Socket, 1)));
+        assert!(!may_send(Caller::phone(Transport::Relay, 1)));
     }
 
     #[test]

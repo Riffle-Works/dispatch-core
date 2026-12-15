@@ -274,6 +274,9 @@ fn names_and_hosts_that_read_as_paths_or_options_are_refused_before_anything_run
         vec!["cloud", "add", "ssh", "box", "--name", ".hidden"],
         vec!["machine", "add", "m", "--target", "-oProxyCommand=x"],
         vec!["machine", "add", "-rf", "--target", "box"],
+        vec!["machine", "add", "m", "--target", "me@box;id"],
+        vec!["machine", "add", "m", "--server", "https://x'; id"],
+        vec!["machine", "add", "m", "--server", "https://a\"b"],
     ] {
         let out = s.here.run(&args);
         assert!(!out.status.success(), "{args:?} should be refused");

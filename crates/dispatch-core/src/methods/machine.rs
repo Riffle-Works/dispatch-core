@@ -179,6 +179,7 @@ fn add(ctx: &Ctx<'_>, p: AddParams, links: &Links) -> Result<Machine, RpcError> 
         (Some(target), None, None) => Reach::Command(ssh_command(&target)),
         (None, Some(command), None) if !command.is_empty() => Reach::Command(command),
         (None, None, Some(server)) if !p.install => {
+            crate::cloud::check::server_url(&server)?;
             crate::links::server::token_name(&server)?;
             Reach::Server {
                 server: server.trim_end_matches('/').to_owned(),

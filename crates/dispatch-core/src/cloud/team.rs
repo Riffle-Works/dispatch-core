@@ -138,7 +138,9 @@ fn try_join(
             false,
             format!("`{cloud}` cannot reach the team's host `{host}`: {why}"),
         );
-        if let Reach::Server { server } = reach_of(kernel, host)? {
+        if let Reach::Server { server } = reach_of(kernel, host)?
+            && super::check::server_url(&server).is_ok()
+        {
             j.sign_in = Some(server);
         }
         return Ok(j);

@@ -56,7 +56,12 @@ what you were shown. A token's script, a phone or code inside the core is
 refused.
 
 Hosts, names and URLs are checked before anything runs:
-- An SSH host or a git URL may not start with `-`.
+- An SSH host is letters, digits and `._%:-`, with an optional `user@` and
+  `[..]` around an IPv6 address. It may not start with `-`. A git URL may not
+  start with `-` either.
+- A server address must be `http(s)` with no quotes, backslash, whitespace or
+  control characters. It is checked when a machine is stored and again when
+  `server login` runs there, where it is shell-quoted.
 - A machine name or clone folder must be one folder name. It has no `/`, `\`
   or `..`, and does not start with `.` or `-`.
 - Every `ssh`, `scp` and `git clone` puts `--` before the host or URL.
@@ -83,6 +88,11 @@ Here, `run list --everywhere` shows the run with its `machine`. A machine out
 of reach is listed as unreachable, and its runs show as last seen, never as
 failed. Only the operator may ask for `--everywhere`. Phones cannot pass
 `--on`.
+
+Only your own terminal starts a run `--on` another machine directly. The
+Overseer's dispatch to another machine always raises its gate, whatever you
+granted it. The gate names the machine, the task, the permission mode and any
+words it adds for the run.
 
 While this machine is busy, `machine status` names the cloud machines that are
 up. The Overseer offers to run new work there and waits for your yes.

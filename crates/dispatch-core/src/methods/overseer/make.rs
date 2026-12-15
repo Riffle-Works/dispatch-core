@@ -240,12 +240,12 @@ pub fn kinds(p: &ActParams) -> Vec<&'static str> {
 }
 
 /// Whether the action always asks its person, whatever they granted: a
-/// dispatch carrying the Overseer's own words for the run's prompt, or a
-/// watch, whose command runs as them.
+/// dispatch carrying the Overseer's own words for the run's prompt or sent
+/// to another machine, or a watch, whose command runs as them.
 pub fn always_asks(p: &ActParams) -> bool {
     p.kind == "watch"
         || (canonical(&p.kind) == "dispatch"
-            && p.context.as_deref().is_some_and(|c| !c.trim().is_empty()))
+            && (p.context.as_deref().is_some_and(|c| !c.trim().is_empty()) || p.on.is_some()))
 }
 
 fn run_words(agent: Option<&str>, model: Option<&str>) -> String {
@@ -320,9 +320,12 @@ pub fn what(p: &ActParams) -> String {
             let told = p.context.as_deref().map_or_else(String::new, |c| {
                 format!(", telling it \"{}\"", words::flat(c))
             });
-            let there =
-                p.on.as_deref()
-                    .map_or_else(String::new, |m| format!(" on machine {m}"));
+            let there = p.on.as_deref().map_or_else(String::new, |m| {
+                format!(
+                    " on machine {}, in the project's own permission mode",
+                    one_line(m, 80)
+                )
+            });
             format!(
                 "start a {} run on {}{there}{told}",
                 run_words(p.agent.as_deref(), p.model.as_deref()),

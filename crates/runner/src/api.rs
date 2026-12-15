@@ -203,7 +203,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
                     return Err(RpcError::invalid_params("unknown field `contextFrom`"));
                 }
                 if let Some(machine) = p.on.clone().filter(|m| !m.is_empty()) {
-                    let run = crate::start_on::start(&r, ctx.kernel, &p, &machine)?;
+                    let run = crate::start_on::start(&r, ctx, &p, &machine)?;
                     let (notice, outcome) = (None, None);
                     return Ok(Started {
                         run,
