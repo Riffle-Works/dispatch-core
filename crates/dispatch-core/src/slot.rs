@@ -32,6 +32,10 @@ pub fn slots_in(home: &Path) -> Slots {
 /// when they are a `slot run`.
 pub fn wanted(args: &[String]) -> Option<&[String]> {
     let rest = args.strip_prefix(&["slot".to_owned(), "run".to_owned()])?;
+    // Help, or no command at all, is the CLI's to answer.
+    if rest.is_empty() || matches!(rest[0].as_str(), "--help" | "-h") {
+        return None;
+    }
     Some(rest.strip_prefix(&["--".to_owned()]).unwrap_or(rest))
 }
 
@@ -80,6 +84,8 @@ mod tests {
         let b = words(&["slot", "run", "just", "check"]);
         assert_eq!(wanted(&b).unwrap(), &b[2..]);
         assert!(wanted(&words(&["slot"])).is_none());
+        assert!(wanted(&words(&["slot", "run", "--help"])).is_none());
+        assert!(wanted(&words(&["slot", "run"])).is_none());
         assert!(wanted(&words(&["run", "list"])).is_none());
     }
 }

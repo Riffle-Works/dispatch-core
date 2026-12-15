@@ -37,13 +37,19 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
         let _ = crate::stall::sweep(&r, &kernel);
-        // One action per run each pass, so a run waiting for a check slot
-        // never holds up the rest; a poke starts the next pass at once.
-        let mut done = std::collections::BTreeSet::new();
-        while let Some(run) = next(&kernel, &done) {
+        // A run waiting for a check slot is passed over until the next pass,
+        // so it never holds up the rest.
+        let mut waiting = std::collections::BTreeSet::new();
+        while let Some(run) = next(&kernel, &waiting) {
             let id = run.id.clone();
-            done.insert(id.clone());
-            if let Err(err) = carry_out(&r, &kernel, &run) {
+            let carried = carry_out(&r, &kernel, &run);
+            if kernel
+                .read(|c| store::find(c, &id))
+                .is_ok_and(|now| now.reason.as_deref() == Some(crate::slots::WAITING))
+            {
+                waiting.insert(id.clone());
+            }
+            if let Err(err) = carried {
                 let why = format!("the runner could not go on: {}", err.message);
                 let _ = r.update(&kernel, &id, |run| {
                     run.state = RunState::Failed;
@@ -59,13 +65,13 @@ pub fn work(runner: &Weak<Runner>) {
     }
 }
 
-/// The oldest run with something pending, of those not in `done`.
-fn next(kernel: &Kernel, done: &std::collections::BTreeSet<String>) -> Option<Run> {
+/// The oldest run with something pending, of those not `waiting`.
+fn next(kernel: &Kernel, waiting: &std::collections::BTreeSet<String>) -> Option<Run> {
     kernel
         .read(store::list)
         .ok()?
         .into_iter()
-        .find(|r| r.pending.is_some() && !done.contains(&r.id))
+        .find(|r| r.pending.is_some() && !waiting.contains(&r.id))
 }
 
 pub(crate) struct Ctx<'a> {
