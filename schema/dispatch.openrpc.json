@@ -17522,6 +17522,267 @@
       }
     },
     {
+      "name": "machine.pace.get",
+      "summary": "The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all.",
+      "description": "The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "Whether the machine is judged at all; off, it is never busy.",
+              "default": true
+            },
+            "memory": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "warn",
+                "critical"
+              ],
+              "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+              "default": "warn"
+            },
+            "loadBusy": {
+              "type": "number",
+              "format": "double",
+              "description": "Load average per core.",
+              "default": 1.5
+            },
+            "loadCalm": {
+              "type": "number",
+              "format": "double",
+              "default": 1.0
+            },
+            "swapBusyMbPerMin": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Swap growth, in MiB per minute.",
+              "default": 256
+            },
+            "swapCalmMbPerMin": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 64
+            },
+            "diskBusyMb": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Free disk, in MiB.",
+              "default": 5120
+            },
+            "diskCalmMb": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 8192
+            }
+          },
+          "description": "Where busy starts, and the lower marks it must fall under to end, so the\nverdict does not flap around one line. `machine.pace` keeps them in the\ncore's database; these defaults hold until someone changes them.",
+          "title": "Thresholds"
+        }
+      }
+    },
+    {
+      "name": "machine.pace.set",
+      "summary": "Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults.",
+      "description": "Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "load",
+          "required": false,
+          "schema": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Load average per core where busy starts (default 1.5)."
+          }
+        },
+        {
+          "name": "loadCalm",
+          "required": false,
+          "schema": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Load per core it must fall under to end (default two thirds of `load`)."
+          }
+        },
+        {
+          "name": "swap",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Swap growth, in MB a minute, where busy starts (default 256)."
+          }
+        },
+        {
+          "name": "swapCalm",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Swap growth it must fall under to end (default a quarter of `swap`)."
+          }
+        },
+        {
+          "name": "disk",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Free disk, in MB, under which busy starts (default 5120)."
+          }
+        },
+        {
+          "name": "diskCalm",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Free disk it must rise to to end (default 1.6 times `disk`)."
+          }
+        },
+        {
+          "name": "memory",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "normal",
+              "warn",
+              "critical",
+              null
+            ],
+            "description": "The memory pressure that counts: `warn` (and critical) or `critical`."
+          }
+        },
+        {
+          "name": "on",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Judge the machine again.",
+            "default": false
+          }
+        },
+        {
+          "name": "off",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Never judge the machine busy.",
+            "default": false
+          }
+        },
+        {
+          "name": "reset",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Go back to the defaults first, then apply anything else given.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "description": "Whether the machine is judged at all; off, it is never busy.",
+              "default": true
+            },
+            "memory": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "warn",
+                "critical"
+              ],
+              "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+              "default": "warn"
+            },
+            "loadBusy": {
+              "type": "number",
+              "format": "double",
+              "description": "Load average per core.",
+              "default": 1.5
+            },
+            "loadCalm": {
+              "type": "number",
+              "format": "double",
+              "default": 1.0
+            },
+            "swapBusyMbPerMin": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Swap growth, in MiB per minute.",
+              "default": 256
+            },
+            "swapCalmMbPerMin": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 64
+            },
+            "diskBusyMb": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Free disk, in MiB.",
+              "default": 5120
+            },
+            "diskCalmMb": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "default": 8192
+            }
+          },
+          "description": "Where busy starts, and the lower marks it must fall under to end, so the\nverdict does not flap around one line. `machine.pace` keeps them in the\ncore's database; these defaults hold until someone changes them.",
+          "title": "Thresholds"
+        }
+      }
+    },
+    {
       "name": "machine.remove",
       "summary": "Forget a machine. Refused while a project's home is on it.",
       "description": "Forget a machine. Refused while a project's home is on it.",
@@ -17653,12 +17914,71 @@
                 "cpus"
               ],
               "description": "This core's last look at the machine."
+            },
+            "pace": {
+              "type": "object",
+              "properties": {
+                "on": {
+                  "type": "boolean",
+                  "description": "Whether the machine is judged at all; off, it is never busy.",
+                  "default": true
+                },
+                "memory": {
+                  "type": "string",
+                  "enum": [
+                    "normal",
+                    "warn",
+                    "critical"
+                  ],
+                  "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+                  "default": "warn"
+                },
+                "loadBusy": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Load average per core.",
+                  "default": 1.5
+                },
+                "loadCalm": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 1.0
+                },
+                "swapBusyMbPerMin": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Swap growth, in MiB per minute.",
+                  "default": 256
+                },
+                "swapCalmMbPerMin": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "default": 64
+                },
+                "diskBusyMb": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Free disk, in MiB.",
+                  "default": 5120
+                },
+                "diskCalmMb": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "default": 8192
+                }
+              },
+              "description": "The thresholds in force (`machine.pace`)."
             }
           },
           "required": [
             "busy",
             "waiting",
-            "watching"
+            "watching",
+            "pace"
           ],
           "description": "How this machine is doing, as `machine.status` and its event say.",
           "title": "MachineStatus"
@@ -62307,12 +62627,71 @@
               "cpus"
             ],
             "description": "This core's last look at the machine."
+          },
+          "pace": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean",
+                "description": "Whether the machine is judged at all; off, it is never busy.",
+                "default": true
+              },
+              "memory": {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "warn",
+                  "critical"
+                ],
+                "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+                "default": "warn"
+              },
+              "loadBusy": {
+                "type": "number",
+                "format": "double",
+                "description": "Load average per core.",
+                "default": 1.5
+              },
+              "loadCalm": {
+                "type": "number",
+                "format": "double",
+                "default": 1.0
+              },
+              "swapBusyMbPerMin": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "description": "Swap growth, in MiB per minute.",
+                "default": 256
+              },
+              "swapCalmMbPerMin": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "default": 64
+              },
+              "diskBusyMb": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "description": "Free disk, in MiB.",
+                "default": 5120
+              },
+              "diskCalmMb": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0,
+                "default": 8192
+              }
+            },
+            "description": "The thresholds in force (`machine.pace`)."
           }
         },
         "required": [
           "busy",
           "waiting",
-          "watching"
+          "watching",
+          "pace"
         ],
         "description": "How this machine is doing, as `machine.status` and its event say.",
         "title": "MachineStatus"

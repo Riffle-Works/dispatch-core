@@ -156,3 +156,66 @@ fn the_os_readings_parse() {
     let meminfo = "MemTotal: 100 kB\nSwapTotal: 4194304 kB\nSwapFree: 3145728 kB\n";
     assert_eq!(swap_from_meminfo(meminfo), Some(1024));
 }
+
+#[test]
+fn thresholds_set_where_busy_starts_and_ends() {
+    let t = Thresholds {
+        load_busy: 2.5,
+        load_calm: 2.0,
+        ..Thresholds::default()
+    };
+    let heavy = Sample {
+        load1: Some(16.0),
+        ..calm()
+    };
+    assert!(
+        !judge(false, None, &heavy, &t).busy,
+        "2.0 per core is under 2.5"
+    );
+    let heavier = Sample {
+        load1: Some(20.0),
+        ..calm()
+    };
+    assert!(judge(false, None, &heavier, &t).busy);
+    assert!(judge(true, None, &heavy, &t).busy, "not yet under 2.0");
+}
+
+#[test]
+fn memory_set_to_critical_lets_warn_pass() {
+    let t = Thresholds {
+        memory: Memory::Critical,
+        ..Thresholds::default()
+    };
+    let warn = Sample {
+        memory: Some(Memory::Warn),
+        ..calm()
+    };
+    assert!(!judge(false, None, &warn, &t).busy);
+    let critical = Sample {
+        memory: Some(Memory::Critical),
+        ..calm()
+    };
+    let v = judge(false, None, &critical, &t);
+    assert_eq!(v.why.as_deref(), Some("memory pressure is critical"));
+}
+
+#[test]
+fn turned_off_the_machine_is_never_busy() {
+    let t = Thresholds {
+        on: false,
+        ..Thresholds::default()
+    };
+    let swamped = Sample {
+        memory: Some(Memory::Critical),
+        load1: Some(80.0),
+        disk_free_mb: Some(10),
+        ..calm()
+    };
+    assert_eq!(
+        judge(true, None, &swamped, &t),
+        runner::pressure::Verdict {
+            busy: false,
+            why: None
+        }
+    );
+}

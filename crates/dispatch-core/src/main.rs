@@ -342,6 +342,19 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             mcp::run(Paths::from_env()?);
             Ok(())
         }
+        (["machine", "pace"], rest) => {
+            // `get` or `set` as said; else no flags shows, any flag sets.
+            let (verb, args) = match rest {
+                [verb @ ("get" | "set"), args @ ..] => (*verb, args),
+                [] => ("get", rest),
+                args => ("set", args),
+            };
+            let name = format!("machine.pace.{verb}");
+            let def = methods::api_table()
+                .get(&name)
+                .ok_or_else(|| RpcError::internal(format!("no method `{name}`")))?;
+            run_method(def, args, out)
+        }
         (["schema"], []) => {
             let doc = methods::openrpc();
             println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());

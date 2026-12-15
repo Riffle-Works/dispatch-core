@@ -33,9 +33,16 @@ pub struct Sample {
 }
 
 /// Where busy starts, and the lower marks it must fall under to end, so the
-/// verdict does not flap around one line.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// verdict does not flap around one line. `machine.pace` keeps them in the
+/// core's database; these defaults hold until someone changes them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Thresholds {
+    /// Whether the machine is judged at all; off, it is never busy.
+    pub on: bool,
+    /// The memory pressure that counts as busy: `warn` (and critical) or only
+    /// `critical`.
+    pub memory: Memory,
     /// Load average per core.
     pub load_busy: f64,
     pub load_calm: f64,
@@ -50,6 +57,8 @@ pub struct Thresholds {
 impl Default for Thresholds {
     fn default() -> Self {
         Thresholds {
+            on: true,
+            memory: Memory::Warn,
             load_busy: 1.5,
             load_calm: 1.0,
             swap_busy_mb_per_min: 256,
@@ -72,11 +81,18 @@ pub struct Verdict {
 /// given whether the machine was busy at the last look.
 pub fn judge(was_busy: bool, earlier: Option<&Sample>, now: &Sample, t: &Thresholds) -> Verdict {
     let mut why = Vec::new();
+    if !t.on {
+        return Verdict {
+            busy: false,
+            why: None,
+        };
+    }
     // The OS's own level already has its hysteresis.
     match now.memory {
+        Some(m) if m < t.memory || m == Memory::Normal => {}
         Some(Memory::Critical) => why.push("memory pressure is critical".to_owned()),
-        Some(Memory::Warn) => why.push("memory pressure is high".to_owned()),
-        _ => {}
+        Some(_) => why.push("memory pressure is high".to_owned()),
+        None => {}
     }
     if let Some(grew) = swap_growth(
         earlier,

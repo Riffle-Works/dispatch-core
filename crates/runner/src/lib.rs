@@ -33,6 +33,7 @@ pub mod model;
 pub mod outcome;
 mod outcome_api;
 pub mod own;
+pub mod pace;
 pub mod person;
 mod pipeline;
 pub mod plan;

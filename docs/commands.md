@@ -106,6 +106,8 @@ Commands:
   dispatch-core machine add               Add one of your other machines, or a Dispatch server.
   dispatch-core machine call              Call a method on one of your other machines and return its answer.
   dispatch-core machine list              List your machines and whether each is reachable.
+  dispatch-core machine pace get          The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all.
+  dispatch-core machine pace set          Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults.
   dispatch-core machine remove            Forget a machine. Refused while a project's home is on it.
   dispatch-core machine status            Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.
   dispatch-core machine terminals         Every terminal on this machine and on your other machines, in one list.
@@ -387,6 +389,7 @@ Also:
   dispatch-core server login <url> [--client <name>]                                          Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
   dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]  Reach people in Discord from this core: one command, nothing else to run.
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
+  dispatch-core machine pace [<flags>]                                                        Show the thresholds that make this machine busy, or change them.
   dispatch-core slot run -- <command>...                                                      Run a heavy command once one of this machine's check slots is free.
   dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
@@ -1946,6 +1949,48 @@ Usage: dispatch-core machine list
 List your machines and whether each is reachable.
 
 Calls `machine.list`. Add --json for the raw result.
+```
+
+## `dispatch-core machine pace`
+
+```text
+Usage: dispatch-core machine pace [<flags>]
+
+Show the thresholds that make this machine busy, or change them.
+
+With no flags, calls `machine.pace.get`; with any, `machine.pace.set`: --load <per core>, --swap <MB a minute>, --disk <MB free>, --memory warn|critical, --off, --on, --reset, and each mark's --*-calm (see `machine pace set --help`). A busy mark given alone brings its calm mark at today's ratio. The next sample uses the change; nothing restarts.
+```
+
+## `dispatch-core machine pace get`
+
+```text
+Usage: dispatch-core machine pace get
+
+The thresholds that make this machine busy: load per core, swap growth (MB a minute) and free disk (MB), each where busy starts and the calm mark it must cross to end; which memory pressure counts; and whether it is judged at all.
+
+Calls `machine.pace.get`. Add --json for the raw result.
+```
+
+## `dispatch-core machine pace set`
+
+```text
+Usage: dispatch-core machine pace set [--load <number>] [--load-calm <number>] [--swap <integer>] [--swap-calm <integer>] [--disk <integer>] [--disk-calm <integer>] [--memory <string>] [--on] [--off] [--reset]
+
+Change the thresholds that make this machine busy; each one given replaces the stored one, and the next sample uses them. A busy mark given alone brings its calm mark at today's ratio. `off` stops judging, `on` starts again, `reset` goes back to the defaults.
+
+Inputs:
+  --load           optional. Load average per core where busy starts (default 1.5).
+  --load-calm      optional. Load per core it must fall under to end (default two thirds of `load`).
+  --swap           optional. Swap growth, in MB a minute, where busy starts (default 256).
+  --swap-calm      optional. Swap growth it must fall under to end (default a quarter of `swap`).
+  --disk           optional. Free disk, in MB, under which busy starts (default 5120).
+  --disk-calm      optional. Free disk it must rise to to end (default 1.6 times `disk`).
+  --memory         optional. The memory pressure that counts: `warn` (and critical) or `critical`.
+  --on             optional. Judge the machine again.
+  --off            optional. Never judge the machine busy.
+  --reset          optional. Go back to the defaults first, then apply anything else given.
+
+Calls `machine.pace.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core machine remove`

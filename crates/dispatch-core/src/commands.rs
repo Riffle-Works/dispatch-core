@@ -68,6 +68,17 @@ pub const BUILTINS: &[Builtin] = &[
               replaces the release list's address.",
     },
     Builtin {
+        words: &["machine", "pace"],
+        usage: "machine pace [<flags>]",
+        doc: "Show the thresholds that make this machine busy, or change them.\n\n\
+              With no flags, calls `machine.pace.get`; with any, `machine.pace.set`: \
+              --load <per core>, --swap <MB a minute>, --disk <MB free>, --memory \
+              warn|critical, --off, --on, --reset, and each mark's --*-calm (see \
+              `machine pace set --help`). A busy \
+              mark given alone brings its calm mark at today's ratio. The next sample \
+              uses the change; nothing restarts.",
+    },
+    Builtin {
         words: &["slot", "run"],
         usage: crate::slot::USAGE,
         doc: crate::slot::DOC,

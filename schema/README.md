@@ -88,7 +88,7 @@ phases add rows, never a second mechanism.
 | `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
 | `lead.changed` | `project`, `lead`, `rev` | Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
-| `machine.status` | `busy`, `why`, `waiting`, `watching`, `sinceMs`, `sample` | Replace the machine's status with these fields. |
+| `machine.status` | `busy`, `why`, `waiting`, `watching`, `sinceMs`, `sample`, `pace` | Replace the machine's status with these fields. |
 | `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |
 | `memory.proposal` | `project`, `proposal` | Nothing in the snapshot; `memory.proposals` lists the open ones. |
 | `message.sent` | `message`, `deliveries`, `urgentRefused` | Mail is not in the snapshot: read it with `message.inbox` and `message.thread`. |

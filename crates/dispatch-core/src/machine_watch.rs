@@ -1,5 +1,6 @@
 //! The core's watch on this machine: a sample every few seconds, judged by
-//! `runner::pressure`. While busy it keeps the check slots' busy mark fresh,
+//! `runner::pressure` against the thresholds `machine.pace` keeps, read
+//! again for each sample so a change applies without a restart. While busy it keeps the check slots' busy mark fresh,
 //! which holds new run starts, check-slot grants and `slot run`; it clears
 //! the mark once calm. Nothing running is stopped.
 
@@ -53,6 +54,8 @@ pub struct MachineStatus {
     pub since_ms: Option<i64>,
     /// This core's last look at the machine.
     pub sample: Option<Sample>,
+    /// The thresholds in force (`machine.pace`).
+    pub pace: Thresholds,
 }
 
 /// The oldest sample of `window` within [`WINDOW_MS`] of `now_ms`.
@@ -74,18 +77,13 @@ impl Watch {
         })
     }
 
-    /// Judge `sample` and keep it; the verdict, and whether it turned busy or
-    /// calm (the first look counts).
-    pub fn observe(&self, sample: Sample) -> (Verdict, bool) {
+    /// Judge `sample` against `pace` and keep it; the verdict, and whether it
+    /// turned busy or calm (the first look counts).
+    pub fn observe(&self, sample: Sample, pace: &Thresholds) -> (Verdict, bool) {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let was = seen.verdict.clone();
         let was_busy = was.as_ref().is_some_and(|v| v.busy);
-        let verdict = judge(
-            was_busy,
-            earlier(&seen.window, sample.at_ms),
-            &sample,
-            &Thresholds::default(),
-        );
+        let verdict = judge(was_busy, earlier(&seen.window, sample.at_ms), &sample, pace);
         let turned = was.as_ref().map(|v| v.busy) != Some(verdict.busy);
         if turned {
             seen.since_ms = Some(sample.at_ms);
@@ -117,6 +115,7 @@ impl Watch {
             watching: seen.verdict.is_some(),
             since_ms: seen.since_ms,
             sample: seen.window.back().cloned(),
+            pace: kernel.read(runner::pace::read).unwrap_or_default(),
         }
     }
 
@@ -132,7 +131,11 @@ impl Watch {
 
 fn look(watch: &Weak<Watch>, kernel: &Weak<Kernel>, runner: &runner::Runner) {
     while let (Some(w), Some(k)) = (watch.upgrade(), kernel.upgrade()) {
-        let (verdict, changed) = w.observe(crate::platform::sample(&w.disk));
+        let pace = k.read(runner::pace::read).unwrap_or_else(|e| {
+            eprintln!("machine watch: read the pace: {}", e.message);
+            Thresholds::default()
+        });
+        let (verdict, changed) = w.observe(crate::platform::sample(&w.disk), &pace);
         let marked = match &verdict.why {
             Some(why) => w.slots.mark_busy(why, kernel::now_ms()),
             None => w.slots.clear_busy(),
@@ -164,6 +167,37 @@ mod tests {
         }
     }
 
+    impl Watch {
+        fn observe_default(&self, s: Sample) -> (Verdict, bool) {
+            self.observe(s, &Thresholds::default())
+        }
+    }
+
+    #[test]
+    fn a_changed_pace_applies_on_the_next_sample() {
+        let tmp = tempfile::tempdir().unwrap();
+        let watch = Watch::new(
+            Slots {
+                dir: tmp.path().into(),
+                count: 1,
+            },
+            tmp.path().into(),
+        );
+        let warn = || sample(0, Memory::Warn);
+        assert!(watch.observe_default(warn()).0.busy);
+        let critical_only = Thresholds {
+            memory: Memory::Critical,
+            ..Thresholds::default()
+        };
+        let (v, changed) = watch.observe(warn(), &critical_only);
+        assert!(!v.busy && changed);
+        let off = Thresholds {
+            on: false,
+            ..Thresholds::default()
+        };
+        assert!(!watch.observe(sample(5_000, Memory::Critical), &off).0.busy);
+    }
+
     #[test]
     fn turning_busy_or_calm_is_a_change_and_staying_is_not() {
         let tmp = tempfile::tempdir().unwrap();
@@ -174,15 +208,18 @@ mod tests {
             },
             tmp.path().into(),
         );
-        assert!(watch.observe(sample(0, Memory::Normal)).1, "first look");
-        assert!(!watch.observe(sample(5_000, Memory::Normal)).1);
-        let (v, changed) = watch.observe(sample(10_000, Memory::Warn));
+        assert!(
+            watch.observe_default(sample(0, Memory::Normal)).1,
+            "first look"
+        );
+        assert!(!watch.observe_default(sample(5_000, Memory::Normal)).1);
+        let (v, changed) = watch.observe_default(sample(10_000, Memory::Warn));
         assert!(v.busy && changed);
         assert!(
-            !watch.observe(sample(15_000, Memory::Critical)).1,
+            !watch.observe_default(sample(15_000, Memory::Critical)).1,
             "still busy"
         );
-        let (v, changed) = watch.observe(sample(25_000, Memory::Normal));
+        let (v, changed) = watch.observe_default(sample(25_000, Memory::Normal));
         assert!(!v.busy && changed);
     }
 
