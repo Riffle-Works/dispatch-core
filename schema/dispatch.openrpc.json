@@ -23097,6 +23097,20 @@
             ],
             "description": "Who answers each run's tool calls, as `run.start` takes it."
           }
+        },
+        {
+          "name": "tasks",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these of its tasks; the others are left alone, never queued."
+          }
         }
       ],
       "result": {

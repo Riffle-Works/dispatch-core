@@ -2521,7 +2521,7 @@ Calls `message.wake`. Add --json for the raw result.
 ## `dispatch-core milestone dispatch`
 
 ```text
-Usage: dispatch-core milestone dispatch <milestone> [--project <string>] [--context <string>] [--mode <string>]
+Usage: dispatch-core milestone dispatch <milestone> [--project <string>] [--context <string>] [--mode <string>] [--tasks <array>]
 
 Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.
 
@@ -2532,6 +2532,7 @@ Inputs:
   <milestone>      required. The milestone's task id.
   --context        optional. Extra instructions for every run, added to each opening prompt.
   --mode           optional. Who answers each run's tool calls, as `run.start` takes it.
+  --tasks          optional. Only these of its tasks; the others are left alone, never queued.
 
 Calls `milestone.dispatch`. Add --json for the raw result.
 ```

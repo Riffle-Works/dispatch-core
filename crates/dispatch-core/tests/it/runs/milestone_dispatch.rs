@@ -174,6 +174,14 @@ fn a_dispatch_skips_live_runs_follows_tasks_set_done_and_stops() {
         &json!({ "work": [{ "say": "Working on it." }, { "sleepMs": 60_000 }] }),
         &json!({ "mode": "bypassPermissions" }),
     );
+    let stray = repo.refused(
+        "milestone.dispatch",
+        &json!({ "project": "p", "milestone": m, "tasks": ["t-elsewhere"] }),
+    );
+    assert!(
+        stray.contains("t-elsewhere is not a task of milestone"),
+        "{stray}"
+    );
     let out = repo.call(
         "milestone.dispatch",
         &json!({ "project": "p", "milestone": m }),

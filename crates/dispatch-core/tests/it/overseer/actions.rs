@@ -169,10 +169,9 @@ fn a_person_can_split_a_task_and_start_a_run_through_the_overseer() {
     assert!(runs.contains(&first), "{runs}");
 }
 
-#[test]
-fn a_milestone_dispatch_asks_its_person_naming_the_milestone_and_its_tasks() {
-    let config = format!("runner:\n  agents:\n    claude:\n      program: {FAKE}\n");
-    let repo = Repo::new(&config);
+/// A milestone of two tasks, and the Overseer asking to dispatch it: the
+/// milestone, its tasks and the queued action.
+fn ask_for_a_milestone(repo: &Repo) -> (String, Vec<String>, Value) {
     let task = |title: &str, after: &[usize]| {
         json!({ "title": title, "description": "Do it.", "acceptanceCriteria": ["done"],
                 "blockedByIndices": after, "priority": "medium" })
@@ -183,37 +182,109 @@ fn a_milestone_dispatch_asks_its_person_naming_the_milestone_and_its_tasks() {
             "milestone": { "title": "Ship the widget", "description": "All of it." },
             "tasks": [task("Design it", &[]), task("Build it", &[0])] } }),
     );
-    let m = applied["milestone"].as_str().unwrap();
+    let m = applied["milestone"].as_str().unwrap().to_owned();
+    let tasks: Vec<String> = applied["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap().to_owned())
+        .collect();
     let call =
         json!({ "mcp": "milestone_dispatch", "arguments": { "project": "p", "milestone": m } });
     let id = open(
-        &repo,
+        repo,
         &json!({ "when": [{ "contains": "please act", "steps": [call] }], "work": [{ "say": "ok" }] }),
     );
     // Even asked for in the person's own words, it goes through their gate.
-    say(&repo, &id, "please act");
-    let asked = wait_action(&repo, |a| a["kind"] == "dispatch-milestone");
+    say(repo, &id, "please act");
+    let asked = wait_action(repo, |a| a["kind"] == "dispatch-milestone");
     assert_eq!(asked["state"], "queued", "{asked}");
+    (m, tasks, asked)
+}
+
+#[test]
+fn a_milestone_dispatch_asks_its_person_naming_the_milestone_and_its_tasks() {
+    let config = format!("runner:\n  agents:\n    claude:\n      program: {FAKE}\n");
+    let repo = Repo::new(&config);
+    let (m, tasks, asked) = ask_for_a_milestone(&repo);
     let summary = asked["summary"].as_str().unwrap();
     assert!(
         summary.contains("\"Ship the widget\"") && summary.contains("its 2 open tasks (of 2)"),
         "{summary}"
     );
+    let gate = repo.call("gate.get", &json!({ "gate": asked["gate"] }));
+    let bound = gate.to_string();
+    assert!(
+        tasks
+            .iter()
+            .all(|t| bound.contains(&format!("\"id\":\"{t}\"")))
+            && bound.contains("\"bound\""),
+        "the gate carries the tasks it covers: {bound}"
+    );
     assert_eq!(
         repo.call("run.list", &json!({ "all": true }))["runs"],
         json!([])
     );
+    // A task added after asking is not part of what was approved.
+    let added = repo.call(
+        "task.create",
+        &json!({ "project": "p", "title": "Added later", "parent": m }),
+    )["task"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     repo.call(
         "gate.answer",
         &json!({ "gate": asked["gate"], "choice": "approve" }),
     );
     let done = wait_action(&repo, |a| {
-        a["kind"] == "dispatch-milestone" && a["state"] == "done"
+        a["kind"] == "dispatch-milestone" && a["state"] != "queued"
     });
+    assert_eq!(done["state"], "done", "{done}");
     assert_eq!(done["runs"].as_array().unwrap().len(), 1, "{done}");
     let shown = repo.call(
         "milestone.progress",
         &json!({ "project": "p", "milestone": m }),
     );
     assert_eq!(shown["dispatch"]["state"], "running");
+    let child = |id: &str| {
+        shown["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(child(&tasks[1])["queued"], true);
+    assert_eq!(child(&added)["queued"], false, "{shown}");
+    assert!(child(&added)["run"].is_null(), "{shown}");
+}
+
+#[test]
+fn a_milestone_edited_after_asking_is_not_dispatched() {
+    let config = format!("runner:\n  agents:\n    claude:\n      program: {FAKE}\n");
+    let repo = Repo::new(&config);
+    let (_, tasks, asked) = ask_for_a_milestone(&repo);
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": tasks[1], "title": "Build something else" }),
+    );
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    let failed = wait_action(&repo, |a| {
+        a["kind"] == "dispatch-milestone" && a["state"] != "queued"
+    });
+    assert_eq!(failed["state"], "failed", "{failed}");
+    let said = failed["outcome"].as_str().unwrap();
+    assert!(
+        said.contains("the milestone changed since you approved; ask again"),
+        "{said}"
+    );
+    assert_eq!(
+        repo.call("run.list", &json!({ "all": true }))["runs"],
+        json!([])
+    );
 }

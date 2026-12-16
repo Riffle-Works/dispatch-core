@@ -96,6 +96,11 @@ pub struct ActParams {
     #[serde(skip)]
     #[schemars(skip)]
     pub counted: Option<super::milestone_act::Counted>,
+    /// For `dispatch-milestone`: the open tasks its person is asked about,
+    /// as they stood. Always read by the core when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub bound: Option<Vec<super::milestone_act::Bound>>,
 }
 
 impl ActParams {
@@ -124,6 +129,7 @@ impl ActParams {
             on: None,
             milestone: None,
             counted: None,
+            bound: None,
         }
     }
 }

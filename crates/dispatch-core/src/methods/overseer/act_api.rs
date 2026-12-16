@@ -346,15 +346,19 @@ fn ask(
         .kernel
         .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
     words::plain("project", &project.id).map_err(RpcError::invalid_params)?;
-    // The core counts a milestone's tasks for the gate; the Overseer cannot.
-    let counted = asked
-        .milestone
-        .as_deref()
-        .filter(|_| asked.kind == super::milestone_act::KIND)
-        .and_then(|m| super::milestone_act::count(ctx.kernel, &project.id, m));
+    // The core reads a milestone's tasks for the gate and binds the approval
+    // to them as they stand; the Overseer cannot.
+    let (counted, bound) = match asked.milestone.as_deref() {
+        Some(m) if asked.kind == super::milestone_act::KIND => {
+            let (c, b) = super::milestone_act::bind(ctx.kernel, &project.id, m)?;
+            (Some(c), Some(b))
+        }
+        _ => (None, None),
+    };
     let pinned = ActParams {
         project: project.id.clone(),
         counted,
+        bound,
         ..asked.clone()
     };
     let p = &pinned;

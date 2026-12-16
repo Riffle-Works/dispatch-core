@@ -23,6 +23,8 @@ struct DispatchParams {
     context: Option<String>,
     /// Who answers each run's tool calls, as `run.start` takes it.
     mode: Option<Mode>,
+    /// Only these of its tasks; the others are left alone, never queued.
+    tasks: Option<Vec<String>>,
     /// Who gave `context`. Only in-process callers (the Overseer's actions)
     /// may set it; over any transport it is the person.
     #[serde(default)]
@@ -71,7 +73,14 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
                 };
                 let project = project(&r, ctx.kernel, &p.project)?;
                 terminals_blocking(|| {
-                    md::dispatch(&r, ctx.kernel, &project.id, &p.milestone, &launch)
+                    md::dispatch(
+                        &r,
+                        ctx.kernel,
+                        &project.id,
+                        &p.milestone,
+                        &launch,
+                        p.tasks.as_deref(),
+                    )
                 })
             },
         )

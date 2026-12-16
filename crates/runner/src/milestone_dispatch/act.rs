@@ -106,6 +106,7 @@ pub fn dispatch(
     project: &str,
     m: &str,
     launch: &Launch,
+    only: Option<&[String]>,
 ) -> Result<Dispatched, RpcError> {
     let _one = deciding();
     let config = config_of(runner, kernel, project)?;
@@ -113,7 +114,16 @@ pub fn dispatch(
     if task["fields"]["kind"] != "milestone" {
         return Err(RpcError::invalid_params(format!("{m} is not a milestone")));
     }
-    let kids = kids(runner, kernel, project, m, &config)?;
+    let mut kids = kids(runner, kernel, project, m, &config)?;
+    if let Some(only) = only {
+        if let Some(stray) = only.iter().find(|t| !kids.iter().any(|k| &k.id == *t)) {
+            return Err(RpcError::invalid_params(format!(
+                "{stray} is not a task of milestone {m}"
+            )));
+        }
+        // The rest are left out: never queued, never started.
+        kids.retain(|k| only.contains(&k.id));
+    }
     if kids.iter().all(|k| k.done) {
         return Err(RpcError::new(
             ErrorKind::Conflict,
