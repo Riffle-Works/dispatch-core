@@ -312,6 +312,9 @@ pub struct Imported<'a> {
     pub parent: Option<String>,
     /// `task:<id>` targets, linked as context.
     pub links: &'a [String],
+    /// Who writes it: an import's own actor, never a person, so its text
+    /// stays unreviewed until a person reads it.
+    pub by: &'a str,
 }
 
 /// Make a team doc from an import. Refused when its parent is not here
@@ -356,6 +359,5 @@ pub fn import(
     });
     // The command id is the origin's, so a retry makes the doc once.
     let cid = format!("import-{}", doc.origin);
-    let who = crate::methods::caller::principal(ctx);
-    handlers::write(board, ctx, project, Scope::Team, (&cid, &who), op).map(|_| ())
+    handlers::write(board, ctx, project, Scope::Team, (&cid, doc.by), op).map(|_| ())
 }

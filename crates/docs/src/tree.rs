@@ -7,9 +7,14 @@
 //! neighbours, so it changes only the doc moved; when two neighbours are
 //! too close to split, the siblings are renumbered first.
 //!
-//! Deleting a doc keeps its pages: they move up to its parent, into the
-//! place it held, in their order. Archiving one hides it from a tree that
-//! leaves archived docs out, and its pages show in its place.
+//! A tree is at most [`MAX_DEPTH`] levels deep, and a doc never goes under
+//! itself or one of its pages. Deleting a doc keeps its pages: they move up
+//! to its parent, into the place it held, in their order. Archiving one
+//! hides it from a tree that leaves archived docs out, and its pages show
+//! in its place.
+
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -17,7 +22,7 @@ use serde::Serialize;
 use crate::model::Doc;
 use crate::rules::{Ack, Library, Outcome, Step, done, invalid};
 
-/// Past this depth a tree stops: deeper pages are cut, not looped on.
+/// The most levels a tree has: a doc at the top is level 1.
 pub const MAX_DEPTH: usize = 64;
 
 /// One doc and its pages.
@@ -52,48 +57,90 @@ pub fn children<'a>(lib: &'a Library, parent: Option<&str>) -> Vec<&'a Doc> {
 }
 
 /// The library as a tree. A doc `keep` refuses is left out and its pages
-/// take its place.
+/// take its place. Every doc shows once: one in a loop of parents (which
+/// the rules never make) is put at the top.
 pub fn tree(lib: &Library, keep: &dyn Fn(&Doc) -> bool) -> Vec<Node> {
-    nodes(lib, None, keep, 0)
+    let mut seen = BTreeSet::new();
+    let mut out = nodes(lib, None, keep, &mut seen);
+    for doc in lib.docs.values() {
+        if !seen.contains(doc.id.as_str()) {
+            out.extend(place(lib, doc, keep, &mut seen));
+        }
+    }
+    out
 }
 
-fn nodes(
-    lib: &Library,
+fn nodes<'a>(
+    lib: &'a Library,
     parent: Option<&str>,
     keep: &dyn Fn(&Doc) -> bool,
-    depth: usize,
+    seen: &mut BTreeSet<&'a str>,
 ) -> Vec<Node> {
-    if depth >= MAX_DEPTH {
-        return Vec::new();
-    }
     let mut out = Vec::new();
-    for d in children(lib, parent) {
-        let kids = nodes(lib, Some(&d.id), keep, depth + 1);
-        if keep(d) {
-            out.push(Node {
-                id: d.id.clone(),
-                children: kids,
-            });
-        } else {
-            out.extend(kids);
-        }
+    for doc in children(lib, parent) {
+        out.extend(place(lib, doc, keep, seen));
     }
     out
 }
 
-/// Every doc above `id`, nearest first.
+/// One doc with its pages, or its pages alone when it is not kept.
+fn place<'a>(
+    lib: &'a Library,
+    doc: &'a Doc,
+    keep: &dyn Fn(&Doc) -> bool,
+    seen: &mut BTreeSet<&'a str>,
+) -> Vec<Node> {
+    if !seen.insert(doc.id.as_str()) {
+        return Vec::new();
+    }
+    let kids = nodes(lib, Some(&doc.id), keep, seen);
+    if keep(doc) {
+        vec![Node {
+            id: doc.id.clone(),
+            children: kids,
+        }]
+    } else {
+        kids
+    }
+}
+
+/// Every doc above `id`, nearest first, however deep. A loop of parents
+/// stops at the first repeat.
 pub fn ancestors<'a>(lib: &'a Library, id: &str) -> Vec<&'a str> {
     let mut out: Vec<&str> = Vec::new();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut at = lib.docs.get(id);
-    while let Some(d) = at {
-        let Some(p) = parent_of(lib, d) else { break };
-        if p == id || out.contains(&p) || out.len() >= MAX_DEPTH {
+    while let Some(doc) = at {
+        let Some(up) = parent_of(lib, doc) else { break };
+        if up == id || !seen.insert(up) {
             break;
         }
-        out.push(p);
-        at = lib.docs.get(p);
+        out.push(up);
+        at = lib.docs.get(up);
     }
     out
+}
+
+/// Levels from `id` down to its deepest page: 1 for a doc without pages.
+fn height(lib: &Library, id: &str) -> usize {
+    let mut level: Vec<&str> = vec![id];
+    let mut seen: BTreeSet<&str> = level.iter().copied().collect();
+    let mut levels = 0;
+    while !level.is_empty() {
+        levels += 1;
+        level = level
+            .iter()
+            .flat_map(|p| children(lib, Some(p)))
+            .map(|d| d.id.as_str())
+            .filter(|d| seen.insert(d))
+            .collect();
+    }
+    levels
+}
+
+/// The level a page of `parent` would be at: 1 at the top.
+pub(crate) fn level_under(lib: &Library, parent: Option<&str>) -> usize {
+    parent.map_or(1, |p| ancestors(lib, p).len() + 2)
 }
 
 /// The order that puts a new doc last among `parent`'s pages.
@@ -104,7 +151,13 @@ pub(crate) fn last(lib: &Library, parent: Option<&str>) -> f64 {
 /// Between `lo` and `hi`, when there is room.
 fn between(lo: f64, hi: f64) -> Option<f64> {
     let mid = lo + (hi - lo) / 2.0;
-    (mid > lo && mid < hi).then_some(mid)
+    (mid.total_cmp(&lo) == Ordering::Greater && mid.total_cmp(&hi) == Ordering::Less).then_some(mid)
+}
+
+/// The order of the `n`th sibling (0 first) when siblings are numbered
+/// afresh: 2, 4, 6…
+fn spaced(n: usize) -> f64 {
+    f64::from(u32::try_from(n).unwrap_or(u32::MAX)) * 2.0 + 2.0
 }
 
 impl Step<'_> {
@@ -128,6 +181,12 @@ impl Step<'_> {
             return invalid(format!(
                 "{} cannot go under itself or one of its pages",
                 self.lib.docs[&id].handle()
+            ));
+        }
+        let deepest = level_under(self.lib, parent.as_deref()) + height(self.lib, &id) - 1;
+        if deepest > MAX_DEPTH {
+            return invalid(format!(
+                "a tree is at most {MAX_DEPTH} levels deep; there it would be {deepest}"
             ));
         }
         let before = match before.map(|b| self.find(b)).transpose() {
@@ -158,9 +217,9 @@ impl Step<'_> {
             return done(doc, Outcome::Unchanged);
         }
         let order = self.slot(&siblings, at);
-        let d = self.doc(&id);
-        d.parent = parent;
-        d.order = order;
+        let moved = self.doc(&id);
+        moved.parent = parent;
+        moved.order = order;
         self.changed(&id);
         done(&self.lib.docs[&id], Outcome::Done)
     }
@@ -168,27 +227,34 @@ impl Step<'_> {
     /// The order for position `at` among `siblings` (in order), renumbering
     /// them when their neighbours are too close to split.
     fn slot(&mut self, siblings: &[String], at: usize) -> f64 {
-        let order = |s: &Self, i: usize| s.lib.docs[&siblings[i]].order;
+        let order = |step: &Self, i: usize| step.lib.docs[&siblings[i]].order;
         let found = match (at.checked_sub(1), siblings.get(at)) {
             (None, None) => Some(1.0),
             (Some(lo), None) => Some(order(self, lo) + 1.0),
             (None, Some(_)) => Some(order(self, at) - 1.0),
             (Some(lo), Some(_)) => between(order(self, lo), order(self, at)),
         };
-        if let Some(o) = found {
-            return o;
+        if let Some(found) = found {
+            return found;
         }
-        for (i, s) in siblings.iter().enumerate() {
-            let want = 2.0 * (i as f64 + 1.0);
-            if self.lib.docs[s].order != want {
-                self.doc(s).order = want;
-                self.changed(s);
-            }
-        }
-        2.0 * at as f64 + 1.0
+        self.renumber(siblings);
+        // Between the one before (at - 1) and the one at `at`.
+        spaced(at) - 1.0
     }
 
-    /// Before `id` is deleted: its pages move up into its place.
+    /// Number `siblings` afresh, in their order: 2, 4, 6…
+    fn renumber(&mut self, siblings: &[String]) {
+        for (i, sibling) in siblings.iter().enumerate() {
+            let want = spaced(i);
+            if self.lib.docs[sibling].order.total_cmp(&want) != Ordering::Equal {
+                self.doc(sibling).order = want;
+                self.changed(sibling);
+            }
+        }
+    }
+
+    /// Before `id` is deleted: its pages move up into its place, in their
+    /// order, and the siblings there are numbered afresh.
     pub(crate) fn lift_pages(&mut self, id: &str) {
         let doc = &self.lib.docs[id];
         let parent = parent_of(self.lib, doc).map(str::to_owned);
@@ -199,7 +265,7 @@ impl Step<'_> {
         if pages.is_empty() {
             return;
         }
-        let siblings: Vec<String> = children(self.lib, parent.as_deref())
+        let mut siblings: Vec<String> = children(self.lib, parent.as_deref())
             .into_iter()
             .map(|d| d.id.clone())
             .collect();
@@ -207,29 +273,11 @@ impl Step<'_> {
             .iter()
             .position(|s| s == id)
             .unwrap_or(siblings.len());
-        let lo = self.lib.docs[id].order;
-        let hi = siblings
-            .get(at + 1)
-            .map_or(lo + 1.0, |s| self.lib.docs[s].order);
-        let step = (hi - lo) / (pages.len() as f64 + 1.0);
-        let orders: Vec<f64> = (1..=pages.len()).map(|k| lo + step * k as f64).collect();
-        let spaced = orders.windows(2).all(|w| w[0] < w[1])
-            && orders.first().is_some_and(|o| *o > lo)
-            && orders.last().is_some_and(|o| *o < hi);
-        for (page, order) in pages.iter().zip(&orders) {
-            let d = self.doc(page);
-            d.parent.clone_from(&parent);
-            d.order = *order;
+        siblings.splice(at..(at + 1).min(siblings.len()), pages.iter().cloned());
+        for page in &pages {
+            self.doc(page).parent.clone_from(&parent);
             self.changed(page);
         }
-        if !spaced {
-            // Too close to split: number the new siblings afresh.
-            let mut all: Vec<String> = siblings.clone();
-            all.splice(at..=at, pages);
-            for (i, s) in all.iter().enumerate() {
-                self.doc(s).order = 2.0 * (i as f64 + 1.0);
-                self.changed(s);
-            }
-        }
+        self.renumber(&siblings);
     }
 }

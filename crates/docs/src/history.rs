@@ -31,26 +31,28 @@ pub struct Change {
 
 /// Where `new` differs from `old`, in order.
 pub fn diff(old: &str, new: &str) -> Vec<Change> {
-    let (o, n) = (split(old), split(new));
-    let on_new = matches(&o, &n);
-    let own = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect();
+    let (olds, news) = (split(old), split(new));
+    let on_new = matches(&olds, &news);
+    let own = |lines: &[&str]| lines.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
-    let (mut i, mut j) = (0, 0);
+    // Where we are in each text; the next line matched in both.
+    let (mut at_old, mut at_new) = (0, 0);
     loop {
-        let next = (i..o.len()).find_map(|k| on_new[k].filter(|t| *t >= j).map(|t| (k, t)));
-        let (k, t) = next.unwrap_or((o.len(), n.len()));
-        if k > i || t > j {
+        let next = (at_old..olds.len())
+            .find_map(|line| on_new[line].filter(|to| *to >= at_new).map(|to| (line, to)));
+        let (end_old, end_new) = next.unwrap_or((olds.len(), news.len()));
+        if end_old > at_old || end_new > at_new {
             out.push(Change {
-                old_line: i + 1,
-                new_line: j + 1,
-                old: own(&o[i..k]),
-                new: own(&n[j..t]),
+                old_line: at_old + 1,
+                new_line: at_new + 1,
+                old: own(&olds[at_old..end_old]),
+                new: own(&news[at_new..end_new]),
             });
         }
         if next.is_none() {
             return out;
         }
-        (i, j) = (k + 1, t + 1);
+        (at_old, at_new) = (end_old + 1, end_new + 1);
     }
 }
 
@@ -137,8 +139,8 @@ mod tests {
 
     #[test]
     fn the_same_text_has_no_changes() {
-        assert!(diff("x\ny\n", "x\ny\n").is_empty());
-        assert!(diff("", "").is_empty());
+        assert_eq!(diff("x\ny\n", "x\ny\n"), []);
+        assert_eq!(diff("", ""), []);
     }
 
     #[test]

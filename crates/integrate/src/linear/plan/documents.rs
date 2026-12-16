@@ -59,28 +59,30 @@ pub(crate) fn ordered(docs: &[Document]) -> Vec<Placed<'_>> {
     }
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
-    fn walk<'a>(
-        kids: &BTreeMap<Option<&'a str>, Vec<&'a Document>>,
-        at: Option<&'a str>,
-        depth: usize,
-        seen: &mut BTreeSet<&'a str>,
-        out: &mut Vec<Placed<'a>>,
-    ) {
-        for d in kids.get(&at).into_iter().flatten() {
-            if seen.insert(d.id.as_str()) {
-                out.push((d, depth, at));
-                walk(kids, Some(&d.id), depth + 1, seen, out);
-            }
-        }
-    }
     walk(&kids, None, 0, &mut seen, &mut out);
     for d in docs {
-        if !seen.contains(d.id.as_str()) {
-            seen.insert(d.id.as_str());
+        if seen.insert(d.id.as_str()) {
             out.push((d, 0, None));
+            walk(&kids, Some(&d.id), 1, &mut seen, &mut out);
         }
     }
     out
+}
+
+/// The pages of `at`, each followed by its own, from `depth` down.
+fn walk<'a>(
+    kids: &BTreeMap<Option<&'a str>, Vec<&'a Document>>,
+    at: Option<&'a str>,
+    depth: usize,
+    seen: &mut BTreeSet<&'a str>,
+    out: &mut Vec<Placed<'a>>,
+) {
+    for d in kids.get(&at).into_iter().flatten() {
+        if seen.insert(d.id.as_str()) {
+            out.push((d, depth, at));
+            walk(kids, Some(&d.id), depth + 1, seen, out);
+        }
+    }
 }
 
 fn container(d: &Document) -> Option<String> {

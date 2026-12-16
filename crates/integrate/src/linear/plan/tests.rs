@@ -317,7 +317,7 @@ fn documents_come_parents_first_in_linears_order_linked_to_their_tasks() {
     );
     // Once made, each is present and nothing is planned again.
     let again = plan(&team(), &applied(board("DIS"), &p));
-    assert!(docs(&again).is_empty());
+    assert_eq!(docs(&again), []);
     assert!(again.documents.iter().all(|d| d.present));
 }
 
@@ -337,6 +337,7 @@ fn a_loop_of_parents_still_brings_every_document_once() {
         },
     ];
     let p = plan(&t, &board("DIS"));
-    let ids: Vec<&str> = docs(&p).iter().map(|d| d.0).collect();
-    assert_eq!(ids, ["a", "b"]);
+    // The loop is broken at its first document; the other stays its page.
+    let placed: Vec<(&str, Option<&str>)> = docs(&p).iter().map(|d| (d.0, d.1)).collect();
+    assert_eq!(placed, [("a", None), ("b", Some("a"))]);
 }

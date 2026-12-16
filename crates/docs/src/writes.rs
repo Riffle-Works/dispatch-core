@@ -27,6 +27,12 @@ impl Step<'_> {
         let (parent, order) = match parent.as_deref() {
             None => (None, crate::tree::last(self.lib, None)),
             Some(r) => match self.find(r) {
+                Ok(p) if crate::tree::level_under(self.lib, Some(&p)) > crate::tree::MAX_DEPTH => {
+                    return invalid(format!(
+                        "a tree is at most {} levels deep",
+                        crate::tree::MAX_DEPTH
+                    ));
+                }
                 Ok(p) => {
                     let order = crate::tree::last(self.lib, Some(&p));
                     (Some(p), order)

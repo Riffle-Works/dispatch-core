@@ -3544,6 +3544,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -3561,7 +3573,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -3742,6 +3755,17 @@
           }
         },
         {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The doc it is a page of (id or slug); it goes last among its pages.\nIts scope is the parent's."
+          }
+        },
+        {
           "name": "author",
           "required": false,
           "schema": {
@@ -3873,6 +3897,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -3890,7 +3926,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -4145,6 +4182,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -4162,7 +4211,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -4294,6 +4344,268 @@
             "id"
           ],
           "title": "DocRemoved"
+        }
+      }
+    },
+    {
+      "name": "doc.diff",
+      "summary": "What changed between two revisions of a doc: the one before the head and the head by default.",
+      "description": "What changed between two revisions of a doc: the one before the head and the head by default.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A revision number or id, or a proposal's id. Left out: the revision\nbefore `to`."
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The same. Left out: the head."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs",
+                "order"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "from": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "The revision numbers compared; null for a proposal."
+            },
+            "to": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "description": "One place the texts differ. Lines keep their `\\n`.",
+                "type": "object",
+                "properties": {
+                  "oldLine": {
+                    "description": "1-based line in the old text where it starts.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "newLine": {
+                    "description": "1-based line in the new text where it starts.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "old": {
+                    "description": "Lines taken out.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "new": {
+                    "description": "Lines put in.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "oldLine",
+                  "newLine",
+                  "old",
+                  "new"
+                ]
+              },
+              "description": "Where `to` differs from `from`, in order."
+            },
+            "text": {
+              "type": "string",
+              "description": "The same as a unified diff without context lines."
+            }
+          },
+          "required": [
+            "doc",
+            "changes",
+            "text"
+          ],
+          "title": "DocDiff"
         }
       }
     },
@@ -4584,6 +4896,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -4601,7 +4925,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -4844,6 +5169,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -4861,7 +5198,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -5305,6 +5643,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -5322,7 +5672,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -5589,6 +5940,18 @@
                   "updatedMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "parent": {
+                    "description": "The id of the doc this one is a page of; null at the top.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "order": {
+                    "description": "Its place among its siblings: lower comes first.",
+                    "type": "number",
+                    "format": "double"
                   }
                 },
                 "required": [
@@ -5606,7 +5969,8 @@
                   "links",
                   "openProposals",
                   "updatedBy",
-                  "updatedMs"
+                  "updatedMs",
+                  "order"
                 ]
               }
             }
@@ -5618,6 +5982,298 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "doc.move",
+      "summary": "Put a doc under another doc (or at the top), before a sibling or last.",
+      "description": "Put a doc under another doc (or at the top), before a sibling or last.\n\nA doc cannot go under one of its own pages. Deleting a doc keeps its pages: they move up into its place.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The doc to put it under (id or slug, in the same scope). Left out:\nthe top."
+          }
+        },
+        {
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sibling to put it just before. Left out: last."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs",
+                "order"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
     },
     {
       "name": "doc.prompt",
@@ -5972,6 +6628,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -5989,7 +6657,288 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
+              ],
+              "description": "A doc as lists and events show it: no bodies."
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "saved",
+                    "merged",
+                    "proposed",
+                    "unchanged",
+                    "approved",
+                    "rejected",
+                    "done"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "An approval that could not be applied; `reason` says why."
+                }
+              ],
+              "description": "What became of a write."
+            },
+            "proposal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The proposal this write opened or extended."
+            },
+            "mine": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "description": "A merged save: the revision holding the caller's own text."
+            },
+            "since": {
+              "type": "array",
+              "items": {
+                "description": "A revision made since the base the caller read.",
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "format": "uint32",
+                    "minimum": 0
+                  },
+                  "author": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "n",
+                  "author",
+                  "summary"
+                ]
+              },
+              "description": "Revisions made since the base the caller read."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why an approval failed."
+            }
+          },
+          "required": [
+            "doc",
+            "outcome",
+            "since"
+          ],
+          "description": "The answer to a write.",
+          "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.revert",
+      "summary": "Make an older revision's title and body the doc's head, as a new revision.",
+      "description": "Make an older revision's title and body the doc's head, as a new revision.\n\nLike any edit, a revert of an accepted team doc by anyone but a person is proposed for review.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "doc",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "rev",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The revision whose title and body become the new head."
+          }
+        },
+        {
+          "name": "author",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "cid",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "team",
+                    "personal"
+                  ],
+                  "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "accepted",
+                    "archived"
+                  ]
+                },
+                "rev": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The head revision's number."
+                },
+                "bytes": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "unreviewed": {
+                  "type": "boolean",
+                  "description": "It holds agent text no person has reviewed."
+                },
+                "conflicted": {
+                  "type": "boolean",
+                  "description": "Its head holds unresolved merge markers."
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "rel": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "context"
+                            ]
+                          },
+                          {
+                            "description": "The document a task implements. At most one per task.",
+                            "type": "string",
+                            "const": "spec"
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "atMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "rel",
+                      "by",
+                      "atMs"
+                    ]
+                  }
+                },
+                "openProposals": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "updatedBy": {
+                  "type": "string"
+                },
+                "updatedMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
+                }
+              },
+              "required": [
+                "project",
+                "id",
+                "slug",
+                "handle",
+                "title",
+                "scope",
+                "status",
+                "rev",
+                "bytes",
+                "unreviewed",
+                "conflicted",
+                "links",
+                "openProposals",
+                "updatedBy",
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -6219,6 +7168,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -6236,7 +7197,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -6503,6 +7465,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -6520,7 +7494,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -6917,6 +7892,18 @@
                 "updatedMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the doc this one is a page of; null at the top."
+                },
+                "order": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "Its place among its siblings: lower comes first."
                 }
               },
               "required": [
@@ -6934,7 +7921,8 @@
                 "links",
                 "openProposals",
                 "updatedBy",
-                "updatedMs"
+                "updatedMs",
+                "order"
               ],
               "description": "A doc as lists and events show it: no bodies."
             },
@@ -7018,6 +8006,377 @@
           ],
           "description": "The answer to a write.",
           "title": "DocSaved"
+        }
+      }
+    },
+    {
+      "name": "doc.tree",
+      "summary": "List docs as a tree: each doc with its pages, in order.",
+      "description": "List docs as a tree: each doc with its pages, in order.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "team",
+              "personal",
+              null
+            ],
+            "description": "Only `team` or `personal` docs; both by default, team first."
+          }
+        },
+        {
+          "name": "includeArchived",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Archived docs too. Left out, an archived doc is hidden and its pages\nshow in its place.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "docs": {
+              "type": "array",
+              "items": {
+                "description": "One doc and its pages.",
+                "type": "object",
+                "properties": {
+                  "doc": {
+                    "description": "A doc as lists and events show it: no bodies.",
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "slug": {
+                        "type": "string"
+                      },
+                      "handle": {
+                        "description": "What a person writes: the slug, or `~slug` for a personal doc.",
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database.",
+                        "type": "string",
+                        "enum": [
+                          "team",
+                          "personal"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "accepted",
+                          "archived"
+                        ]
+                      },
+                      "rev": {
+                        "description": "The head revision's number.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "unreviewed": {
+                        "description": "It holds agent text no person has reviewed.",
+                        "type": "boolean"
+                      },
+                      "conflicted": {
+                        "description": "Its head holds unresolved merge markers.",
+                        "type": "boolean"
+                      },
+                      "links": {
+                        "type": "array",
+                        "items": {
+                          "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                          "type": "object",
+                          "properties": {
+                            "target": {
+                              "type": "string"
+                            },
+                            "rel": {
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "plan",
+                                    "context"
+                                  ]
+                                },
+                                {
+                                  "description": "The document a task implements. At most one per task.",
+                                  "type": "string",
+                                  "const": "spec"
+                                }
+                              ]
+                            },
+                            "by": {
+                              "type": "string"
+                            },
+                            "atMs": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "target",
+                            "rel",
+                            "by",
+                            "atMs"
+                          ]
+                        }
+                      },
+                      "openProposals": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "updatedBy": {
+                        "type": "string"
+                      },
+                      "updatedMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "parent": {
+                        "description": "The id of the doc this one is a page of; null at the top.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "order": {
+                        "description": "Its place among its siblings: lower comes first.",
+                        "type": "number",
+                        "format": "double"
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "id",
+                      "slug",
+                      "handle",
+                      "title",
+                      "scope",
+                      "status",
+                      "rev",
+                      "bytes",
+                      "unreviewed",
+                      "conflicted",
+                      "links",
+                      "openProposals",
+                      "updatedBy",
+                      "updatedMs",
+                      "order"
+                    ]
+                  },
+                  "children": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/TreeNode"
+                    }
+                  }
+                },
+                "required": [
+                  "doc",
+                  "children"
+                ]
+              },
+              "description": "The docs at the top, each with its pages, in order."
+            }
+          },
+          "required": [
+            "docs"
+          ],
+          "title": "DocTree",
+          "$defs": {
+            "TreeNode": {
+              "type": "object",
+              "properties": {
+                "doc": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "handle": {
+                      "type": "string",
+                      "description": "What a person writes: the slug, or `~slug` for a personal doc."
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "team",
+                        "personal"
+                      ],
+                      "description": "Who a doc belongs to. Team docs travel in the project's line; personal\ndocs stay in this machine's database."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "draft",
+                        "accepted",
+                        "archived"
+                      ]
+                    },
+                    "rev": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "The head revision's number."
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "unreviewed": {
+                      "type": "boolean",
+                      "description": "It holds agent text no person has reviewed."
+                    },
+                    "conflicted": {
+                      "type": "boolean",
+                      "description": "Its head holds unresolved merge markers."
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "description": "A link from a doc to a task, another doc or a memory entry. The target is\nwritten `type:id`, such as `task:t-1a2b3c4d`.",
+                        "type": "object",
+                        "properties": {
+                          "target": {
+                            "type": "string"
+                          },
+                          "rel": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "plan",
+                                  "context"
+                                ]
+                              },
+                              {
+                                "description": "The document a task implements. At most one per task.",
+                                "type": "string",
+                                "const": "spec"
+                              }
+                            ]
+                          },
+                          "by": {
+                            "type": "string"
+                          },
+                          "atMs": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "target",
+                          "rel",
+                          "by",
+                          "atMs"
+                        ]
+                      }
+                    },
+                    "openProposals": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "updatedBy": {
+                      "type": "string"
+                    },
+                    "updatedMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "parent": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The id of the doc this one is a page of; null at the top."
+                    },
+                    "order": {
+                      "type": "number",
+                      "format": "double",
+                      "description": "Its place among its siblings: lower comes first."
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "id",
+                    "slug",
+                    "handle",
+                    "title",
+                    "scope",
+                    "status",
+                    "rev",
+                    "bytes",
+                    "unreviewed",
+                    "conflicted",
+                    "links",
+                    "openProposals",
+                    "updatedBy",
+                    "updatedMs",
+                    "order"
+                  ],
+                  "description": "A doc as lists and events show it: no bodies."
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/TreeNode"
+                  }
+                }
+              },
+              "required": [
+                "doc",
+                "children"
+              ],
+              "description": "One doc and its pages."
+            }
+          }
         }
       }
     },
@@ -8886,6 +10245,18 @@
                   "updatedMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "parent": {
+                    "description": "The id of the doc this one is a page of; null at the top.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "order": {
+                    "description": "Its place among its siblings: lower comes first.",
+                    "type": "number",
+                    "format": "double"
                   }
                 },
                 "required": [
@@ -8903,7 +10274,8 @@
                   "links",
                   "openProposals",
                   "updatedBy",
-                  "updatedMs"
+                  "updatedMs",
+                  "order"
                 ]
               },
               "title": "Array_of_DocSummary"
@@ -15715,6 +17087,10 @@
                 "null"
               ],
               "properties": {
+                "dryRun": {
+                  "type": "boolean",
+                  "description": "Linear was read and nothing changed: `counts` and `documents` say\nwhat would come over."
+                },
                 "counts": {
                   "type": "object",
                   "additionalProperties": {
@@ -15745,7 +17121,54 @@
                       "planned"
                     ]
                   },
-                  "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`): how many Linear has, how many\nthe board held, and how many this import made."
+                  "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`, `documents`): how many Linear\nhas, how many the board held, and how many this import made."
+                },
+                "documents": {
+                  "type": "array",
+                  "items": {
+                    "description": "One Linear document, as a dry run lists it.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "depth": {
+                        "description": "0 at the top, 1 for a page, and so on.",
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "container": {
+                        "description": "What it is on in Linear: `team`, `cycle:<n>`, `project:<id>` or\n`initiative:<id>`; a page shows its own, often none.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "links": {
+                        "description": "The tasks it will be linked to, `task:<id>`.",
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "present": {
+                        "description": "A doc already holds it.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "depth",
+                      "links",
+                      "present"
+                    ]
+                  },
+                  "description": "Every Linear document of the team, parents first, with its depth,\ncontainer, the tasks it links to, and whether a doc held it before."
                 },
                 "applied": {
                   "type": "object",
@@ -15978,7 +17401,9 @@
                 }
               },
               "required": [
+                "dryRun",
                 "counts",
+                "documents",
                 "applied",
                 "skipped",
                 "truncated",
@@ -16508,8 +17933,8 @@
     },
     {
       "name": "linear.import",
-      "summary": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.",
-      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.",
+      "summary": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
+      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -16519,6 +17944,15 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Read Linear and answer what would come over, changing nothing.",
+            "default": false
+          }
         }
       ],
       "result": {
@@ -16526,6 +17960,10 @@
         "schema": {
           "type": "object",
           "properties": {
+            "dryRun": {
+              "type": "boolean",
+              "description": "Linear was read and nothing changed: `counts` and `documents` say\nwhat would come over."
+            },
             "counts": {
               "type": "object",
               "additionalProperties": {
@@ -16556,7 +17994,54 @@
                   "planned"
                 ]
               },
-              "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`): how many Linear has, how many\nthe board held, and how many this import made."
+              "description": "Per kind (`issues`, `people`, `labels`, `statuses`, `cycles`,\n`initiatives`, `links`, `comments`, `documents`): how many Linear\nhas, how many the board held, and how many this import made."
+            },
+            "documents": {
+              "type": "array",
+              "items": {
+                "description": "One Linear document, as a dry run lists it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "depth": {
+                    "description": "0 at the top, 1 for a page, and so on.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "container": {
+                    "description": "What it is on in Linear: `team`, `cycle:<n>`, `project:<id>` or\n`initiative:<id>`; a page shows its own, often none.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "links": {
+                    "description": "The tasks it will be linked to, `task:<id>`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "present": {
+                    "description": "A doc already holds it.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "depth",
+                  "links",
+                  "present"
+                ]
+              },
+              "description": "Every Linear document of the team, parents first, with its depth,\ncontainer, the tasks it links to, and whether a doc held it before."
             },
             "applied": {
               "type": "object",
@@ -16789,7 +18274,9 @@
             }
           },
           "required": [
+            "dryRun",
             "counts",
+            "documents",
             "applied",
             "skipped",
             "truncated",
@@ -63796,6 +65283,18 @@
               "updatedMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The id of the doc this one is a page of; null at the top."
+              },
+              "order": {
+                "type": "number",
+                "format": "double",
+                "description": "Its place among its siblings: lower comes first."
               }
             },
             "required": [
@@ -63813,7 +65312,8 @@
               "links",
               "openProposals",
               "updatedBy",
-              "updatedMs"
+              "updatedMs",
+              "order"
             ],
             "description": "A doc as lists and events show it: no bodies."
           }

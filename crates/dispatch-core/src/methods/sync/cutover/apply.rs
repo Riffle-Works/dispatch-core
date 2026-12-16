@@ -104,6 +104,7 @@ fn one(board: &Board, ctx: &Ctx<'_>, project: &Project, step: &Step) -> Result<(
                 body,
                 parent: parent.as_deref().map(origin_of),
                 links,
+                by: super::super::local::ACTOR,
             },
         ),
     }

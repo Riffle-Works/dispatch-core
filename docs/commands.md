@@ -44,18 +44,22 @@ Commands:
   dispatch-core doc create                  Create a doc. Team docs travel with the project; personal ones stay here.
   dispatch-core doc decide                  Approve or reject a proposed edit. Approving merges it over the current head.
   dispatch-core doc delete                  Delete a doc. Only a person can; its id and slugs are never reused.
+  dispatch-core doc diff                    What changed between two revisions of a doc: the one before the head and the head by default.
   dispatch-core doc edit                    Edit a doc's sections: replace, insert or append, all or none.
   dispatch-core doc get                     Read a doc, one section of it (`slug#anchor` or --section), or an older revision.
   dispatch-core doc link                    Link a doc to a task (as its spec, a plan, or context), a doc or a memory entry.
   dispatch-core doc list                    List docs, team and personal. Archived ones only with --include-archived.
+  dispatch-core doc move                    Put a doc under another doc (or at the top), before a sibling or last.
   dispatch-core doc prompt                  The `## Docs` section of a task's prompt: the docs it and its parents link.
   dispatch-core doc publish                 Make a task that writes an accepted doc into the repository at a path.
   dispatch-core doc rename                  Give a doc a new slug. The old one keeps resolving and is never reused.
+  dispatch-core doc revert                  Make an older revision's title and body the doc's head, as a new revision.
   dispatch-core doc review                  Mark a doc's head reviewed: its agent text has been read by a person.
   dispatch-core doc save                    Save a doc's whole body against the revision you read.
   dispatch-core doc search                  Search docs by words: titles count most, then headings, then text.
   dispatch-core doc shareLinear             Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
   dispatch-core doc status                  Accept, reopen, archive or restore a doc. Only a person can.
+  dispatch-core doc tree                    List docs as a tree: each doc with its pages, in order.
   dispatch-core events subscribe            Follow every change: a snapshot now, then each event in order.
   dispatch-core favorite add                Favourite a task, project, view or doc, or make a folder.
   dispatch-core favorite list               Your favourites, folder by folder, in order.
@@ -94,7 +98,7 @@ Commands:
   dispatch-core linear coverage             What of the board is mirrored in Linear, and why each task that is not, is not.
   dispatch-core linear cutover              Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
   dispatch-core linear export               Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
-  dispatch-core linear import               Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
+  dispatch-core linear import               Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.
   dispatch-core linear issue                Read a Linear issue by key: its fields, comments and the states it can move to.
   dispatch-core linear open                 The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
   dispatch-core linear search               Search the connected Linear team's issues by text (at most 25).
@@ -950,7 +954,7 @@ Calls `doc.attach`. Add --json for the raw result.
 ## `dispatch-core doc create`
 
 ```text
-Usage: dispatch-core doc create <title> [--project <string>] --body <string> [--slug <string>] [--scope <string>] [--links <array>] [--author <string>] [--cid <string>]
+Usage: dispatch-core doc create <title> [--project <string>] --body <string> [--slug <string>] [--scope <string>] [--links <array>] [--parent <string>] [--author <string>] [--cid <string>]
 
 Create a doc. Team docs travel with the project; personal ones stay here.
 
@@ -961,6 +965,7 @@ Inputs:
   --slug           optional. Derived from the title when left out.
   --scope          optional. `team` (the default) travels with the project; `personal` stays on this machine.
   --links          optional. 
+  --parent         optional. The doc it is a page of (id or slug); it goes last among its pages. Its scope is the parent's.
   --author         optional. 
   --cid            optional. 
 
@@ -998,6 +1003,22 @@ Inputs:
   --cid            optional. 
 
 Calls `doc.delete`. Add --json for the raw result.
+```
+
+## `dispatch-core doc diff`
+
+```text
+Usage: dispatch-core doc diff <doc> [<from>] [<to>] [--project <string>]
+
+What changed between two revisions of a doc: the one before the head and the head by default.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <from>           optional. A revision number or id, or a proposal's id. Left out: the revision before `to`.
+  <to>             optional. The same. Left out: the head.
+
+Calls `doc.diff`. Add --json for the raw result.
 ```
 
 ## `dispatch-core doc edit`
@@ -1073,6 +1094,26 @@ Inputs:
 Calls `doc.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core doc move`
+
+```text
+Usage: dispatch-core doc move <doc> [--project <string>] [--parent <string>] [--before <string>] [--author <string>] [--cid <string>]
+
+Put a doc under another doc (or at the top), before a sibling or last.
+
+A doc cannot go under one of its own pages. Deleting a doc keeps its pages: they move up into its place.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  --parent         optional. The doc to put it under (id or slug, in the same scope). Left out: the top.
+  --before         optional. The sibling to put it just before. Left out: last.
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.move`. Add --json for the raw result.
+```
+
 ## `dispatch-core doc prompt`
 
 ```text
@@ -1118,6 +1159,25 @@ Inputs:
   --cid            optional. 
 
 Calls `doc.rename`. Add --json for the raw result.
+```
+
+## `dispatch-core doc revert`
+
+```text
+Usage: dispatch-core doc revert <doc> <rev> [--project <string>] [--author <string>] [--cid <string>]
+
+Make an older revision's title and body the doc's head, as a new revision.
+
+Like any edit, a revert of an accepted team doc by anyone but a person is proposed for review.
+
+Inputs:
+  --project        optional. 
+  <doc>            required. 
+  <rev>            required. The revision whose title and body become the new head.
+  --author         optional. 
+  --cid            optional. 
+
+Calls `doc.revert`. Add --json for the raw result.
 ```
 
 ## `dispatch-core doc review`
@@ -1200,6 +1260,21 @@ Inputs:
   --cid            optional. 
 
 Calls `doc.status`. Add --json for the raw result.
+```
+
+## `dispatch-core doc tree`
+
+```text
+Usage: dispatch-core doc tree [--project <string>] [--scope <string>] [--include-archived]
+
+List docs as a tree: each doc with its pages, in order.
+
+Inputs:
+  --project        optional. 
+  --scope          optional. Only `team` or `personal` docs; both by default, team first.
+  --include-archived optional. Archived docs too. Left out, an archived doc is hidden and its pages show in its place.
+
+Calls `doc.tree`. Add --json for the raw result.
 ```
 
 ## `dispatch-core events subscribe`
@@ -1804,12 +1879,13 @@ Calls `linear.export`. Add --json for the raw result.
 ## `dispatch-core linear import`
 
 ```text
-Usage: dispatch-core linear import [--project <string>]
+Usage: dispatch-core linear import [--project <string>] [--dry-run]
 
-Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, and every issue with its number, relations, sub-issues, links and comments. Sends nothing; running it again makes nothing new.
+Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.
 
 Inputs:
   --project        optional. 
+  --dry-run        optional. Read Linear and answer what would come over, changing nothing.
 
 Calls `linear.import`. Add --json for the raw result.
 ```

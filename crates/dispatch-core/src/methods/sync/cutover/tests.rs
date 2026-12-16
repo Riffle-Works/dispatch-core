@@ -327,6 +327,10 @@ fn documents_come_over_as_a_tree_linked_to_their_tasks() {
     );
     let day = core.call("doc.get", json!({ "project": "dis", "doc": "day-one" }));
     assert_eq!(day["text"], "Read the handbook.");
+    assert_eq!(
+        day["doc"]["unreviewed"], true,
+        "Linear's words wait for a person"
+    );
 
     // Again: every document is present and nothing is made twice.
     let again = super::dry_import(&board, &ctx, &project, &linked, &fake).unwrap();
