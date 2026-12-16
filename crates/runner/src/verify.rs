@@ -14,8 +14,12 @@ use crate::config::VerifyStep;
 
 /// How long one step may run.
 pub const STEP_TIMEOUT: Duration = Duration::from_mins(20);
-/// How much of a step's output is kept.
-const KEEP: usize = 4000;
+/// How many of a step's last lines are kept.
+const TAIL_LINES: usize = 200;
+/// How many earlier lines that name a failure are kept beside them.
+const MARKED_LINES: usize = 50;
+/// How long a kept line may be.
+const LINE_CHARS: usize = 240;
 
 /// One step's outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -26,16 +30,48 @@ pub struct Outcome {
     pub ok: bool,
     /// The exit code; `None` when it was killed or timed out.
     pub code: Option<i32>,
-    /// The end of what it printed, stdout and stderr together.
+    /// What is kept of what it printed, stdout and stderr together: see
+    /// [`excerpt`].
     pub output: String,
 }
 
-fn tail(text: &str) -> String {
-    let count = text.chars().count();
-    if count <= KEEP {
-        return text.to_owned();
+/// Whether a line names a failure: a failed test, a panic or an error.
+fn names_failure(line: &str) -> bool {
+    line.contains("FAILED") || line.contains("panicked") || line.to_lowercase().contains("error")
+}
+
+fn clip(line: &str) -> String {
+    match line.char_indices().nth(LINE_CHARS) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line.to_owned(),
     }
-    text.chars().skip(count - KEEP).collect()
+}
+
+/// What is kept of a step's output: its last lines, and the earlier lines
+/// that name a failure, with how many lines were cut between them.
+pub fn excerpt(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(TAIL_LINES);
+    let mut out = Vec::new();
+    let mut cut = 0;
+    let mut marked = 0;
+    for line in &lines[..start] {
+        if marked < MARKED_LINES && names_failure(line) {
+            if cut > 0 {
+                out.push(format!("({cut} lines cut)"));
+                cut = 0;
+            }
+            out.push(clip(line));
+            marked += 1;
+        } else {
+            cut += 1;
+        }
+    }
+    if cut > 0 {
+        out.push(format!("({cut} lines cut)"));
+    }
+    out.extend(lines[start..].iter().map(|l| clip(l)));
+    out.join("\n")
 }
 
 /// Run one step with `sh -c` in `dir`.
@@ -55,7 +91,7 @@ pub fn run_step_in(
         command: step.command.clone(),
         ok,
         code,
-        output: tail(&output),
+        output: excerpt(&output),
     };
     // Both streams into one pipe, in the order they were written.
     let spawned = Command::new("/bin/sh")
@@ -157,6 +193,32 @@ mod tests {
         assert!(out[0].ok);
         assert_eq!((out[1].ok, out[1].code), (false, Some(3)));
         assert!(out[1].output.contains("bad"));
+    }
+
+    #[test]
+    fn the_excerpt_keeps_the_last_lines_and_earlier_failures() {
+        let mut text = String::from("test a::early ... FAILED\nthread 'x' panicked at a.rs:1\n");
+        for n in 0..300 {
+            let _ = writeln!(text, "line {n}");
+        }
+        text.push_str("error: test failed");
+        let kept = excerpt(&text);
+        let lines: Vec<&str> = kept.lines().collect();
+        assert_eq!(
+            lines[..2],
+            ["test a::early ... FAILED", "thread 'x' panicked at a.rs:1"]
+        );
+        assert_eq!(lines[2], "(101 lines cut)");
+        assert_eq!(lines[3], "line 101");
+        assert_eq!(lines.last(), Some(&"error: test failed"));
+        assert_eq!(lines.len(), 3 + TAIL_LINES);
+        assert_eq!(
+            excerpt("short\nerror"),
+            "short\nerror",
+            "short output is whole"
+        );
+        let long = "x".repeat(LINE_CHARS * 2);
+        assert_eq!(excerpt(&long).chars().count(), LINE_CHARS + 1);
     }
 
     #[test]

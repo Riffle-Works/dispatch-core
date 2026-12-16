@@ -8435,6 +8435,10 @@
                         },
                         "ok": {
                           "type": "boolean"
+                        },
+                        "output": {
+                          "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -38096,6 +38100,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -39114,6 +39122,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -40152,6 +40164,10 @@
                       },
                       "ok": {
                         "type": "boolean"
+                      },
+                      "output": {
+                        "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -41354,6 +41370,10 @@
                         },
                         "ok": {
                           "type": "boolean"
+                        },
+                        "output": {
+                          "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -42519,6 +42539,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -43074,6 +43098,10 @@
                   },
                   "detail": {
                     "description": "What it showed, as the agent said it.",
+                    "type": "string"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure.",
                     "type": "string"
                   }
                 },
@@ -43915,6 +43943,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -44955,6 +44987,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -46122,6 +46158,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -46575,6 +46615,10 @@
                       },
                       "detail": {
                         "description": "What it showed, as the agent said it.",
+                        "type": "string"
+                      },
+                      "output": {
+                        "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure.",
                         "type": "string"
                       }
                     },
@@ -47311,6 +47355,10 @@
                   },
                   "ok": {
                     "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -66725,6 +66773,10 @@
                     },
                     "ok": {
                       "type": "boolean"
+                    },
+                    "output": {
+                      "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -67966,6 +68018,10 @@
                     },
                     "ok": {
                       "type": "boolean"
+                    },
+                    "output": {
+                      "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                      "type": "string"
                     }
                   },
                   "required": [

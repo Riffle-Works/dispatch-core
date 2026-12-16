@@ -88,3 +88,51 @@ fn a_waited_run_answers_once_settled_with_what_it_verified_and_its_summary() {
         "never in the report line"
     );
 }
+
+#[test]
+fn a_failed_check_keeps_what_it_printed_and_a_send_back_carries_it() {
+    let failing = "verifySteps:\n  - name: tests\n    command: \"echo 'test a::early ... FAILED'; \
+                   seq 1 300; test -f src/a.txt\"\n";
+    let repo = Repo::new(failing);
+    let task = repo.task("Add b", &["src/**"]);
+    let script = json!({
+        "work": [{ "write": "src/b.txt", "content": "b\n" }, { "commit": "Add b" }],
+        "when": [{ "contains": "You are sent back", "steps": [
+            { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" },
+        ] }],
+        "echoPrompt": true,
+    });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let run = repo.wait_state(&id, "checks-failed");
+    let output = run["checks"][0]["output"].as_str().unwrap_or_default();
+    assert!(
+        output.starts_with("test a::early ... FAILED\n(") && output.ends_with("\n300"),
+        "the last lines and the failure before them: {run:#}"
+    );
+    let outcome = repo.call("run.outcome", &json!({ "run": id }));
+    assert_eq!(outcome["verified"][0]["output"], output, "{outcome:#}");
+    let out = repo.session.run(&["run", "outcome", &id]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("test a::early ... FAILED"), "{text}");
+
+    repo.call(
+        "run.sendBack",
+        &json!({ "run": id, "why": "add src/a.txt" }),
+    );
+    repo.wait_state(&id, "ready");
+    let log = repo.log_text(&id);
+    let sent = log
+        .find("## What failed")
+        .unwrap_or_else(|| panic!("{log}"));
+    assert!(
+        log[sent..].contains("test a::early ... FAILED"),
+        "the agent is told which test failed: {log}"
+    );
+    assert!(log.contains("failed tests: "), "{log}");
+    assert!(!log.contains("Some("), "{log}");
+}

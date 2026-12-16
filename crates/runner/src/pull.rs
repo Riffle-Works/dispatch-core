@@ -194,6 +194,7 @@ mod tests {
             name: "test".into(),
             command: "cargo test".into(),
             ok: true,
+            output: String::new(),
         }];
         let text = body(&BodyInput {
             run: "r-1",

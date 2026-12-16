@@ -230,10 +230,10 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         let text = if o.ok {
             format!("passed {}: {}", o.name, o.command)
         } else {
-            format!(
-                "failed {}: {} (exit {:?})\n{}",
-                o.name, o.command, o.code, o.output
-            )
+            let exit = o
+                .code
+                .map_or_else(|| "stopped".to_owned(), |c| format!("exit {c}"));
+            format!("failed {}: {} ({exit})\n{}", o.name, o.command, o.output)
         };
         cx.log(&run.id, "verify", &text)?;
     }
@@ -251,6 +251,11 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             name: o.name.clone(),
             command: o.command.clone(),
             ok: o.ok,
+            output: if o.ok {
+                String::new()
+            } else {
+                o.output.clone()
+            },
         })
         .collect();
     let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);

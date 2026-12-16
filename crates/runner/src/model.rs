@@ -297,6 +297,10 @@ pub struct Check {
     pub name: String,
     pub command: String,
     pub ok: bool,
+    /// What a failed check printed: its last lines, and the earlier lines
+    /// that name a failure. Empty when it passed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub output: String,
 }
 
 /// What one agent session reported using, in total.
