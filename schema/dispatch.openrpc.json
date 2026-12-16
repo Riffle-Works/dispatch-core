@@ -23033,8 +23033,8 @@
     },
     {
       "name": "milestone.approveTask",
-      "summary": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.",
-      "description": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.",
+      "summary": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again.",
+      "description": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again.",
       "paramStructure": "by-name",
       "x-access": "decide",
       "params": [
@@ -23066,7 +23066,19 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`approve` (start it as it is now, once its blockers are done) or\n`skip` (leave it out of the dispatch)."
+            "description": "`approve` (start the version you were shown, once its blockers are\ndone) or `skip` (leave it out of the dispatch)."
+          }
+        },
+        {
+          "name": "updated",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version you approve: the `updated` stamp you were shown. Left\nout, the version shown. If the task changed since, nothing starts\nand it waits on you again as it is now.",
+            "default": null
           }
         }
       ],
@@ -25800,7 +25812,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task).",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task), or\n`milestone-task` (a task changed since its dispatch was approved).",
                     "type": "string"
                   },
                   "project": {
@@ -25955,6 +25967,37 @@
                     "required": [
                       "source",
                       "text"
+                    ]
+                  },
+                  "changed": {
+                    "description": "For a held milestone task: the version waiting on the person, as\ndata. Report lines never carry it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "source": {
+                        "description": "[`CHANGED_SOURCE`].",
+                        "type": "string"
+                      },
+                      "title": {
+                        "description": "Its title, on one line.",
+                        "type": "string"
+                      },
+                      "description": {
+                        "description": "Its description on one line, hidden characters removed, at most\n4000 characters.",
+                        "type": "string"
+                      },
+                      "updated": {
+                        "description": "Its `updated` stamp: `milestone.approveTask` takes it as `updated`.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "title",
+                      "description",
+                      "updated"
                     ]
                   },
                   "atMs": {
@@ -65376,7 +65419,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, or `request` (an agent asks the Overseer for a task)."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task), or\n`milestone-task` (a task changed since its dispatch was approved)."
               },
               "project": {
                 "type": [
@@ -65531,6 +65574,37 @@
                   "text"
                 ],
                 "description": "For a run that settled: its report (`run.outcome`); `overseer.attention`\nfills it in. Report lines never carry it."
+              },
+              "changed": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "[`CHANGED_SOURCE`]."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Its title, on one line."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Its description on one line, hidden characters removed, at most\n4000 characters."
+                  },
+                  "updated": {
+                    "type": "string",
+                    "description": "Its `updated` stamp: `milestone.approveTask` takes it as `updated`."
+                  }
+                },
+                "required": [
+                  "source",
+                  "title",
+                  "description",
+                  "updated"
+                ],
+                "description": "For a held milestone task: the version waiting on the person, as\ndata. Report lines never carry it."
               },
               "atMs": {
                 "type": "integer",

@@ -148,7 +148,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("device {device} on team {team}: {choice}"))
         }
-        (super::flag_milestone::KIND, _) => super::flag_milestone::answer(kernel, &w.item, choice),
+        (super::flag_milestone::KIND, _) => super::flag_milestone::answer(kernel, w, choice),
         ("request", _) => Err(RpcError::invalid_params(format!(
             "{} is a task request, the Overseer's to answer",
             w.item
@@ -323,6 +323,7 @@ mod tests {
             asked: None,
             names: None,
             outcome: None,
+            changed: None,
             at_ms: 0,
             announce: true,
         }

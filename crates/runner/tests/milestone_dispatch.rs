@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use runner::milestone_dispatch::{Kid, Step, order, running_wave, stale, step, waves};
+use runner::milestone_dispatch::{
+    Approval, Kid, Seen, Step, approval, order, running_wave, stale, step, waves,
+};
 use serde_json::json;
 
 fn kid(id: &str, wave: usize, done: bool, ready: bool, live: Option<&str>) -> Kid {
@@ -15,6 +17,7 @@ fn kid(id: &str, wave: usize, done: bool, ready: bool, live: Option<&str>) -> Ki
         ready,
         live: live.map(str::to_owned),
         updated: "u1".into(),
+        body: String::new(),
     }
 }
 
@@ -67,4 +70,21 @@ fn only_a_task_changed_since_its_approval_is_stale() {
     assert!(!stale(&k, Some(&approved("u1"))));
     assert!(stale(&k, Some(&approved("u0"))), "edited since");
     assert!(stale(&k, Some(&BTreeMap::new())), "never approved");
+}
+
+#[test]
+fn approving_a_held_task_approves_only_the_version_shown() {
+    let seen = Seen {
+        updated: "u2".into(),
+        title: "Build it".into(),
+        body: String::new(),
+    };
+    assert_eq!(approval(&seen, None, "u2"), Approval::Queue("u2".into()));
+    assert_eq!(
+        approval(&seen, Some("u2"), "u2"),
+        Approval::Queue("u2".into())
+    );
+    assert_eq!(approval(&seen, Some("u1"), "u2"), Approval::NotShown);
+    assert_eq!(approval(&seen, Some("u2"), "u3"), Approval::ChangedAgain);
+    assert_eq!(approval(&seen, None, "u3"), Approval::ChangedAgain);
 }

@@ -138,7 +138,7 @@ Commands:
   dispatch-core message unread              Count unread mail, and say who it is from.
   dispatch-core message wait                Wait for the answer to a question or handoff you sent.
   dispatch-core message wake                Say what may start a turn of a session's agent, or read the setting.
-  dispatch-core milestone approveTask       Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.
+  dispatch-core milestone approveTask       Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again.
   dispatch-core milestone dispatch          Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.
   dispatch-core milestone land              Land a finished milestone: open its one pull request from its branch into the default branch.
   dispatch-core milestone progress          Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running.
@@ -2522,15 +2522,16 @@ Calls `message.wake`. Add --json for the raw result.
 ## `dispatch-core milestone approveTask`
 
 ```text
-Usage: dispatch-core milestone approveTask <milestone> <task> <choice> [--project <string>]
+Usage: dispatch-core milestone approveTask <milestone> <task> <choice> [--project <string>] [--updated <string>]
 
-Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.
+Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts the version you were shown once its blockers are done; `skip` leaves it out. A task changed again waits on you again.
 
 Inputs:
   --project        optional. 
   <milestone>      required. The milestone's task id.
   <task>           required. The task held because it changed since its person approved it.
-  <choice>         required. `approve` (start it as it is now, once its blockers are done) or `skip` (leave it out of the dispatch).
+  <choice>         required. `approve` (start the version you were shown, once its blockers are done) or `skip` (leave it out of the dispatch).
+  --updated        optional. The version you approve: the `updated` stamp you were shown. Left out, the version shown. If the task changed since, nothing starts and it waits on you again as it is now.
 
 Calls `milestone.approveTask`. Add --json for the raw result.
 ```

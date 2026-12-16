@@ -46,9 +46,14 @@ struct ApproveParams {
     milestone: String,
     /// The task held because it changed since its person approved it.
     task: String,
-    /// `approve` (start it as it is now, once its blockers are done) or
-    /// `skip` (leave it out of the dispatch).
+    /// `approve` (start the version you were shown, once its blockers are
+    /// done) or `skip` (leave it out of the dispatch).
     choice: String,
+    /// The version you approve: the `updated` stamp you were shown. Left
+    /// out, the version shown. If the task changed since, nothing starts
+    /// and it waits on you again as it is now.
+    #[serde(default)]
+    updated: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -146,8 +151,9 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "milestone.approveTask",
             "Answer for a task of a dispatched milestone that changed since you approved the \
-             dispatch through the Overseer: `approve` starts it as it is now once its \
-             blockers are done; `skip` leaves it out.",
+             dispatch through the Overseer: `approve` starts the version you were shown once \
+             its blockers are done; `skip` leaves it out. A task changed again waits on you \
+             again.",
             move |ctx, p: ApproveParams| {
                 let project = project(&r, ctx.kernel, &p.project)?;
                 let runs = terminals_blocking(|| {
@@ -157,6 +163,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
                         (&project.id, &p.milestone),
                         &p.task,
                         &p.choice,
+                        p.updated.as_deref(),
                     )
                 })?;
                 Ok(Approved {

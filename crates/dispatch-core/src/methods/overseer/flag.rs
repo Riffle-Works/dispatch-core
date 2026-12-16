@@ -115,7 +115,8 @@ pub struct Waiting {
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
     /// `review` (ready to merge, with no pull request), `security` (its
     /// security review found high or critical findings), `failed`,
-    /// `departure`, or `request` (an agent asks the Overseer for a task).
+    /// `departure`, `request` (an agent asks the Overseer for a task), or
+    /// `milestone-task` (a task changed since its dispatch was approved).
     pub kind: String,
     pub project: Option<String>,
     pub task: Option<String>,
@@ -143,6 +144,10 @@ pub struct Waiting {
     /// fills it in. Report lines never carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<super::outcome::Reported>,
+    /// For a held milestone task: the version waiting on the person, as
+    /// data. Report lines never carry it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed: Option<super::flag_milestone::Changed>,
     pub at_ms: i64,
     /// Whether it is reported in the conversation; a gate of a session
     /// that is not a run is care's to report.
@@ -203,6 +208,7 @@ fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         asked: None,
         names: None,
         outcome: None,
+        changed: None,
         at_ms,
         announce: true,
     }

@@ -4,6 +4,7 @@
 //! set it done), until the milestone is done or `milestone.stop`.
 
 mod act;
+mod held;
 mod store;
 
 use std::collections::BTreeMap;
@@ -14,8 +15,9 @@ use serde_json::Value;
 
 use crate::model::{ContextFrom, Mode};
 
-pub use act::{advance, approve_task, dispatch, kids, stop};
+pub use act::{advance, dispatch, kids, stop};
 pub(crate) use act::{follow, follow_all};
+pub use held::approve_task;
 pub use store::{Held, MIGRATIONS, held, queue, shown};
 
 /// How each run of a dispatch starts.
@@ -46,6 +48,53 @@ pub struct Kid {
     pub live: Option<String>,
     /// Its `updated` stamp: any edit moves it.
     pub updated: String,
+    /// Its description.
+    pub body: String,
+}
+
+/// A held task as its person is shown it: the version they approve.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    /// Its `updated` stamp then.
+    pub updated: String,
+    pub title: String,
+    /// Its description.
+    pub body: String,
+}
+
+impl Seen {
+    pub fn of(k: &Kid) -> Seen {
+        Seen {
+            updated: k.updated.clone(),
+            title: k.title.clone(),
+            body: k.body.clone(),
+        }
+    }
+}
+
+/// What approving a held task comes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Approval {
+    /// Queue it: this stamp is the version approved.
+    Queue(String),
+    /// The stamp given is not the version shown: nothing is approved.
+    NotShown,
+    /// It changed since it was shown: it waits on its person again.
+    ChangedAgain,
+}
+
+/// Approving a held task approves only the version its person was shown
+/// (`seen`), named by `given` when they name one, and only while the task
+/// is still that version (`now`, its stamp at the answer).
+pub fn approval(seen: &Seen, given: Option<&str>, now: &str) -> Approval {
+    let shown = seen.updated.as_str();
+    if given.is_some_and(|g| g != shown) {
+        Approval::NotShown
+    } else if now != shown {
+        Approval::ChangedAgain
+    } else {
+        Approval::Queue(shown.to_owned())
+    }
 }
 
 /// What a dispatch does with a child.

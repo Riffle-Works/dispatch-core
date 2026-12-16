@@ -6,11 +6,12 @@ use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use rusqlite::{Connection, OptionalExtension};
 
-use super::{Launch, Shown};
+use super::{Launch, Seen, Shown};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "runner/0008-milestone-dispatch",
-    sql: "CREATE TABLE milestone_dispatches (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "runner/0008-milestone-dispatch",
+        sql: "CREATE TABLE milestone_dispatches (
               project TEXT NOT NULL,
               milestone TEXT NOT NULL,
               launch TEXT NOT NULL,
@@ -27,7 +28,12 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               at_ms INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (project, milestone, task)
           );",
-}];
+    },
+    Migration {
+        id: "runner/0009-milestone-held-seen",
+        sql: "ALTER TABLE milestone_queue ADD COLUMN seen TEXT;",
+    },
+];
 
 /// A milestone's dispatch: its launch and state.
 pub(super) fn stored(
@@ -76,6 +82,48 @@ pub(super) fn put(
     })
 }
 
+/// Hold a task, keeping the version its person is shown.
+pub(super) fn put_held(
+    kernel: &Kernel,
+    project: &str,
+    m: &str,
+    task: &str,
+    seen: &Seen,
+) -> Result<(), RpcError> {
+    let raw = serde_json::to_string(seen).unwrap_or_default();
+    kernel.write(|w| {
+        w.conn().execute(
+            "INSERT OR REPLACE INTO milestone_queue (project, milestone, task, state, run, at_ms, seen)
+             VALUES (?1, ?2, ?3, 'changed', NULL, ?4, ?5)",
+            (project, m, task, kernel::now_ms(), raw),
+        )?;
+        Ok(())
+    })
+}
+
+fn seen_of(raw: Option<String>) -> Seen {
+    raw.and_then(|r| serde_json::from_str(&r).ok())
+        .unwrap_or_default()
+}
+
+/// The version of a held task its person is shown; none when it is not held.
+pub(super) fn seen(
+    conn: &Connection,
+    project: &str,
+    m: &str,
+    task: &str,
+) -> Result<Option<Seen>, RpcError> {
+    let raw: Option<Option<String>> = conn
+        .query_row(
+            "SELECT seen FROM milestone_queue
+             WHERE project = ?1 AND milestone = ?2 AND task = ?3 AND state = 'changed'",
+            [project, m, task],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw.map(seen_of))
+}
+
 /// Change a dispatch's launch, as `milestone.approveTask` does.
 pub(super) fn set_launch(
     kernel: &Kernel,
@@ -101,12 +149,14 @@ pub struct Held {
     pub milestone: String,
     pub task: String,
     pub at_ms: i64,
+    /// The version its person is shown, and approves.
+    pub seen: Seen,
 }
 
 /// Every task held so, oldest first: each waits on its person.
 pub fn held(conn: &Connection) -> Result<Vec<Held>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT q.project, q.milestone, q.task, q.at_ms FROM milestone_queue q
+        "SELECT q.project, q.milestone, q.task, q.at_ms, q.seen FROM milestone_queue q
          JOIN milestone_dispatches d ON d.project = q.project AND d.milestone = q.milestone
          WHERE q.state = 'changed' AND d.state = 'running' ORDER BY q.at_ms",
     )?;
@@ -116,6 +166,7 @@ pub fn held(conn: &Connection) -> Result<Vec<Held>, RpcError> {
             milestone: r.get(1)?,
             task: r.get(2)?,
             at_ms: r.get(3)?,
+            seen: seen_of(r.get(4)?),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
