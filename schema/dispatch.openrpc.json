@@ -25981,11 +25981,11 @@
                         "type": "string"
                       },
                       "title": {
-                        "description": "Its title, on one line.",
+                        "description": "Its title, whole, on one line, hidden characters removed.",
                         "type": "string"
                       },
                       "description": {
-                        "description": "Its description on one line, hidden characters removed, at most\n4000 characters.",
+                        "description": "Its description, whole, on one line, hidden characters removed:\napproving approves all of it, so none of it is cut.",
                         "type": "string"
                       },
                       "updated": {
@@ -65587,11 +65587,11 @@
                   },
                   "title": {
                     "type": "string",
-                    "description": "Its title, on one line."
+                    "description": "Its title, whole, on one line, hidden characters removed."
                   },
                   "description": {
                     "type": "string",
-                    "description": "Its description on one line, hidden characters removed, at most\n4000 characters."
+                    "description": "Its description, whole, on one line, hidden characters removed:\napproving approves all of it, so none of it is cut."
                   },
                   "updated": {
                     "type": "string",
