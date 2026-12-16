@@ -61,10 +61,10 @@ pub fn children<'a>(lib: &'a Library, parent: Option<&str>) -> Vec<&'a Doc> {
 /// the rules never make) is put at the top.
 pub fn tree(lib: &Library, keep: &dyn Fn(&Doc) -> bool) -> Vec<Node> {
     let mut seen = BTreeSet::new();
-    let mut out = nodes(lib, None, keep, &mut seen);
+    let mut out = nodes(lib, None, keep, &mut seen, 1);
     for doc in lib.docs.values() {
         if !seen.contains(doc.id.as_str()) {
-            out.extend(place(lib, doc, keep, &mut seen));
+            out.extend(place(lib, doc, keep, &mut seen, 1));
         }
     }
     out
@@ -75,25 +75,29 @@ fn nodes<'a>(
     parent: Option<&str>,
     keep: &dyn Fn(&Doc) -> bool,
     seen: &mut BTreeSet<&'a str>,
+    level: usize,
 ) -> Vec<Node> {
     let mut out = Vec::new();
     for doc in children(lib, parent) {
-        out.extend(place(lib, doc, keep, seen));
+        out.extend(place(lib, doc, keep, seen, level));
     }
     out
 }
 
-/// One doc with its pages, or its pages alone when it is not kept.
+/// One doc at `level` with its pages, or its pages alone when it is not
+/// kept. Past [`MAX_DEPTH`] the walk stops; `tree` puts what is left at the
+/// top, so a chain deeper than the rules allow cannot exhaust the stack.
 fn place<'a>(
     lib: &'a Library,
     doc: &'a Doc,
     keep: &dyn Fn(&Doc) -> bool,
     seen: &mut BTreeSet<&'a str>,
+    level: usize,
 ) -> Vec<Node> {
-    if !seen.insert(doc.id.as_str()) {
+    if level > MAX_DEPTH || !seen.insert(doc.id.as_str()) {
         return Vec::new();
     }
-    let kids = nodes(lib, Some(&doc.id), keep, seen);
+    let kids = nodes(lib, Some(&doc.id), keep, seen, level + 1);
     if keep(doc) {
         vec![Node {
             id: doc.id.clone(),

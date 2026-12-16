@@ -317,3 +317,33 @@ fn a_tree_stops_at_its_depth_however_it_is_reached() {
         "{r:?}"
     );
 }
+
+#[test]
+fn a_chain_deeper_than_the_rules_allow_still_lists_every_doc() {
+    // Written past the rules, as an old or foreign library might hold it.
+    let mut shelf = Lib::new();
+    let first = shelf.create("d0", None);
+    let mut ids = vec![first];
+    for i in 1..200 {
+        ids.push(shelf.create(&format!("d{i}"), None));
+    }
+    for pair in ids.windows(2) {
+        shelf.lib.docs.get_mut(&pair[1]).unwrap().parent = Some(pair[0].clone());
+    }
+    let all = tree(&shelf.lib, &|_| true);
+    assert_eq!(count(&all), 200);
+    assert!(all.len() > 1, "a 200-deep chain is cut");
+    assert!(depth(&all) <= docs::tree::MAX_DEPTH);
+}
+
+fn count(nodes: &[Node]) -> usize {
+    nodes.iter().map(|n| 1 + count(&n.children)).sum()
+}
+
+fn depth(nodes: &[Node]) -> usize {
+    nodes
+        .iter()
+        .map(|n| 1 + depth(&n.children))
+        .max()
+        .unwrap_or(0)
+}
