@@ -7,6 +7,7 @@
 //! settings and a moment, and returns values. Planning only informs; nothing
 //! here refuses a change.
 
+mod across;
 pub mod allocation;
 pub mod assess;
 pub mod audit;

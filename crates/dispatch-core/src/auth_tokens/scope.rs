@@ -53,10 +53,12 @@ pub const READS: &[&str] = &[
     "milestone.progress",
     "project.list",
     "task.branch",
+    "task.children",
     "task.get",
     "task.history",
     "task.list",
     "task.next",
+    "task.ref",
     "task.trash",
 ];
 

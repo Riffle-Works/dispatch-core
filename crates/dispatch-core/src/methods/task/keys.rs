@@ -43,8 +43,10 @@ impl Board {
         })
     }
 
-    /// The same for every task named in `parent`, `blockedBy`, `relatedTo`
-    /// and `duplicateOf`.
+    /// The same for every task a link names. `parent`, `milestone` and
+    /// `initiatives` may name a task on another board (`refs`); the rest
+    /// name tasks of this project. Text that names nothing is kept, for
+    /// the links check to refuse.
     pub fn resolve_links(
         &self,
         ctx: &Ctx<'_>,
@@ -52,12 +54,20 @@ impl Board {
         fields: &mut Fields,
     ) -> Result<(), RpcError> {
         for name in super::links::LINKS {
+            let across = super::refs::ACROSS.contains(name);
+            let one = |text: &str| -> Result<String, RpcError> {
+                if across {
+                    let found = super::refs::resolve(self, ctx, project, text)?;
+                    return Ok(found.map_or_else(|| text.to_owned(), |r| r.id));
+                }
+                self.resolve(ctx, project, text)
+            };
             match fields.get_mut(*name) {
-                Some(Value::String(id)) => *id = self.resolve(ctx, project, id)?,
+                Some(Value::String(id)) => *id = one(id)?,
                 Some(Value::Array(ids)) => {
                     for id in ids.iter_mut() {
                         if let Value::String(text) = id {
-                            *text = self.resolve(ctx, project, text)?;
+                            *text = one(text)?;
                         }
                     }
                 }

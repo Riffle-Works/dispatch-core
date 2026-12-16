@@ -15,6 +15,7 @@ pub(crate) mod keys;
 mod links;
 mod many;
 mod moves;
+pub(crate) mod refs;
 mod relations;
 mod render;
 #[cfg(test)]
@@ -80,6 +81,7 @@ pub fn register(
     trash::register(table, &board);
     history::register(table, &board);
     moves::register(table, &board);
+    refs::register(table, &board);
     board
 }
 

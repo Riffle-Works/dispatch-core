@@ -10,13 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::methods::collection;
+use crate::methods::project::Project;
 use crate::methods::task::board::Board;
+use crate::methods::task::refs;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GetParams {
     project: String,
-    /// The project's or initiative's task id.
+    /// The project's or initiative's task id; it may be on another board.
     id: String,
 }
 
@@ -24,7 +26,7 @@ struct GetParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SetParams {
     project: String,
-    /// The project's or initiative's task id.
+    /// The project's or initiative's task id; it may be on another board.
     id: String,
     /// A project: planned, started, paused, completed or canceled. An
     /// initiative: proposed, active, completed or canceled.
@@ -54,8 +56,27 @@ struct ContainerView {
     late: Option<Late>,
 }
 
+/// The board a container is on and its id there: it may be named from
+/// another board.
+fn locate(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &str,
+    id: &str,
+) -> Result<(Project, String), RpcError> {
+    let from = Board::project_to_read(ctx, project)?;
+    let found = refs::resolve(board, ctx, &from, id)?.ok_or_else(|| {
+        RpcError::not_found(format!(
+            "no project or initiative `{id}` in `{}`",
+            from.name
+        ))
+    })?;
+    Ok((Board::project_to_read(ctx, &found.project)?, found.id))
+}
+
 fn get(board: &Board, ctx: &Ctx<'_>, project: &str, id: &str) -> Result<ContainerView, RpcError> {
-    let project = Board::project_to_read(ctx, project)?;
+    let (project, id) = locate(board, ctx, project, id)?;
+    let id = id.as_str();
     let now_ms = kernel::now_ms();
     ctx.kernel.read(|conn| {
         board.read(conn, &project, |state, _| {
@@ -80,10 +101,11 @@ fn get(board: &Board, ctx: &Ctx<'_>, project: &str, id: &str) -> Result<Containe
 }
 
 fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<ContainerView, RpcError> {
-    let project = Board::project(ctx, &p.project)?;
+    let (there, id) = locate(board, ctx, &p.project, &p.id)?;
+    let project = Board::project(ctx, &there.id)?;
     let mut c = ctx.kernel.read(|conn| {
         board.read(conn, &project, |state, _| {
-            Ok(containers::container(state, &p.id))
+            Ok(containers::container(state, &id))
         })
     })?;
     c.status = p.status.or(c.status);
@@ -95,10 +117,10 @@ fn set(board: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<ContainerView, RpcE
         ctx,
         &project,
         CONTAINER,
-        &p.id,
+        &id,
         json!({ "op": "put", "value": c }),
     )?;
-    get(board, ctx, &p.project, &p.id)
+    get(board, ctx, &project.id, &id)
 }
 
 pub(super) fn register(table: &mut MethodTable, board: &Board) {

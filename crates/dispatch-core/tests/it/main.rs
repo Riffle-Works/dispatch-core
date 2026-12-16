@@ -4,6 +4,7 @@ mod attach;
 mod cli;
 mod cloud;
 mod common;
+mod cross_board;
 mod discord;
 mod docs;
 mod fake_discord;

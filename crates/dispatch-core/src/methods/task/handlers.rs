@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::board::{Board, applied, cid_or_new, put, random_hex, refused};
 use super::estimate;
 use super::links;
+use super::refs;
 use super::relations;
 use super::types::{CreateParams, Created, ListParams, SetParams, SetResult, TaskView};
 use crate::homes::{project_config, status_model};
@@ -149,7 +150,8 @@ fn resolve_status(fields: &mut model::Fields, model: &model::StatusModel) {
     }
 }
 
-/// Refuse a `parent` or `blockedBy` that names no task of the project.
+/// Refuse a link that names no task: of the project, or for `parent`,
+/// `milestone` and `initiatives`, of any board the caller may read.
 fn check_links(
     board: &Board,
     ctx: &Ctx<'_>,
@@ -160,9 +162,26 @@ fn check_links(
     if !links::LINKS.iter().any(|f| fields.contains_key(*f)) {
         return Ok(());
     }
+    // Read before this board is, so no two boards are read at once.
+    let mut elsewhere = std::collections::BTreeSet::new();
+    for field in refs::ACROSS {
+        let named: Vec<&str> = match fields.get(*field) {
+            Some(Value::String(id)) => vec![id.as_str()],
+            Some(Value::Array(ids)) => ids.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        for id in named.into_iter().filter(|id| !id.trim().is_empty()) {
+            if refs::resolve(board, ctx, project, id)?.is_some_and(|r| r.project != project.id) {
+                elsewhere.insert(id.to_owned());
+            }
+        }
+    }
     ctx.kernel.read(|conn| {
         board.read(conn, project, |state, _| {
-            links::check(fields, own, |id| state.live(id).is_some())
+            links::check(fields, own, |field, id| {
+                state.live(id).is_some()
+                    || (refs::ACROSS.contains(&field) && elsewhere.contains(id))
+            })
         })
     })
 }

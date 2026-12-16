@@ -1,5 +1,7 @@
-//! `parent`, `blockedBy`, `relatedTo` and `duplicateOf` must name tasks that exist: a link to nothing
-//! (an empty id, a typo) would hold a task back, or file it, forever.
+//! `parent`, `milestone`, `initiatives`, `blockedBy`, `relatedTo` and
+//! `duplicateOf` must name tasks that exist: a link to nothing (an empty id,
+//! a typo) would hold a task back, or file it, forever. The first three may
+//! name a task on another board (`refs`).
 
 use home::model::Fields;
 use kernel::rpc::RpcError;
@@ -7,16 +9,23 @@ use serde_json::Value;
 
 use crate::commands::BIN;
 
-/// The fields that name other tasks of the project.
-pub const LINKS: &[&str] = &["parent", "blockedBy", "relatedTo", "duplicateOf"];
+/// The fields that name other tasks.
+pub const LINKS: &[&str] = &[
+    "parent",
+    "milestone",
+    "initiatives",
+    "blockedBy",
+    "relatedTo",
+    "duplicateOf",
+];
 
-/// Refuse the first `parent` or `blockedBy` value that names no task, or
-/// names the task itself (`own`, when it exists already). `exists` says
-/// whether an id is a live task of the project.
+/// Refuse the first link that names no task, or names the task itself
+/// (`own`, when it exists already). `exists(field, id)` says whether `id`
+/// names a live task where `field` may look.
 pub fn check(
     fields: &Fields,
     own: Option<&str>,
-    exists: impl Fn(&str) -> bool,
+    exists: impl Fn(&str, &str) -> bool,
 ) -> Result<(), RpcError> {
     let mut named: Vec<(&str, &str)> = Vec::new();
     for field in LINKS {
@@ -40,7 +49,7 @@ pub fn check(
                 "`{field}` names the task itself, `{id}`"
             )));
         }
-        if !exists(id) {
+        if !exists(field, id) {
             return Err(
                 RpcError::invalid_params(format!("`{field}` names no task: `{id}`"))
                     .hint(format!("`{BIN} task list --all` shows the ids.")),
@@ -60,7 +69,7 @@ mod tests {
         serde_json::from_value(v).unwrap()
     }
 
-    fn known(id: &str) -> bool {
+    fn known(_field: &str, id: &str) -> bool {
         matches!(id, "t-1" | "e-1")
     }
 
@@ -104,6 +113,22 @@ mod tests {
         let f = fields(json!({ "duplicateOf": "t-1" }));
         assert!(check(&f, Some("t-1"), known).is_err());
         assert!(check(&f, Some("t-2"), known).is_ok());
+    }
+
+    #[test]
+    fn milestone_and_initiatives_are_checked_too() {
+        let err = check(&fields(json!({ "milestone": "e-9" })), None, known).unwrap_err();
+        assert_eq!(err.message, "`milestone` names no task: `e-9`");
+        let err = check(
+            &fields(json!({ "initiatives": ["e-1", "e-9"] })),
+            None,
+            known,
+        )
+        .unwrap_err();
+        assert_eq!(err.message, "`initiatives` names no task: `e-9`");
+        let f = fields(json!({ "milestone": "e-1", "initiatives": ["e-1"] }));
+        assert!(check(&f, None, known).is_ok());
+        assert!(check(&fields(json!({ "milestone": null })), None, known).is_ok());
     }
 
     #[test]

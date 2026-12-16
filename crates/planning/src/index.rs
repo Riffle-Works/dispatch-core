@@ -102,7 +102,7 @@ impl Plan {
         today: String,
         now_ms: i64,
     ) -> Plan {
-        let mut items: BTreeMap<String, Item> = board
+        let items: BTreeMap<String, Item> = board
             .tasks
             .iter()
             .filter(|(_, t)| !t.removed && !set(t, "archivedAt"))
@@ -138,23 +138,14 @@ impl Plan {
                 (id.clone(), item)
             })
             .collect();
-        let above: Vec<(String, [Option<String>; 3])> = items
-            .keys()
-            .map(|id| (id.clone(), containers_above(&items, id)))
-            .collect();
-        for (id, [milestone, project, initiative]) in above {
-            if let Some(item) = items.get_mut(&id) {
-                item.milestone = milestone;
-                item.project = project;
-                item.initiative = initiative;
-            }
-        }
-        Plan {
+        let mut plan = Plan {
             items,
             settings,
             today,
             now_ms,
-        }
+        };
+        plan.place();
+        plan
     }
 
     pub fn get(&self, id: &str) -> Option<&Item> {
@@ -235,7 +226,7 @@ impl Plan {
 
 /// The nearest milestone, project and initiative above `id`, walking
 /// `parent` until it leaves the board or loops.
-fn containers_above(items: &BTreeMap<String, Item>, id: &str) -> [Option<String>; 3] {
+pub(crate) fn containers_above(items: &BTreeMap<String, Item>, id: &str) -> [Option<String>; 3] {
     let mut found: [Option<String>; 3] = [None, None, None];
     let mut seen = BTreeSet::from([id]);
     let mut cursor = items.get(id).and_then(|i| i.parent.as_deref());

@@ -310,6 +310,7 @@ Commands:
   dispatch-core task append                 Append a record to a task: a comment, finding, ledger entry or evidence.
   dispatch-core task attach                 Attach a file to a task; refer to it in Markdown as `asset:<name>`.
   dispatch-core task branch                 The git branch name for a task: `<person>/dis-123-short-title`.
+  dispatch-core task children               The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included.
   dispatch-core task claim                  Claim a task for a holder, declaring the paths it expects to change.
   dispatch-core task comment                Comment on a task.
   dispatch-core task create                 Create a task.
@@ -322,6 +323,7 @@ Commands:
   dispatch-core task next                   What to work on next: ready, unblocked, unclaimed work, best first.
   dispatch-core task number                 Give every task without a number one, oldest first, so each has a key.
   dispatch-core task query                  Find tasks with Linear's filters, sorted and grouped, with counts.
+  dispatch-core task ref                    Which task an id or key names from a project's board, on any board.
   dispatch-core task release                Release a claim. Only its holder can.
   dispatch-core task remind                 Remind someone (you, by default) of a task at a time; it lands in their inbox then.
   dispatch-core task remove                 Remove a task to the trash, where it can be restored for thirty days.
@@ -837,7 +839,7 @@ A project's or initiative's status, lead, members, update schedule and health.
 
 Inputs:
   --project        optional. 
-  <id>             required. The project's or initiative's task id.
+  <id>             required. The project's or initiative's task id; it may be on another board.
 
 Calls `container.get`. Add --json for the raw result.
 ```
@@ -851,7 +853,7 @@ Set a project's or initiative's status, lead, members or update schedule.
 
 Inputs:
   --project        optional. 
-  <id>             required. The project's or initiative's task id.
+  <id>             required. The project's or initiative's task id; it may be on another board.
   --status         optional. A project: planned, started, paused, completed or canceled. An initiative: proposed, active, completed or canceled.
   --lead           optional. Who leads it (an initiative's owner).
   --members        optional. Who works on it; replaces the list.
@@ -5146,6 +5148,20 @@ Inputs:
 Calls `task.branch`. Add --json for the raw result.
 ```
 
+## `dispatch-core task children`
+
+```text
+Usage: dispatch-core task children <id> [--project <string>]
+
+The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included.
+
+Inputs:
+  --project        optional. 
+  <id>             required. The container's id or key.
+
+Calls `task.children`. Add --json for the raw result.
+```
+
 ## `dispatch-core task claim`
 
 ```text
@@ -5364,6 +5380,22 @@ Inputs:
   --columns        optional. The CSV's columns: any field a filter may name. Default: id, title, status, priority, assignee, labels, dueDate, estimate.
 
 Calls `task.query`. Add --json for the raw result.
+```
+
+## `dispatch-core task ref`
+
+```text
+Usage: dispatch-core task ref <text> [--project <string>]
+
+Which task an id or key names from a project's board, on any board.
+
+A key resolves on the board whose prefix it carries; an id on this board first, then on the one other board that has it.
+
+Inputs:
+  --project        optional. 
+  <text>           required. A task's id or key (`DIS-12`), as `parent` would take it.
+
+Calls `task.ref`. Add --json for the raw result.
 ```
 
 ## `dispatch-core task release`

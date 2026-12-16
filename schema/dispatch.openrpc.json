@@ -3283,7 +3283,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "The project's or initiative's task id."
+            "description": "The project's or initiative's task id; it may be on another board."
           }
         }
       ],
@@ -3399,7 +3399,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "The project's or initiative's task id."
+            "description": "The project's or initiative's task id; it may be on another board."
           }
         },
         {
@@ -26390,6 +26390,10 @@
               "items": {
                 "type": "object",
                 "properties": {
+                  "project": {
+                    "description": "The project whose board it is on: a milestone holds tasks from\nother boards too.",
+                    "type": "string"
+                  },
                   "id": {
                     "type": "string"
                   },
@@ -26429,6 +26433,7 @@
                   }
                 },
                 "required": [
+                  "project",
                   "id",
                   "title",
                   "status",
@@ -58434,6 +58439,153 @@
       }
     },
     {
+      "name": "task.children",
+      "summary": "The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included.",
+      "description": "The tasks under a container, from every board: those whose `parent`, `milestone` or `initiatives` names it, every status included.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The container's id or key."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "description": "A task as the API shows it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The task's key, such as `DIS-123`: the project's key and the task's\n`number`. Absent for a container or a task made before keys.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fields": {
+                    "description": "Every field's value, by name.",
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "revs": {
+                    "description": "Every field's rev: the board seq that last set it. Send these back as\n`base` on `task.set` to be told if someone changed a field since.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "records": {
+                    "description": "Appended records, oldest first. Empty in lists.",
+                    "type": "array",
+                    "items": {
+                      "description": "One record appended to a task: a comment, finding, ledger entry or\nevidence. Appends are never edited, only added.",
+                      "type": "object",
+                      "properties": {
+                        "seq": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "entry": true,
+                        "actor": {
+                          "type": "string"
+                        },
+                        "atMs": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "seq",
+                        "kind",
+                        "entry",
+                        "actor",
+                        "atMs"
+                      ]
+                    }
+                  },
+                  "pending": {
+                    "description": "True when what is shown includes a change made here that the\nproject's home (on another machine) has not sequenced yet.",
+                    "type": "boolean"
+                  },
+                  "blocks": {
+                    "description": "The tasks this one blocks: those naming it in `blockedBy`.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "subIssues": {
+                    "description": "Its sub-issues (tasks whose `parent` it is): how many, how many done.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      },
+                      "done": {
+                        "type": "integer",
+                        "format": "uint",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "total",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "fields",
+                  "revs",
+                  "records",
+                  "pending"
+                ]
+              }
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "title": "TaskList"
+        }
+      }
+    },
+    {
       "name": "task.claim",
       "summary": "Claim a task for a holder, declaring the paths it expects to change.",
       "description": "Claim a task for a holder, declaring the paths it expects to change.\n\nRefused only when someone else holds the task. Declared paths are advisory: other claims whose paths overlap are listed in `overlaps`, so their Overseers know the tasks may conflict when they merge.",
@@ -60537,6 +60689,58 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "task.ref",
+      "summary": "Which task an id or key names from a project's board, on any board.",
+      "description": "Which task an id or key names from a project's board, on any board.\n\nA key resolves on the board whose prefix it carries; an id on this board first, then on the one other board that has it.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "A task's id or key (`DIS-12`), as `parent` would take it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "found": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "id"
+              ],
+              "description": "The board and id it names; absent when it names no live task."
+            }
+          },
+          "title": "Found"
+        }
+      }
     },
     {
       "name": "task.release",

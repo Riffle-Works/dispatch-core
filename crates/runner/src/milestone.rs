@@ -82,19 +82,35 @@ pub fn ensure_branch(repo: &Path, milestone: &str, remote: &str) -> Result<Strin
     Ok(name)
 }
 
-/// The milestone a task is a child of, if its parent is one.
+/// The milestone a task is a child of: its `parent`, or else the one its
+/// `milestone` names, when that is a milestone on the task's own board. A
+/// milestone on another board has no branch in this repo, so a task under
+/// it works and lands as a lone task.
 pub fn parent_milestone(
     runner: &Runner,
     kernel: &Kernel,
     project: &str,
     task: &Value,
 ) -> Option<String> {
-    let parent = task["fields"]["parent"].as_str()?;
-    let p = crate::start::task(runner, kernel, project, parent).ok()?;
-    (p["fields"]["kind"] == "milestone").then(|| parent.to_owned())
+    ["parent", "milestone"].iter().find_map(|field| {
+        let named = task["fields"][field].as_str()?;
+        let found = runner
+            .op(
+                kernel,
+                "task.ref",
+                json!({ "project": project, "text": named }),
+            )
+            .ok()?;
+        let found = found.get("found").filter(|f| f["project"] == project)?;
+        let id = found["id"].as_str()?;
+        let p = crate::start::task(runner, kernel, project, id).ok()?;
+        (p["fields"]["kind"] == "milestone").then(|| id.to_owned())
+    })
 }
 
-/// The children of a milestone, every status included.
+/// The children of a milestone, every status included, from every board
+/// (its own first): each carries its `project`. A milestone that is not on `project`'s
+/// board (it moved, or never was) is not found.
 pub fn children(
     runner: &Runner,
     kernel: &Kernel,
@@ -103,10 +119,23 @@ pub fn children(
 ) -> Result<Vec<Value>, RpcError> {
     let listed = runner.op(
         kernel,
-        "task.list",
-        json!({ "project": project, "parent": milestone, "all": true }),
+        "task.children",
+        json!({ "project": project, "id": milestone }),
     )?;
     Ok(listed["tasks"].as_array().cloned().unwrap_or_default())
+}
+
+/// The same, only those on the milestone's own board: what its branch,
+/// its dispatch and its landing cover.
+pub fn children_here(
+    runner: &Runner,
+    kernel: &Kernel,
+    project: &str,
+    milestone: &str,
+) -> Result<Vec<Value>, RpcError> {
+    let mut kids = children(runner, kernel, project, milestone)?;
+    kids.retain(|t| t["project"] == project);
+    Ok(kids)
 }
 
 /// Refuse to land a milestone with a child not done, or a run still based
@@ -118,7 +147,7 @@ fn check_ready(
     milestone: &str,
     config: &RunnerConfig,
 ) -> Result<(), RpcError> {
-    let pending: Vec<String> = children(runner, kernel, project, milestone)?
+    let pending: Vec<String> = children_here(runner, kernel, project, milestone)?
         .iter()
         .filter(|c| !config.statuses.is_done(text(c, "status")))
         .map(|c| c["id"].as_str().unwrap_or("?").to_owned())

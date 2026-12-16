@@ -45,6 +45,9 @@ struct MilestoneParams {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Child {
+    /// The project whose board it is on: a milestone holds tasks from
+    /// other boards too.
+    project: String,
     id: String,
     title: String,
     status: String,
@@ -139,6 +142,18 @@ fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Pro
     let waves = crate::milestone_dispatch::waves(&kids);
     let queue = kernel.read(|c| crate::milestone_dispatch::queue(c, &project.id, &p.milestone))?;
     let runs = kernel.read(crate::store::list)?;
+    // A child from another board is done by its own board's statuses.
+    let mut configs = std::collections::BTreeMap::from([(project.id.clone(), config)]);
+    for c in &kids {
+        let on = c["project"].as_str().unwrap_or(&project.id);
+        if !configs.contains_key(on) {
+            let there = crate::start::project(runner, kernel, on)?;
+            configs.insert(
+                on.to_owned(),
+                RunnerConfig::read(std::path::Path::new(&there.path))?,
+            );
+        }
+    }
     let children = kids
         .iter()
         .zip(waves)
@@ -146,8 +161,10 @@ fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Pro
             let id = c["id"].as_str().unwrap_or_default();
             let status = text(c, "status");
             let run = runs.iter().rev().find(|r| r.task == id);
-            let done = config.statuses.is_done(status);
+            let on = c["project"].as_str().unwrap_or(&project.id);
+            let done = configs[on].statuses.is_done(status);
             Child {
+                project: on.to_owned(),
                 id: id.to_owned(),
                 title: text(c, "title").to_owned(),
                 status: status.to_owned(),
