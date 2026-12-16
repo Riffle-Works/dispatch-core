@@ -73,6 +73,10 @@ pub struct Row {
     pub ended_ms: Option<i64>,
 }
 
+/// The actions whose target is the task they name (`ActParams.task`), and
+/// nothing else: the only ones a firing held to a task may take on it.
+pub const ON_TASK: &[&str] = &["edit-task", "requeue", "reassign", "split", "dispatch"];
+
 /// What a firing's turn may do, for the Overseer's consent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FiringOf {
@@ -84,19 +88,20 @@ pub struct FiringOf {
 
 impl FiringOf {
     /// Whether the automation grants action `kind` on `task` (empty for
-    /// an action on no task). A firing a task set off is held to that task.
+    /// an action on no task). A firing a task set off is held to that
+    /// task: only an action whose target is the task it names ([`ON_TASK`])
+    /// and names that task goes ahead; anything else, including an action
+    /// on no task or on a run, asks.
     pub fn allows(&self, kind: &str, task: &str) -> bool {
-        if self
-            .task
-            .as_deref()
-            .is_some_and(|t| !task.is_empty() && t != task)
+        let kind = crate::methods::overseer::automate::canonical(kind);
+        if let Some(held) = self.task.as_deref()
+            && (task != held || !ON_TASK.contains(&kind))
         {
             return false;
         }
-        self.grants.iter().any(|g| {
-            crate::methods::overseer::automate::canonical(g)
-                == crate::methods::overseer::automate::canonical(kind)
-        })
+        self.grants
+            .iter()
+            .any(|g| crate::methods::overseer::automate::canonical(g) == kind)
     }
 }
 

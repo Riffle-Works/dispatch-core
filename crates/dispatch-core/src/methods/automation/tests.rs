@@ -229,6 +229,20 @@ fn a_firing_a_task_set_off_takes_its_grants_on_that_task_only() {
     assert!(held.allows("edit-task", "t-1"));
     assert!(!held.allows("edit-task", "t-2"), "another task asks");
     assert!(!held.allows("requeue", "t-1"), "not granted");
+    assert!(
+        !held.allows("edit-task", ""),
+        "no task named is not its task"
+    );
+    let wide = FiringOf {
+        grants: vec!["edit-task".into(), "send-back".into(), "create-task".into()],
+        ..held.clone()
+    };
+    for kind in ["send-back", "create-task"] {
+        assert!(
+            !wide.allows(kind, "t-1"),
+            "{kind} targets no task of its own: it asks"
+        );
+    }
     let scheduled = FiringOf { task: None, ..held };
     assert!(scheduled.allows("edit-task", "t-2"));
 }

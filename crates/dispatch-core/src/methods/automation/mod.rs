@@ -158,17 +158,26 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
             .read(|conn| approval::is_approved(conn, &project.id, id, value))?,
         None => true,
     };
+    // What the operator meant to store: their fields laid on the version
+    // they approved. A change that lands from elsewhere between the read
+    // and the write makes the stored value differ, and stays unapproved.
+    let mut meant = existing
+        .as_ref()
+        .and_then(|(_, v)| v.as_object().cloned())
+        .unwrap_or_default();
     let (id, op) = if let Some((id, _)) = existing {
+        meant.extend(fields.clone());
         (id, json!({ "op": "patch", "fields": fields }))
     } else {
         fields.entry("enabled").or_insert(Value::Bool(true));
+        meant.extend(fields.clone());
         let id = p.id.unwrap_or_else(|| format!("au-{}", random_hex()));
         (id, json!({ "op": "put", "value": fields }))
     };
     let item = collection::write(b, ctx, &project, "automation", &id, op)?;
-    if was_approved {
+    let print = approval::fingerprint(&item.value);
+    if was_approved && approval::fingerprint(&Value::Object(meant)) == print {
         let by = crate::methods::caller::principal(ctx);
-        let print = approval::fingerprint(&item.value);
         ctx.kernel
             .write(|w| approval::approve(w.conn(), &project.id, &id, &print, &by))?;
     }
