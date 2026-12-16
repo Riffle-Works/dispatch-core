@@ -62,6 +62,7 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     modules.start(&kernel, paths)?;
     crate::watchdog::hear_stop(&kernel, vec![paths.socket.clone(), paths.pid.clone()]);
     crate::watchdog::watch_store(&kernel);
+    crate::watchdog::exit_with_owner(&kernel);
     let mut listener = platform::listen(&paths.socket)?;
     log(&format!(
         "core listening on {} (pid {})",

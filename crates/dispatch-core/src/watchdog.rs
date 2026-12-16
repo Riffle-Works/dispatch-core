@@ -65,6 +65,42 @@ pub fn hear_stop(kernel: &Arc<Kernel>, leftovers: Vec<PathBuf>) {
     }
 }
 
+/// How often a core with an owner checks that its owner still runs.
+const OWNER_EVERY: Duration = Duration::from_secs(1);
+
+/// Stop once the process named by `DISPATCH_EXIT_WITH_PID` is gone. Tests
+/// set it to their own pid, so a test run killed before its sessions drop
+/// (a timeout, a cancelled agent) leaves no core behind.
+pub fn exit_with_owner(kernel: &Arc<Kernel>) {
+    let Some(owner) = std::env::var("DISPATCH_EXIT_WITH_PID")
+        .ok()
+        .and_then(|pid| pid.parse::<u32>().ok())
+    else {
+        return;
+    };
+    let kernel = Arc::downgrade(kernel);
+    let spawned = std::thread::Builder::new()
+        .name("owner-watch".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(OWNER_EVERY);
+                let Some(kernel) = kernel.upgrade() else {
+                    return;
+                };
+                if !terminals::platform::alive(owner) {
+                    log(&format!(
+                        "process {owner} that owns this core is gone; stopping"
+                    ));
+                    kernel.request_stop();
+                    return;
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        log(&format!("cannot watch the owning process: {err}"));
+    }
+}
+
 /// Log, once per hold, whoever has held the store too long, and each slow
 /// hold as it ends.
 pub fn watch_store(kernel: &Arc<Kernel>) {

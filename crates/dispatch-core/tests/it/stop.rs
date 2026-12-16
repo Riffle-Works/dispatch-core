@@ -58,3 +58,20 @@ fn a_stop_signal_ends_the_core_while_a_call_is_held() {
     let _ = held.kill();
     let _ = held.wait();
 }
+
+/// A test core ends once the process that started it is gone, so a test
+/// run killed before its sessions drop leaves no core behind.
+#[test]
+fn a_core_ends_when_the_process_it_serves_is_gone() {
+    let session = Session::new();
+    let mut owner = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .unwrap();
+    let owner_pid = owner.id().to_string();
+    let mut core = session.start_foreground_with(&[("DISPATCH_EXIT_WITH_PID", &owner_pid)]);
+    crate::common::wait_for(|| session.socket().exists());
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+    crate::common::wait_for(|| matches!(core.0.try_wait(), Ok(Some(_))));
+}

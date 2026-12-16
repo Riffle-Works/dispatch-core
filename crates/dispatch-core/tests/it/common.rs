@@ -51,6 +51,8 @@ impl Session {
             .env("SHELL", "/bin/sh")
             // A test core must not hold work because the test machine is busy.
             .env("DISPATCH_MACHINE_WATCH", "off")
+            // A test killed before its sessions drop must not leave a core.
+            .env("DISPATCH_EXIT_WITH_PID", std::process::id().to_string())
             .env_remove("NO_COLOR")
             .envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
