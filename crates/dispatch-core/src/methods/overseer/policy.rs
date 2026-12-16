@@ -193,10 +193,12 @@ pub fn mode(conn: &Connection, kind: Kind, scope: &Scope) -> Result<Mode, RpcErr
 /// always asks, and a change to the policy is always a proposal.
 pub fn of_action(action: &str) -> Option<Kind> {
     match action {
-        "requeue" | "send-back" => Some(Kind::SendBack),
-        "split" | "create-task" => Some(Kind::Split),
-        "reassign" | "dispatch" | "start-run" | "dispatch-milestone" | "create-plan"
-        | "edit-task" | "message-run" | "send-as-person" => Some(Kind::Approach),
+        "requeue" | "send-back" | "message-run" => Some(Kind::SendBack),
+        "split" | "create-task" | "edit-task" => Some(Kind::Split),
+        "dispatch" | "start-run" | "dispatch-milestone" | "create-plan" => Some(Kind::Approach),
+        // Speaking as the person, or handing their work to someone else,
+        // reaches past the company: lowering `approach` never allows it.
+        "send-as-person" | "reassign" => Some(Kind::Outside),
         "merge" | "land" => Some(Kind::Merge),
         _ => None,
     }
@@ -273,6 +275,14 @@ mod tests {
             "creating and starting work is an approach"
         );
         assert_eq!(of_kinds(&conn, &["watch"], &s).unwrap(), Mode::Propose);
+        set(&conn, Kind::Approach, GLOBAL, Mode::Decide);
+        for speaks in ["send-as-person", "reassign"] {
+            assert_eq!(
+                of_kinds(&conn, &[speaks], &s).unwrap(),
+                Mode::Ask,
+                "lowering approach never lets it {speaks}"
+            );
+        }
         set(&conn, Kind::Split, GLOBAL, Mode::Ask);
         assert_eq!(
             of_kinds(&conn, &["create-task", "dispatch"], &s).unwrap(),

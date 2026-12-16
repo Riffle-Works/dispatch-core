@@ -10,6 +10,7 @@
 pub(crate) mod act;
 pub(crate) mod act_api;
 mod act_consent;
+mod act_gate;
 mod answer;
 mod attach;
 pub(crate) mod automate;
@@ -44,6 +45,7 @@ mod outcome;
 pub mod policy;
 mod policy_act;
 mod policy_api;
+mod policy_bind;
 mod projects;
 mod reads;
 pub mod recover;

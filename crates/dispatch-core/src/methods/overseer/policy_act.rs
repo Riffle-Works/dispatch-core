@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::act::{ActParams, Outcome};
 use super::policy_api::{self, SET_POLICY};
+use super::policy_bind;
 use super::words::{one_line, plain};
 
 fn operator() -> Caller {
@@ -39,16 +40,17 @@ pub fn check(p: &ActParams) -> Result<(), String> {
 /// What it asks to do, in words.
 pub fn what(p: &ActParams) -> String {
     let short = |s: Option<&str>| one_line(s.unwrap_or("?"), 80);
+    let at = p.shown.as_ref().map(policy_bind::words).unwrap_or_default();
     match p.kind.as_str() {
-        "merge" => format!("merge run {}", short(p.run.as_deref())),
+        "merge" => format!("merge run {}{at}", short(p.run.as_deref())),
         "land" => format!(
-            "land milestone {}: open its pull request",
+            "land milestone {}{at}: open its pull request",
             short(p.milestone.as_deref())
         ),
-        _ => p
-            .policy
-            .as_ref()
-            .map_or_else(|| "change your policy".into(), policy_api::words),
+        _ => p.policy.as_ref().map_or_else(
+            || "change your policy".into(),
+            |c| policy_api::words(c, p.policy_was.as_deref()),
+        ),
     }
 }
 
@@ -76,9 +78,31 @@ pub fn ready(kernel: &Kernel, p: &ActParams) -> Result<(), RpcError> {
     )))
 }
 
+/// Pin what its person will be shown, read by the core whatever the
+/// Overseer passed: a merge's or land's commit and checks, a policy
+/// change's mode before. A merge of a run not ready is refused here.
+pub fn pin(kernel: &Kernel, p: ActParams) -> Result<ActParams, RpcError> {
+    ready(kernel, &p)?;
+    let shown = policy_bind::bind(kernel, &p)?;
+    let policy_was = match &p.policy {
+        Some(change) if p.kind == SET_POLICY => {
+            Some(kernel.read(|c| policy_api::before(c, change))?)
+        }
+        _ => None,
+    };
+    Ok(ActParams {
+        shown,
+        policy_was,
+        ..p
+    })
+}
+
 /// Take it.
 pub fn carry_out(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
     match p.kind.as_str() {
+        "merge" | "land" if policy_bind::lapsed(kernel, p)? => Err(RpcError::conflict(
+            "it changed since its person was shown it: its head or checks moved",
+        )),
         "merge" => {
             let id = p.run.clone().unwrap_or_default();
             ready(kernel, p)?;

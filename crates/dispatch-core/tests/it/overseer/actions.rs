@@ -118,6 +118,12 @@ fn a_granted_action_is_taken_at_once() {
 #[test]
 fn an_action_for_everyone_is_refused_from_a_core_that_does_not_lead() {
     let repo = Repo::new("");
+    // Reassigning asks the person by default; this person lets a grant
+    // cover it.
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "outside", "mode": "propose" }),
+    );
     let task = stuck_task(&repo);
     repo.call(
         "overseer.lead",

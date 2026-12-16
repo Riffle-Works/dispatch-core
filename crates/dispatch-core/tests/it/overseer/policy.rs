@@ -1,11 +1,13 @@
 //! The policy table: for each kind of decision, whether a manager decides,
 //! proposes or asks; enforced in core, whatever the agent tries.
 
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 
 use super::first::{fail_a_run, wait_action, wait_line};
 use super::talk::{open, say, text, wait_quiet};
-use crate::runs::Repo;
+use crate::runs::{Repo, git};
 
 const LOCAL: &str = "landing:\n  local: true\n";
 
@@ -104,10 +106,10 @@ fn a_project_override_beats_the_global_mode() {
     );
 }
 
-#[test]
-fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
-    let repo = Repo::new(LOCAL);
-    let id = open(&repo, &json!({ "work": [{ "say": "ok" }] }));
+/// A run ready to merge here whose merge the Overseer, on its own,
+/// proposed: the run and the queued action.
+fn propose_a_merge(repo: &Repo) -> (String, Value) {
+    let id = open(repo, &json!({ "work": [{ "say": "ok" }] }));
     // The run stops on a gate, so its id is known before it is ready.
     let task = repo.task("Add a", &[]);
     let script = json!({ "work": [
@@ -116,21 +118,24 @@ fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
     ] });
     let run = repo.start(&task, "claude", &script, &json!({}));
     let gate = repo.wait_gate(&run);
-    wait_quiet(&repo, &id);
+    wait_quiet(repo, &id);
     // On its own (no line of the person's), the Overseer merges the run.
-    let file = repo.session.home.path().join("overseer-script.json");
     let merge = json!({ "core": "run.merge", "params": { "run": run } });
-    std::fs::write(
-        &file,
-        json!({ "when": [{ "contains": "Nobody has spoken", "steps": [merge] }],
-                "work": [{ "say": "ok" }] })
-        .to_string(),
-    )
-    .unwrap();
+    super::first::rescript(
+        repo,
+        &json!({ "when": [{ "contains": "Nobody has spoken", "steps": [merge] }],
+                 "work": [{ "say": "ok" }] }),
+    );
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
     repo.wait_state(&run, "ready");
+    let proposed = wait_action(repo, |a| a["kind"] == "merge" && a["queued"] == true);
+    (run, proposed)
+}
 
-    let proposed = wait_action(&repo, |a| a["kind"] == "merge" && a["queued"] == true);
+#[test]
+fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
+    let repo = Repo::new(LOCAL);
+    let (run, proposed) = propose_a_merge(&repo);
     let items = repo.call("overseer.attention", &json!({}))["items"].clone();
     let proposal = items
         .as_array()
@@ -140,6 +145,12 @@ fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
         .unwrap_or_else(|| panic!("no proposal in Needs you: {items}"));
     assert_eq!(proposal["item"], proposed["gate"], "{proposal}");
     assert_eq!(repo.run(&run)["state"], "ready", "nothing merged yet");
+    let head = git(&worktree(&repo, &run), &["rev-parse", "HEAD"]);
+    let summary = proposed["summary"].as_str().unwrap();
+    assert!(
+        summary.contains(&head[..12]),
+        "it shows the commit it merges: {summary}"
+    );
 
     repo.call(
         "gate.answer",
@@ -148,6 +159,55 @@ fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
     let done = wait_action(&repo, |a| a["kind"] == "merge" && a["done"] == true);
     assert_eq!(done["consent"], "gate", "{done}");
     repo.wait_state(&run, "landed");
+}
+
+#[test]
+fn a_yes_to_a_merge_lapses_when_the_run_moved_and_it_asks_again() {
+    let repo = Repo::new(LOCAL);
+    let (run, proposed) = propose_a_merge(&repo);
+    // The run's head moves after the person was shown it.
+    let dir = worktree(&repo, &run);
+    std::fs::write(dir.join("src/b.txt"), "b\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "Add b"]);
+    let moved = git(&dir, &["rev-parse", "HEAD"]);
+
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": proposed["gate"], "choice": "approve" }),
+    );
+    let lapsed = wait_action(&repo, |a| {
+        a["id"] == proposed["id"] && a["state"] == "failed"
+    });
+    assert!(
+        lapsed["outcome"]
+            .as_str()
+            .unwrap()
+            .contains("changed since your person said yes"),
+        "{lapsed}"
+    );
+    assert_eq!(
+        repo.run(&run)["state"],
+        "ready",
+        "nothing merged on a stale yes"
+    );
+    let again = wait_action(&repo, |a| {
+        a["kind"] == "merge" && a["queued"] == true && a["id"] != proposed["id"]
+    });
+    assert!(
+        again["summary"].as_str().unwrap().contains(&moved[..12]),
+        "the fresh proposal shows the new head: {again}"
+    );
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": again["gate"], "choice": "approve" }),
+    );
+    repo.wait_state(&run, "landed");
+}
+
+/// A run's worktree folder.
+fn worktree(repo: &Repo, run: &str) -> PathBuf {
+    PathBuf::from(repo.run(run)["worktree"]["path"].as_str().unwrap())
 }
 
 #[test]
@@ -278,4 +338,84 @@ fn own_act(arguments: &Value) -> Value {
     let act = json!({ "mcp": "overseer_act", "arguments": arguments });
     json!({ "when": [{ "contains": "Nobody has spoken", "steps": [act] }],
             "work": [{ "say": "ok" }] })
+}
+
+#[test]
+fn an_asked_turn_that_sets_the_policy_yields_a_gate_not_a_change() {
+    let repo = Repo::new("");
+    let change = json!({ "mcp": "policy_set", "arguments": {
+        "kind": "merge", "mode": "decide", "scope": { "level": "workspace", "project": "p" } } });
+    let keys = json!({ "mcp": "policy_set", "arguments": { "kind": "keys", "mode": "decide" } });
+    let id = open(
+        &repo,
+        &json!({ "when": [{ "contains": "stop asking me about merges", "steps": [change, keys] }],
+                 "work": [{ "say": "ok" }] }),
+    );
+    // The person's own words: still only a proposal, never the change.
+    let log = text(&say(&repo, &id, "stop asking me about merges"));
+    assert!(
+        log.contains("never sets keys decisions to decide"),
+        "it can never let itself decide keys: {log}"
+    );
+    let here = json!({ "level": "workspace", "project": "p" });
+    assert_eq!(
+        mode_of(&modes(&repo, &here), "merge"),
+        ("propose".to_owned(), "default".to_owned()),
+        "nothing changed yet"
+    );
+    let asked = wait_action(&repo, |a| a["kind"] == "set-policy");
+    assert_eq!(asked["queued"], true, "{asked}");
+    let summary = asked["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("from propose (default) to decide"),
+        "it shows before and after: {summary}"
+    );
+    let project = repo.call("project.list", &json!({}))["projects"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let gate = repo.call("gate.get", &json!({ "gate": asked["gate"] }))["gate"].clone();
+    assert_eq!(
+        gate["data"]["action"]["policy"]["scope"]["project"], project,
+        "it names the project by id: {gate}"
+    );
+
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    wait_action(&repo, |a| a["kind"] == "set-policy" && a["done"] == true);
+    assert_eq!(
+        mode_of(&modes(&repo, &here), "merge"),
+        ("decide".to_owned(), format!("workspace:{project}"))
+    );
+}
+
+#[test]
+fn a_run_cannot_raise_a_proposal() {
+    let repo = Repo::new("");
+    let action = json!({ "core": "gate.ask", "params": { "type": "overseer-action",
+        "body": "merge it", "data": { "conversation": null, "actionId": "a-1",
+                                      "summary": "merge it", "mode": "propose" } } });
+    let posing = json!({ "core": "gate.ask", "params": { "type": "wake",
+        "body": "merge it", "data": { "target": "x", "message": "y", "mode": "propose" } } });
+    let task = repo.task("Pose", &[]);
+    let run = repo.start(
+        &task,
+        "claude",
+        &json!({ "work": [action, posing, { "say": "done" }] }),
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    repo.wait_run(&run, |r| {
+        r["state"] != "working" && r["state"] != "starting"
+    });
+    let log = repo.log_text(&run);
+    assert_eq!(
+        log.matches("raised by `overseer.act`, not asked for")
+            .count(),
+        2,
+        "{log}"
+    );
+    let items = repo.call("overseer.attention", &json!({}))["items"].to_string();
+    assert!(!items.contains("proposal"), "{items}");
 }

@@ -19,8 +19,8 @@ use super::act::{self, ActParams, Outcome};
 use super::act_consent::{consent_now, plan_only};
 use super::consent::Consent;
 use super::live::say;
-use super::policy::{self, Mode};
-use super::{names, policy_act, role, words};
+use super::policy::Mode;
+use super::{act_gate, names, policy_act, policy_bind, role, words};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -360,14 +360,16 @@ fn ask(
         }
         _ => (None, None),
     };
-    let pinned = ActParams {
-        project: project_id.clone(),
-        counted,
-        bound,
-        ..asked.clone()
-    };
+    let pinned = policy_act::pin(
+        ctx.kernel,
+        ActParams {
+            project: project_id.clone(),
+            counted,
+            bound,
+            ..asked.clone()
+        },
+    )?;
     let p = &pinned;
-    policy_act::ready(ctx.kernel, p)?;
     let conversation = match ctx.caller.session_row() {
         Some(_) if for_run.is_none() => Some(role::mine(ctx)?.id),
         _ => None,
@@ -410,36 +412,26 @@ fn ask(
     if !consent.waits() {
         return take(board, ctx.kernel, &id, p, consent);
     }
-    let mode = if consent == Consent::Proposed {
+    // A change to the policy is a proposal, though only a gate takes it.
+    let mode = if consent == Consent::Proposed || p.kind == super::policy_api::SET_POLICY {
         Mode::Propose
     } else {
         Mode::Ask
     };
-    let decision = policy::of_action(&p.kind).map(policy::Kind::name);
-    let shown = project
-        .as_ref()
-        .map(|p| json!({ "id": p.id, "name": p.name, "path": p.path }));
-    // The gate carries the whole action, so the person sees each part's
-    // body and writes and the project it resolves to, not just the line.
-    let sent = ctx.kernel.call(
-        ctx.caller,
-        "gate.ask",
-        json!({ "type": "overseer-action", "body": summary,
-                "data": { "conversation": conversation, "actionId": id, "summary": summary,
-                          "project": shown, "mode": mode, "decision": decision,
-                          "action": p } }),
+    act_gate::raise(
+        ctx.kernel,
+        &act_gate::Raise {
+            caller: ctx.caller,
+            id: &id,
+            conversation: conversation.as_deref(),
+            summary: &summary,
+            project: project
+                .as_ref()
+                .map(|p| json!({ "id": p.id, "name": p.name, "path": p.path })),
+            mode,
+            p,
+        },
     )?;
-    let gate = sent["message"]["id"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    ctx.kernel.write(|w| {
-        w.conn().execute(
-            "UPDATE overseer_actions SET gate = ?2 WHERE id = ?1",
-            (&id, &gate),
-        )?;
-        Ok(())
-    })?;
     ctx.kernel.read(|c| {
         Ok(c.query_row(
             &format!("SELECT {COLUMNS} FROM overseer_actions WHERE id = ?1"),
@@ -458,7 +450,28 @@ pub fn settle(board: &Board, kernel: &Kernel) -> Result<(), RpcError> {
             continue;
         };
         let (p, _) = kernel.read(|c| params_of(c, &action.id))?;
-        if answer["choice"] == "approve" {
+        // A yes covers only what it was shown: moved since, it lapses and
+        // asks again. A target that cannot be read any more has moved.
+        if answer["choice"] == "approve" && policy_bind::lapsed(kernel, &p).unwrap_or(true) {
+            let text = match act_gate::again(kernel, &action.id, &got["gate"], &p) {
+                Ok(new) => format!(
+                    "it changed since your person said yes (its head or checks moved); \
+                     asked again as action {new}"
+                ),
+                Err(e) => format!(
+                    "it changed since your person said yes, and was not asked again: {}",
+                    e.message
+                ),
+            };
+            let outcome = Outcome::said(text.clone());
+            let settled = Settled {
+                state: "failed",
+                outcome: &outcome,
+                consent: None,
+            };
+            let tell = format!("The {} you asked for was not taken: {text}.", p.kind);
+            record(kernel, &action.id, &settled, Some(&tell))?;
+        } else if answer["choice"] == "approve" {
             take(board, kernel, &action.id, &p, Consent::Gate)?;
         } else {
             let said = answer["body"].as_str().unwrap_or("deny");

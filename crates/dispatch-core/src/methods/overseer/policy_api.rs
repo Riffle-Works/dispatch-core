@@ -1,11 +1,12 @@
 //! `policy.get` and `policy.set`: the person reads and edits, per kind of
 //! decision, whether managers decide, propose or ask. An Overseer asking
-//! to change it proposes the change: the person confirms a change to their
-//! own policy, by their own words in the conversation or in Needs you.
+//! to change it always proposes the change through a gate showing the mode
+//! before and after: the person confirms a change to their own policy
+//! explicitly, never by words an Overseer relays.
 
 use kernel::Kernel;
 use kernel::methods::{Access, Ctx, MethodTable, method};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use kernel::store::Migration;
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::act::ActParams;
 use super::act_api::{Action, ask_to_act};
 use super::policy::{self, Kind, Mode, Scope};
+use super::words::one_line;
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
@@ -92,23 +94,37 @@ pub fn apply(kernel: &Kernel, change: &Change) -> Result<String, RpcError> {
         )?;
         Ok(())
     })?;
-    Ok(words(change))
+    Ok(words(change, None))
 }
 
-/// A change in words, for the person deciding and the outcome.
-pub fn words(change: &Change) -> String {
+/// The mode `change` replaces, and where that came from, in words: what
+/// the person sees beside the new mode.
+pub fn before(conn: &Connection, change: &Change) -> Result<String, RpcError> {
+    let scope = pinned(conn, change.scope.as_ref())?;
+    let (mode, from) = policy::resolved(conn, change.kind, &scope)?;
+    Ok(format!("{} ({from})", mode.name()))
+}
+
+/// A change in words, for the person deciding and the outcome: from
+/// `was`, when known, to its mode.
+pub fn words(change: &Change, was: Option<&str>) -> String {
     let at = match &change.scope {
         None | Some(Scope::Main) => "everywhere".to_owned(),
         Some(Scope::Workspace { project }) => {
-            format!("on project {}", super::words::one_line(project, 80))
+            format!("on project {}", one_line(project, 80))
         }
     };
+    let from = was.map_or_else(String::new, |w| format!(" from {}", one_line(w, 80)));
     format!(
-        "set {} decisions {at} to {}",
+        "set {} decisions {at}{from} to {}",
         change.kind.name(),
         change.mode.name()
     )
 }
+
+/// Kinds an Overseer may never set to `decide` for itself: what cannot be
+/// undone, keys and accounts, and anything outside the company.
+const NEVER_ITS_OWN: [Kind; 3] = [Kind::Irreversible, Kind::Keys, Kind::Outside];
 
 /// What the Overseer's change asks as: an action on the scope's project,
 /// or none for everywhere.
@@ -135,7 +151,23 @@ struct Set {
 
 fn set(board: &Board, ctx: &Ctx<'_>, change: &Change) -> Result<Set, RpcError> {
     let action = if ctx.caller.session_row().is_some() {
-        Some(ask_to_act(board, ctx, &as_action(change))?)
+        if change.mode == Mode::Decide && NEVER_ITS_OWN.contains(&change.kind) {
+            return Err(RpcError::new(
+                ErrorKind::Forbidden,
+                format!(
+                    "the Overseer never sets {} decisions to decide; only your person can",
+                    change.kind.name()
+                ),
+            ));
+        }
+        // The proposal names its project by id: a rename before the yes
+        // changes nothing.
+        let scope = ctx.kernel.read(|c| pinned(c, change.scope.as_ref()))?;
+        let change = Change {
+            scope: Some(scope),
+            ..change.clone()
+        };
+        Some(ask_to_act(board, ctx, &as_action(&change))?)
     } else {
         apply(ctx.kernel, change)?;
         None
@@ -163,8 +195,10 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "policy.set",
             "Set whether managers decide, propose or ask a kind of decision, everywhere or \
              for one workspace project.\n\nFrom the person, it applies at once. From the \
-             Overseer, it is a proposal: it applies when the person says yes, in their own \
-             words in the conversation or in Needs you.",
+             Overseer, it is always a proposal in Needs you showing the mode before and \
+             after, which applies only on the person's explicit yes there (never on their \
+             words in the conversation). The Overseer can never set irreversible, keys or \
+             outside decisions to decide.",
             move |ctx, p: Change| set(&b, ctx, &p),
         )
         .access(Access::Overseer),

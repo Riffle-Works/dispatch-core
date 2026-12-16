@@ -146,12 +146,24 @@ impl Mail {
     ) -> Result<Sent, RpcError> {
         // Only cloud setup raises its gate, from inside the core: a client's
         // gate.ask could show one thing and carry another.
-        if p.r#type == GateType::CloudSetup
-            && caller.transport != kernel::methods::Transport::InProcess
-        {
+        let inside = caller.transport == kernel::methods::Transport::InProcess;
+        if p.r#type == GateType::CloudSetup && !inside {
             return Err(RpcError::new(
                 kernel::rpc::ErrorKind::Forbidden,
                 "a cloud-setup gate is raised by `cloud.add` or `cloud.join`, not asked for",
+            ));
+        }
+        // Likewise an Overseer's action and a manager's proposal: only the
+        // core raises them, so nothing in Needs you poses as one.
+        let poses = p
+            .data
+            .get("mode")
+            .and_then(Value::as_str)
+            .is_some_and(|m| matches!(m, "propose" | "ask"));
+        if !inside && (p.r#type == GateType::OverseerAction || poses) {
+            return Err(RpcError::new(
+                kernel::rpc::ErrorKind::Forbidden,
+                "an Overseer action or proposal is raised by `overseer.act`, not asked for",
             ));
         }
         let sender = self.sender(w.conn(), caller)?;

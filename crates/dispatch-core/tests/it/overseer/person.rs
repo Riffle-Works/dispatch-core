@@ -38,6 +38,9 @@ fn rev(repo: &Repo, task: &str, field: &str) -> u64 {
 #[test]
 fn the_overseer_edits_a_task_on_words_asks_on_its_own_and_never_overwrites_a_newer_change() {
     let repo = repo();
+    // Editing a task is the Overseer's to decide by default; this person
+    // wants it proposed.
+    repo.call("policy.set", &json!({ "kind": "split", "mode": "propose" }));
     let task = repo.task("Fix the login", &[]);
     let edit = |edit: Value| json!({ "project": "p", "task": task, "edit": edit });
     let rename = edit(json!({ "title": "Fix the login form",
@@ -147,6 +150,12 @@ fn inbox(repo: &Repo, address: &str) -> Vec<Value> {
 #[test]
 fn a_message_from_the_overseer_reaches_the_runs_agent_labelled() {
     let repo = repo();
+    // Messaging a run is the Overseer's to decide by default; this person
+    // wants it proposed.
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "send-back", "mode": "propose" }),
+    );
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
     let (run, address) = held_run(&repo);
     // The run's gate woke the Overseer once; let that turn end.
@@ -212,6 +221,12 @@ fn a_message_from_the_overseer_reaches_the_runs_agent_labelled() {
 #[test]
 fn mail_sent_as_the_person_carries_the_overseers_label_and_its_consent() {
     let repo = repo();
+    // Speaking as the person asks them by default; this person lets
+    // their words, or a grant, cover it.
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "outside", "mode": "propose" }),
+    );
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));
     let (_, address) = held_run(&repo);
     wait_turns(&repo, &id, 1);

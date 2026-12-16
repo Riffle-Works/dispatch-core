@@ -105,6 +105,16 @@ pub struct ActParams {
     /// For `set-policy`: the change to the person's policy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<super::policy_api::Change>,
+    /// For `merge` and `land`: the commit and checks its person is shown,
+    /// which their yes binds to. Always read by the core when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub shown: Option<super::policy_bind::Shown>,
+    /// For `set-policy`: the mode it replaces, and where that came from.
+    /// Always read by the core when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub policy_was: Option<String>,
 }
 
 impl ActParams {
@@ -135,6 +145,8 @@ impl ActParams {
             counted: None,
             bound: None,
             policy: None,
+            shown: None,
+            policy_was: None,
         }
     }
 }

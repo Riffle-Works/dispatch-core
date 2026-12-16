@@ -93,13 +93,17 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
         let mut w = match gate_type(&m) {
             // The Overseer's own action: a proposal waits on the person as
             // one; anything else it asked is `overseer.actions`'.
+            // Only the core raises one (`gate.ask` refuses clients), as an
+            // Overseer's session: anything else never shows as a proposal.
             Some(GateType::OverseerAction) => match m.data.as_ref() {
-                Some(d) if d["mode"] == "propose" => flag::proposal(
-                    &m.id,
-                    m.choices.as_deref().unwrap_or_default(),
-                    d["project"]["id"].as_str(),
-                    m.created_at_ms,
-                ),
+                Some(d) if d["mode"] == "propose" && matches!(who, Who::Overseer) => {
+                    flag::proposal(
+                        &m.id,
+                        m.choices.as_deref().unwrap_or_default(),
+                        d["project"]["id"].as_str(),
+                        m.created_at_ms,
+                    )
+                }
                 _ => continue,
             },
             Some(ty) => flag::gate(
