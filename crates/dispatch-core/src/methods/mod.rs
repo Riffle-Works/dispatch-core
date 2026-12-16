@@ -19,6 +19,7 @@ pub mod project;
 mod remote;
 pub mod repo;
 mod run_diff;
+mod scripts;
 mod session_remove;
 mod sim;
 mod skill;
@@ -274,6 +275,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     auth::register(&mut table, &modules.operator);
     project::register(&mut table, modules.homes.clone());
     repo::register(&mut table);
+    scripts::register(&mut table);
     terminals::register(&mut table, &modules.terminals);
     sessions::register(&mut table, &modules.sessions, &modules.terminals);
     let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);

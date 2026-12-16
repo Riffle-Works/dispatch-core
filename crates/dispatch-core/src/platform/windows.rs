@@ -290,3 +290,20 @@ pub fn kill_tree(child: &mut std::process::Child) {
     let _ = child.kill();
     let _ = child.wait();
 }
+
+/// Whether `path` is a file Windows runs by its name: one ending in a
+/// program or script extension.
+pub fn is_executable(path: &Path) -> bool {
+    let runs = path.extension().is_some_and(|e| {
+        ["exe", "cmd", "bat", "ps1", "com"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    });
+    runs && path.is_file()
+}
+
+/// Nothing to do: Windows runs a file by its extension.
+#[cfg(test)]
+pub fn make_executable(_path: &Path) -> io::Result<()> {
+    Ok(())
+}

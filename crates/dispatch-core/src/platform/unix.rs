@@ -304,6 +304,19 @@ pub fn kill_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+/// Whether `path` is a file someone may run: a regular file with an
+/// execute bit set.
+pub fn is_executable(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Let anyone run `path`, as `chmod +x` does.
+#[cfg(test)]
+pub fn make_executable(path: &Path) -> io::Result<()> {
+    let mode = fs::metadata(path)?.permissions().mode();
+    fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o111))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;

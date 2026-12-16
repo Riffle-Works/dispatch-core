@@ -38188,6 +38188,115 @@
       }
     },
     {
+      "name": "project.scripts",
+      "summary": "The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.",
+      "description": "The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id, name or folder."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The project's folder."
+            },
+            "scripts": {
+              "type": "array",
+              "items": {
+                "description": "One command a project offers.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its name in its file, such as `build` or `deploy.sh`.",
+                    "type": "string"
+                  },
+                  "command": {
+                    "description": "The shell command line that runs it, for `terminal.run`'s `command`.",
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "description": "The folder to run it in, absolute.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "The kind of file it came from.",
+                    "oneOf": [
+                      {
+                        "description": "A `scripts` entry in a package.json.",
+                        "type": "string",
+                        "const": "package"
+                      },
+                      {
+                        "description": "A justfile recipe.",
+                        "type": "string",
+                        "const": "just"
+                      },
+                      {
+                        "description": "A Makefile target.",
+                        "type": "string",
+                        "const": "make"
+                      },
+                      {
+                        "description": "A mise task, from its config or its task folder.",
+                        "type": "string",
+                        "const": "mise"
+                      },
+                      {
+                        "description": "A task in a moon.yml.",
+                        "type": "string",
+                        "const": "moon"
+                      },
+                      {
+                        "description": "An executable file in `scripts/` or `bin/`.",
+                        "type": "string",
+                        "const": "file"
+                      }
+                    ]
+                  },
+                  "file": {
+                    "description": "That file, relative to the project's folder.",
+                    "type": "string"
+                  },
+                  "body": {
+                    "description": "What it stands for, as its file writes it, when that is a command\n(a package script's line, a mise `run`, a moon command).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "cwd",
+                  "source",
+                  "file"
+                ]
+              },
+              "description": "Its own folder's commands first, then each workspace member's, in\nfolder order."
+            }
+          },
+          "required": [
+            "path",
+            "scripts"
+          ],
+          "title": "Scripts"
+        }
+      }
+    },
+    {
       "name": "project.setPrivate",
       "summary": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",
       "description": "Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.",

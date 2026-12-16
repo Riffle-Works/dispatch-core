@@ -1,0 +1,267 @@
+use std::path::{Path, PathBuf};
+
+use kernel::events::EventConfig;
+use kernel::methods::{Caller, Transport};
+use kernel::rpc::ErrorKind;
+use kernel::{CoreInfo, Kernel};
+use serde_json::{Value, json};
+
+fn kernel() -> Kernel {
+    let info = CoreInfo {
+        name: "t".into(),
+        version: "0".into(),
+        session: "t".into(),
+    };
+    Kernel::in_memory(info, super::super::table(), EventConfig::default()).unwrap()
+}
+
+/// A scratch folder with `files` written into it (folders made as needed).
+fn folder(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix("scripts-")
+        .tempdir()
+        .unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    for (file, text) in files {
+        write(&root, file, text);
+    }
+    (dir, root)
+}
+
+fn write(root: &Path, file: &str, text: &str) {
+    let path = root.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// `project.scripts` for `root`, added as a project, by its name.
+fn scripts(root: &Path) -> Vec<Value> {
+    let k = kernel();
+    let added = k
+        .call(
+            Caller::new(Transport::InProcess),
+            "project.add",
+            json!({ "path": root }),
+        )
+        .unwrap();
+    let got = k
+        .call(
+            Caller::new(Transport::InProcess),
+            "project.scripts",
+            json!({ "project": added["name"] }),
+        )
+        .unwrap();
+    assert_eq!(got["path"], root.to_str().unwrap());
+    got["scripts"].as_array().unwrap().clone()
+}
+
+/// Each entry as `source file: command (cwd relative to root)`.
+fn lines(root: &Path, got: &[Value]) -> Vec<String> {
+    got.iter()
+        .map(|s| {
+            let cwd = Path::new(s["cwd"].as_str().unwrap());
+            let cwd = cwd.strip_prefix(root).unwrap().to_string_lossy();
+            format!(
+                "{} {}: {} ({cwd})",
+                s["source"].as_str().unwrap(),
+                s["file"].as_str().unwrap(),
+                s["command"].as_str().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn package_scripts_run_with_the_manager_their_lockfile_names() {
+    for (lock, program) in [
+        ("pnpm-lock.yaml", "pnpm"),
+        ("bun.lockb", "bun"),
+        ("bun.lock", "bun"),
+        ("yarn.lock", "yarn"),
+        ("package-lock.json", "npm"),
+    ] {
+        let (_dir, root) = folder(&[
+            (
+                "package.json",
+                r#"{"scripts": {"dev": "vite", "build:prod": "vite build"}}"#,
+            ),
+            (lock, ""),
+        ]);
+        let got = scripts(&root);
+        assert_eq!(
+            lines(&root, &got),
+            [
+                format!("package package.json: {program} run dev ()"),
+                format!("package package.json: {program} run build:prod ()"),
+            ],
+            "{lock}"
+        );
+        assert_eq!(got[0]["name"], "dev");
+        assert_eq!(got[0]["body"], "vite");
+    }
+}
+
+#[test]
+fn without_a_lockfile_the_package_manager_field_or_npm_runs_scripts() {
+    let (_dir, root) = folder(&[(
+        "package.json",
+        r#"{"packageManager": "pnpm@9.1.0", "scripts": {"dev": "vite"}}"#,
+    )]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        ["package package.json: pnpm run dev ()"]
+    );
+    let (_dir, root) = folder(&[("package.json", r#"{"scripts": {"my script": "x"}}"#)]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        ["package package.json: npm run 'my script' ()"]
+    );
+}
+
+#[test]
+fn justfile_recipes_run_with_just() {
+    let (_dir, root) = folder(&[(
+        "justfile",
+        "check:\n    cargo test\n_hidden:\n    true\ngenerate out='x': check\n    true\n",
+    )]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        [
+            "just justfile: just check ()",
+            "just justfile: just generate ()"
+        ]
+    );
+}
+
+#[test]
+fn makefile_targets_run_with_make() {
+    let (_dir, root) = folder(&[(
+        "Makefile",
+        ".PHONY: build\nbuild: out/a.o\n\tcc\nout/a.o:\n\tcc\nclean:\n\trm -rf out\n",
+    )]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        [
+            "make Makefile: make build ()",
+            "make Makefile: make clean ()"
+        ]
+    );
+}
+
+#[test]
+fn mise_tasks_come_from_its_config_and_its_task_folder() {
+    let (_dir, root) = folder(&[
+        ("mise.toml", "[tasks.build]\nrun = \"cargo build\"\n"),
+        ("mise-tasks/release", "#!/bin/sh\n"),
+        ("mise-tasks/notes.txt", "not a task"),
+    ]);
+    crate::platform::make_executable(&root.join("mise-tasks/release")).unwrap();
+    let got = scripts(&root);
+    assert_eq!(
+        lines(&root, &got),
+        [
+            "mise mise.toml: mise run build ()",
+            "mise mise-tasks/release: mise run release ()"
+        ]
+    );
+    assert_eq!(got[0]["body"], "cargo build");
+}
+
+#[test]
+fn moon_tasks_run_with_moon() {
+    let (_dir, root) = folder(&[("moon.yml", "tasks:\n  build:\n    command: 'vite build'\n")]);
+    let got = scripts(&root);
+    assert_eq!(lines(&root, &got), ["moon moon.yml: moon run build ()"]);
+    assert_eq!(got[0]["body"], "vite build");
+}
+
+#[test]
+fn executable_files_in_scripts_and_bin_run_by_their_path() {
+    let (_dir, root) = folder(&[
+        ("scripts/deploy.cmd", "echo"),
+        ("scripts/notes.md", "not run"),
+        ("scripts/.hidden.cmd", "echo"),
+        ("bin/serve.cmd", "echo"),
+    ]);
+    for file in ["scripts/deploy.cmd", "scripts/.hidden.cmd", "bin/serve.cmd"] {
+        crate::platform::make_executable(&root.join(file)).unwrap();
+    }
+    let got = scripts(&root);
+    assert_eq!(
+        lines(&root, &got),
+        [
+            "file scripts/deploy.cmd: ./scripts/deploy.cmd ()",
+            "file bin/serve.cmd: ./bin/serve.cmd ()"
+        ]
+    );
+    assert_eq!(got[0]["name"], "deploy.cmd");
+    assert!(got[0].get("body").is_none());
+}
+
+#[test]
+fn workspace_members_list_their_own_scripts_with_the_root_lockfile() {
+    let (_dir, root) = folder(&[
+        ("pnpm-workspace.yaml", "packages: ['apps/*']\n"),
+        ("pnpm-lock.yaml", ""),
+        ("package.json", r#"{"scripts": {"lint": "eslint ."}}"#),
+        ("apps/web/package.json", r#"{"scripts": {"dev": "vite"}}"#),
+        ("apps/web/justfile", "deploy:\n    true\n"),
+        (
+            "apps/api/package.json",
+            r#"{"scripts": {"start": "node ."}}"#,
+        ),
+    ]);
+    std::fs::create_dir(root.join(".git")).unwrap();
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        [
+            "package package.json: pnpm run lint ()",
+            "package apps/api/package.json: pnpm run start (apps/api)",
+            "package apps/web/package.json: pnpm run dev (apps/web)",
+            "just apps/web/justfile: just deploy (apps/web)",
+        ]
+    );
+}
+
+#[test]
+fn a_subfolder_project_lists_its_own_scripts_with_its_repo_lockfile() {
+    let (_dir, repo) = folder(&[
+        ("bun.lock", ""),
+        ("package.json", r#"{"scripts": {"top": "x"}}"#),
+        ("apps/web/package.json", r#"{"scripts": {"dev": "vite"}}"#),
+    ]);
+    std::fs::create_dir(repo.join(".git")).unwrap();
+    let web = repo.join("apps/web");
+    assert_eq!(
+        lines(&web, &scripts(&web)),
+        ["package package.json: bun run dev ()"]
+    );
+}
+
+#[test]
+fn a_lockfile_above_the_repo_is_not_used() {
+    let (_dir, outer) = folder(&[
+        ("yarn.lock", ""),
+        ("inner/package.json", r#"{"scripts": {"dev": "vite"}}"#),
+    ]);
+    std::fs::create_dir(outer.join("inner/.git")).unwrap();
+    let inner = outer.join("inner");
+    assert_eq!(
+        lines(&inner, &scripts(&inner)),
+        ["package package.json: npm run dev ()"]
+    );
+}
+
+#[test]
+fn an_empty_folder_has_no_scripts_and_an_unknown_project_is_not_found() {
+    let (_dir, root) = folder(&[]);
+    assert_eq!(scripts(&root), Vec::<Value>::new());
+    let err = kernel()
+        .call(
+            Caller::new(Transport::InProcess),
+            "project.scripts",
+            json!({ "project": "nope" }),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotFound);
+}

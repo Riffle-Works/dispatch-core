@@ -236,6 +236,7 @@ Commands:
   dispatch-core project link                Add a project whose home is on another of your machines.
   dispatch-core project list                List registered projects.
   dispatch-core project remove              Unregister a project. Its folder is left untouched; its open follow-ups are dropped.
+  dispatch-core project scripts             The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.
   dispatch-core project setPrivate          Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
   dispatch-core project share               Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core project statuses get        The project's statuses in order, with each one's type, colour and description.
@@ -4013,6 +4014,19 @@ Inputs:
   <project>        required. The project's id, name or path.
 
 Calls `project.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core project scripts`
+
+```text
+Usage: dispatch-core project scripts <project>
+
+The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.
+
+Inputs:
+  <project>        required. The project's id, name or folder.
+
+Calls `project.scripts`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project setPrivate`
