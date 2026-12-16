@@ -5,7 +5,7 @@ use home::automations::{Happened, Pr};
 use serde_json::json;
 
 use super::approval::fingerprint;
-use super::decide::{ALL_PER_HOUR, Load, PrSeen, admit, read_event};
+use super::decide::{ALL_PER_HOUR, Load, Lookups, PrSeen, admit, read_event};
 use super::prompt::{OUTSIDE, Told, prompt};
 use super::store::FiringOf;
 
@@ -36,11 +36,22 @@ fn triage(_: &str, status: &str) -> bool {
     status == "triage"
 }
 
+/// This core's Slack gateway made `t-1` from a post in `C1`, and nothing
+/// else.
+fn made_here(_: &str, task: &str) -> Option<String> {
+    (task == "t-1").then(|| "C1".to_owned())
+}
+
+const LOOK: Lookups<'static> = Lookups {
+    triage: &triage,
+    slack: &made_here,
+};
+
 #[test]
 fn task_events_say_what_happened_to_a_task() {
     let created = json!({ "project": "p-1", "id": "t-1", "rev": 1, "actor": "a",
         "fields": { "status": "triage", "derivedFrom": "slack:C1/17.01" } });
-    let read = read_event("task.created", &created, &triage, None);
+    let read = read_event("task.created", &created, &LOOK, None);
     assert_eq!(
         read.happened,
         Some((
@@ -48,14 +59,29 @@ fn task_events_say_what_happened_to_a_task() {
             Happened::TaskCreated {
                 task: "t-1".into(),
                 triage: true,
-                from: Some("slack:C1/17.01".into()),
+                slack: Some("C1".into()),
+            }
+        ))
+    );
+    // A task anyone wrote, claiming a Slack origin in its fields, is not
+    // from Slack: only the gateway's own record says so.
+    let forged = json!({ "project": "p-1", "id": "t-9", "rev": 1, "actor": "agent:dispatch-slack",
+        "fields": { "status": "triage", "derivedFrom": "slack:C1/17.01", "labels": ["slack"] } });
+    assert_eq!(
+        read_event("task.created", &forged, &LOOK, None).happened,
+        Some((
+            "p-1".into(),
+            Happened::TaskCreated {
+                task: "t-9".into(),
+                triage: true,
+                slack: None,
             }
         ))
     );
     let moved = json!({ "project": "p-1", "id": "t-1", "rev": 2, "actor": "a",
         "fields": { "status": "done" } });
     assert_eq!(
-        read_event("task.changed", &moved, &triage, None).happened,
+        read_event("task.changed", &moved, &LOOK, None).happened,
         Some((
             "p-1".into(),
             Happened::StatusChanged {
@@ -68,13 +94,10 @@ fn task_events_say_what_happened_to_a_task() {
     let titled = json!({ "project": "p-1", "id": "t-1", "rev": 3, "actor": "a",
         "fields": { "title": "New" } });
     assert_eq!(
-        read_event("task.changed", &titled, &triage, None).happened,
+        read_event("task.changed", &titled, &LOOK, None).happened,
         None
     );
-    assert_eq!(
-        read_event("note.added", &moved, &triage, None).happened,
-        None
-    );
+    assert_eq!(read_event("note.added", &moved, &LOOK, None).happened, None);
 }
 
 fn run(state: &str, feedback: Option<i64>) -> serde_json::Value {
@@ -99,14 +122,14 @@ fn a_runs_pull_request_is_opened_commented_and_merged_once_each() {
         state: state.into(),
         feedback_at_ms: feedback,
     };
-    let opened = read_event("run.changed", &run("open", None), &triage, None);
+    let opened = read_event("run.changed", &run("open", None), &LOOK, None);
     assert_eq!(opened.happened, Some(pr(Pr::Opened)));
     assert_eq!(opened.pr, Some(("r-1".into(), seen("open", None))));
 
     let again = read_event(
         "run.changed",
         &run("open", None),
-        &triage,
+        &LOOK,
         Some(&seen("open", None)),
     );
     assert_eq!(again.happened, None, "nothing new");
@@ -114,27 +137,27 @@ fn a_runs_pull_request_is_opened_commented_and_merged_once_each() {
     let comment = read_event(
         "run.changed",
         &run("open", Some(5)),
-        &triage,
+        &LOOK,
         Some(&seen("open", None)),
     );
     assert_eq!(comment.happened, Some(pr(Pr::ReviewComment)));
     let merged = read_event(
         "run.changed",
         &run("merged", Some(5)),
-        &triage,
+        &LOOK,
         Some(&seen("open", Some(5))),
     );
     assert_eq!(merged.happened, Some(pr(Pr::Merged)));
     let after = read_event(
         "run.changed",
         &run("merged", Some(5)),
-        &triage,
+        &LOOK,
         Some(&seen("merged", Some(5))),
     );
     assert_eq!(after.happened, None, "merged once");
 
     let no_pr = json!({ "run": { "id": "r-2", "project": "p-1", "pr": null } });
-    let read = read_event("run.changed", &no_pr, &triage, None);
+    let read = read_event("run.changed", &no_pr, &LOOK, None);
     assert_eq!((read.happened, read.pr), (None, None));
 }
 

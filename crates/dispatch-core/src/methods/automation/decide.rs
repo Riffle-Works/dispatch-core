@@ -58,17 +58,19 @@ fn text(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-/// Read one event. `triage` says whether a status of a project is of kind
-/// triage; `before` is the event's run's pull request as last seen.
-pub fn read_event(
-    kind: &str,
-    data: &Value,
-    triage: &dyn Fn(&str, &str) -> bool,
-    before: Option<&PrSeen>,
-) -> Read {
+/// What reading an event needs besides the event: whether a status of a
+/// project is of kind triage, and the channel this core's Slack gateway
+/// made a task of a project from (its own record, never the task's fields).
+pub struct Lookups<'a> {
+    pub triage: &'a dyn Fn(&str, &str) -> bool,
+    pub slack: &'a dyn Fn(&str, &str) -> Option<String>,
+}
+
+/// Read one event; `before` is the event's run's pull request as last seen.
+pub fn read_event(kind: &str, data: &Value, look: &Lookups<'_>, before: Option<&PrSeen>) -> Read {
     match kind {
         "task.created" | "task.changed" => Read {
-            happened: task(kind, data, triage),
+            happened: task(kind, data, look),
             pr: None,
         },
         "run.changed" => pull(&data["run"], before),
@@ -76,20 +78,19 @@ pub fn read_event(
     }
 }
 
-fn task(
-    kind: &str,
-    data: &Value,
-    triage: &dyn Fn(&str, &str) -> bool,
-) -> Option<(String, Happened)> {
+fn task(kind: &str, data: &Value, look: &Lookups<'_>) -> Option<(String, Happened)> {
     let project = text(data, "project")?;
     let id = text(data, "id")?;
     let status = text(&data["fields"], "status");
-    let in_triage = status.as_deref().is_some_and(|s| triage(&project, s));
+    let in_triage = status
+        .as_deref()
+        .is_some_and(|s| (look.triage)(&project, s));
     let happened = if kind == "task.created" {
+        let slack = (look.slack)(&project, &id);
         Happened::TaskCreated {
             task: id,
             triage: in_triage,
-            from: text(&data["fields"], "derivedFrom"),
+            slack,
         }
     } else {
         Happened::StatusChanged {

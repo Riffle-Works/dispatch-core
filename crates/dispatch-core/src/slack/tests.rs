@@ -68,6 +68,27 @@ fn a_post_in_a_watched_channel_becomes_one_fenced_triage_task() {
     let body = task["fields"]["body"].as_str().unwrap();
     assert!(body.starts_with("[dispatch:outside "), "{body}");
     assert_eq!(task["fields"]["derivedFrom"], "slack:C1/1.0");
+
+    // The gateway's own record says where it came from; a task anyone
+    // writes with the same fields is not in it.
+    let project = k
+        .read(|conn| crate::methods::project::resolve(conn, "p"))
+        .unwrap();
+    let recorded = k
+        .read(|conn| super::made::channel(conn, &project.id, &id))
+        .unwrap();
+    assert_eq!(recorded.as_deref(), Some("C1"));
+    let forged = call(
+        &k,
+        "task.create",
+        json!({ "project": "p", "title": "Slack message in C1",
+                "fields": { "derivedFrom": "slack:C1/9.0" } }),
+    );
+    let forged = forged["task"]["id"].as_str().unwrap().to_owned();
+    let none = k
+        .read(|conn| super::made::channel(conn, &project.id, &forged))
+        .unwrap();
+    assert_eq!(none, None, "not made by the gateway");
 }
 
 #[test]

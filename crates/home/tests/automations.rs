@@ -86,12 +86,12 @@ fn each_trigger_matches_only_what_it_names() {
     let created = Happened::TaskCreated {
         task: "t-1".into(),
         triage: false,
-        from: None,
+        slack: None,
     };
     let triaged = Happened::TaskCreated {
         task: "t-2".into(),
         triage: true,
-        from: Some("slack:C1/17.01".into()),
+        slack: Some("C1".into()),
     };
     let done = Happened::StatusChanged {
         task: "t-1".into(),

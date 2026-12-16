@@ -13,7 +13,7 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
-use super::decide::read_event;
+use super::decide::{Lookups, read_event};
 use super::fire::{Fire, fire, settle};
 use super::store;
 use crate::methods::overseer::automate;
@@ -150,7 +150,12 @@ fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
             } else {
                 None
             };
-            let read = read_event(kind, &data, &|p, s| triage.is(p, s), before.as_ref());
+            let conn = w.conn();
+            let look = Lookups {
+                triage: &|p, s| triage.is(p, s),
+                slack: &|p, t| crate::slack::made::channel(conn, p, t).ok().flatten(),
+            };
+            let read = read_event(kind, &data, &look, before.as_ref());
             if let Some((run, seen)) = read.pr {
                 store::set_pr_seen(w.conn(), &run, &seen)?;
             }

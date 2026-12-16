@@ -9,6 +9,7 @@
 
 mod config;
 mod intake;
+pub mod made;
 mod socket;
 
 use std::sync::{Arc, Mutex};
@@ -81,9 +82,26 @@ pub fn take(
         id: id.clone(),
         fields,
     };
-    let (renamed, _) =
-        applied(board.submit_as(&ctx, &project, &cid_or_new(None), ACTOR, &command)?)?;
-    Ok(Some(renamed.unwrap_or(id)))
+    // Recorded first, so the task's own event never arrives unrecorded.
+    kernel.write(|w| made::record(w.conn(), &project.id, &id, &posted.channel))?;
+    let submitted = board
+        .submit_as(&ctx, &project, &cid_or_new(None), ACTOR, &command)
+        .and_then(applied);
+    let (renamed, _) = match submitted {
+        Ok(done) => done,
+        Err(err) => {
+            kernel.write(|w| made::forget(w.conn(), &id))?;
+            return Err(err);
+        }
+    };
+    let task = renamed.unwrap_or_else(|| id.clone());
+    if task != id {
+        kernel.write(|w| {
+            made::forget(w.conn(), &id)?;
+            made::record(w.conn(), &project.id, &task, &posted.channel)
+        })?;
+    }
+    Ok(Some(task))
 }
 
 /// Start the connection when one is set up and none runs. Called on the
@@ -203,6 +221,7 @@ fn connect(board: &Board, ctx: &Ctx<'_>, p: ConnectParams) -> Result<Status, Rpc
 
 /// Add this module's methods.
 pub fn register(table: &mut MethodTable, board: &Board) {
+    table.add_migrations(made::MIGRATIONS);
     let b = board.clone();
     table.add(
         method(

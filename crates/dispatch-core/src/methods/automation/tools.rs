@@ -9,6 +9,7 @@ use super::store::FiringOf;
 /// automation's grants name them.
 pub const TOOL_GRANTS: &[&str] = &[
     "session_delete",
+    "watch_start",
     "watch_stop",
     "followup_add",
     "followup_set",
@@ -63,6 +64,12 @@ mod tests {
             None
         );
         assert!(tool_refusal(&granted, "mcp__dispatch__watch_stop").is_some());
+        // Starting a watch runs a command on this machine: only when named.
+        assert!(tool_refusal(&none, "mcp__dispatch__watch_start").is_some());
+        let watcher = firing(&["watch_start"], false);
+        assert_eq!(tool_refusal(&watcher, "mcp__dispatch__watch_start"), None);
+        let dry_watch = firing(&["watch_start"], true);
+        assert!(tool_refusal(&dry_watch, "mcp__dispatch__watch_start").is_some());
         let dry = firing(&["session_delete"], true);
         let why = tool_refusal(&dry, "mcp__dispatch__session_delete").unwrap();
         assert!(why.contains("dry run"), "{why}");

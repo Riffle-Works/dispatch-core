@@ -62,11 +62,13 @@ pub enum Pr {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Happened {
     /// A task was made; `triage` when its status is of kind triage, and
-    /// `from` its `derivedFrom` (`slack:<channel>/<ts>` for Slack).
+    /// `slack` the channel when this core's Slack gateway made it from a
+    /// post, by the gateway's own record. Never from the task's fields,
+    /// which whoever writes the task sets.
     TaskCreated {
         task: String,
         triage: bool,
-        from: Option<String>,
+        slack: Option<String>,
     },
     /// A task's status changed to `to`.
     StatusChanged {
@@ -134,13 +136,9 @@ impl Trigger {
                 to.as_ref().is_none_or(|t| t.eq_ignore_ascii_case(now))
             }
             (Trigger::Pr(want), Happened::Pr { pr, .. }) => want == pr,
-            (Trigger::SlackMessage { channel }, Happened::TaskCreated { from, .. }) => {
-                let Some(slack) = from.as_deref().and_then(|f| f.strip_prefix("slack:")) else {
-                    return false;
-                };
-                let posted_in = slack.split('/').next().unwrap_or_default();
-                channel.as_ref().is_none_or(|c| c == posted_in)
-            }
+            (Trigger::SlackMessage { channel }, Happened::TaskCreated { slack, .. }) => slack
+                .as_ref()
+                .is_some_and(|posted_in| channel.as_ref().is_none_or(|c| c == posted_in)),
             _ => false,
         }
     }
@@ -160,9 +158,9 @@ impl Happened {
         match self {
             Happened::TaskCreated {
                 task,
-                from: Some(f),
+                slack: Some(_),
                 ..
-            } if f.starts_with("slack:") => format!("task {task} was made from a Slack message"),
+            } => format!("task {task} was made from a Slack message"),
             Happened::TaskCreated { task, triage, .. } => {
                 let into = if *triage { " in triage" } else { "" };
                 format!("task {task} was created{into}")
