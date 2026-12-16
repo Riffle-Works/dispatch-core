@@ -119,7 +119,7 @@ pub fn scripts(root: &Path, top: &Path) -> Vec<Script> {
         at.mise(&mut out);
         at.moon(&mut out);
         for sub in ["scripts", "bin"] {
-            for name in executables(&dir.join(sub)) {
+            for name in executables(dir, sub) {
                 let file = format!("{sub}/{name}");
                 let command = parse::local_program(&file, crate::platform::SHELL);
                 at.entry(&mut out, Source::File, name, &file, None, command);
@@ -138,7 +138,7 @@ struct Folder<'a> {
 
 impl Folder<'_> {
     fn read(&self, file: &str) -> Option<String> {
-        std::fs::read_to_string(self.dir.join(file)).ok()
+        std::fs::read_to_string(unlinked(self.dir, file)?).ok()
     }
 
     /// The first of `files` in this folder, with its text. Names are
@@ -169,6 +169,14 @@ impl Folder<'_> {
         let Some(command) = command else {
             return;
         };
+        // A client types `command` into a terminal, where a newline, ESC or
+        // any other control character acts instead of being text.
+        if [&name, &command]
+            .iter()
+            .any(|s| s.chars().any(char::is_control))
+        {
+            return;
+        }
         let file = self.dir.join(file);
         let file = file.strip_prefix(self.root).map_or_else(
             |_| file.to_string_lossy().into_owned(),
@@ -269,7 +277,7 @@ impl Folder<'_> {
             }
         }
         for folder in ["mise-tasks", ".mise-tasks", "mise/tasks", ".mise/tasks"] {
-            for name in executables(&self.dir.join(folder)) {
+            for name in executables(self.dir, folder) {
                 let file = format!("{folder}/{name}");
                 add(out, name, &file, None);
             }
@@ -287,13 +295,35 @@ impl Folder<'_> {
     }
 }
 
-/// The files in `dir` (not below it) that may be run, by name, in name
-/// order. Hidden files are left out.
-fn executables(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(dir)
+/// `file` (relative) under `dir`, when neither it nor a folder between
+/// them is a symlink: a link could point anywhere on the machine.
+fn unlinked(dir: &Path, file: &str) -> Option<PathBuf> {
+    let mut path = dir.to_path_buf();
+    for part in Path::new(file).components() {
+        path.push(part);
+        if std::fs::symlink_metadata(&path)
+            .ok()?
+            .file_type()
+            .is_symlink()
+        {
+            return None;
+        }
+    }
+    Some(path)
+}
+
+/// The files in `folder` under `dir` (not below it) that may be run, by
+/// name, in name order. Hidden files and symlinks are left out, and so is
+/// the whole folder when it is a symlink.
+fn executables(dir: &Path, folder: &str) -> Vec<String> {
+    let Some(folder) = unlinked(dir, folder) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| !t.is_symlink()))
         .filter(|e| crate::platform::is_executable(&e.path()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|name| !name.starts_with('.'))

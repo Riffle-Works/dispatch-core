@@ -297,3 +297,67 @@ fn a_name_the_shell_cannot_take_safely_is_quoted_or_left_out() {
     };
     assert_eq!(lines(&root, &scripts(&root)), expected);
 }
+
+#[test]
+fn a_name_with_a_control_character_is_left_out() {
+    // Newline, CR, ESC, a C0 control, DEL and a C1 control (CSI): the app
+    // types an entry's command into a terminal, where each of these acts.
+    let (_dir, root) = folder(&[
+        (
+            "package.json",
+            r#"{"scripts": {"ok": "x", "a\nb": "x", "c\rd": "x", "e\u001bf": "x",
+                "g\u0007h": "x", "i\u007fj": "x", "k\u009bl": "x"}}"#,
+        ),
+        (
+            "mise.toml",
+            "[tasks.fine]\nrun = \"x\"\n[tasks.\"m\\u001bn\"]\nrun = \"x\"\n",
+        ),
+    ]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        [
+            "package package.json: npm run ok ()",
+            "mise mise.toml: mise run fine ()",
+        ]
+    );
+}
+
+#[test]
+fn symlinked_manifests_and_entries_are_not_followed() {
+    let (_dir, root) = folder(&[("scripts/real.cmd", "echo")]);
+    crate::platform::make_executable(&root.join("scripts/real.cmd")).unwrap();
+    let (_other, elsewhere) = folder(&[
+        ("package.json", r#"{"scripts": {"pkg": "x"}}"#),
+        ("justfile", "recipe:\n    true\n"),
+        ("Makefile", "target:\n\ttrue\n"),
+        ("mise.toml", "[tasks.misetask]\nrun = \"x\"\n"),
+        ("mise/config.toml", "[tasks.nested]\nrun = \"x\"\n"),
+        ("moon.yml", "tasks:\n  moontask:\n    command: x\n"),
+        ("tool.cmd", "echo"),
+        ("bin/other.cmd", "echo"),
+    ]);
+    for file in ["tool.cmd", "bin/other.cmd"] {
+        crate::platform::make_executable(&elsewhere.join(file)).unwrap();
+    }
+    // A symlinked manifest, a symlinked folder a manifest sits in, a
+    // symlinked entry in scripts/ and a symlinked bin/.
+    for (from, to) in [
+        ("package.json", "package.json"),
+        ("justfile", "justfile"),
+        ("Makefile", "Makefile"),
+        ("mise.toml", "mise.toml"),
+        ("mise", "mise"),
+        ("moon.yml", "moon.yml"),
+        ("tool.cmd", "scripts/tool.cmd"),
+        ("bin", "bin"),
+    ] {
+        crate::platform::symlink(elsewhere.join(from), root.join(to)).unwrap();
+    }
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        ["file scripts/real.cmd: ./scripts/real.cmd ()"]
+    );
+    // Read in place, the same files list every entry: the links are what
+    // leave them out.
+    assert_eq!(scripts(&elsewhere).len(), 7);
+}
