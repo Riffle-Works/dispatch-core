@@ -9,6 +9,7 @@ Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
   dispatch-core audit list                  Every change in a project, newest first, filtered by actor and time.
+  dispatch-core automation approve          Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.
   dispatch-core automation get              One automation, by id or name, with its latest firings.
   dispatch-core automation history          Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.
   dispatch-core automation list             The automations of a project: Overseer turns a schedule or an event starts.
@@ -446,6 +447,21 @@ Inputs:
   --limit          optional. At most this many, newest first (default 200).
 
 Calls `audit.list`. Add --json for the raw result.
+```
+
+## `dispatch-core automation approve`
+
+```text
+Usage: dispatch-core automation approve <automation> [--project <string>] [--fingerprint <string>]
+
+Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.
+
+Inputs:
+  --project        optional. 
+  <automation>     required. The automation: its id or name.
+  --fingerprint    optional. The fingerprint you were shown (`automation.get`, or the Needs-you item). Left out, the automation as it stands now.
+
+Calls `automation.approve`. Add --json for the raw result.
 ```
 
 ## `dispatch-core automation get`

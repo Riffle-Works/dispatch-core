@@ -31,6 +31,17 @@ pub type RemoveParams = GetParams;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ApproveParams {
+    pub project: String,
+    /// The automation: its id or name.
+    pub automation: String,
+    /// The fingerprint you were shown (`automation.get`, or the Needs-you
+    /// item). Left out, the automation as it stands now.
+    pub fingerprint: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SetParams {
     pub project: String,
     /// The automation to change, by id or name; a new one gets this id
@@ -95,13 +106,26 @@ pub struct Entry {
     pub max_per_hour: u64,
     /// The built-in automation it started from.
     pub template: Option<String>,
-    /// Firings the rate limit dropped, and the latest reason.
+    /// Whether this machine approved it as it stands: only then does its
+    /// trigger fire it here.
+    pub approved: bool,
+    /// What an approval covers (name, trigger, instructions, grants), as
+    /// `automation.approve` takes it.
+    pub fingerprint: String,
+    /// Firings dropped (by the rate limit, or waiting on approval), and the
+    /// latest reason.
     pub dropped: u64,
     pub last_dropped: Option<String>,
 }
 
 impl Entry {
-    pub fn of(id: &str, v: &Value, dropped: u64, last_dropped: Option<String>) -> Entry {
+    pub fn of(
+        id: &str,
+        v: &Value,
+        dropped: u64,
+        last_dropped: Option<String>,
+        approved: bool,
+    ) -> Entry {
         Entry {
             id: id.to_owned(),
             name: v["name"].as_str().unwrap_or_default().to_owned(),
@@ -111,6 +135,8 @@ impl Entry {
             enabled: v["enabled"] != false,
             max_per_hour: v["maxPerHour"].as_u64().unwrap_or(DEFAULT_PER_HOUR),
             template: v["template"].as_str().map(str::to_owned),
+            approved,
+            fingerprint: super::approval::fingerprint(v),
             dropped,
             last_dropped,
         }

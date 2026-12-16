@@ -9,11 +9,19 @@
 //!
 //! A firing's turn takes without asking only the actions its automation
 //! grants, in its own conversation; anything else asks the person through
-//! a gate, as any turn of the Overseer's own initiative does.
+//! a gate, as any turn of the Overseer's own initiative does. An
+//! automation fires only as this machine's person approved it
+//! (`approval`): `automation.set` approves what its operator writes, and a
+//! change from anywhere else waits on `automation.approve`.
 
+mod approval;
+#[cfg(test)]
+mod approval_tests;
+mod approve;
 mod decide;
 mod fire;
 mod history;
+mod prompt;
 mod store;
 mod templates;
 #[cfg(test)]
@@ -34,6 +42,8 @@ use crate::methods::overseer::automate;
 use crate::methods::overseer::live::Live;
 use crate::methods::project::Project;
 use crate::methods::task::board::{Board, random_hex};
+pub use approval::{Pending, pending};
+pub use approve::answer;
 use history::Firing;
 pub use store::firing_of;
 use types::{
@@ -70,10 +80,11 @@ fn found(
 }
 
 fn entry(ctx: &Ctx<'_>, project: &Project, id: &str, value: &Value) -> Result<Entry, RpcError> {
-    let (dropped, last_dropped) = ctx
-        .kernel
-        .read(|conn| store::drops(conn, &project.id, id))?;
-    Ok(Entry::of(id, value, dropped, last_dropped))
+    let (dropped, last_dropped, approved) = ctx.kernel.read(|conn| {
+        let (n, why) = store::drops(conn, &project.id, id)?;
+        Ok((n, why, approval::is_approved(conn, &project.id, id, value)?))
+    })?;
+    Ok(Entry::of(id, value, dropped, last_dropped, approved))
 }
 
 fn list(b: &Board, ctx: &Ctx<'_>, p: &ListParams) -> Result<EntryList, RpcError> {
@@ -139,6 +150,14 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
             fields.insert(k.into(), v);
         }
     }
+    // What its operator writes is approved, unless it was already waiting
+    // on approval for a change made elsewhere: that still needs a look.
+    let was_approved = match &existing {
+        Some((id, value)) => ctx
+            .kernel
+            .read(|conn| approval::is_approved(conn, &project.id, id, value))?,
+        None => true,
+    };
     let (id, op) = if let Some((id, _)) = existing {
         (id, json!({ "op": "patch", "fields": fields }))
     } else {
@@ -147,6 +166,12 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
         (id, json!({ "op": "put", "value": fields }))
     };
     let item = collection::write(b, ctx, &project, "automation", &id, op)?;
+    if was_approved {
+        let by = crate::methods::caller::principal(ctx);
+        let print = approval::fingerprint(&item.value);
+        ctx.kernel
+            .write(|w| approval::approve(w.conn(), &project.id, &id, &print, &by))?;
+    }
     entry(ctx, &project, &id, &item.value)
 }
 
@@ -188,6 +213,7 @@ fn run(b: &Board, live: &Live, ctx: &Ctx<'_>, p: &RunParams) -> Result<Firing, R
         },
         dry,
         manual: true,
+        task: None,
     };
     let row = fire::fire(ctx.kernel, live, &f)?;
     if p.wait.unwrap_or(dry) {
@@ -235,6 +261,7 @@ fn history_of(b: &Board, ctx: &Ctx<'_>, p: &HistoryParams) -> Result<FiringList,
 
 pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
     table.add_migrations(store::MIGRATIONS);
+    table.add_migrations(approval::MIGRATIONS);
     let b = board.clone();
     table.add(
         method(
@@ -266,6 +293,20 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
              anything else asks you.",
             move |ctx, p: SetParams| set(&b, ctx, p),
         )
+        .cli_fills(&["project"])
+        .access(Access::Operator),
+    );
+    let b = board.clone();
+    table.add(
+        method(
+            "automation.approve",
+            "Approve an automation as it stands, so its trigger fires it on this machine with \
+             its grants. One changed anywhere but this machine's `automation.set` waits on \
+             this. Pass the `fingerprint` you were shown: if it changed since, nothing is \
+             approved.",
+            move |ctx, p: types::ApproveParams| approve::approve(&b, ctx, &p),
+        )
+        .positional(&["automation"])
         .cli_fills(&["project"])
         .access(Access::Operator),
     );

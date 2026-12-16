@@ -168,6 +168,114 @@
       }
     },
     {
+      "name": "automation.approve",
+      "summary": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.",
+      "description": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "automation",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The automation: its id or name."
+          }
+        },
+        {
+          "name": "fingerprint",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fingerprint you were shown (`automation.get`, or the Needs-you\nitem). Left out, the automation as it stands now."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "trigger": true,
+            "instructions": {
+              "type": "string"
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "maxPerHour": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "template": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The built-in automation it started from."
+            },
+            "approved": {
+              "type": "boolean",
+              "description": "Whether this machine approved it as it stands: only then does its\ntrigger fire it here."
+            },
+            "fingerprint": {
+              "type": "string",
+              "description": "What an approval covers (name, trigger, instructions, grants), as\n`automation.approve` takes it."
+            },
+            "dropped": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Firings dropped (by the rate limit, or waiting on approval), and the\nlatest reason."
+            },
+            "lastDropped": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "trigger",
+            "instructions",
+            "grants",
+            "enabled",
+            "maxPerHour",
+            "approved",
+            "fingerprint",
+            "dropped"
+          ],
+          "description": "One automation.",
+          "title": "Entry"
+        }
+      }
+    },
+    {
       "name": "automation.get",
       "summary": "One automation, by id or name, with its latest firings.",
       "description": "One automation, by id or name, with its latest firings.",
@@ -229,11 +337,19 @@
                   ],
                   "description": "The built-in automation it started from."
                 },
+                "approved": {
+                  "type": "boolean",
+                  "description": "Whether this machine approved it as it stands: only then does its\ntrigger fire it here."
+                },
+                "fingerprint": {
+                  "type": "string",
+                  "description": "What an approval covers (name, trigger, instructions, grants), as\n`automation.approve` takes it."
+                },
                 "dropped": {
                   "type": "integer",
                   "format": "uint64",
                   "minimum": 0,
-                  "description": "Firings the rate limit dropped, and the latest reason."
+                  "description": "Firings dropped (by the rate limit, or waiting on approval), and the\nlatest reason."
                 },
                 "lastDropped": {
                   "type": [
@@ -250,6 +366,8 @@
                 "grants",
                 "enabled",
                 "maxPerHour",
+                "approved",
+                "fingerprint",
                 "dropped"
               ],
               "description": "One automation."
@@ -768,8 +886,16 @@
                       "null"
                     ]
                   },
+                  "approved": {
+                    "description": "Whether this machine approved it as it stands: only then does its\ntrigger fire it here.",
+                    "type": "boolean"
+                  },
+                  "fingerprint": {
+                    "description": "What an approval covers (name, trigger, instructions, grants), as\n`automation.approve` takes it.",
+                    "type": "string"
+                  },
                   "dropped": {
-                    "description": "Firings the rate limit dropped, and the latest reason.",
+                    "description": "Firings dropped (by the rate limit, or waiting on approval), and the\nlatest reason.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
@@ -789,6 +915,8 @@
                   "grants",
                   "enabled",
                   "maxPerHour",
+                  "approved",
+                  "fingerprint",
                   "dropped"
                 ]
               }
@@ -1227,11 +1355,19 @@
               ],
               "description": "The built-in automation it started from."
             },
+            "approved": {
+              "type": "boolean",
+              "description": "Whether this machine approved it as it stands: only then does its\ntrigger fire it here."
+            },
+            "fingerprint": {
+              "type": "string",
+              "description": "What an approval covers (name, trigger, instructions, grants), as\n`automation.approve` takes it."
+            },
             "dropped": {
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
-              "description": "Firings the rate limit dropped, and the latest reason."
+              "description": "Firings dropped (by the rate limit, or waiting on approval), and the\nlatest reason."
             },
             "lastDropped": {
               "type": [
@@ -1248,6 +1384,8 @@
             "grants",
             "enabled",
             "maxPerHour",
+            "approved",
+            "fingerprint",
             "dropped"
           ],
           "description": "One automation.",
@@ -28444,7 +28582,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task), or\n`milestone-task` (a task changed since its dispatch was approved).",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands).",
                     "type": "string"
                   },
                   "project": {
@@ -68243,7 +68381,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task), or\n`milestone-task` (a task changed since its dispatch was approved)."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands)."
               },
               "project": {
                 "type": [

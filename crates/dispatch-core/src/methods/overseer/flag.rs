@@ -115,8 +115,10 @@ pub struct Waiting {
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
     /// `review` (ready to merge, with no pull request), `security` (its
     /// security review found high or critical findings), `failed`,
-    /// `departure`, `request` (an agent asks the Overseer for a task), or
-    /// `milestone-task` (a task changed since its dispatch was approved).
+    /// `departure`, `request` (an agent asks the Overseer for a task),
+    /// `milestone-task` (a task changed since its dispatch was approved), or
+    /// `automation` (an automation fired that this machine has not approved
+    /// as it stands).
     pub kind: String,
     pub project: Option<String>,
     pub task: Option<String>,

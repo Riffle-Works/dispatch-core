@@ -147,6 +147,14 @@ impl Trigger {
 }
 
 impl Happened {
+    /// The task it happened to, if a task.
+    pub fn task(&self) -> Option<&str> {
+        match self {
+            Happened::TaskCreated { task, .. } | Happened::StatusChanged { task, .. } => Some(task),
+            Happened::Pr { .. } => None,
+        }
+    }
+
     /// One line naming what happened, for the turn and its history.
     pub fn describe(&self) -> String {
         match self {

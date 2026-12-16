@@ -41,7 +41,7 @@ pub(super) fn consent_now(
         .read(|conn| crate::methods::automation::firing_of(conn, c))?;
     let all_granted = ctx.kernel.read(|conn| {
         needs(p).iter().try_fold(true, |ok, kind| {
-            let by_automation = firing.as_ref().is_some_and(|f| f.grants(kind));
+            let by_automation = firing.as_ref().is_some_and(|f| f.allows(kind, &p.task));
             Ok(ok && (by_automation || granted(conn, kind, c)?))
         })
     })?;

@@ -1,6 +1,5 @@
 //! Deciding for automations, from values: whether a firing may go ahead
-//! (the rate limit), what an event in the core's log says happened, and
-//! what the firing's turn is told.
+//! (the rate limit), and what an event in the core's log says happened.
 
 use home::automations::{Happened, Pr};
 use serde_json::Value;
@@ -138,37 +137,4 @@ fn pull(run: &Value, before: Option<&PrSeen>) -> Read {
         }),
         pr: Some((id, now)),
     }
-}
-
-/// What a firing's turn is told: which automation, why it fired, its
-/// instructions, what it may take without asking, and, for a dry run,
-/// that nothing it asks for is taken.
-pub fn prompt(
-    name: &str,
-    project: &str,
-    why: &str,
-    instructions: &str,
-    grants: &[String],
-    dry: bool,
-) -> String {
-    let granted = if grants.is_empty() {
-        "none".to_owned()
-    } else {
-        grants.join(", ")
-    };
-    let mut said = format!(
-        "Automation `{name}` fired for project {project}: {why}.\n\n\
-         Its instructions, which your person set:\n{instructions}\n\n\
-         You may take these actions without asking: {granted}. Anything else you ask for \
-         waits on your person through a gate. Nobody is in this conversation: do what the \
-         instructions say, then end your turn with a short account of what you changed and \
-         what you asked."
-    );
-    if dry {
-        said.push_str(
-            "\n\nThis is a dry run: nothing you ask for is taken. Ask for each action you \
-             would take (overseer_act and the like), so it is recorded as planned.",
-        );
-    }
-    said
 }

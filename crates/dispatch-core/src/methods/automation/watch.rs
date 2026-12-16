@@ -80,6 +80,7 @@ fn schedules(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError
                 why: format!("its schedule `{cron_line}` came round"),
                 dry: false,
                 manual: false,
+                task: None,
             };
             // A dropped firing is counted in the store; nothing to add.
             let _ = fire(kernel, live, &f);
@@ -173,6 +174,7 @@ fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
                 why: what.describe(),
                 dry: false,
                 manual: false,
+                task: what.task(),
             };
             let _ = fire(kernel, live, &f);
         }

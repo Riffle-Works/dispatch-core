@@ -149,6 +149,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             Ok(format!("device {device} on team {team}: {choice}"))
         }
         (super::flag_milestone::KIND, _) => super::flag_milestone::answer(kernel, w, choice),
+        (super::flag_automation::KIND, _) => super::flag_automation::answer(kernel, w, choice),
         ("request", _) => Err(RpcError::invalid_params(format!(
             "{} is a task request, the Overseer's to answer",
             w.item
@@ -236,7 +237,12 @@ fn relayable(
         .collect::<Result<_, _>>()?;
     Ok(items
         .into_iter()
-        .filter(|w| !matches!(w.kind.as_str(), "gate" | "departure" | "milestone-task"))
+        .filter(|w| {
+            !matches!(
+                w.kind.as_str(),
+                "gate" | "departure" | "milestone-task" | "automation"
+            )
+        })
         .filter(|w| reported.contains(&super::flag_api::report_key(w)))
         .collect())
 }
@@ -250,7 +256,9 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             .as_ref()
             .and_then(|i| items.iter().find(|w| w.item == *i))
             .map(|w| w.kind.clone());
-        if let Some(kind @ ("gate" | "departure" | "milestone-task")) = named.as_deref() {
+        if let Some(kind @ ("gate" | "departure" | "milestone-task" | "automation")) =
+            named.as_deref()
+        {
             return Err(RpcError::new(
                 ErrorKind::Forbidden,
                 format!(

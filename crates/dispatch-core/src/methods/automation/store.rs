@@ -64,6 +64,8 @@ pub struct Row {
     pub grants: Vec<String>,
     pub dry: bool,
     pub manual: bool,
+    /// The task that set it off, which its grants are held to.
+    pub task: Option<String>,
     /// `starting`, `running`, `done` or `failed`.
     pub state: String,
     pub error: Option<String>,
@@ -76,11 +78,21 @@ pub struct Row {
 pub struct FiringOf {
     pub grants: Vec<String>,
     pub dry: bool,
+    /// The task that set it off: its grants cover that task alone.
+    pub task: Option<String>,
 }
 
 impl FiringOf {
-    /// Whether the automation grants action `kind`.
-    pub fn grants(&self, kind: &str) -> bool {
+    /// Whether the automation grants action `kind` on `task` (empty for
+    /// an action on no task). A firing a task set off is held to that task.
+    pub fn allows(&self, kind: &str, task: &str) -> bool {
+        if self
+            .task
+            .as_deref()
+            .is_some_and(|t| !task.is_empty() && t != task)
+        {
+            return false;
+        }
         self.grants.iter().any(|g| {
             crate::methods::overseer::automate::canonical(g)
                 == crate::methods::overseer::automate::canonical(kind)
@@ -89,7 +101,7 @@ impl FiringOf {
 }
 
 const COLUMNS: &str = "id, project, automation, name, conversation, why, grants, dry, manual, \
-                       state, error, at_ms, ended_ms";
+                       state, error, at_ms, ended_ms, task";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     let grants: String = r.get(6)?;
@@ -107,12 +119,13 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         error: r.get(10)?,
         at_ms: r.get(11)?,
         ended_ms: r.get(12)?,
+        task: r.get(13)?,
     })
 }
 
 pub fn insert(conn: &Connection, f: &Row) -> Result<(), RpcError> {
     conn.execute(
-        &format!("INSERT INTO automation_firings ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"),
+        &format!("INSERT INTO automation_firings ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"),
         rusqlite::params![
             f.id,
             f.project,
@@ -126,7 +139,8 @@ pub fn insert(conn: &Connection, f: &Row) -> Result<(), RpcError> {
             f.state,
             f.error,
             f.at_ms,
-            f.ended_ms
+            f.ended_ms,
+            f.task
         ],
     )?;
     Ok(())
@@ -187,13 +201,14 @@ pub fn running(conn: &Connection) -> Result<Vec<Row>, RpcError> {
 pub fn firing_of(conn: &Connection, conversation: &str) -> Result<Option<FiringOf>, RpcError> {
     Ok(conn
         .query_row(
-            "SELECT grants, dry FROM automation_firings WHERE conversation = ?1",
+            "SELECT grants, dry, task FROM automation_firings WHERE conversation = ?1",
             [conversation],
             |r| {
                 let grants: String = r.get(0)?;
                 Ok(FiringOf {
                     grants: serde_json::from_str(&grants).unwrap_or_default(),
                     dry: r.get(1)?,
+                    task: r.get(2)?,
                 })
             },
         )

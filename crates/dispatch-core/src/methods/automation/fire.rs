@@ -1,12 +1,15 @@
-//! Firing an automation: past the rate limit, a conversation of its own
-//! and an Overseer turn in it with the automation's instructions. A firing
-//! the limit drops is counted, never saved up.
+//! Firing an automation: once this machine approved it (`approval`) and
+//! past the rate limit, a conversation of its own and an Overseer turn in
+//! it with the automation's instructions. An unapproved firing waits on
+//! the person instead; one the limit drops is counted, never saved up.
 
 use kernel::Kernel;
 use kernel::rpc::RpcError;
 use serde_json::Value;
 
+use super::approval;
 use super::decide::{self, DEFAULT_PER_HOUR};
+use super::prompt::{Told, prompt};
 use super::store::{self, Row};
 use crate::methods::overseer::automate;
 use crate::methods::overseer::live::Live;
@@ -22,6 +25,9 @@ pub struct Fire<'a> {
     pub dry: bool,
     /// A person ran it by hand (`automation.run`).
     pub manual: bool,
+    /// The task that set it off, if one did: its grants cover that task
+    /// alone.
+    pub task: Option<&'a str>,
 }
 
 /// An automation's grants, by name.
@@ -46,6 +52,22 @@ pub fn cap(value: &Value) -> u64 {
 /// or `failed` when its turn did not start.
 pub fn fire(kernel: &Kernel, live: &Live, f: &Fire<'_>) -> Result<Row, RpcError> {
     let now = kernel::now_ms();
+    let fingerprint = approval::fingerprint(f.value);
+    let approved = kernel.write(|w| {
+        if approval::approved(w.conn(), f.project, f.id)?.as_deref() == Some(&fingerprint) {
+            return Ok(true);
+        }
+        approval::ask(w.conn(), f.project, f.id, &fingerprint)?;
+        store::dropped(w.conn(), f.project, f.id, "it waits on your approval")?;
+        Ok(false)
+    })?;
+    if !approved {
+        return Err(RpcError::conflict(format!(
+            "automation `{}` is not approved on this machine as it stands, so it did not fire",
+            f.id
+        ))
+        .hint("`automation.approve` approves it, after `automation.get` shows what it does."));
+    }
     let admitted = kernel.write(|w| {
         let load = store::load(w.conn(), f.project, f.id, now)?;
         match decide::admit(&load, cap(f.value), f.manual) {
@@ -75,20 +97,23 @@ pub fn fire(kernel: &Kernel, live: &Live, f: &Fire<'_>) -> Result<Row, RpcError>
         grants: granted.clone(),
         dry: f.dry,
         manual: f.manual,
+        task: f.task.map(str::to_owned),
         state: "starting".into(),
         error: None,
         at_ms: now,
         ended_ms: None,
     };
     kernel.write(|w| store::insert(w.conn(), &row))?;
-    let said = decide::prompt(
-        &name,
-        f.project,
-        &f.why,
-        f.value["instructions"].as_str().unwrap_or_default(),
-        &granted,
-        f.dry,
-    );
+    let said = prompt(&Told {
+        name: &name,
+        project: f.project,
+        why: &f.why,
+        instructions: f.value["instructions"].as_str().unwrap_or_default(),
+        grants: &granted,
+        dry: f.dry,
+        task: f.task,
+        mark: &kernel::random_hex(8),
+    });
     let started = automate::start(kernel, live, &conversation.id, &said);
     kernel.write(|w| match &started {
         Ok(_) => store::set_state(w.conn(), &row.id, "running", None),

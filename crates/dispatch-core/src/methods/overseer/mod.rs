@@ -26,6 +26,7 @@ mod edit_api;
 mod files;
 mod flag;
 mod flag_api;
+mod flag_automation;
 mod flag_milestone;
 mod grants;
 mod host_api;
