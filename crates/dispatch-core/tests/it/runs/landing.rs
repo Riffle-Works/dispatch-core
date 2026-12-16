@@ -431,8 +431,10 @@ fn a_merge_goes_through_github_pinned_to_the_head_its_checks_ran_on() {
     );
     let merged = repo.call("run.merge", &json!({ "run": id }));
     assert_eq!(merged["state"], "landed", "{merged}");
-    repo.wait_run(&id, |r| r["pending"].is_null());
-    assert_eq!(repo.task_view(&task)["fields"]["status"], "landed");
+    // Its pending close is taken before it runs: wait for the task itself.
+    repo.wait_run(&id, |_| {
+        repo.task_view(&task)["fields"]["status"] == "landed"
+    });
 }
 
 #[test]

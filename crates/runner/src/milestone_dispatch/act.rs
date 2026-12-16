@@ -69,14 +69,16 @@ fn config_of(runner: &Runner, kernel: &Kernel, project: &str) -> Result<RunnerCo
     RunnerConfig::read(Path::new(&p.path))
 }
 
-/// Start a run on one child; its id, or why it did not start.
+/// Start a run on one child of `m`; its id, or why it did not start.
 fn start_one(
     runner: &Runner,
     kernel: &Kernel,
-    project: &str,
+    (project, m): (&str, &str),
     task: &str,
     l: &Launch,
 ) -> Result<String, String> {
+    // Unqueued before its run exists, so no reader sees both.
+    put(kernel, project, m, task, "started", None).map_err(|e| e.message)?;
     let p = StartParams {
         project: project.to_owned(),
         task: task.to_owned(),
@@ -147,7 +149,7 @@ pub fn dispatch(
                 put(kernel, project, m, &k.id, "queued", None)?;
                 out.queued.push(Entry::of(k, None, None));
             }
-            Step::Start => match start_one(runner, kernel, project, &k.id, launch) {
+            Step::Start => match start_one(runner, kernel, (project, m), &k.id, launch) {
                 Ok(run) => {
                     put(kernel, project, m, &k.id, "started", Some(&run))?;
                     out.started.push(Entry::of(k, Some(run), None));
@@ -207,7 +209,7 @@ pub fn advance(
             Step::Wait => {}
             Step::Done => put(kernel, project, m, &k.id, "done", None)?,
             Step::Skip => put(kernel, project, m, &k.id, "skipped", k.live.as_deref())?,
-            Step::Start => match start_one(runner, kernel, project, &k.id, &launch) {
+            Step::Start => match start_one(runner, kernel, (project, m), &k.id, &launch) {
                 Ok(run) => {
                     put(kernel, project, m, &k.id, "started", Some(&run))?;
                     started.push(run);
