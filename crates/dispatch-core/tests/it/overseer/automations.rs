@@ -74,6 +74,12 @@ fn a_nightly_triage_automation_takes_what_it_grants_and_asks_for_the_rest() {
     assert_eq!(made["grants"], json!(["edit-task"]));
     assert_eq!(made["enabled"], true);
     let id = made["id"].as_str().unwrap().to_owned();
+    // The person's standing grant, made for their own conversations,
+    // never reaches an automation's turn.
+    repo.call(
+        "overseer.grant",
+        &json!({ "kind": "dispatch", "minutes": 30 }),
+    );
     // The clock fires it: a minute rather than a night, for the test.
     repo.call(
         "automation.set",
@@ -91,7 +97,7 @@ fn a_nightly_triage_automation_takes_what_it_grants_and_asks_for_the_rest() {
     let asked = f["asked"].as_array().unwrap();
     assert_eq!(asked.len(), 1, "{f}");
     assert_eq!(asked[0]["kind"], "dispatch");
-    assert_eq!(asked[0]["state"], "queued", "not granted: it asks");
+    assert_eq!(asked[0]["state"], "queued", "not its grant: it asks");
     assert!(f["costUsd"].as_f64().is_some(), "{f}");
     assert_eq!(repo.task_view(&task)["fields"]["priority"], "high");
     let actions = repo.call("overseer.actions", &json!({}))["actions"].clone();

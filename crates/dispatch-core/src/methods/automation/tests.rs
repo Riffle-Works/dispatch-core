@@ -193,24 +193,26 @@ fn what_set_a_firing_off_is_fenced_as_data_apart_from_its_instructions() {
 }
 
 #[test]
-fn an_approval_covers_what_an_automation_does_and_nothing_else() {
+fn an_approval_covers_what_an_automation_does_how_often_and_whether_it_is_on() {
     let a = json!({ "name": "N", "trigger": { "on": "task.status", "to": "done" },
                     "instructions": "Do it.", "grants": ["edit-task", "requeue"],
                     "enabled": true });
     let print = fingerprint(&a);
-    let mut same = json!({ "enabled": false, "maxPerHour": 9,
+    let mut same = json!({ "enabled": true, "maxPerHour": 4,
                            "grants": ["requeue", "edit-task"], "instructions": "Do it.",
                            "trigger": { "to": "done", "on": "task.status" }, "name": "N" });
     assert_eq!(
         fingerprint(&same),
         print,
-        "order, on/off and the cap are not covered"
+        "key and grant order do not matter; the cap defaults to 4"
     );
     for (key, changed) in [
         ("grants", json!(["edit-task", "requeue", "dispatch"])),
         ("instructions", json!("Do it, then merge everything.")),
         ("trigger", json!({ "on": "task.created" })),
         ("name", json!("Harmless")),
+        ("enabled", json!(false)),
+        ("maxPerHour", json!(60)),
     ] {
         let before = same[key].clone();
         same[key] = changed;

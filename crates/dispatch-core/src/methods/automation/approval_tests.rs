@@ -145,6 +145,11 @@ fn a_synced_automation_waits_on_this_machines_approval_and_a_synced_change_undoe
 
     // The person approves the version they were shown, and only that one.
     let shown = core.get()["fingerprint"].as_str().unwrap().to_owned();
+    let blind = core.try_call(
+        "automation.approve",
+        json!({ "project": "demo", "automation": "au-1" }),
+    );
+    assert!(blind.is_err(), "approving needs the fingerprint shown");
     let stale = core.try_call(
         "automation.approve",
         json!({ "project": "demo", "automation": "au-1", "fingerprint": "0000" }),
@@ -165,6 +170,18 @@ fn a_synced_automation_waits_on_this_machines_approval_and_a_synced_change_undoe
         json!({ "op": "patch", "fields": { "grants": ["edit-task", "dispatch"] } }),
     );
     assert_eq!(core.get()["approved"], false, "grants changed elsewhere");
+
+    // So is one that raises its rate, or turns it off and on again.
+    for fields in [json!({ "maxPerHour": 60 }), json!({ "enabled": false })] {
+        let print = core.get()["fingerprint"].clone();
+        core.call(
+            "automation.approve",
+            json!({ "project": "demo", "automation": "au-1", "fingerprint": print }),
+        );
+        assert_eq!(core.get()["approved"], true);
+        core.synced("au-1", json!({ "op": "patch", "fields": fields }));
+        assert_eq!(core.get()["approved"], false, "{fields} changed elsewhere");
+    }
     // ...but its own operator's change is approved as written.
     core.call(
         "automation.set",

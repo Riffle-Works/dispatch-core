@@ -26,6 +26,7 @@ mod store;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod types;
 mod watch;
 
@@ -45,7 +46,8 @@ use crate::methods::task::board::{Board, random_hex};
 pub use approval::{Pending, pending};
 pub use approve::answer;
 use history::Firing;
-pub use store::firing_of;
+pub use store::{FiringOf, firing_of};
+pub use tools::tool_refusal;
 use types::{
     Entry, EntryList, FiringList, GetParams, Got, HistoryParams, ListParams, RemoveParams,
     RunParams, SetParams, TemplateList,
@@ -106,10 +108,14 @@ fn list(b: &Board, ctx: &Ctx<'_>, p: &ListParams) -> Result<EntryList, RpcError>
 
 /// Each grant must be an action the Overseer knows.
 fn check_grants(grants: &[String]) -> Result<(), RpcError> {
-    let known = automate::actions_known();
+    let known: Vec<&str> = automate::actions_known()
+        .iter()
+        .chain(tools::TOOL_GRANTS)
+        .copied()
+        .collect();
     match grants.iter().find(|g| !known.contains(&g.as_str())) {
         Some(bad) => Err(RpcError::invalid_params(format!(
-            "`{bad}` is not an action; grant any of: {}",
+            "`{bad}` is not an action or tool; grant any of: {}",
             known.join(", ")
         ))),
         None => Ok(()),
@@ -311,8 +317,8 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
             "automation.approve",
             "Approve an automation as it stands, so its trigger fires it on this machine with \
              its grants. One changed anywhere but this machine's `automation.set` waits on \
-             this. Pass the `fingerprint` you were shown: if it changed since, nothing is \
-             approved.",
+             this. It takes the `fingerprint` you were shown (`automation.get`): if it \
+             changed since, nothing is approved.",
             move |ctx, p: types::ApproveParams| approve::approve(&b, ctx, &p),
         )
         .positional(&["automation"])

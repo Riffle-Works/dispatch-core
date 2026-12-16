@@ -36,8 +36,8 @@ pub struct ApproveParams {
     /// The automation: its id or name.
     pub automation: String,
     /// The fingerprint you were shown (`automation.get`, or the Needs-you
-    /// item). Left out, the automation as it stands now.
-    pub fingerprint: Option<String>,
+    /// item): only that version is approved.
+    pub fingerprint: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

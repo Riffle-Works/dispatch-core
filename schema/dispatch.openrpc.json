@@ -169,8 +169,8 @@
     },
     {
       "name": "automation.approve",
-      "summary": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.",
-      "description": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. Pass the `fingerprint` you were shown: if it changed since, nothing is approved.",
+      "summary": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
+      "description": "Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -191,13 +191,10 @@
         },
         {
           "name": "fingerprint",
-          "required": false,
+          "required": true,
           "schema": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The fingerprint you were shown (`automation.get`, or the Needs-you\nitem). Left out, the automation as it stands now."
+            "type": "string",
+            "description": "The fingerprint you were shown (`automation.get`, or the Needs-you\nitem): only that version is approved."
           }
         }
       ],

@@ -2,7 +2,7 @@
 //! project's shared line, which teammates and this person's other machines
 //! write too; what it may do here is decided here. Its name, trigger,
 //! instructions and grants take effect only once this core's operator
-//! approved exactly them: the approval is kept in the machine database as
+//! approved exactly them (and whether it is on, and its hourly cap): the approval is kept in the machine database as
 //! a fingerprint of those fields, so a change made anywhere else leaves it
 //! unapproved until the operator approves it again. A firing of an
 //! unapproved automation does not act: it waits on the person in Needs
@@ -55,8 +55,9 @@ fn canonical(v: &Value) -> Value {
 }
 
 /// What an approval covers, as a fingerprint: the automation's name,
-/// trigger, instructions and grants (in any order). Turning it on or off,
-/// or its hourly cap, is not covered: neither widens what it may do.
+/// trigger, instructions and grants (in any order), whether it is on, and
+/// its hourly cap. A change to any of them made elsewhere needs approving
+/// again: turning a dormant one on, or raising its rate, is a change too.
 pub fn fingerprint(value: &Value) -> String {
     let mut grants: Vec<String> = super::fire::grants(value);
     grants.sort();
@@ -66,6 +67,8 @@ pub fn fingerprint(value: &Value) -> String {
         canonical(&value["trigger"]),
         value["instructions"],
         grants,
+        value["enabled"] != false,
+        super::fire::cap(value),
     ]);
     let digest = Sha256::digest(covered.to_string().as_bytes());
     let mut out = String::with_capacity(64);

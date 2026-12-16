@@ -8,6 +8,9 @@
 //! (`consent`): asking here too would ask twice and make grants and the
 //! person's own words useless. `session_delete` too, but only without `force`:
 //! stopping a live session asks its person.
+//! In an automation's turn, the ones among them that write without going
+//! through `overseer.act` are refused unless its grants name them
+//! (`automation::tool_refusal`).
 //! Besides those, it may `Read` a file inside a project's folder; every other
 //! built-in tool, a shell or an edit above all, is refused at once
 //! (`look`), never asked about. A Dispatch tool that writes is decided as
@@ -168,6 +171,18 @@ fn answered(ctx: &Ctx<'_>, c: &Conversation, tool: &str, gate: &str) -> Result<D
 
 fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcError> {
     let c = role::mine(ctx)?;
+    // A firing's turn writes outside `overseer.act` only as its automation
+    // was approved to, and never in a dry run.
+    let firing = ctx
+        .kernel
+        .read(|conn| crate::methods::automation::firing_of(conn, &c.id))?;
+    if let Some(why) = firing
+        .as_ref()
+        .and_then(|f| crate::methods::automation::tool_refusal(f, &p.tool))
+    {
+        note(ctx, &c, &format!("{}: refused, {why}", p.tool))?;
+        return Ok(decided("deny", Some(why), None));
+    }
     if allowed_outright(&p.tool, &p.input) {
         return Ok(decided("allow", None, None));
     }

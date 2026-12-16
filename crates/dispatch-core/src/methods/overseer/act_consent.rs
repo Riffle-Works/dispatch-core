@@ -10,6 +10,7 @@ use super::act_api::{Action, Settled, record};
 use super::consent::{Consent, use_asked};
 use super::grants::granted;
 use super::make;
+use crate::methods::automation::FiringOf;
 
 /// The grant kinds an action needs to go ahead without asking.
 fn needs(p: &ActParams) -> Vec<&str> {
@@ -39,19 +40,41 @@ pub(super) fn consent_now(
     let firing = ctx
         .kernel
         .read(|conn| crate::methods::automation::firing_of(conn, c))?;
-    let all_granted = ctx.kernel.read(|conn| {
-        needs(p).iter().try_fold(true, |ok, kind| {
-            let by_automation = firing.as_ref().is_some_and(|f| f.allows(kind, &p.task));
-            Ok(ok && (by_automation || granted(conn, kind, c)?))
+    let kinds = needs(p);
+    let every = ctx.kernel.read(|conn| {
+        all_granted(firing.as_ref(), &kinds, &p.task, |kind| {
+            granted(conn, kind, c)
         })
     })?;
-    if all_granted {
+    if every {
         return Ok(Some(Consent::Granted));
+    }
+    if firing.is_some() {
+        // A firing's turn has no person's words to act on: it asks.
+        return Ok(None);
     }
     Ok(ctx
         .kernel
         .write(|w| use_asked(w.conn(), c))?
         .map(Consent::Asked))
+}
+
+/// Whether every kind an action needs is granted. In a firing's turn only
+/// its automation's own approved grants count, held to the task that set
+/// it off: never the person's standing grants (`standing`), which they
+/// made for their own conversations, nor any other.
+fn all_granted(
+    firing: Option<&FiringOf>,
+    kinds: &[&str],
+    task: &str,
+    standing: impl Fn(&str) -> Result<bool, RpcError>,
+) -> Result<bool, RpcError> {
+    if let Some(f) = firing {
+        return Ok(kinds.iter().all(|kind| f.allows(kind, task)));
+    }
+    kinds
+        .iter()
+        .try_fold(true, |ok, kind| Ok(ok && standing(kind)?))
 }
 
 /// In a dry run's turn, record the action as `planned` and take nothing:
@@ -74,4 +97,37 @@ pub(super) fn plan_only(
         consent: None,
     };
     record(kernel, id, &settled, None).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_firing_takes_only_its_own_grants_never_the_persons_standing_ones() {
+        let standing = |_: &str| Ok(true);
+        let held = FiringOf {
+            grants: vec!["edit-task".into()],
+            dry: false,
+            task: Some("t-1".into()),
+        };
+        assert!(all_granted(Some(&held), &["edit-task"], "t-1", standing).unwrap());
+        assert!(
+            !all_granted(Some(&held), &["dispatch"], "t-1", standing).unwrap(),
+            "a standing dispatch grant does not reach a firing"
+        );
+        assert!(
+            !all_granted(Some(&held), &["edit-task"], "t-2", standing).unwrap(),
+            "nor lifts its hold to one task"
+        );
+        let nothing = FiringOf {
+            grants: Vec::new(),
+            dry: false,
+            task: None,
+        };
+        assert!(!all_granted(Some(&nothing), &["requeue"], "t-1", standing).unwrap());
+        // The person's own conversations go by their grants as before.
+        assert!(all_granted(None, &["requeue"], "t-1", standing).unwrap());
+        assert!(!all_granted(None, &["requeue"], "t-1", |_: &str| Ok(false)).unwrap());
+    }
 }

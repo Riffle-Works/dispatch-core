@@ -16,7 +16,7 @@ pub fn approve(b: &Board, ctx: &Ctx<'_>, p: &ApproveParams) -> Result<Entry, Rpc
     let project = Board::project(ctx, &p.project)?;
     let (id, value) = found(b, ctx, &project, &p.automation)?;
     let print = approval::fingerprint(&value);
-    if p.fingerprint.as_deref().is_some_and(|f| f != print) {
+    if p.fingerprint != print {
         return Err(RpcError::conflict(format!(
             "automation `{id}` changed since you were shown it, so nothing was approved"
         ))
