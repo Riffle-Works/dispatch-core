@@ -12,7 +12,7 @@ use crate::common::Session;
 /// Two boards, `core` and `app`, each in its own folder.
 struct Boards {
     session: Session,
-    _folders: Vec<tempfile::TempDir>,
+    folders: Vec<tempfile::TempDir>,
 }
 
 impl Boards {
@@ -27,10 +27,7 @@ impl Boards {
                 folder
             })
             .collect();
-        Boards {
-            session,
-            _folders: folders,
-        }
+        Boards { session, folders }
     }
 
     fn call(&self, method: &str, params: &Value) -> Value {
@@ -200,4 +197,39 @@ fn a_moved_task_reads_as_missing_not_rebound() {
         &json!({ "project": "app", "id": child, "fields": { "milestone": m } }),
     );
     assert!(err.contains("names no task"), "{err}");
+}
+
+#[test]
+fn a_session_sees_no_children_from_a_board_it_cannot_reach() {
+    let b = Boards::new(&["core", "app"]);
+    let m = b.id("core", "Ship it", json!({ "kind": "milestone" }));
+    let here = b.id("core", "Core half", json!({ "parent": m }));
+    let there = b.id("app", "App half", json!({ "fields": { "milestone": m } }));
+    // A session working in core's folder reaches core's board only.
+    let (_terminal, token) = b.session.token_terminal_in(Some(b.folders[0].path()));
+    let as_session = |method: &str, params: &Value| -> Value {
+        let out = b
+            .session
+            .run_as(&token, &["call", method, &params.to_string()]);
+        assert!(
+            out.status.success(),
+            "{method}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let params = json!({ "project": "core", "milestone": m });
+    let progress = as_session("milestone.progress", &params);
+    assert_eq!(child_ids(&progress), vec![here.as_str()], "{progress}");
+    let listed = as_session("task.children", &json!({ "project": "core", "id": m }));
+    let ids: Vec<&str> = listed["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec![here.as_str()]);
+    // The operator reaches both.
+    let all = b.call("milestone.progress", &params);
+    assert!(child_ids(&all).contains(&there.as_str()), "{all}");
 }

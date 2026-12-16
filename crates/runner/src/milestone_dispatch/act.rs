@@ -32,7 +32,7 @@ pub fn kids(
     config: &RunnerConfig,
 ) -> Result<Vec<Kid>, RpcError> {
     // Runs start in the milestone's repo, so only its own board's tasks.
-    let listed = crate::milestone::children_here(runner, kernel, project, m)?;
+    let listed = crate::milestone::children_here(kernel, project, m)?;
     let runs = kernel.read(crate::store::list)?;
     let done = |t: &Value| config.statuses.is_done(text(t, "status"));
     // A blocker outside the milestone is read; one that is gone holds nothing.

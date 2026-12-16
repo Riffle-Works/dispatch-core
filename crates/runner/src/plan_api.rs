@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kernel::Kernel;
-use kernel::methods::{Access, MethodTable, method};
+use kernel::methods::{Access, Caller, MethodTable, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -135,10 +135,16 @@ fn apply(runner: &Runner, kernel: &Kernel, p: &ApplyParams) -> Result<Applied, R
     })
 }
 
-fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Progress, RpcError> {
+fn progress(
+    runner: &Runner,
+    kernel: &Kernel,
+    caller: Caller,
+    p: &MilestoneParams,
+) -> Result<Progress, RpcError> {
     let project = project(runner, kernel, &p.project)?;
     let config = RunnerConfig::read(std::path::Path::new(&project.path))?;
-    let kids = crate::milestone::children(runner, kernel, &project.id, &p.milestone)?;
+    // As the caller: only boards it may read show their children.
+    let kids = crate::milestone::children(kernel, caller, &project.id, &p.milestone)?;
     let waves = crate::milestone_dispatch::waves(&kids);
     let queue = kernel.read(|c| crate::milestone_dispatch::queue(c, &project.id, &p.milestone))?;
     let runs = kernel.read(crate::store::list)?;
@@ -204,7 +210,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "milestone.progress",
             "Show a milestone's children: each one's wave and where it stands, and its \
              dispatch: whether it was dispatched and which wave is running.",
-            move |ctx, p: MilestoneParams| progress(&r, ctx.kernel, &p),
+            move |ctx, p: MilestoneParams| progress(&r, ctx.kernel, ctx.caller, &p),
         )
         .positional(&["milestone"])
         .cli_fills(&["project"])

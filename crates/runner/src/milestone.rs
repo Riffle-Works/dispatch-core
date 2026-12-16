@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use kernel::Kernel;
+use kernel::methods::Caller;
 use kernel::rpc::{ErrorKind, RpcError};
 use kernel::store::Migration;
 use rusqlite::OptionalExtension;
@@ -20,7 +21,7 @@ use crate::forge::{Forge, OpenPull};
 use crate::git::{git, git_ok};
 use crate::model::Run;
 use crate::pipeline::Ctx;
-use crate::runtime::Runner;
+use crate::runtime::{Runner, operator};
 use crate::start::{ProjectRef, text};
 
 pub const MIGRATIONS: &[Migration] = &[Migration {
@@ -109,16 +110,17 @@ pub fn parent_milestone(
 }
 
 /// The children of a milestone, every status included, from every board
-/// (its own first): each carries its `project`. A milestone that is not on `project`'s
-/// board (it moved, or never was) is not found.
+/// `caller` may read (its own first): each carries its `project`. A
+/// milestone that is not on `project`'s board (it moved, or never was) is
+/// not found.
 pub fn children(
-    runner: &Runner,
     kernel: &Kernel,
+    caller: Caller,
     project: &str,
     milestone: &str,
 ) -> Result<Vec<Value>, RpcError> {
-    let listed = runner.op(
-        kernel,
+    let listed = kernel.call(
+        caller,
         "task.children",
         json!({ "project": project, "id": milestone }),
     )?;
@@ -126,14 +128,14 @@ pub fn children(
 }
 
 /// The same, only those on the milestone's own board: what its branch,
-/// its dispatch and its landing cover.
+/// its dispatch and its landing cover. Read as the operator: the core
+/// itself dispatches and lands.
 pub fn children_here(
-    runner: &Runner,
     kernel: &Kernel,
     project: &str,
     milestone: &str,
 ) -> Result<Vec<Value>, RpcError> {
-    let mut kids = children(runner, kernel, project, milestone)?;
+    let mut kids = children(kernel, operator(), project, milestone)?;
     kids.retain(|t| t["project"] == project);
     Ok(kids)
 }
@@ -141,13 +143,12 @@ pub fn children_here(
 /// Refuse to land a milestone with a child not done, or a run still based
 /// on its branch.
 fn check_ready(
-    runner: &Runner,
     kernel: &Kernel,
     project: &str,
     milestone: &str,
     config: &RunnerConfig,
 ) -> Result<(), RpcError> {
-    let pending: Vec<String> = children_here(runner, kernel, project, milestone)?
+    let pending: Vec<String> = children_here(kernel, project, milestone)?
         .iter()
         .filter(|c| !config.statuses.is_done(text(c, "status")))
         .map(|c| c["id"].as_str().unwrap_or("?").to_owned())
@@ -223,7 +224,7 @@ pub fn land(
              (`milestone.prs: main`); the milestone has nothing of its own to land",
         ));
     }
-    check_ready(runner, kernel, &project.id, milestone, &config)?;
+    check_ready(kernel, &project.id, milestone, &config)?;
     if let Some((number, url)) = recorded(kernel, &project.id, milestone)? {
         return Ok(json!({ "milestone": milestone, "pr": number, "url": url }));
     }
@@ -344,7 +345,7 @@ pub(crate) fn child_landed(cx: &Ctx<'_>, run: &Run) {
     };
     match cx.config.milestone_prs {
         MilestonePrs::Main => {
-            if check_ready(cx.runner, cx.kernel, &run.project, &m, &cx.config).is_ok() {
+            if check_ready(cx.kernel, &run.project, &m, &cx.config).is_ok() {
                 let _ = landed(
                     cx.runner,
                     cx.kernel,
