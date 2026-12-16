@@ -11,8 +11,12 @@
 //!   it prepares the turn. One asked turn covers at most [`ASKED_LIMIT`]
 //!   actions and answers; past that they ask as below.
 //! - **The Overseer on its own initiative** (a turn it started to flag
-//!   something down, which carries no `user` line): asks through a gate,
-//!   unless the person granted every kind the action needs.
+//!   something down, which carries no `user` line): goes by the policy
+//!   (`policy.rs`): taken and recorded when the kind is `decide`, else it
+//!   asks through a gate (a proposal for `propose`), unless the person
+//!   granted every kind the action needs.
+//! - **An `ask`** always goes through a gate, whoever asks and whatever
+//!   was granted or said.
 //!
 //! Editing a task, messaging a run and sending as the person follow the
 //! same three rules; what speaks for the person is labelled as the
@@ -81,8 +85,13 @@ pub enum Consent {
     Asked(u64),
     /// A grant in force.
     Granted,
-    /// A person answered its gate.
+    /// A person answered its gate. From `consent_now`: it waits on one, an
+    /// `ask` its person decides.
     Gate,
+    /// The policy lets the manager decide it: taken, and recorded.
+    Decided,
+    /// From `consent_now` only: it waits on its person's yes, a proposal.
+    Proposed,
 }
 
 impl Consent {
@@ -92,7 +101,14 @@ impl Consent {
             Consent::Asked(n) => format!("asked in line {n}"),
             Consent::Granted => "grant".into(),
             Consent::Gate => "gate".into(),
+            Consent::Decided => "decided".into(),
+            Consent::Proposed => "proposal".into(),
         }
+    }
+
+    /// Whether it waits on its person rather than going ahead now.
+    pub fn waits(self) -> bool {
+        matches!(self, Consent::Gate | Consent::Proposed)
     }
 }
 

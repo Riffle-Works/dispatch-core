@@ -60,6 +60,12 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_requests",
     "mcp__dispatch__overseer_answer_request",
     "mcp__dispatch__overseer_ask",
+    // Merging, landing and changing the policy: the person's policy
+    // decides inside each, never this list.
+    "mcp__dispatch__run_merge",
+    "mcp__dispatch__milestone_land",
+    "mcp__dispatch__policy_get",
+    "mcp__dispatch__policy_set",
     "mcp__dispatch__whoami",
     "mcp__dispatch__agent_list",
     "mcp__dispatch__session_get",

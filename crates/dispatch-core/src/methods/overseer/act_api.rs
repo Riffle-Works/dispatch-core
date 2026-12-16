@@ -1,8 +1,10 @@
-//! `overseer.act`: the Overseer asks to take an action. Granted kinds are
-//! taken at once; anything else asks its person through an
-//! `overseer-action` gate, and the worker settles it once answered. A
-//! denied action is not taken. Either way the Overseer is told, in its
-//! conversation, on its next turn.
+//! `overseer.act`: the Overseer asks to take an action. What the policy
+//! lets it decide, and granted kinds, are taken at once; anything else asks
+//! its person through an `overseer-action` gate (a proposal when the policy
+//! says `propose`), and the worker settles it once answered. A denied
+//! action is not taken. Either way the Overseer is told, in its
+//! conversation, on its next turn. A decision leaves a record: a line in
+//! the conversation and a comment on the task it touched.
 
 use kernel::Kernel;
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -17,7 +19,8 @@ use super::act::{self, ActParams, Outcome};
 use super::act_consent::{consent_now, plan_only};
 use super::consent::Consent;
 use super::live::say;
-use super::{names, role, words};
+use super::policy::{self, Mode};
+use super::{names, policy_act, role, words};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -68,8 +71,9 @@ pub struct Action {
     /// Whether it waits on a person: report it as asked, never as done.
     pub queued: bool,
     /// Who allowed it: `operator` (its person called), `asked in line <n>`
-    /// (the Overseer, on its person's words in that line), `grant`, or
-    /// `gate` (its person approved it). None while it waits.
+    /// (the Overseer, on its person's words in that line), `grant`,
+    /// `decided` (the policy let the Overseer decide it), or `gate` (its
+    /// person approved it). None while it waits.
     pub consent: Option<String>,
     /// The tasks it made, a plan's milestone first.
     pub tasks: Vec<String>,
@@ -236,7 +240,33 @@ fn take(
         outcome: &outcome,
         consent: Some(consent),
     };
-    record(kernel, id, &settled, tell)
+    let action = record(kernel, id, &settled, tell)?;
+    if consent == Consent::Decided && state == "done" {
+        decided(kernel, id, p, &action)?;
+    }
+    Ok(action)
+}
+
+/// Leave a decision's record: a line in the deciding conversation and a
+/// comment on the task or milestone it touched.
+fn decided(kernel: &Kernel, id: &str, p: &ActParams, action: &Action) -> Result<(), RpcError> {
+    let made = Outcome {
+        text: String::new(),
+        tasks: action.tasks.clone(),
+        runs: action.runs.clone(),
+    };
+    let what = policy_act::record_text(&super::act::summary_what(p), p.why.as_deref());
+    let failed = policy_act::touched(kernel, p, &made)
+        .and_then(|task| policy_act::comment(kernel, &p.project, &task, &what));
+    let line = match failed {
+        Some(why) => format!("{what} (its comment on the task failed: {why})"),
+        None => what,
+    };
+    let (_, conversation) = kernel.read(|c| params_of(c, id))?;
+    if let Some(c) = conversation {
+        kernel.write(|w| say(w, &c, None, "decision", &line, true))?;
+    }
+    Ok(())
 }
 
 /// What came of an action, its ids replaced by what people call them.
@@ -290,6 +320,23 @@ pub fn ask_run_watch(
     ask(board, ctx, asked, Some(id), Some(summary))
 }
 
+/// Pin the project now: the action stored, shown and later carried out
+/// names it by id, so a rename between asking and approving changes
+/// nothing. A change to the policy everywhere names none.
+fn pin_project(
+    ctx: &Ctx<'_>,
+    asked: &ActParams,
+) -> Result<Option<crate::methods::project::Project>, RpcError> {
+    if asked.project.is_empty() && asked.kind == super::policy_api::SET_POLICY {
+        return Ok(None);
+    }
+    let found = ctx
+        .kernel
+        .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
+    words::plain("project", &found.id).map_err(RpcError::invalid_params)?;
+    Ok(Some(found))
+}
+
 fn ask(
     board: &Board,
     ctx: &Ctx<'_>,
@@ -302,29 +349,25 @@ fn ask(
         ..asked.clone()
     };
     act::check(asked).map_err(RpcError::invalid_params)?;
-    // Pin the project now: the action stored, shown and later carried out
-    // names it by id, so a rename between asking and approving changes
-    // nothing.
-    let project = ctx
-        .kernel
-        .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
-    words::plain("project", &project.id).map_err(RpcError::invalid_params)?;
+    let project = pin_project(ctx, asked)?;
+    let project_id = project.as_ref().map(|p| p.id.clone()).unwrap_or_default();
     // The core reads a milestone's tasks for the gate and binds the approval
     // to them as they stand; the Overseer cannot.
     let (counted, bound) = match asked.milestone.as_deref() {
         Some(m) if asked.kind == super::milestone_act::KIND => {
-            let (c, b) = super::milestone_act::bind(ctx.kernel, &project.id, m)?;
+            let (c, b) = super::milestone_act::bind(ctx.kernel, &project_id, m)?;
             (Some(c), Some(b))
         }
         _ => (None, None),
     };
     let pinned = ActParams {
-        project: project.id.clone(),
+        project: project_id.clone(),
         counted,
         bound,
         ..asked.clone()
     };
     let p = &pinned;
+    policy_act::ready(ctx.kernel, p)?;
     let conversation = match ctx.caller.session_row() {
         Some(_) if for_run.is_none() => Some(role::mine(ctx)?.id),
         _ => None,
@@ -338,13 +381,13 @@ fn ask(
     // A watch's summary shows its command exactly as it will run.
     let summary = if let Some(said) = for_run {
         said.to_owned()
-    } else if p.kind == "watch" {
-        act::summary(p)
-    } else {
+    } else if let (false, Some(project)) = (p.kind == "watch", &project) {
         names::rename(
             &act::summary(p),
-            &names::id_names(ctx.kernel, board, &project, &ids),
+            &names::id_names(ctx.kernel, board, project, &ids),
         )
+    } else {
+        act::summary(p)
     };
     let now = kernel::now_ms();
     ctx.kernel.write(|w| {
@@ -360,13 +403,22 @@ fn ask(
     {
         return Ok(planned);
     }
-    let at_once = match for_run {
-        Some(_) => None,
+    let consent = match for_run {
+        Some(_) => Consent::Gate,
         None => consent_now(ctx, conversation.as_deref(), p)?,
     };
-    if let Some(consent) = at_once {
+    if !consent.waits() {
         return take(board, ctx.kernel, &id, p, consent);
     }
+    let mode = if consent == Consent::Proposed {
+        Mode::Propose
+    } else {
+        Mode::Ask
+    };
+    let decision = policy::of_action(&p.kind).map(policy::Kind::name);
+    let shown = project
+        .as_ref()
+        .map(|p| json!({ "id": p.id, "name": p.name, "path": p.path }));
     // The gate carries the whole action, so the person sees each part's
     // body and writes and the project it resolves to, not just the line.
     let sent = ctx.kernel.call(
@@ -374,7 +426,7 @@ fn ask(
         "gate.ask",
         json!({ "type": "overseer-action", "body": summary,
                 "data": { "conversation": conversation, "actionId": id, "summary": summary,
-                          "project": { "id": project.id, "name": project.name, "path": project.path },
+                          "project": shown, "mode": mode, "decision": decision,
                           "action": p } }),
     )?;
     let gate = sent["message"]["id"]

@@ -91,7 +91,17 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
         };
         let asked = flag::asked(&m.body, m.data.as_ref());
         let mut w = match gate_type(&m) {
-            Some(GateType::OverseerAction) => continue,
+            // The Overseer's own action: a proposal waits on the person as
+            // one; anything else it asked is `overseer.actions`'.
+            Some(GateType::OverseerAction) => match m.data.as_ref() {
+                Some(d) if d["mode"] == "propose" => flag::proposal(
+                    &m.id,
+                    m.choices.as_deref().unwrap_or_default(),
+                    d["project"]["id"].as_str(),
+                    m.created_at_ms,
+                ),
+                _ => continue,
+            },
             Some(ty) => flag::gate(
                 &m.id,
                 &word(&ty),

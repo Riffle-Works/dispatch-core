@@ -44,6 +44,12 @@ fn act_script(arguments: &Value) -> Value {
 #[test]
 fn a_denied_action_is_not_taken_and_the_overseer_is_told() {
     let repo = Repo::new("");
+    // A requeue is the Overseer's to decide by default; this person wants
+    // it proposed.
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "send-back", "mode": "propose" }),
+    );
     let task = stuck_task(&repo);
     lead_here(&repo);
     assert_eq!(stuck_ids(&repo), vec![task.clone()]);

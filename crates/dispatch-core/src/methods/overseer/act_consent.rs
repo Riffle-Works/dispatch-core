@@ -4,12 +4,15 @@
 use kernel::Kernel;
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
+use rusqlite::Connection;
 
 use super::act::{ActParams, Outcome};
 use super::act_api::{Action, Settled, record};
 use super::consent::{Consent, use_asked};
 use super::grants::granted;
 use super::make;
+use super::policy::{self, Mode, Scope};
+use super::policy_api::SET_POLICY;
 use crate::methods::automation::FiringOf;
 
 /// The grant kinds an action needs to go ahead without asking.
@@ -21,42 +24,79 @@ fn needs(p: &ActParams) -> Vec<&str> {
     }
 }
 
+/// Where the policy is read for an action: its project, or everywhere.
+fn scope_of(p: &ActParams) -> Scope {
+    if p.project.is_empty() {
+        Scope::Main
+    } else {
+        Scope::Workspace {
+            project: p.project.clone(),
+        }
+    }
+}
+
+/// Whether a grant covers `kind` for `conversation`: one of that action
+/// kind, or of the kind of decision it is.
+fn covered(conn: &Connection, kind: &str, conversation: &str) -> Result<bool, RpcError> {
+    if granted(conn, kind, conversation)? {
+        return Ok(true);
+    }
+    match policy::of_action(kind) {
+        Some(k) if k.name() != kind => granted(conn, k.name(), conversation),
+        _ => Ok(false),
+    }
+}
+
 /// Whether the action goes ahead now, and on whose word: the operator
-/// calling, every kind it needs granted, or its person's own words in the
-/// running turn (`consent`). `None` asks through a gate, as a dispatch with
-/// the Overseer's context always does. A firing of an automation may also
-/// take what that automation grants, in its own conversation only.
+/// calling, every kind it needs granted, its person's own words in the
+/// running turn (`consent`), or the policy letting the Overseer decide.
+/// [`Consent::Gate`] asks through a gate, as an `ask`, a change to the
+/// policy and a dispatch with the Overseer's context always do;
+/// [`Consent::Proposed`] waits on its person's yes. A firing of an
+/// automation may also take what that automation grants, in its own
+/// conversation only, and never decides on its own.
 pub(super) fn consent_now(
     ctx: &Ctx<'_>,
     conversation: Option<&str>,
     p: &ActParams,
-) -> Result<Option<Consent>, RpcError> {
+) -> Result<Consent, RpcError> {
     let Some(c) = conversation else {
-        return Ok(Some(Consent::Operator));
+        return Ok(Consent::Operator);
     };
-    if make::always_asks(p) {
-        return Ok(None);
+    // A change to the person's own policy is theirs to make explicitly,
+    // seeing it before and after: never granted, decided or relayed.
+    if p.kind == SET_POLICY {
+        return Ok(Consent::Gate);
+    }
+    let kinds = needs(p);
+    let mode = ctx
+        .kernel
+        .read(|conn| policy::of_kinds(conn, &kinds, &scope_of(p)))?;
+    if make::always_asks(p) || mode == Mode::Ask {
+        return Ok(Consent::Gate);
     }
     let firing = ctx
         .kernel
         .read(|conn| crate::methods::automation::firing_of(conn, c))?;
-    let kinds = needs(p);
     let every = ctx.kernel.read(|conn| {
         all_granted(firing.as_ref(), &kinds, &p.task, |kind| {
-            granted(conn, kind, c)
+            covered(conn, kind, c)
         })
     })?;
     if every {
-        return Ok(Some(Consent::Granted));
+        return Ok(Consent::Granted);
     }
     if firing.is_some() {
         // A firing's turn has no person's words to act on: it asks.
-        return Ok(None);
+        return Ok(Consent::Proposed);
     }
-    Ok(ctx
-        .kernel
-        .write(|w| use_asked(w.conn(), c))?
-        .map(Consent::Asked))
+    if let Some(line) = ctx.kernel.write(|w| use_asked(w.conn(), c))? {
+        return Ok(Consent::Asked(line));
+    }
+    Ok(match mode {
+        Mode::Decide => Consent::Decided,
+        Mode::Propose | Mode::Ask => Consent::Proposed,
+    })
 }
 
 /// Whether every kind an action needs is granted. In a firing's turn only

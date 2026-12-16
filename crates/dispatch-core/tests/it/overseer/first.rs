@@ -17,7 +17,7 @@ fn repo() -> Repo {
 }
 
 /// The conversation's script file, rewritten mid-test (each turn reads it).
-fn rescript(repo: &Repo, script: &Value) {
+pub fn rescript(repo: &Repo, script: &Value) {
     let file = repo.session.home.path().join("overseer-script.json");
     std::fs::write(&file, script.to_string()).unwrap();
 }
@@ -152,6 +152,9 @@ fn talking_to_the_overseer_creates_a_task_and_dispatches_it() {
 #[test]
 fn what_the_overseer_starts_on_its_own_asks_first_unless_granted() {
     let repo = repo();
+    // Adding a task is the Overseer's to decide by default; this person
+    // wants it proposed.
+    repo.call("policy.set", &json!({ "kind": "split", "mode": "propose" }));
     let id = open(
         &repo,
         &json!({ "when": [{ "contains": "Nobody has spoken", "steps": [
@@ -171,9 +174,21 @@ fn what_the_overseer_starts_on_its_own_asks_first_unless_granted() {
         gates.contains(&gate) && gates.contains("create task"),
         "{gates}"
     );
+    // It waits on the person as a proposal, never reported to the
+    // Overseer as something to flag or answer.
+    let mine: Vec<Value> = items(&repo)
+        .into_iter()
+        .filter(|i| i["item"] == gate.as_str())
+        .collect();
     assert!(
-        !items(&repo).iter().any(|i| i["item"] == gate.as_str()),
-        "the Overseer's own gate is not one it flags or answers"
+        mine.iter().all(|i| i["kind"] == "proposal"),
+        "the Overseer's own gate is a proposal: {mine:?}"
+    );
+    let log = text(&repo.call("overseer.conversation", &json!({ "conversation": id })));
+    assert_eq!(
+        log.matches("[report]").count(),
+        1,
+        "only the failed run is reported, never the proposal: {log}"
     );
     wait_quiet(&repo, &id);
 

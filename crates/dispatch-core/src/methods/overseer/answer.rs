@@ -18,6 +18,7 @@ use super::flag::Waiting;
 use super::flag_api::{dismiss, waiting};
 use super::live::say;
 use super::make_run::start_run;
+use super::policy::{self, Kind, Mode, Scope};
 use super::role;
 use super::words::one_line;
 
@@ -68,7 +69,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             kernel.write(|wr| dismiss(wr.conn(), &w.item))?;
             Ok(format!("{} is dismissed", w.item))
         }
-        ("gate", _) => {
+        ("gate" | "proposal", _) => {
             kernel.call(
                 operator(),
                 "gate.answer",
@@ -242,11 +243,48 @@ fn relayable(
         .filter(|w| {
             !matches!(
                 w.kind.as_str(),
-                "gate" | "departure" | "milestone-task" | "automation"
+                "gate" | "proposal" | "departure" | "milestone-task" | "automation"
             )
         })
         .filter(|w| reported.contains(&super::flag_api::report_key(w)))
         .collect())
+}
+
+/// The kind of decision answering `w` with `choice` is, when the policy
+/// covers it.
+fn decision(w: &Waiting, choice: &str) -> Option<Kind> {
+    match (w.kind.as_str(), choice) {
+        ("review" | "pr", "merge") => Some(Kind::Merge),
+        ("checks-failed" | "security", "send-back") | ("failed" | "closed", "retry") => {
+            Some(Kind::SendBack)
+        }
+        _ => None,
+    }
+}
+
+/// Refuse a manager answering what its person's policy keeps for them:
+/// an `ask` reaches the person, whatever the manager's agent tries, even
+/// on their words.
+fn refuse_an_ask(ctx: &Ctx<'_>, w: &Waiting, choice: &str) -> Result<(), RpcError> {
+    let Some(kind) = decision(w, choice) else {
+        return Ok(());
+    };
+    let scope = match &w.project {
+        Some(project) => Scope::Workspace {
+            project: project.clone(),
+        },
+        None => Scope::Main,
+    };
+    if ctx.kernel.read(|c| policy::mode(c, kind, &scope))? == Mode::Ask {
+        return Err(RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "your person decides every {} here themselves, in the needs-you list; tell                  them it waits",
+                kind.name()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
@@ -258,7 +296,7 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             .as_ref()
             .and_then(|i| items.iter().find(|w| w.item == *i))
             .map(|w| w.kind.clone());
-        if let Some(kind @ ("gate" | "departure" | "milestone-task" | "automation")) =
+        if let Some(kind @ ("gate" | "proposal" | "departure" | "milestone-task" | "automation")) =
             named.as_deref()
         {
             return Err(RpcError::new(
@@ -278,6 +316,9 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             w.item,
             w.choices.join(", ")
         )));
+    }
+    if conversation.is_some() {
+        refuse_an_ask(ctx, &w, &p.choice)?;
     }
     let outcome = pass_on(ctx.kernel, &w, p)?;
     if let (Some(c), Consent::Asked(line)) = (&conversation, consent) {

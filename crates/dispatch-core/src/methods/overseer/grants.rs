@@ -4,6 +4,7 @@
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
 
+use super::policy::{self, Kind, Mode, Scope};
 use super::{ACTIONS, GrantParams, Grants, Willing, WillingParams};
 
 /// Whether this core's Overseer is on and willing to lead; it is until
@@ -28,13 +29,31 @@ pub(super) fn set_willing(ctx: &Ctx<'_>, p: &WillingParams) -> Result<Willing, R
     Ok(Willing { willing: p.willing })
 }
 
+/// The kind of decision a grant of `kind` lifts: a kind of decision by
+/// its name, or the one an action is.
+fn decision(kind: &str) -> Option<Kind> {
+    Kind::parse(kind).or_else(|| policy::of_action(kind))
+}
+
 pub(super) fn grant(ctx: &Ctx<'_>, p: &GrantParams) -> Result<Grants, RpcError> {
-    if !ACTIONS.contains(&p.kind.as_str()) {
+    if !ACTIONS.contains(&p.kind.as_str()) && Kind::parse(&p.kind).is_none() {
         return Err(RpcError::invalid_params(format!(
-            "`{}` is not an action; use one of: {}",
+            "`{}` is not an action or a kind of decision; use one of: {}",
             p.kind,
             ACTIONS.join(", ")
         )));
+    }
+    // A grant lifts a proposal to a decision, never an ask. A project that
+    // asks for a kind granted everywhere still asks: `consent_now` reads
+    // the ask first.
+    if let Some(k) = decision(&p.kind)
+        && ctx.kernel.read(|c| policy::mode(c, k, &Scope::Main))? == Mode::Ask
+    {
+        return Err(RpcError::conflict(format!(
+            "`{}` always asks its person: a grant cannot lift an `ask`",
+            p.kind
+        ))
+        .hint("`policy.set` changes what asks."));
     }
     let kind = super::act::canonical(&p.kind);
     let until = kernel::now_ms() + i64::from(p.minutes) * 60_000;

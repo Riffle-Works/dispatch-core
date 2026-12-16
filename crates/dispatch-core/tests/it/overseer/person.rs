@@ -282,6 +282,12 @@ fn the_overseer_sends_a_run_back_on_its_persons_word_and_asks_on_its_own() {
         "runner:\n  agents:\n    claude:\n      program: {FAKE}\n\
          verifySteps:\n  - name: has-a\n    command: test -f src/a.txt\n"
     ));
+    // Sending back is the Overseer's to decide by default; this person
+    // wants it proposed.
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "send-back", "mode": "propose" }),
+    );
     let task = repo.task("Add b", &[]);
     let back = json!({ "project": "p", "run": "RUN", "why": "src/a.txt is missing" });
     let id = open(&repo, &json!({ "work": [{ "say": "noted" }] }));

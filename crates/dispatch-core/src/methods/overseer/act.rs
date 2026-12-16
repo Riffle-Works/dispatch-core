@@ -34,7 +34,8 @@ pub struct ActParams {
     /// `dispatch-milestone` (start runs on a milestone's tasks, wave by
     /// wave), `create-task`, `create-plan`, `edit-task`, `message-run`,
     /// `send-as-person`, `send-back` (resume a run's agent to fix what
-    /// `why` says) or `clean-worktrees` (clean the worktrees `paths` names).
+    /// `why` says), `clean-worktrees` (clean the worktrees `paths` names),
+    /// `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
     pub kind: String,
     /// The project: its id or name.
     pub project: String,
@@ -101,6 +102,9 @@ pub struct ActParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub bound: Option<Vec<super::milestone_act::Bound>>,
+    /// For `set-policy`: the change to the person's policy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<super::policy_api::Change>,
 }
 
 impl ActParams {
@@ -130,6 +134,7 @@ impl ActParams {
             milestone: None,
             counted: None,
             bound: None,
+            policy: None,
         }
     }
 }
@@ -180,6 +185,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
     if p.kind == "clean-worktrees" {
         return clean_paths(p);
+    }
+    if super::policy_act::covers(&p.kind) {
+        return super::policy_act::check(p);
     }
     if p.kind == super::milestone_act::KIND {
         return super::milestone_act::check(p);
@@ -296,7 +304,32 @@ fn clean_paths(p: &ActParams) -> Result<(), String> {
 /// Overseer wrote is flattened; the full action rides in the gate's data.
 pub fn summary(p: &ActParams) -> String {
     let short = |s: &str| one_line(s, 80);
-    let what = match canonical(&p.kind) {
+    let what = summary_what(p);
+    let why = p.why.as_deref().map_or_else(String::new, |w| {
+        format!(
+            " Its stated reason (the Overseer's words): «{}»",
+            one_line(w, 300)
+        )
+    });
+    // A watch's command closes the text, whole and verbatim.
+    let command = match p.watch.as_ref().and_then(|w| w.command.as_deref()) {
+        Some(c) if canonical(&p.kind) == "watch" => {
+            format!("\n\n{}", crate::methods::watch::rules::command_block(c))
+        }
+        _ => String::new(),
+    };
+    let project = if p.project.is_empty() {
+        String::new()
+    } else {
+        format!(" (project {})", short(&p.project))
+    };
+    format!("The Overseer asks to {what}{project}.{why}{command}")
+}
+
+/// What an action does, in words: the heart of its summary.
+pub fn summary_what(p: &ActParams) -> String {
+    let short = |s: &str| one_line(s, 80);
+    match canonical(&p.kind) {
         "requeue" => format!(
             "requeue {}: release its claim and make it ready again",
             short(&p.task)
@@ -342,25 +375,9 @@ pub fn summary(p: &ActParams) -> String {
                 shown.join(", ")
             )
         }
+        k if super::policy_act::covers(k) => super::policy_act::what(p),
         _ => make::what(p),
-    };
-    let why = p.why.as_deref().map_or_else(String::new, |w| {
-        format!(
-            " Its stated reason (the Overseer's words): «{}»",
-            one_line(w, 300)
-        )
-    });
-    // A watch's command closes the text, whole and verbatim.
-    let command = match p.watch.as_ref().and_then(|w| w.command.as_deref()) {
-        Some(c) if canonical(&p.kind) == "watch" => {
-            format!("\n\n{}", crate::methods::watch::rules::command_block(c))
-        }
-        _ => String::new(),
-    };
-    format!(
-        "The Overseer asks to {what} (project {}).{why}{command}",
-        short(&p.project)
-    )
+    }
 }
 
 #[cfg(test)]

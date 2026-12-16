@@ -224,8 +224,16 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              the default branch.\n\nRefused while any child is not done. It opens on its \
              own once the last child lands; this opens it now, or answers the one it has. \
              With no GitHub and `landing.local: true`, its branch merges into the default \
-             branch here as one merge commit instead.",
+             branch here as one merge commit instead.\n\nFrom the Overseer, the person's \
+             policy for merges decides, as for `run.merge`.",
             move |ctx, p: MilestoneParams| {
+                if ctx.caller.session_row().is_some() {
+                    crate::land_api::by_overseer(
+                        ctx,
+                        json!({ "kind": "land", "project": p.project,
+                                "milestone": p.milestone }),
+                    )?;
+                }
                 let project = project(&r, ctx.kernel, &p.project)?;
                 crate::start::terminals_blocking(|| {
                     crate::milestone::land(&r, ctx.kernel, &project, &p.milestone)
@@ -234,6 +242,6 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         )
         .positional(&["milestone"])
         .cli_fills(&["project"])
-        .access(Access::Decide),
+        .access(Access::Overseer),
     );
 }

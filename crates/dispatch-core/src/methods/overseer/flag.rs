@@ -118,9 +118,10 @@ pub struct Waiting {
     /// `usage-limit` (a run or the Overseer stopped: its agent ran out of
     /// usage; `retry` or `stop`), `departure`, `request` (an agent asks
     /// the Overseer for a task),
-    /// `milestone-task` (a task changed since its dispatch was approved), or
+    /// `milestone-task` (a task changed since its dispatch was approved),
     /// `automation` (an automation fired that this machine has not approved
-    /// as it stands).
+    /// as it stands), or `proposal` (the Overseer proposes an action and
+    /// waits for a yes).
     pub kind: String,
     pub project: Option<String>,
     pub task: Option<String>,
@@ -274,6 +275,25 @@ pub fn gate(
         method: "gate.answer".into(),
         asked: Some(asked),
         ..with_run(blank(message, "gate", at_ms), who)
+    }
+}
+
+/// A manager's proposal waiting on the person's yes: an action of the
+/// Overseer's its policy says to propose. Never reported to the Overseer,
+/// whose own it is.
+pub fn proposal(message: &str, choices: &[String], project: Option<&str>, at_ms: i64) -> Waiting {
+    let choices: Vec<String> = choices.iter().map(|c| id(c)).collect();
+    Waiting {
+        project: project.map(id),
+        gate_type: Some("overseer-action".into()),
+        todo: format!(
+            "The Overseer proposes something and waits for your yes. Answer it: {}.",
+            choices.join(", ")
+        ),
+        choices,
+        method: "gate.answer".into(),
+        announce: false,
+        ..blank(message, "proposal", at_ms)
     }
 }
 

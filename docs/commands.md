@@ -234,6 +234,8 @@ Commands:
   dispatch-core planning settings           The project's planning settings: capacity per person, watchers, the estimate scale and its options, the daily allocation and the thresholds.
   dispatch-core planning timeline           The timeline: a window around today, a lane per open project grouped by initiative, a bar per milestone with a span per task, and banners for missing inputs.
   dispatch-core planning week               One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
+  dispatch-core policy get                  Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from.
+  dispatch-core policy set                  Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project.
   dispatch-core pr comment                  Comment on a pull request.
   dispatch-core pr diff                     Read a pull request's diff.
   dispatch-core pr list                     List the repository's open pull requests.
@@ -2776,6 +2778,8 @@ Land a finished milestone: open its one pull request from its branch into the de
 
 Refused while any child is not done. It opens on its own once the last child lands; this opens it now, or answers the one it has. With no GitHub and `landing.local: true`, its branch merges into the default branch here as one merge commit instead.
 
+From the Overseer, the person's policy for merges decides, as for `run.merge`.
+
 Inputs:
   --project        optional. 
   <milestone>      required. The milestone's task id.
@@ -2950,14 +2954,14 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security] [--on <string>] [--milestone <string>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security] [--on <string>] [--milestone <string>] [--policy <object>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says) or `clean-worktrees` (clean the worktrees `paths` names).
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -2978,6 +2982,7 @@ Inputs:
   --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
   --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here.
   --milestone      optional. For `dispatch-milestone`: the milestone whose tasks it starts.
+  --policy         optional. For `set-policy`: the change to the person's policy.
 
 Calls `overseer.act`. Add --json for the raw result.
 ```
@@ -3342,7 +3347,7 @@ Usage: dispatch-core overseer grant --kind <string> --minutes <integer> [--conve
 Let the Overseer take one kind of action without asking, for a while.
 
 Inputs:
-  --kind           required. One of: requeue, reassign, split, dispatch (or start-run), create-task, create-plan, edit-task, message-run, send-as-person.
+  --kind           required. One of: requeue, reassign, split, dispatch (or start-run), create-task, create-plan, edit-task, message-run, send-as-person, merge, land; or a kind of decision (`policy.get` lists them), which covers every action of that kind. A kind that asks its person cannot be granted.
   --minutes        required. For how long, in minutes.
   --conversation   optional. The Overseer conversation the grant belongs to: it ends when that conversation ends or rolls over to a fresh session. Left out, it lasts its minutes whatever the conversation.
 
@@ -3997,6 +4002,38 @@ Inputs:
 Calls `planning.week`. Add --json for the raw result.
 ```
 
+## `dispatch-core policy get`
+
+```text
+Usage: dispatch-core policy get [--scope <object>]
+
+Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from.
+
+With `scope`, as it applies there: a workspace project's own override first, then the person's global one, then the built-in default.
+
+Inputs:
+  --scope          optional. Where to read it for; left out, everywhere (Main).
+
+Calls `policy.get`. Add --json for the raw result.
+```
+
+## `dispatch-core policy set`
+
+```text
+Usage: dispatch-core policy set --kind <string> --mode <string> [--scope <object>]
+
+Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project.
+
+From the person, it applies at once. From the Overseer, it is a proposal: it applies when the person says yes, in their own words in the conversation or in Needs you.
+
+Inputs:
+  --kind           required. A kind of decision.
+  --mode           required. What a manager may do with a decision of one kind.
+  --scope          optional. Where it applies; left out, everywhere.
+
+Calls `policy.set`. Add --json for the raw result.
+```
+
 ## `dispatch-core pr comment`
 
 ```text
@@ -4405,6 +4442,8 @@ Usage: dispatch-core run merge <run>
 Merge a run.
 
 With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.
+
+From the Overseer, the person's policy for merges decides: it merges now only when the policy lets it decide (or the person said so); otherwise it is refused, and a proposal or question waits on the person.
 
 Inputs:
   <run>            required. The run's id.

@@ -41,6 +41,9 @@ mod make_run;
 mod milestone_act;
 pub(crate) mod names;
 mod outcome;
+pub mod policy;
+mod policy_act;
+mod policy_api;
 mod projects;
 mod reads;
 pub mod recover;
@@ -105,6 +108,8 @@ pub const ACTIONS: &[&str] = &[
     "send-as-person",
     "send-back",
     "clean-worktrees",
+    "merge",
+    "land",
 ];
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -175,7 +180,10 @@ struct Attention {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct GrantParams {
     /// One of: requeue, reassign, split, dispatch (or start-run),
-    /// create-task, create-plan, edit-task, message-run, send-as-person.
+    /// create-task, create-plan, edit-task, message-run, send-as-person,
+    /// merge, land; or a kind of decision (`policy.get` lists them), which
+    /// covers every action of that kind. A kind that asks its person
+    /// cannot be granted.
     kind: String,
     /// For how long, in minutes.
     minutes: u32,
@@ -371,6 +379,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     edit_api::register(table, board);
     clean_api::register(table, board);
     answer::register(table);
+    policy_api::register(table, board);
     table.add_migrations(flag_api::MIGRATIONS);
     table.add_event(event::<flag_api::FlaggedEvent>(
         "overseer.flagged",

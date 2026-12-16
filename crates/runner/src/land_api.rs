@@ -47,6 +47,29 @@ fn conflict(text: String) -> RpcError {
     RpcError::new(ErrorKind::Conflict, text)
 }
 
+/// An Overseer asking to merge or land: never on its own say. It asks as
+/// an action (`overseer.act`, `params`), which its person's policy decides:
+/// taken now when the policy lets it decide (or its person said so or
+/// granted it), else a proposal or a question waiting on their yes.
+pub(crate) fn by_overseer(
+    ctx: &kernel::methods::Ctx<'_>,
+    params: serde_json::Value,
+) -> Result<(), RpcError> {
+    let action = ctx.kernel.call(ctx.caller, "overseer.act", params)?;
+    let id = action["id"].as_str().unwrap_or("?");
+    match action["state"].as_str() {
+        Some("done") => Ok(()),
+        Some("queued") => Err(conflict(format!(
+            "this waits on your person's yes (action {id}); nothing is merged yet"
+        ))
+        .hint("`overseer.actions` shows where it stands.")),
+        _ => Err(conflict(format!(
+            "refused: {}",
+            action["outcome"].as_str().unwrap_or("it was not taken")
+        ))),
+    }
+}
+
 /// Merge a run: its pull request through GitHub, pinned to the head its
 /// checks ran on; with no pull request, open one, or merge it here when
 /// the project allows (`landing.local`).
@@ -232,11 +255,24 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              repository allows, pinned to the commit its checks ran on: branch protection \
              and a head that moved since are refused, and nothing merges. With none, it \
              opens one, or, with no GitHub and `landing.local: true`, merges the run into \
-             its base here.",
-            move |ctx, p: RunParams| merge(&r, ctx.kernel, &p.run),
+             its base here.\n\nFrom the Overseer, the person's policy for merges decides: \
+             it merges now only when the policy lets it decide (or the person said so); \
+             otherwise it is refused, and a proposal or question waits on the person.",
+            move |ctx, p: RunParams| {
+                if ctx.caller.session_row().is_some() {
+                    let run = ctx.kernel.read(|c| store::find(c, &p.run))?;
+                    by_overseer(
+                        ctx,
+                        serde_json::json!({ "kind": "merge", "project": run.project,
+                                            "run": run.id }),
+                    )?;
+                    return ctx.kernel.read(|c| store::find(c, &p.run));
+                }
+                merge(&r, ctx.kernel, &p.run)
+            },
         )
         .positional(&["run"])
-        .access(Access::Decide)
+        .access(Access::Overseer)
         .render(crate::api::line),
     );
     let r = runner.clone();
