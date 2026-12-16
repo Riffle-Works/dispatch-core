@@ -56,7 +56,11 @@ pub(super) fn consent_now(
 
 /// In a dry run's turn, record the action as `planned` and take nothing:
 /// no gate, no change. `None` in any other turn.
-pub(super) fn plan_only(kernel: &Kernel, id: &str, conversation: &str) -> Result<Option<Action>, RpcError> {
+pub(super) fn plan_only(
+    kernel: &Kernel,
+    id: &str,
+    conversation: &str,
+) -> Result<Option<Action>, RpcError> {
     let dry = kernel
         .read(|conn| crate::methods::automation::firing_of(conn, conversation))?
         .is_some_and(|f| f.dry);
@@ -71,4 +75,3 @@ pub(super) fn plan_only(kernel: &Kernel, id: &str, conversation: &str) -> Result
     };
     record(kernel, id, &settled, None).map(Some)
 }
-

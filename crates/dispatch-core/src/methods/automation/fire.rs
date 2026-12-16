@@ -64,7 +64,7 @@ pub fn fire(kernel: &Kernel, live: &Live, f: &Fire<'_>) -> Result<Row, RpcError>
     }
     let name = f.value["name"].as_str().unwrap_or(f.id).to_owned();
     let granted = grants(f.value);
-    let conversation = automate::open(kernel, f.id)?;
+    let conversation = automate::open(kernel, f.id, f.project, &name)?;
     let row = Row {
         id: format!("af-{}", kernel::random_hex(4)),
         project: f.project.to_owned(),

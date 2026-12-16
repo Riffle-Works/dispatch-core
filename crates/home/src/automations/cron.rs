@@ -90,13 +90,14 @@ fn field(text: &str, f: &Field) -> Result<u64, String> {
         };
         let (lo, hi) = match range {
             "*" => (f.min, f.max),
-            r => match r.split_once('-') {
-                Some((a, b)) => (number(a, f)?, number(b, f)?),
-                None => {
+            r => {
+                if let Some((a, b)) = r.split_once('-') {
+                    (number(a, f)?, number(b, f)?)
+                } else {
                     let n = number(r, f)?;
                     (n, if step > 1 { f.max } else { n })
                 }
-            },
+            }
         };
         if lo > hi {
             return Err(format!("a cron {} range runs low to high", f.name));

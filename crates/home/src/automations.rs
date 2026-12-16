@@ -91,7 +91,9 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 impl Trigger {
     pub fn from_value(v: &Value) -> Result<Trigger, String> {
         if !v.is_object() {
-            return Err("an automation's trigger is an object such as {\"on\": \"pr.merged\"}".into());
+            return Err(
+                "an automation's trigger is an object such as {\"on\": \"pr.merged\"}".into(),
+            );
         }
         Ok(match v.get("on").and_then(Value::as_str) {
             Some("schedule") => {
@@ -124,8 +126,10 @@ impl Trigger {
     pub fn matches(&self, happened: &Happened) -> bool {
         match (self, happened) {
             (Trigger::TaskCreated, Happened::TaskCreated { .. }) => true,
-            (Trigger::TaskTriage, Happened::TaskCreated { triage, .. })
-            | (Trigger::TaskTriage, Happened::StatusChanged { triage, .. }) => *triage,
+            (
+                Trigger::TaskTriage,
+                Happened::TaskCreated { triage, .. } | Happened::StatusChanged { triage, .. },
+            ) => *triage,
             (Trigger::TaskStatus { to }, Happened::StatusChanged { to: now, .. }) => {
                 to.as_ref().is_none_or(|t| t.eq_ignore_ascii_case(now))
             }
@@ -147,7 +151,9 @@ impl Happened {
     pub fn describe(&self) -> String {
         match self {
             Happened::TaskCreated {
-                task, from: Some(f), ..
+                task,
+                from: Some(f),
+                ..
             } if f.starts_with("slack:") => format!("task {task} was made from a Slack message"),
             Happened::TaskCreated { task, triage, .. } => {
                 let into = if *triage { " in triage" } else { "" };
@@ -192,15 +198,14 @@ pub fn check(v: &Map<String, Value>) -> Result<(), String> {
             return Err("an automation's grants are a list of action names".into());
         }
     }
-    if v.get("enabled").is_some_and(|e| !e.is_boolean() && !e.is_null()) {
+    if v.get("enabled")
+        .is_some_and(|e| !e.is_boolean() && !e.is_null())
+    {
         return Err("an automation's enabled is true or false".into());
     }
-    if let Some(cap) = v.get("maxPerHour").filter(|c| !c.is_null()) {
-        if !cap.as_u64().is_some_and(|n| (1..=MAX_PER_HOUR).contains(&n)) {
-            return Err(format!(
-                "an automation's maxPerHour is 1 to {MAX_PER_HOUR}"
-            ));
-        }
+    let cap = v.get("maxPerHour").filter(|c| !c.is_null());
+    if cap.is_some_and(|c| !c.as_u64().is_some_and(|n| (1..=MAX_PER_HOUR).contains(&n))) {
+        return Err(format!("an automation's maxPerHour is 1 to {MAX_PER_HOUR}"));
     }
     for key in ["template", "description"] {
         if v.get(key).is_some_and(|x| !x.is_string() && !x.is_null()) {

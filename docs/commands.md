@@ -9,6 +9,13 @@ Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
   dispatch-core audit list                  Every change in a project, newest first, filtered by actor and time.
+  dispatch-core automation get              One automation, by id or name, with its latest firings.
+  dispatch-core automation history          Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.
+  dispatch-core automation list             The automations of a project: Overseer turns a schedule or an event starts.
+  dispatch-core automation remove           Remove an automation. Its history stays.
+  dispatch-core automation run              Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
+  dispatch-core automation set              Make an automation, or change one named by `id` (its id or name).
+  dispatch-core automation templates        The built-in automations (Autopilot) that `automation.set` takes as `template`.
   dispatch-core channel join                Join a channel, creating it if it is new.
   dispatch-core channel leave               Leave a channel.
   dispatch-core channel list                List channels and their members.
@@ -441,6 +448,112 @@ Inputs:
 Calls `audit.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core automation get`
+
+```text
+Usage: dispatch-core automation get <automation> [--project <string>]
+
+One automation, by id or name, with its latest firings.
+
+Inputs:
+  --project        optional. 
+  <automation>     required. The automation: its id or name.
+
+Calls `automation.get`. Add --json for the raw result.
+```
+
+## `dispatch-core automation history`
+
+```text
+Usage: dispatch-core automation history [--project <string>] [--automation <string>] [--limit <integer>]
+
+Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.
+
+Inputs:
+  --project        optional. 
+  --automation     optional. Only this automation's firings: its id or name.
+  --limit          optional. The most firings to answer (default 50, most 500).
+
+Calls `automation.history`. Add --json for the raw result.
+```
+
+## `dispatch-core automation list`
+
+```text
+Usage: dispatch-core automation list [--project <string>]
+
+The automations of a project: Overseer turns a schedule or an event starts.
+
+Inputs:
+  --project        optional. Project id or name.
+
+Calls `automation.list`. Add --json for the raw result.
+```
+
+## `dispatch-core automation remove`
+
+```text
+Usage: dispatch-core automation remove <automation> [--project <string>]
+
+Remove an automation. Its history stays.
+
+Inputs:
+  --project        optional. 
+  <automation>     required. The automation: its id or name.
+
+Calls `automation.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core automation run`
+
+```text
+Usage: dispatch-core automation run <automation> [--project <string>] [--dry-run] [--wait] [--timeout-ms <integer>]
+
+Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
+
+Inputs:
+  --project        optional. 
+  <automation>     required. The automation: its id or name.
+  --dry-run        optional. Record what its turn would do as planned actions; take none.
+  --wait           optional. Hold until the turn is over and answer with the firing as it ended (default: yes for a dry run, no otherwise).
+  --timeout-ms     optional. With `wait`: hold at most this long (default 600000, most 3600000).
+
+Calls `automation.run`. Add --json for the raw result.
+```
+
+## `dispatch-core automation set`
+
+```text
+Usage: dispatch-core automation set [--project <string>] [--id <string>] [--template <string>] [--name <string>] [--trigger <json>] [--instructions <string>] [--grants <array>] [--enabled] [--max-per-hour <integer>]
+
+Make an automation, or change one named by `id` (its id or name).
+
+A new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you.
+
+Inputs:
+  --project        optional. 
+  --id             optional. The automation to change, by id or name; a new one gets this id (or one is made) when none matches.
+  --template       optional. Start from a built-in automation (`automation.templates`): `triage`, `sweep` or `doc-refresh`. The other fields given change it.
+  --name           optional. 
+  --trigger        optional. What starts it: `{"on": "schedule", "cron": "0 2 * * *"}` (UTC), `{"on": "task.created"}`, `{"on": "task.triage"}`, `{"on": "task.status", "to": "done"}`, `{"on": "pr.opened"}`, `{"on": "pr.reviewComment"}`, `{"on": "pr.merged"}` or `{"on": "slack.message", "channel": "C…"}`.
+  --instructions   optional. What its Overseer turn should do.
+  --grants         optional. The Overseer actions its turns take without asking (as `overseer.grant` names them); anything else asks you.
+  --enabled        optional. Whether its trigger fires it (a new one is enabled).
+  --max-per-hour   optional. The most times its trigger fires it in an hour (default 4).
+
+Calls `automation.set`. Add --json for the raw result.
+```
+
+## `dispatch-core automation templates`
+
+```text
+Usage: dispatch-core automation templates
+
+The built-in automations (Autopilot) that `automation.set` takes as `template`.
+
+Calls `automation.templates`. Add --json for the raw result.
+```
+
 ## `dispatch-core call`
 
 ```text
@@ -573,7 +686,7 @@ List the live items of one collection in a project.
 
 Inputs:
   --project        optional. Project id or name.
-  <kind>           required. Which collection: `label`, `person`, `cycle`, `update`, `initiative`, `view`, `template`, `customer` or `release`.
+  <kind>           required. Which collection: `label`, `person`, `cycle`, `update`, `initiative`, `view`, `template`, `customer`, `release` or `automation`.
 
 Calls `collection.list`. Add --json for the raw result.
 ```

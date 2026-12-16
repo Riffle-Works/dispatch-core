@@ -261,7 +261,9 @@ pub fn drops(
             |r| Ok((r.get::<_, i64>(0)?, r.get(1)?)),
         )
         .optional()?
-        .map_or((0, None), |(n, why)| (u64::try_from(n).unwrap_or(0), Some(why))))
+        .map_or((0, None), |(n, why)| {
+            (u64::try_from(n).unwrap_or(0), Some(why))
+        }))
 }
 
 /// When the schedule of `automation` last looked; `None` the first time.
@@ -291,9 +293,11 @@ pub fn set_looked(
 /// How far into the event log the triggers have read; `None` at first.
 pub fn cursor(conn: &Connection) -> Result<Option<i64>, RpcError> {
     Ok(conn
-        .query_row("SELECT seq FROM automation_cursor WHERE only = 1", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT seq FROM automation_cursor WHERE only = 1",
+            [],
+            |r| r.get(0),
+        )
         .optional()?)
 }
 

@@ -15,11 +15,17 @@ use rusqlite::Connection;
 use super::live::{Live, end_turn, save, say};
 use super::store::{self, Conversation, Spec, TalkState};
 
-/// Open the conversation one firing of `automation` runs in. It takes the
+/// Open the conversation one firing of `automation` runs in, about
+/// `project` and titled by the automation's `name`. It takes the
 /// agent, program, environment and model of the person's latest
 /// conversation, so an automation runs the Overseer they set up; Claude
 /// Code when they have none.
-pub fn open(kernel: &Kernel, automation: &str) -> Result<Conversation, RpcError> {
+pub fn open(
+    kernel: &Kernel,
+    automation: &str,
+    project: &str,
+    name: &str,
+) -> Result<Conversation, RpcError> {
     kernel.write(|w| {
         let like = store::list(w.conn())?
             .into_iter()
@@ -53,6 +59,9 @@ pub fn open(kernel: &Kernel, automation: &str) -> Result<Conversation, RpcError>
             created_at_ms: now,
             updated_at_ms: now,
             automation: Some(automation.to_owned()),
+            signed_out: false,
+            project: Some(project.to_owned()),
+            title: Some(format!("Automation: {name}")),
         };
         store::insert(w.conn(), &c, &spec)?;
         save(w, &mut c)?;
@@ -91,7 +100,14 @@ pub fn end_if_over(kernel: &Kernel, id: &str) -> Result<bool, RpcError> {
         }
         end_turn(&mut c);
         c.state = TalkState::Ended;
-        say(w, id, None, "notice", "This automation's turn is over.", true)?;
+        say(
+            w,
+            id,
+            None,
+            "notice",
+            "This automation's turn is over.",
+            true,
+        )?;
         save(w, &mut c)?;
         Ok(true)
     })

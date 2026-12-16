@@ -7,14 +7,14 @@ use serde_json::{Value, json};
 const TWO_AM: i64 = 1_796_954_400_000;
 const MINUTE: i64 = 60_000;
 
-fn automation(trigger: Value) -> Value {
+fn automation(trigger: &Value) -> Value {
     json!({ "name": "Nightly triage", "trigger": trigger,
             "instructions": "Triage new tasks.", "grants": ["edit-task"], "enabled": true })
 }
 
 #[test]
 fn an_automation_needs_a_name_instructions_and_a_trigger_that_parses() {
-    let good = automation(json!({ "on": "schedule", "cron": "0 2 * * *" }));
+    let good = automation(&json!({ "on": "schedule", "cron": "0 2 * * *" }));
     assert_eq!(check(good.as_object().unwrap()), Ok(()));
     for (bad, why) in [
         (json!({ "on": "schedule", "cron": "61 * * * *" }), "minute"),
@@ -22,19 +22,19 @@ fn an_automation_needs_a_name_instructions_and_a_trigger_that_parses() {
         (json!({ "on": "task.deleted" }), "trigger"),
         (json!("nightly"), "trigger"),
     ] {
-        let err = check(automation(bad).as_object().unwrap()).unwrap_err();
+        let err = check(automation(&bad).as_object().unwrap()).unwrap_err();
         assert!(err.contains(why), "{err}");
     }
-    let mut nameless = automation(json!({ "on": "pr.merged" }));
+    let mut nameless = automation(&json!({ "on": "pr.merged" }));
     nameless["name"] = json!(" ");
     assert!(check(nameless.as_object().unwrap()).is_err());
-    let mut wordless = automation(json!({ "on": "pr.merged" }));
+    let mut wordless = automation(&json!({ "on": "pr.merged" }));
     wordless["instructions"] = json!("");
     assert!(check(wordless.as_object().unwrap()).is_err());
-    let mut grants = automation(json!({ "on": "pr.merged" }));
+    let mut grants = automation(&json!({ "on": "pr.merged" }));
     grants["grants"] = json!("edit-task");
     assert!(check(grants.as_object().unwrap()).is_err());
-    let mut capped = automation(json!({ "on": "pr.merged" }));
+    let mut capped = automation(&json!({ "on": "pr.merged" }));
     capped["maxPerHour"] = json!(0);
     assert!(check(capped.as_object().unwrap()).is_err());
 }
@@ -52,7 +52,14 @@ fn a_cron_schedule_matches_its_minutes_in_utc() {
     assert!(!Cron::parse("0 2 * * 0,6").unwrap().at(TWO_AM));
     assert!(Cron::parse("0 2 11 12 *").unwrap().at(TWO_AM));
     assert!(Cron::parse("@daily").unwrap().at(TWO_AM - 2 * 60 * MINUTE));
-    for bad in ["", "* * * *", "a * * * *", "*/0 * * * *", "5-1 * * * *", "* 24 * * *"] {
+    for bad in [
+        "",
+        "* * * *",
+        "a * * * *",
+        "*/0 * * * *",
+        "5-1 * * * *",
+        "* 24 * * *",
+    ] {
         assert!(Cron::parse(bad).is_err(), "{bad}");
     }
 }
@@ -61,14 +68,17 @@ fn a_cron_schedule_matches_its_minutes_in_utc() {
 fn a_schedule_is_due_once_for_each_matching_minute_since_it_last_looked() {
     let nightly = Cron::parse("0 2 * * *").unwrap();
     assert!(nightly.due(TWO_AM - MINUTE, TWO_AM));
-    assert!(!nightly.due(TWO_AM, TWO_AM + 30_000), "already looked at 02:00");
+    assert!(
+        !nightly.due(TWO_AM, TWO_AM + 30_000),
+        "already looked at 02:00"
+    );
     assert!(!nightly.due(TWO_AM + MINUTE, TWO_AM + 60 * MINUTE));
     // Missed while the core was off: one firing, not one per missed day.
     assert!(nightly.due(TWO_AM - 3 * 24 * 60 * MINUTE, TWO_AM + 5 * MINUTE));
 }
 
-fn trigger(v: Value) -> Trigger {
-    Trigger::from_value(&v).unwrap()
+fn trigger(v: &Value) -> Trigger {
+    Trigger::from_value(v).unwrap()
 }
 
 #[test]
@@ -99,7 +109,7 @@ fn each_trigger_matches_only_what_it_names() {
         number: 7,
     };
 
-    let on = |v: Value, h: &Happened| trigger(v).matches(h);
+    let on = |v: Value, h: &Happened| trigger(&v).matches(h);
     assert!(on(json!({ "on": "task.created" }), &created));
     assert!(on(json!({ "on": "task.created" }), &triaged));
     assert!(!on(json!({ "on": "task.created" }), &done));
@@ -113,12 +123,21 @@ fn each_trigger_matches_only_what_it_names() {
     assert!(on(json!({ "on": "pr.reviewComment" }), &comment));
     assert!(!on(json!({ "on": "pr.opened" }), &merged));
     assert!(on(json!({ "on": "slack.message" }), &triaged));
-    assert!(on(json!({ "on": "slack.message", "channel": "C1" }), &triaged));
-    assert!(!on(json!({ "on": "slack.message", "channel": "C2" }), &triaged));
+    assert!(on(
+        json!({ "on": "slack.message", "channel": "C1" }),
+        &triaged
+    ));
+    assert!(!on(
+        json!({ "on": "slack.message", "channel": "C2" }),
+        &triaged
+    ));
     assert!(!on(json!({ "on": "slack.message" }), &created));
     let nightly = json!({ "on": "schedule", "cron": "0 2 * * *" });
     for h in [&created, &triaged, &done, &merged, &comment] {
-        assert!(!on(nightly.clone(), h), "a schedule fires on the clock only");
+        assert!(
+            !on(nightly.clone(), h),
+            "a schedule fires on the clock only"
+        );
     }
 }
 

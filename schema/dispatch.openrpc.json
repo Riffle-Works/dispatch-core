@@ -168,6 +168,1151 @@
       }
     },
     {
+      "name": "automation.get",
+      "summary": "One automation, by id or name, with its latest firings.",
+      "description": "One automation, by id or name, with its latest firings.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "automation",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The automation: its id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "automation": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "trigger": true,
+                "instructions": {
+                  "type": "string"
+                },
+                "grants": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "maxPerHour": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "template": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The built-in automation it started from."
+                },
+                "dropped": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Firings the rate limit dropped, and the latest reason."
+                },
+                "lastDropped": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "trigger",
+                "instructions",
+                "grants",
+                "enabled",
+                "maxPerHour",
+                "dropped"
+              ],
+              "description": "One automation."
+            },
+            "history": {
+              "type": "array",
+              "items": {
+                "description": "One firing of an automation.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "automation": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "What made it fire.",
+                    "type": "string"
+                  },
+                  "dry": {
+                    "description": "A dry run: nothing it asked for was taken.",
+                    "type": "boolean"
+                  },
+                  "manual": {
+                    "description": "A person ran it (`automation.run`).",
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "description": "`starting`, `running`, `done`, or `failed` (its turn did not start).",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "conversation": {
+                    "description": "The Overseer conversation its turn ran in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "grants": {
+                    "description": "The grants it ran with.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "endedAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "changed": {
+                    "description": "Actions it took.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "asked": {
+                    "description": "Actions it asked the person for, and what came of each.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "planned": {
+                    "description": "In a dry run: the actions it would have taken.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "costUsd": {
+                    "description": "What its turn spent, in dollars.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "automation",
+                  "name",
+                  "why",
+                  "dry",
+                  "manual",
+                  "state",
+                  "grants",
+                  "atMs",
+                  "changed",
+                  "asked",
+                  "planned",
+                  "costUsd"
+                ]
+              },
+              "description": "Its latest firings, newest first."
+            }
+          },
+          "required": [
+            "automation",
+            "history"
+          ],
+          "title": "Got"
+        }
+      }
+    },
+    {
+      "name": "automation.history",
+      "summary": "Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.",
+      "description": "Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "automation",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this automation's firings: its id or name."
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The most firings to answer (default 50, most 500)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "firings": {
+              "type": "array",
+              "items": {
+                "description": "One firing of an automation.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "automation": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "description": "What made it fire.",
+                    "type": "string"
+                  },
+                  "dry": {
+                    "description": "A dry run: nothing it asked for was taken.",
+                    "type": "boolean"
+                  },
+                  "manual": {
+                    "description": "A person ran it (`automation.run`).",
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "description": "`starting`, `running`, `done`, or `failed` (its turn did not start).",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "conversation": {
+                    "description": "The Overseer conversation its turn ran in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "grants": {
+                    "description": "The grants it ran with.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "endedAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "changed": {
+                    "description": "Actions it took.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "asked": {
+                    "description": "Actions it asked the person for, and what came of each.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "planned": {
+                    "description": "In a dry run: the actions it would have taken.",
+                    "type": "array",
+                    "items": {
+                      "description": "One action a firing's turn asked for.",
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "description": "The action's id (`overseer.actions`).",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "kind",
+                        "summary",
+                        "state"
+                      ]
+                    }
+                  },
+                  "costUsd": {
+                    "description": "What its turn spent, in dollars.",
+                    "type": "number",
+                    "format": "double"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "automation",
+                  "name",
+                  "why",
+                  "dry",
+                  "manual",
+                  "state",
+                  "grants",
+                  "atMs",
+                  "changed",
+                  "asked",
+                  "planned",
+                  "costUsd"
+                ]
+              }
+            }
+          },
+          "required": [
+            "firings"
+          ],
+          "title": "FiringList"
+        }
+      }
+    },
+    {
+      "name": "automation.list",
+      "summary": "The automations of a project: Overseer turns a schedule or an event starts.",
+      "description": "The automations of a project: Overseer turns a schedule or an event starts.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Project id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "automations": {
+              "type": "array",
+              "items": {
+                "description": "One automation.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "trigger": true,
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxPerHour": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "template": {
+                    "description": "The built-in automation it started from.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "dropped": {
+                    "description": "Firings the rate limit dropped, and the latest reason.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "lastDropped": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "trigger",
+                  "instructions",
+                  "grants",
+                  "enabled",
+                  "maxPerHour",
+                  "dropped"
+                ]
+              }
+            }
+          },
+          "required": [
+            "automations"
+          ],
+          "title": "EntryList"
+        }
+      }
+    },
+    {
+      "name": "automation.remove",
+      "summary": "Remove an automation. Its history stays.",
+      "description": "Remove an automation. Its history stays.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "automation",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The automation: its id or name."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "title": "AnyValue"
+        }
+      }
+    },
+    {
+      "name": "automation.run",
+      "summary": "Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
+      "description": "Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "automation",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The automation: its id or name."
+          }
+        },
+        {
+          "name": "dryRun",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Record what its turn would do as planned actions; take none."
+          }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hold until the turn is over and answer with the firing as it ended\n(default: yes for a dry run, no otherwise)."
+          }
+        },
+        {
+          "name": "timeoutMs",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "With `wait`: hold at most this long (default 600000, most 3600000)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "automation": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string",
+              "description": "What made it fire."
+            },
+            "dry": {
+              "type": "boolean",
+              "description": "A dry run: nothing it asked for was taken."
+            },
+            "manual": {
+              "type": "boolean",
+              "description": "A person ran it (`automation.run`)."
+            },
+            "state": {
+              "type": "string",
+              "description": "`starting`, `running`, `done`, or `failed` (its turn did not start)."
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "conversation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The Overseer conversation its turn ran in."
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The grants it ran with."
+            },
+            "atMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "endedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "description": "One action a firing's turn asked for.",
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "description": "The action's id (`overseer.actions`).",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "kind",
+                  "summary",
+                  "state"
+                ]
+              },
+              "description": "Actions it took."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "description": "One action a firing's turn asked for.",
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "description": "The action's id (`overseer.actions`).",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "kind",
+                  "summary",
+                  "state"
+                ]
+              },
+              "description": "Actions it asked the person for, and what came of each."
+            },
+            "planned": {
+              "type": "array",
+              "items": {
+                "description": "One action a firing's turn asked for.",
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "description": "The action's id (`overseer.actions`).",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "As `overseer.actions` says: `done`, `queued`, `denied`, `failed` or\n`planned`.",
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "kind",
+                  "summary",
+                  "state"
+                ]
+              },
+              "description": "In a dry run: the actions it would have taken."
+            },
+            "costUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "What its turn spent, in dollars."
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "automation",
+            "name",
+            "why",
+            "dry",
+            "manual",
+            "state",
+            "grants",
+            "atMs",
+            "changed",
+            "asked",
+            "planned",
+            "costUsd"
+          ],
+          "description": "One firing of an automation.",
+          "title": "Firing"
+        }
+      }
+    },
+    {
+      "name": "automation.set",
+      "summary": "Make an automation, or change one named by `id` (its id or name).",
+      "description": "Make an automation, or change one named by `id` (its id or name).\n\nA new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "id",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The automation to change, by id or name; a new one gets this id\n(or one is made) when none matches."
+          }
+        },
+        {
+          "name": "template",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from a built-in automation (`automation.templates`): `triage`,\n`sweep` or `doc-refresh`. The other fields given change it."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "trigger",
+          "required": false,
+          "schema": {
+            "description": "What starts it: `{\"on\": \"schedule\", \"cron\": \"0 2 * * *\"}` (UTC),\n`{\"on\": \"task.created\"}`, `{\"on\": \"task.triage\"}`, `{\"on\":\n\"task.status\", \"to\": \"done\"}`, `{\"on\": \"pr.opened\"}`, `{\"on\":\n\"pr.reviewComment\"}`, `{\"on\": \"pr.merged\"}` or `{\"on\":\n\"slack.message\", \"channel\": \"C…\"}`."
+          }
+        },
+        {
+          "name": "instructions",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What its Overseer turn should do."
+          }
+        },
+        {
+          "name": "grants",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The Overseer actions its turns take without asking (as\n`overseer.grant` names them); anything else asks you."
+          }
+        },
+        {
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether its trigger fires it (a new one is enabled)."
+          }
+        },
+        {
+          "name": "maxPerHour",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "The most times its trigger fires it in an hour (default 4)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "trigger": true,
+            "instructions": {
+              "type": "string"
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "maxPerHour": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "template": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The built-in automation it started from."
+            },
+            "dropped": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Firings the rate limit dropped, and the latest reason."
+            },
+            "lastDropped": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "trigger",
+            "instructions",
+            "grants",
+            "enabled",
+            "maxPerHour",
+            "dropped"
+          ],
+          "description": "One automation.",
+          "title": "Entry"
+        }
+      }
+    },
+    {
+      "name": "automation.templates",
+      "summary": "The built-in automations (Autopilot) that `automation.set` takes as `template`.",
+      "description": "The built-in automations (Autopilot) that `automation.set` takes as `template`.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "templates": {
+              "type": "array",
+              "items": {
+                "description": "One built-in automation.",
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "description": "What `automation.set` takes as `template`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "trigger": true,
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "description",
+                  "trigger",
+                  "instructions",
+                  "grants"
+                ]
+              }
+            }
+          },
+          "required": [
+            "templates"
+          ],
+          "title": "TemplateList"
+        }
+      }
+    },
+    {
       "name": "channel.join",
       "summary": "Join a channel, creating it if it is new.",
       "description": "Join a channel, creating it if it is new.",
@@ -987,7 +2132,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "Which collection: `label`, `person`, `cycle`, `update`, `initiative`,\n`view`, `template`, `customer` or `release`."
+            "description": "Which collection: `label`, `person`, `cycle`, `update`, `initiative`,\n`view`, `template`, `customer`, `release` or `automation`."
           }
         }
       ],
@@ -26607,7 +27752,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -26696,7 +27841,7 @@
                     "type": "string"
                   },
                   "state": {
-                    "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead).",
+                    "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken).",
                     "type": "string"
                   },
                   "gate": {
@@ -27710,7 +28855,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -27976,6 +29121,13 @@
               ],
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
+            },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
             }
           },
           "required": [
@@ -28144,6 +29296,13 @@
                   ],
                   "description": "A few words to find it by: its person's first line, cut short.",
                   "default": null
+                },
+                "automation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
                 }
               },
               "required": [
@@ -28503,6 +29662,13 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "automation": {
+                    "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -28766,7 +29932,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -28991,7 +30157,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -29259,7 +30425,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -29382,7 +30548,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -29585,7 +30751,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -29792,6 +30958,13 @@
               ],
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
+            },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
             }
           },
           "required": [
@@ -30020,6 +31193,13 @@
               ],
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
+            },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
             }
           },
           "required": [
@@ -30262,6 +31442,13 @@
                   ],
                   "description": "A few words to find it by: its person's first line, cut short.",
                   "default": null
+                },
+                "automation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
                 }
               },
               "required": [
@@ -30637,7 +31824,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -30949,6 +32136,13 @@
               ],
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
+            },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
             }
           },
           "required": [
@@ -31740,6 +32934,13 @@
               ],
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
+            },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
             }
           },
           "required": [
@@ -32006,6 +33207,13 @@
               "description": "A few words to find it by: its person's first line, cut short.",
               "default": null
             },
+            "automation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
+            },
             "reply": {
               "type": [
                 "string",
@@ -32097,7 +33305,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -32219,7 +33427,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
             },
             "gate": {
               "type": [
@@ -66788,7 +67996,7 @@
               },
               "state": {
                 "type": "string",
-                "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+                "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
               },
               "gate": {
                 "type": [
@@ -66987,6 +68195,13 @@
                 ],
                 "description": "A few words to find it by: its person's first line, cut short.",
                 "default": null
+              },
+              "automation": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Set on a conversation an automation started for one firing: its\nid. Such a conversation is never the person's open one."
               }
             },
             "required": [

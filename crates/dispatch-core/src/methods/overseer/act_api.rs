@@ -355,10 +355,10 @@ fn ask(
         )?;
         Ok(())
     })?;
-    if let Some(c) = &conversation {
-        if let Some(planned) = plan_only(ctx.kernel, &id, c)? {
-            return Ok(planned);
-        }
+    if let Some(c) = &conversation
+        && let Some(planned) = plan_only(ctx.kernel, &id, c)?
+    {
+        return Ok(planned);
     }
     let at_once = match for_run {
         Some(_) => None,

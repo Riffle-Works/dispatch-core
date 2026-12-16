@@ -72,12 +72,12 @@ fn schedules(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError
         })?;
         let Some(after) = looked else { continue };
         if willing && cron.due(after, now) {
-            let line = value["trigger"]["cron"].as_str().unwrap_or_default();
+            let cron_line = value["trigger"]["cron"].as_str().unwrap_or_default();
             let f = Fire {
                 project: &p.id,
                 id: &id,
                 value: &value,
-                why: format!("its schedule `{line}` came round"),
+                why: format!("its schedule `{cron_line}` came round"),
                 dry: false,
                 manual: false,
             };

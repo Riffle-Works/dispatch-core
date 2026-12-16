@@ -43,7 +43,12 @@ use types::{
 pub use watch::tick;
 
 /// The automation `key` (its id or name, ignoring case) in `project`.
-fn found(b: &Board, ctx: &Ctx<'_>, project: &Project, key: &str) -> Result<(String, Value), RpcError> {
+fn found(
+    b: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    key: &str,
+) -> Result<(String, Value), RpcError> {
     ctx.kernel
         .read(|conn| {
             b.read(conn, project, |state, _| {
@@ -134,13 +139,12 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
             fields.insert(k.into(), v);
         }
     }
-    let (id, op) = match existing {
-        Some((id, _)) => (id, json!({ "op": "patch", "fields": fields })),
-        None => {
-            fields.entry("enabled").or_insert(Value::Bool(true));
-            let id = p.id.unwrap_or_else(|| format!("au-{}", random_hex()));
-            (id, json!({ "op": "put", "value": fields }))
-        }
+    let (id, op) = if let Some((id, _)) = existing {
+        (id, json!({ "op": "patch", "fields": fields }))
+    } else {
+        fields.entry("enabled").or_insert(Value::Bool(true));
+        let id = p.id.unwrap_or_else(|| format!("au-{}", random_hex()));
+        (id, json!({ "op": "put", "value": fields }))
     };
     let item = collection::write(b, ctx, &project, "automation", &id, op)?;
     entry(ctx, &project, &id, &item.value)
@@ -149,7 +153,14 @@ fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
 fn remove(b: &Board, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<Value, RpcError> {
     let project = Board::project(ctx, &p.project)?;
     let (id, _) = found(b, ctx, &project, &p.automation)?;
-    collection::write(b, ctx, &project, "automation", &id, json!({ "op": "remove" }))?;
+    collection::write(
+        b,
+        ctx,
+        &project,
+        "automation",
+        &id,
+        json!({ "op": "remove" }),
+    )?;
     Ok(json!({ "id": id, "removed": true }))
 }
 
@@ -212,7 +223,12 @@ fn history_of(b: &Board, ctx: &Ctx<'_>, p: &HistoryParams) -> Result<FiringList,
         None => None,
     };
     let firings = ctx.kernel.read(|conn| {
-        history::list(conn, &project.id, id.as_deref(), p.limit.unwrap_or(50).min(500))
+        history::list(
+            conn,
+            &project.id,
+            id.as_deref(),
+            p.limit.unwrap_or(50).min(500),
+        )
     })?;
     Ok(FiringList { firings })
 }

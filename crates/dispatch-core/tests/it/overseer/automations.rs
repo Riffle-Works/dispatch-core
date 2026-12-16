@@ -67,7 +67,10 @@ fn a_nightly_triage_automation_takes_what_it_grants_and_asks_for_the_rest() {
         "automation.set",
         &json!({ "project": "p", "template": "triage" }),
     );
-    assert_eq!(made["trigger"], json!({ "on": "schedule", "cron": "0 2 * * *" }));
+    assert_eq!(
+        made["trigger"],
+        json!({ "on": "schedule", "cron": "0 2 * * *" })
+    );
     assert_eq!(made["grants"], json!(["edit-task"]));
     assert_eq!(made["enabled"], true);
     let id = made["id"].as_str().unwrap().to_owned();
@@ -116,7 +119,10 @@ fn a_dry_run_records_what_it_would_do_and_changes_nothing() {
     let dispatch = json!({ "kind": "dispatch", "project": "p", "task": task });
     open(
         &repo,
-        &script("This is a dry run", &[edit_priority(&repo, &task), dispatch]),
+        &script(
+            "This is a dry run",
+            &[edit_priority(&repo, &task), dispatch],
+        ),
     );
     let made = repo.call(
         "automation.set",
@@ -164,7 +170,12 @@ fn an_automation_on_a_merged_pull_request_fires_once_it_merges() {
     let task = repo.task("Add a", &["src/**"]);
     let work = json!({ "work": [{ "say": "Added src/a.txt." },
         { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
-    let run = repo.start(&task, "claude", &work, &json!({ "mode": "bypassPermissions" }));
+    let run = repo.start(
+        &task,
+        "claude",
+        &work,
+        &json!({ "mode": "bypassPermissions" }),
+    );
     repo.wait_state(&run, "pr-open");
     assert_eq!(
         repo.call("automation.history", &json!({ "project": "p" }))["firings"],

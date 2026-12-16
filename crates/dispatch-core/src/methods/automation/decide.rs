@@ -77,7 +77,11 @@ pub fn read_event(
     }
 }
 
-fn task(kind: &str, data: &Value, triage: &dyn Fn(&str, &str) -> bool) -> Option<(String, Happened)> {
+fn task(
+    kind: &str,
+    data: &Value,
+    triage: &dyn Fn(&str, &str) -> bool,
+) -> Option<(String, Happened)> {
     let project = text(data, "project")?;
     let id = text(data, "id")?;
     let status = text(&data["fields"], "status");

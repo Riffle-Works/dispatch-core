@@ -60,12 +60,15 @@ struct Asked {
     pending: bool,
 }
 
-/// The open conversation about `project`, the latest one.
+/// The open conversation about `project`, the latest one. An automation's
+/// firing is never it: what Main asks (and the consent riding on it) goes
+/// to the project's own Overseer, not into a firing's turn.
 pub fn of_project(conn: &Connection, project: &str) -> Result<Option<Conversation>, RpcError> {
-    Ok(store::list(conn)?
-        .into_iter()
-        .rev()
-        .find(|c| c.state != TalkState::Ended && c.project.as_deref() == Some(project)))
+    Ok(store::list(conn)?.into_iter().rev().find(|c| {
+        c.state != TalkState::Ended
+            && c.automation.is_none()
+            && c.project.as_deref() == Some(project)
+    }))
 }
 
 /// The project's open conversation, or a new one with the asker's agent,

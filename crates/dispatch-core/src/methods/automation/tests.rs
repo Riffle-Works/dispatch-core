@@ -64,7 +64,10 @@ fn task_events_say_what_happened_to_a_task() {
     );
     let titled = json!({ "project": "p-1", "id": "t-1", "rev": 3, "actor": "a",
         "fields": { "title": "New" } });
-    assert_eq!(read_event("task.changed", &titled, &triage, None).happened, None);
+    assert_eq!(
+        read_event("task.changed", &titled, &triage, None).happened,
+        None
+    );
     assert_eq!(
         read_event("note.added", &moved, &triage, None).happened,
         None
@@ -76,15 +79,15 @@ fn run(state: &str, feedback: Option<i64>) -> serde_json::Value {
         "pr": { "number": 7, "state": state, "feedbackAtMs": feedback } } })
 }
 
-fn pr(kind: Pr) -> Option<(String, Happened)> {
-    Some((
+fn pr(kind: Pr) -> (String, Happened) {
+    (
         "p-1".into(),
         Happened::Pr {
             pr: kind,
             run: "r-1".into(),
             number: 7,
         },
-    ))
+    )
 }
 
 #[test]
@@ -94,7 +97,7 @@ fn a_runs_pull_request_is_opened_commented_and_merged_once_each() {
         feedback_at_ms: feedback,
     };
     let opened = read_event("run.changed", &run("open", None), &triage, None);
-    assert_eq!(opened.happened, pr(Pr::Opened));
+    assert_eq!(opened.happened, Some(pr(Pr::Opened)));
     assert_eq!(opened.pr, Some(("r-1".into(), seen("open", None))));
 
     let again = read_event(
@@ -111,14 +114,14 @@ fn a_runs_pull_request_is_opened_commented_and_merged_once_each() {
         &triage,
         Some(&seen("open", None)),
     );
-    assert_eq!(comment.happened, pr(Pr::ReviewComment));
+    assert_eq!(comment.happened, Some(pr(Pr::ReviewComment)));
     let merged = read_event(
         "run.changed",
         &run("merged", Some(5)),
         &triage,
         Some(&seen("open", Some(5))),
     );
-    assert_eq!(merged.happened, pr(Pr::Merged));
+    assert_eq!(merged.happened, Some(pr(Pr::Merged)));
     let after = read_event(
         "run.changed",
         &run("merged", Some(5)),
