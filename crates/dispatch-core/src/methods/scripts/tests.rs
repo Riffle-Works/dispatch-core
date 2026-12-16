@@ -265,3 +265,35 @@ fn an_empty_folder_has_no_scripts_and_an_unknown_project_is_not_found() {
         .unwrap_err();
     assert_eq!(err.kind, ErrorKind::NotFound);
 }
+
+#[test]
+fn a_workspace_pattern_out_of_the_project_lists_nothing_from_there() {
+    let (_dir, base) = folder(&[
+        ("outside/justfile", "steal:\n    true\n"),
+        ("repo/apps/web/justfile", "dev:\n    true\n"),
+    ]);
+    let root = base.join("repo");
+    let absolute = base.join("outside").to_string_lossy().replace('\\', "/");
+    write(
+        &root,
+        "package.json",
+        &format!(r#"{{"workspaces": ["../outside", "{absolute}", "apps/*"]}}"#),
+    );
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        ["just apps/web/justfile: just dev (apps/web)"]
+    );
+}
+
+#[test]
+fn a_name_the_shell_cannot_take_safely_is_quoted_or_left_out() {
+    let (_dir, root) = folder(&[("package.json", r#"{"scripts": {"ok": "x", "a&b": "x"}}"#)]);
+    let expected: &[&str] = match crate::platform::SHELL {
+        crate::platform::Shell::Posix => &[
+            "package package.json: npm run ok ()",
+            "package package.json: npm run 'a&b' ()",
+        ],
+        crate::platform::Shell::Cmd => &["package package.json: npm run ok ()"],
+    };
+    assert_eq!(lines(&root, &scripts(&root)), expected);
+}

@@ -8,6 +8,16 @@
 mod load;
 pub use load::sample;
 
+/// The shell [`shell`] runs a command line with, and so how its words are
+/// quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell {
+    /// `/bin/sh -c`.
+    Posix,
+    /// `cmd /C`.
+    Cmd,
+}
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]

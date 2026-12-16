@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 
+use crate::platform::Shell;
+
 /// A package manager, as a lockfile or `packageManager` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Manager {
@@ -231,17 +233,32 @@ pub fn moon_tasks(text: &str) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-/// `word` as it can be typed into a POSIX shell: as it is when it holds
-/// nothing the shell reads specially, else in single quotes.
-pub fn shell_word(word: &str) -> String {
+/// `word` as one word for `shell`, or `None` when it cannot be typed there
+/// safely. A POSIX shell takes any word, in single quotes when it holds
+/// something the shell reads specially. `cmd` has no quoting that turns off
+/// `& | < > ^ %` and `"`, so a word holding one is refused; one with spaces
+/// goes in double quotes.
+pub fn shell_word(word: &str, shell: Shell) -> Option<String> {
     let plain = !word.is_empty()
-        && word
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_-.:/@+=,%".contains(c));
-    if plain {
-        word.to_owned()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
+        && word.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || "_-.:/@+=,".contains(c)
+                || (shell == Shell::Cmd && c == '\\')
+        });
+    match shell {
+        _ if plain => Some(word.to_owned()),
+        Shell::Posix => Some(format!("'{}'", word.replace('\'', r"'\''"))),
+        Shell::Cmd if word.contains(['&', '|', '<', '>', '^', '%', '"']) => None,
+        Shell::Cmd => Some(format!("\"{word}\"")),
+    }
+}
+
+/// A program at `file`, relative to the folder `shell` runs in, as a word
+/// that runs it: `./scripts/x` for a POSIX shell, `.\scripts\x` for cmd.
+pub fn local_program(file: &str, shell: Shell) -> Option<String> {
+    match shell {
+        Shell::Posix => shell_word(&format!("./{file}"), shell),
+        Shell::Cmd => shell_word(&format!(".\\{}", file.replace('/', "\\")), shell),
     }
 }
 
@@ -406,11 +423,31 @@ tasks:
     }
 
     #[test]
-    fn shell_words_are_quoted_only_when_they_need_it() {
-        assert_eq!(shell_word("build:prod"), "build:prod");
-        assert_eq!(shell_word("./scripts/run.sh"), "./scripts/run.sh");
-        assert_eq!(shell_word("a b"), "'a b'");
-        assert_eq!(shell_word("it's"), r"'it'\''s'");
-        assert_eq!(shell_word(""), "''");
+    fn posix_words_are_quoted_only_when_they_need_it() {
+        let w = |s| shell_word(s, Shell::Posix);
+        assert_eq!(w("build:prod").as_deref(), Some("build:prod"));
+        assert_eq!(w("a b").as_deref(), Some("'a b'"));
+        assert_eq!(w("it's").as_deref(), Some(r"'it'\''s'"));
+        assert_eq!(w("a&b|c%d").as_deref(), Some("'a&b|c%d'"));
+        assert_eq!(w("").as_deref(), Some("''"));
+        assert_eq!(
+            local_program("scripts/run.sh", Shell::Posix).as_deref(),
+            Some("./scripts/run.sh")
+        );
+    }
+
+    #[test]
+    fn cmd_refuses_words_with_its_metacharacters() {
+        let w = |s| shell_word(s, Shell::Cmd);
+        assert_eq!(w("build:prod").as_deref(), Some("build:prod"));
+        assert_eq!(w("a b").as_deref(), Some("\"a b\""));
+        for bad in ["a&b", "a|b", "a<b", "a>b", "a^b", "%PATH%", "a\"b"] {
+            assert_eq!(w(bad), None, "{bad}");
+        }
+        assert_eq!(
+            local_program("bin/serve.cmd", Shell::Cmd).as_deref(),
+            Some(".\\bin\\serve.cmd")
+        );
+        assert_eq!(local_program("bin/a&b.cmd", Shell::Cmd), None);
     }
 }

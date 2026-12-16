@@ -284,6 +284,9 @@ pub fn machine_name() -> String {
         .unwrap_or_else(|| "This computer".into())
 }
 
+/// The shell [`shell`] uses.
+pub const SHELL: super::Shell = super::Shell::Posix;
+
 /// `command` run by the platform shell (`/bin/sh -c`), in its own process
 /// group so [`kill_tree`] reaches everything it starts.
 pub fn shell(command: &str) -> Command {

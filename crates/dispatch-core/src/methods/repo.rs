@@ -189,7 +189,13 @@ fn read(root: &Path, file: &str) -> Option<String> {
 }
 
 /// The members a repo's manifests declare, each with the project it is.
+/// Only folders inside `root` count: a pattern naming `../elsewhere`, an
+/// absolute path or a symlink out of `root` names no member.
 pub fn members(root: &Path, projects: &[(String, String)]) -> Vec<Member> {
+    let Ok(root) = root.canonicalize() else {
+        return Vec::new();
+    };
+    let root = root.as_path();
     let found = patterns(
         read(root, "pnpm-workspace.yaml").as_deref(),
         read(root, "package.json").as_deref(),
@@ -202,6 +208,9 @@ pub fn members(root: &Path, projects: &[(String, String)]) -> Vec<Member> {
             let Ok(dir) = dir.canonicalize() else {
                 continue;
             };
+            if !dir.starts_with(root) {
+                continue;
+            }
             let path = dir.to_string_lossy().into_owned();
             if let Some(m) = out.iter_mut().find(|m| m.path == path) {
                 if !m.tools.contains(&tool) {
@@ -352,5 +361,24 @@ mod tests {
             Some((root.to_string_lossy().into_owned(), None))
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn members_outside_the_root_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        for d in ["repo/apps/web", "outside", "elsewhere"] {
+            std::fs::create_dir_all(base.join(d)).unwrap();
+        }
+        let root = base.join("repo");
+        crate::platform::symlink(base.join("elsewhere"), root.join("apps/link")).unwrap();
+        let absolute = base.join("outside").to_string_lossy().replace('\\', "/");
+        std::fs::write(
+            root.join("package.json"),
+            format!(r#"{{"workspaces": ["../outside", "{absolute}", "apps/*"]}}"#),
+        )
+        .unwrap();
+        let got: Vec<String> = members(&root, &[]).into_iter().map(|m| m.subdir).collect();
+        assert_eq!(got, ["apps/web"]);
     }
 }

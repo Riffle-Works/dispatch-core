@@ -11,7 +11,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use parse::{Manager, shell_word};
+use parse::Manager;
+
+/// `word` quoted for the shell `terminal.run` uses here; `None` when it
+/// cannot be typed there safely, and its entry is left out.
+fn word(word: &str) -> Option<String> {
+    parse::shell_word(word, crate::platform::SHELL)
+}
 
 /// The kind of file an entry was read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -115,7 +121,7 @@ pub fn scripts(root: &Path, top: &Path) -> Vec<Script> {
         for sub in ["scripts", "bin"] {
             for name in executables(&dir.join(sub)) {
                 let file = format!("{sub}/{name}");
-                let command = shell_word(&format!("./{file}"));
+                let command = parse::local_program(&file, crate::platform::SHELL);
                 at.entry(&mut out, Source::File, name, &file, None, command);
             }
         }
@@ -158,8 +164,11 @@ impl Folder<'_> {
         name: String,
         file: &str,
         body: Option<String>,
-        command: String,
+        command: Option<String>,
     ) {
+        let Some(command) = command else {
+            return;
+        };
         let file = self.dir.join(file);
         let file = file.strip_prefix(self.root).map_or_else(
             |_| file.to_string_lossy().into_owned(),
@@ -181,7 +190,7 @@ impl Folder<'_> {
         };
         let manager = self.manager(&text);
         for (name, body) in parse::package_scripts(&text) {
-            let command = format!("{} run {}", manager.program(), shell_word(&name));
+            let command = word(&name).map(|w| format!("{} run {w}", manager.program()));
             self.entry(
                 out,
                 Source::Package,
@@ -218,7 +227,7 @@ impl Folder<'_> {
             return;
         };
         for name in parse::just_recipes(&text) {
-            let command = format!("just {}", shell_word(&name));
+            let command = word(&name).map(|w| format!("just {w}"));
             self.entry(out, Source::Just, name, file, None, command);
         }
     }
@@ -228,7 +237,7 @@ impl Folder<'_> {
             return;
         };
         for name in parse::make_targets(&text) {
-            let command = format!("make {}", shell_word(&name));
+            let command = word(&name).map(|w| format!("make {w}"));
             self.entry(out, Source::Make, name, file, None, command);
         }
     }
@@ -247,7 +256,7 @@ impl Folder<'_> {
                 return;
             }
             seen.push(name.clone());
-            let command = format!("mise run {}", shell_word(&name));
+            let command = word(&name).map(|w| format!("mise run {w}"));
             self.entry(out, Source::Mise, name, file, body, command);
         };
         for file in configs {
@@ -272,7 +281,7 @@ impl Folder<'_> {
             return;
         };
         for (name, body) in parse::moon_tasks(&text) {
-            let command = format!("moon run {}", shell_word(&name));
+            let command = word(&name).map(|w| format!("moon run {w}"));
             self.entry(out, Source::Moon, name, file, body, command);
         }
     }

@@ -278,6 +278,9 @@ pub fn machine_name() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This computer".into())
 }
 
+/// The shell [`shell`] uses.
+pub const SHELL: super::Shell = super::Shell::Cmd;
+
 /// `command` run by the platform shell (`cmd /C`).
 pub fn shell(command: &str) -> std::process::Command {
     let mut cmd = std::process::Command::new("cmd");
