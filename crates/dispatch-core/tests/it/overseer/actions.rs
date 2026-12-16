@@ -288,3 +288,89 @@ fn a_milestone_edited_after_asking_is_not_dispatched() {
         json!([])
     );
 }
+
+#[test]
+fn a_task_edited_after_its_approval_waits_on_its_person_before_it_starts() {
+    let config = format!("runner:\n  agents:\n    claude:\n      program: {FAKE}\n");
+    let repo = Repo::new(&config);
+    let (m, tasks, asked) = ask_for_a_milestone(&repo);
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    wait_action(&repo, |a| {
+        a["kind"] == "dispatch-milestone" && a["state"] == "done"
+    });
+    let (design, build) = (&tasks[0], &tasks[1]);
+    // Build is queued behind design; it is edited, then design is done.
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": build, "title": "Build it differently" }),
+    );
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": design, "status": "done" }),
+    );
+    // Its item names the project by id: find it by kind and task.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_mins(1);
+    let (item, waiting) = loop {
+        let attention = repo.call("overseer.attention", &json!({}));
+        let found = attention["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["kind"] == "milestone-task" && i["task"] == build.as_str())
+            .cloned();
+        if let Some(i) = found {
+            break (
+                i["item"].as_str().unwrap().to_owned(),
+                i["todo"].to_string(),
+            );
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "not in Needs you: {attention}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert!(item.ends_with(&format!(":{m}:{build}")), "{item}");
+    assert!(
+        waiting.contains("changed since you approved its dispatch"),
+        "{waiting}"
+    );
+    let progress = |repo: &Repo| {
+        repo.call(
+            "milestone.progress",
+            &json!({ "project": "p", "milestone": m }),
+        )["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == build.as_str())
+            .unwrap()
+            .clone()
+    };
+    let held = progress(&repo);
+    assert_eq!(
+        (held["held"].clone(), held["run"].clone()),
+        (json!(true), Value::Null)
+    );
+
+    // Its person approves it again: it starts as it is now.
+    let answered = repo.call(
+        "overseer.answer",
+        &json!({ "item": item, "choice": "approve" }),
+    );
+    assert!(
+        answered["outcome"]
+            .as_str()
+            .unwrap()
+            .contains("1 runs started"),
+        "{answered}"
+    );
+    let started = progress(&repo);
+    assert_eq!(started["held"], false);
+    assert!(started["run"].is_string(), "{started}");
+    let gone = repo.call("overseer.attention", &json!({})).to_string();
+    assert!(!gone.contains(&item), "{gone}");
+}

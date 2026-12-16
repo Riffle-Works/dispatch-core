@@ -8,8 +8,8 @@ use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 use serde_json::{Value, json};
 
-use super::store::{put, queue, set_state, stored, unfinished};
-use super::{Dispatched, Entry, Kid, Launch, Step, blockers, order, step, waves};
+use super::store::{put, queue, set_launch, set_state, stored, unfinished};
+use super::{Dispatched, Entry, Kid, Launch, Step, blockers, order, stale, step, waves};
 use crate::config::RunnerConfig;
 use crate::model::Run;
 use crate::runtime::Runner;
@@ -51,6 +51,10 @@ pub fn kids(
                 done: done(c),
                 ready: blockers(c).into_iter().all(blocker_done),
                 live,
+                updated: c["fields"]["updated"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
                 id,
             }
         })
@@ -159,6 +163,10 @@ pub fn dispatch(
                 put(kernel, project, m, &k.id, "queued", None)?;
                 out.queued.push(Entry::of(k, None, None));
             }
+            Step::Start if stale(k, launch.approved.as_ref()) => {
+                hold(runner, kernel, (project, m), k)?;
+                out.queued.push(Entry::of(k, None, Some(CHANGED.into())));
+            }
             Step::Start => match start_one(runner, kernel, (project, m), &k.id, launch) {
                 Ok(run) => {
                     put(kernel, project, m, &k.id, "started", Some(&run))?;
@@ -219,6 +227,9 @@ pub fn advance(
             Step::Wait => {}
             Step::Done => put(kernel, project, m, &k.id, "done", None)?,
             Step::Skip => put(kernel, project, m, &k.id, "skipped", k.live.as_deref())?,
+            Step::Start if stale(k, launch.approved.as_ref()) => {
+                hold(runner, kernel, (project, m), k)?;
+            }
             Step::Start => match start_one(runner, kernel, (project, m), &k.id, &launch) {
                 Ok(run) => {
                     put(kernel, project, m, &k.id, "started", Some(&run))?;
@@ -277,6 +288,74 @@ pub fn stop(
         }
     }
     Ok((stopped, unqueued))
+}
+
+/// Why a task approved through the Overseer waits on its person again.
+pub const CHANGED: &str = "changed since you approved; it waits for you to approve it again";
+
+/// Hold a task that changed since its person approved it: it waits on them
+/// in Needs you (`milestone.approveTask`).
+fn hold(
+    runner: &Runner,
+    kernel: &Kernel,
+    (project, m): (&str, &str),
+    k: &Kid,
+) -> Result<(), RpcError> {
+    put(kernel, project, m, &k.id, "changed", None)?;
+    let said = format!("{} {CHANGED}.", k.key);
+    let _ = runner.op(
+        kernel,
+        "task.comment",
+        json!({ "project": project, "id": m, "text": said }),
+    );
+    Ok(())
+}
+
+/// The person's answer for a held task: `approve` queues it as it is now,
+/// `skip` leaves it out. Answers the runs started by approving.
+pub fn approve_task(
+    runner: &Runner,
+    kernel: &Kernel,
+    (project, m): (&str, &str),
+    task: &str,
+    choice: &str,
+) -> Result<Vec<String>, RpcError> {
+    {
+        let _one = deciding();
+        let held = kernel
+            .read(|c| queue(c, project, m))?
+            .into_iter()
+            .any(|(t, s, _)| t == task && s == "changed");
+        let Some((mut launch, state, _)) = kernel.read(|c| stored(c, project, m))? else {
+            return Err(RpcError::not_found(format!(
+                "milestone {m} was not dispatched"
+            )));
+        };
+        if !held || state != "running" {
+            return Err(RpcError::not_found(format!(
+                "{task} does not wait on you in milestone {m}'s dispatch"
+            )));
+        }
+        match choice {
+            "approve" => {
+                let now = crate::start::task(runner, kernel, project, task)?;
+                let updated = now["fields"]["updated"].as_str().unwrap_or_default();
+                launch
+                    .approved
+                    .get_or_insert_with(Default::default)
+                    .insert(task.to_owned(), updated.to_owned());
+                set_launch(kernel, project, m, &launch)?;
+                put(kernel, project, m, task, "queued", None)?;
+            }
+            "skip" => put(kernel, project, m, task, "skipped", None)?,
+            other => {
+                return Err(RpcError::invalid_params(format!(
+                    "`{other}` is not a choice: `approve` or `skip`"
+                )));
+            }
+        }
+    }
+    advance(runner, kernel, project, m)
 }
 
 /// A task's status changed: advance the running dispatches of its project,

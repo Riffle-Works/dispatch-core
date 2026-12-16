@@ -57,6 +57,9 @@ struct Child {
     done: bool,
     /// A milestone dispatch holds it, to start once its blockers are done.
     queued: bool,
+    /// It changed since its person approved the dispatch: it waits on them
+    /// (`milestone.approveTask`).
+    held: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -153,6 +156,7 @@ fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Pro
                 run: run.map(|r| r.id.clone()),
                 done,
                 queued: queue.iter().any(|(t, s, _)| t == id && s == "queued"),
+                held: queue.iter().any(|(t, s, _)| t == id && s == "changed"),
             }
         })
         .collect::<Vec<_>>();

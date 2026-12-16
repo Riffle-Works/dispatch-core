@@ -1,6 +1,8 @@
 //! What a milestone dispatch does with each child, decided from values.
 
-use runner::milestone_dispatch::{Kid, Step, order, running_wave, step, waves};
+use std::collections::BTreeMap;
+
+use runner::milestone_dispatch::{Kid, Step, order, running_wave, stale, step, waves};
 use serde_json::json;
 
 fn kid(id: &str, wave: usize, done: bool, ready: bool, live: Option<&str>) -> Kid {
@@ -12,6 +14,7 @@ fn kid(id: &str, wave: usize, done: bool, ready: bool, live: Option<&str>) -> Ki
         done,
         ready,
         live: live.map(str::to_owned),
+        updated: "u1".into(),
     }
 }
 
@@ -54,4 +57,14 @@ fn children_start_wave_by_wave_in_listed_order() {
 fn the_running_wave_is_the_lowest_not_done() {
     assert_eq!(running_wave([(true, 0), (false, 1), (false, 2)]), Some(1));
     assert_eq!(running_wave([(true, 0), (true, 1)]), None);
+}
+
+#[test]
+fn only_a_task_changed_since_its_approval_is_stale() {
+    let k = kid("a", 0, false, true, None);
+    assert!(!stale(&k, None), "a person's own dispatch is not rechecked");
+    let approved = |stamp: &str| BTreeMap::from([("a".to_owned(), stamp.to_owned())]);
+    assert!(!stale(&k, Some(&approved("u1"))));
+    assert!(stale(&k, Some(&approved("u0"))), "edited since");
+    assert!(stale(&k, Some(&BTreeMap::new())), "never approved");
 }

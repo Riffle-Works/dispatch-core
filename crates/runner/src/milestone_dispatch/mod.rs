@@ -6,15 +6,17 @@
 mod act;
 mod store;
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::model::{ContextFrom, Mode};
 
-pub use act::{advance, dispatch, kids, stop};
+pub use act::{advance, approve_task, dispatch, kids, stop};
 pub(crate) use act::{follow, follow_all};
-pub use store::{MIGRATIONS, queue, shown};
+pub use store::{Held, MIGRATIONS, held, queue, shown};
 
 /// How each run of a dispatch starts.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -24,6 +26,10 @@ pub struct Launch {
     pub context: Option<String>,
     #[serde(default)]
     pub context_from: ContextFrom,
+    /// For a dispatch the person approved through the Overseer: each task's
+    /// `updated` stamp as they saw it. One that moved waits on them again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved: Option<BTreeMap<String, String>>,
 }
 
 /// A child of the milestone, as a dispatch weighs it.
@@ -38,6 +44,8 @@ pub struct Kid {
     pub ready: bool,
     /// Its live run, if it has one.
     pub live: Option<String>,
+    /// Its `updated` stamp: any edit moves it.
+    pub updated: String,
 }
 
 /// What a dispatch does with a child.
@@ -59,6 +67,12 @@ pub fn step(k: &Kid) -> Step {
     } else {
         Step::Wait
     }
+}
+
+/// Whether a child changed since its person approved the dispatch. A
+/// dispatch the person started themselves has nothing to recheck.
+pub fn stale(k: &Kid, approved: Option<&BTreeMap<String, String>>) -> bool {
+    approved.is_some_and(|a| a.get(&k.id) != Some(&k.updated))
 }
 
 /// The order children start in: by wave, then as listed.

@@ -1,8 +1,9 @@
 //! `milestone.dispatch` and `milestone.stop`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use kernel::methods::{MethodTable, Transport, method};
+use kernel::methods::{Access, MethodTable, Transport, method};
 use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,33 @@ struct DispatchParams {
     #[serde(default)]
     #[schemars(skip)]
     context_from: Option<ContextFrom>,
+    /// Each task's `updated` stamp as its person approved it, through the
+    /// Overseer. In-process callers only, as `contextFrom`.
+    #[serde(default)]
+    #[schemars(skip)]
+    approved: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ApproveParams {
+    project: String,
+    /// The milestone's task id.
+    milestone: String,
+    /// The task held because it changed since its person approved it.
+    task: String,
+    /// `approve` (start it as it is now, once its blockers are done) or
+    /// `skip` (leave it out of the dispatch).
+    choice: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Approved {
+    task: String,
+    choice: String,
+    /// The runs it started.
+    runs: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -63,13 +91,19 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              machine holds starts as `run.start` does. Dispatching again requeues every open \
              task without a live run.",
             move |ctx, p: DispatchParams| {
-                if p.context_from.is_some() && ctx.caller.transport != Transport::InProcess {
-                    return Err(RpcError::invalid_params("unknown field `contextFrom`"));
+                if ctx.caller.transport != Transport::InProcess {
+                    if p.context_from.is_some() {
+                        return Err(RpcError::invalid_params("unknown field `contextFrom`"));
+                    }
+                    if p.approved.is_some() {
+                        return Err(RpcError::invalid_params("unknown field `approved`"));
+                    }
                 }
                 let launch = Launch {
                     mode: p.mode,
                     context: crate::start::context(p.context.as_deref())?,
                     context_from: p.context_from.unwrap_or_default(),
+                    approved: p.approved,
                 };
                 let project = project(&r, ctx.kernel, &p.project)?;
                 terminals_blocking(|| {
@@ -106,5 +140,34 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         )
         .positional(&["milestone"])
         .cli_fills(&["project"]),
+    );
+    let r = runner.clone();
+    table.add(
+        method(
+            "milestone.approveTask",
+            "Answer for a task of a dispatched milestone that changed since you approved the \
+             dispatch through the Overseer: `approve` starts it as it is now once its \
+             blockers are done; `skip` leaves it out.",
+            move |ctx, p: ApproveParams| {
+                let project = project(&r, ctx.kernel, &p.project)?;
+                let runs = terminals_blocking(|| {
+                    md::approve_task(
+                        &r,
+                        ctx.kernel,
+                        (&project.id, &p.milestone),
+                        &p.task,
+                        &p.choice,
+                    )
+                })?;
+                Ok(Approved {
+                    task: p.task,
+                    choice: p.choice,
+                    runs,
+                })
+            },
+        )
+        .positional(&["milestone", "task", "choice"])
+        .cli_fills(&["project"])
+        .access(Access::Decide),
     );
 }

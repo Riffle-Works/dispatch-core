@@ -35,7 +35,8 @@ struct AnswerParams {
     /// tell your person to merge it on GitHub); `send-back` or `dismiss` for
     /// a run whose checks failed (`body` says what to fix); `retry` or
     /// `dismiss` for a failed run or a closed pull request; `dismiss` for
-    /// news; `reply` for a question; `approve` or `deny` for a departure.
+    /// news; `reply` for a question; `approve` or `deny` for a departure;
+    /// `approve` or `skip` for a milestone task changed since it was approved.
     choice: String,
     /// A note with the answer; the reply itself for a question.
     body: Option<String>,
@@ -147,6 +148,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("device {device} on team {team}: {choice}"))
         }
+        (super::flag_milestone::KIND, _) => super::flag_milestone::answer(kernel, &w.item, choice),
         ("request", _) => Err(RpcError::invalid_params(format!(
             "{} is a task request, the Overseer's to answer",
             w.item
@@ -234,7 +236,7 @@ fn relayable(
         .collect::<Result<_, _>>()?;
     Ok(items
         .into_iter()
-        .filter(|w| !matches!(w.kind.as_str(), "gate" | "departure"))
+        .filter(|w| !matches!(w.kind.as_str(), "gate" | "departure" | "milestone-task"))
         .filter(|w| reported.contains(&super::flag_api::report_key(w)))
         .collect())
 }
@@ -248,7 +250,7 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             .as_ref()
             .and_then(|i| items.iter().find(|w| w.item == *i))
             .map(|w| w.kind.clone());
-        if let Some(kind @ ("gate" | "departure")) = named.as_deref() {
+        if let Some(kind @ ("gate" | "departure" | "milestone-task")) = named.as_deref() {
             return Err(RpcError::new(
                 ErrorKind::Forbidden,
                 format!(

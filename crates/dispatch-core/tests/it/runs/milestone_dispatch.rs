@@ -191,6 +191,11 @@ fn a_dispatch_skips_live_runs_follows_tasks_set_done_and_stops() {
     assert_eq!(ids(&out["started"]), [docs.as_str()]);
     assert_eq!(runs_of(&repo, design), 1, "its live run is left alone");
 
+    // The person dispatched it themselves: an edit to a queued task asks nothing.
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": build, "title": "Build the widget, better" }),
+    );
     // A person sets design done: build follows.
     repo.call(
         "task.set",

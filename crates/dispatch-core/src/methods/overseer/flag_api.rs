@@ -183,6 +183,10 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
     for d in departures {
         out.push(d?);
     }
+    for h in runner::milestone_dispatch::held(conn)? {
+        let key = names.key(&h.project, &h.task);
+        out.push(super::flag_milestone::waiting(&h, key.as_deref()));
+    }
     out.extend(super::request_store::waiting(conn)?);
     Ok(out)
 }

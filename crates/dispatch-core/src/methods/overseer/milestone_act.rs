@@ -173,10 +173,15 @@ pub fn carry_out(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
         )));
     }
     let only: Vec<&str> = approved.iter().map(|b| b.id.as_str()).collect();
+    // Each stamp rides with the launch: one that moves before it starts waits on the person again.
+    let stamps: serde_json::Map<String, Value> = approved
+        .iter()
+        .map(|b| (b.id.clone(), Value::from(b.updated.clone())))
+        .collect();
     let done = read(
         kernel,
         "milestone.dispatch",
-        json!({ "project": p.project, "milestone": m, "context": p.context, "tasks": only,
+        json!({ "project": p.project, "milestone": m, "context": p.context, "tasks": only, "approved": stamps,
                 "contextFrom": runner::model::ContextFrom::Overseer }),
     )?;
     let runs = ids(&done, "started", "run");

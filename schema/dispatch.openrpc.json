@@ -23028,6 +23028,73 @@
       }
     },
     {
+      "name": "milestone.approveTask",
+      "summary": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.",
+      "description": "Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.",
+      "paramStructure": "by-name",
+      "x-access": "decide",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        },
+        {
+          "name": "task",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The task held because it changed since its person approved it."
+          }
+        },
+        {
+          "name": "choice",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`approve` (start it as it is now, once its blockers are done) or\n`skip` (leave it out of the dispatch)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string"
+            },
+            "choice": {
+              "type": "string"
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "task",
+            "choice",
+            "runs"
+          ],
+          "title": "Approved"
+        }
+      }
+    },
+    {
       "name": "milestone.dispatch",
       "summary": "Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.",
       "description": "Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.\n\nEach queued task starts on its own once its blockers are done (their runs landed, or a person set them done), wave by wave, until the milestone is done. Tasks with a live run are left alone. A busy machine holds starts as `run.start` does. Dispatching again requeues every open task without a live run.",
@@ -23413,6 +23480,10 @@
                   "queued": {
                     "description": "A milestone dispatch holds it, to start once its blockers are done.",
                     "type": "boolean"
+                  },
+                  "held": {
+                    "description": "It changed since its person approved the dispatch: it waits on them\n(`milestone.approveTask`).",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -23422,7 +23493,8 @@
                   "wave",
                   "phase",
                   "done",
-                  "queued"
+                  "queued",
+                  "held"
                 ]
               }
             },
@@ -25212,7 +25284,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "One of its `choices`: a gate's own (`approve`, `deny`, …); `merge`\nor `dismiss` for a run's open pull request or a run ready to merge\n(GitHub merges a pull request when its protection allows; otherwise\ntell your person to merge it on GitHub); `send-back` or `dismiss` for\na run whose checks failed (`body` says what to fix); `retry` or\n`dismiss` for a failed run or a closed pull request; `dismiss` for\nnews; `reply` for a question; `approve` or `deny` for a departure."
+            "description": "One of its `choices`: a gate's own (`approve`, `deny`, …); `merge`\nor `dismiss` for a run's open pull request or a run ready to merge\n(GitHub merges a pull request when its protection allows; otherwise\ntell your person to merge it on GitHub); `send-back` or `dismiss` for\na run whose checks failed (`body` says what to fix); `retry` or\n`dismiss` for a failed run or a closed pull request; `dismiss` for\nnews; `reply` for a question; `approve` or `deny` for a departure;\n`approve` or `skip` for a milestone task changed since it was approved."
           }
         },
         {

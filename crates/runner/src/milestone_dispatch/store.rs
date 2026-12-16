@@ -24,6 +24,7 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               task TEXT NOT NULL,
               state TEXT NOT NULL,
               run TEXT,
+              at_ms INTEGER NOT NULL DEFAULT 0,
               PRIMARY KEY (project, milestone, task)
           );",
 }];
@@ -67,12 +68,57 @@ pub(super) fn put(
 ) -> Result<(), RpcError> {
     kernel.write(|w| {
         w.conn().execute(
-            "INSERT OR REPLACE INTO milestone_queue (project, milestone, task, state, run)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            (project, m, task, state, run),
+            "INSERT OR REPLACE INTO milestone_queue (project, milestone, task, state, run, at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            (project, m, task, state, run, kernel::now_ms()),
         )?;
         Ok(())
     })
+}
+
+/// Change a dispatch's launch, as `milestone.approveTask` does.
+pub(super) fn set_launch(
+    kernel: &Kernel,
+    project: &str,
+    m: &str,
+    launch: &Launch,
+) -> Result<(), RpcError> {
+    let raw = serde_json::to_string(launch).unwrap_or_default();
+    kernel.write(|w| {
+        w.conn().execute(
+            "UPDATE milestone_dispatches SET launch = ?3 WHERE project = ?1 AND milestone = ?2",
+            [project, m, &raw],
+        )?;
+        Ok(())
+    })
+}
+
+/// A task a running dispatch holds because it changed since its person
+/// approved it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub project: String,
+    pub milestone: String,
+    pub task: String,
+    pub at_ms: i64,
+}
+
+/// Every task held so, oldest first: each waits on its person.
+pub fn held(conn: &Connection) -> Result<Vec<Held>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT q.project, q.milestone, q.task, q.at_ms FROM milestone_queue q
+         JOIN milestone_dispatches d ON d.project = q.project AND d.milestone = q.milestone
+         WHERE q.state = 'changed' AND d.state = 'running' ORDER BY q.at_ms",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Held {
+            project: r.get(0)?,
+            milestone: r.get(1)?,
+            task: r.get(2)?,
+            at_ms: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 pub(super) fn set_state(

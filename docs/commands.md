@@ -138,6 +138,7 @@ Commands:
   dispatch-core message unread              Count unread mail, and say who it is from.
   dispatch-core message wait                Wait for the answer to a question or handoff you sent.
   dispatch-core message wake                Say what may start a turn of a session's agent, or read the setting.
+  dispatch-core milestone approveTask       Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.
   dispatch-core milestone dispatch          Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.
   dispatch-core milestone land              Land a finished milestone: open its one pull request from its branch into the default branch.
   dispatch-core milestone progress          Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running.
@@ -2518,6 +2519,22 @@ Inputs:
 Calls `message.wake`. Add --json for the raw result.
 ```
 
+## `dispatch-core milestone approveTask`
+
+```text
+Usage: dispatch-core milestone approveTask <milestone> <task> <choice> [--project <string>]
+
+Answer for a task of a dispatched milestone that changed since you approved the dispatch through the Overseer: `approve` starts it as it is now once its blockers are done; `skip` leaves it out.
+
+Inputs:
+  --project        optional. 
+  <milestone>      required. The milestone's task id.
+  <task>           required. The task held because it changed since its person approved it.
+  <choice>         required. `approve` (start it as it is now, once its blockers are done) or `skip` (leave it out of the dispatch).
+
+Calls `milestone.approveTask`. Add --json for the raw result.
+```
+
 ## `dispatch-core milestone dispatch`
 
 ```text
@@ -2773,7 +2790,7 @@ The person's own answer: the operator calls it, or the Overseer passes on what t
 
 Inputs:
   --item           optional. What waits, as `overseer.attention` names it in `item`: a gate's id, a run's id, or `departure:<team>:<device>`. Left out, the one thing waiting that takes `choice` ("merge it" with one run ready); refused when more than one does.
-  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …); `merge` or `dismiss` for a run's open pull request or a run ready to merge (GitHub merges a pull request when its protection allows; otherwise tell your person to merge it on GitHub); `send-back` or `dismiss` for a run whose checks failed (`body` says what to fix); `retry` or `dismiss` for a failed run or a closed pull request; `dismiss` for news; `reply` for a question; `approve` or `deny` for a departure.
+  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …); `merge` or `dismiss` for a run's open pull request or a run ready to merge (GitHub merges a pull request when its protection allows; otherwise tell your person to merge it on GitHub); `send-back` or `dismiss` for a run whose checks failed (`body` says what to fix); `retry` or `dismiss` for a failed run or a closed pull request; `dismiss` for news; `reply` for a question; `approve` or `deny` for a departure; `approve` or `skip` for a milestone task changed since it was approved.
   --body           optional. A note with the answer; the reply itself for a question.
 
 Calls `overseer.answer`. Add --json for the raw result.
