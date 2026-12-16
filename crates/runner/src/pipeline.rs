@@ -2,10 +2,11 @@
 //! time. What is pending is stored on the run, so a core that restarts
 //! picks up where the last one stopped.
 //!
-//! After the agent's turn the only automatic step is the checks. A pass
-//! runs the security pass on a head it has not read (`security`), then a
-//! review when one is wanted, then opens (or updates) the run's pull
-//! request; a failure waits on the Overseer and its person.
+//! After the agent's turn the only automatic step is the checks (with a
+//! browser step when the project has a `preview`). A pass runs the
+//! security pass on a head it has not read (`security`), then a review
+//! when one is wanted, then opens (or updates) the run's pull request; a
+//! failure waits on the Overseer and its person.
 
 use std::path::Path;
 use std::sync::Weak;
@@ -166,6 +167,8 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
         Action::Judge => judge(&cx, run),
         Action::Security => crate::security_pass::start(&cx, run),
         Action::JudgeSecurity => crate::security_pass::judge(&cx, run),
+        Action::Preview => crate::browse::start(&cx, run),
+        Action::Browse => crate::browse::run(&cx, run),
         Action::Open => crate::landing::open(&cx, run),
         Action::MergeLocal => crate::landing::merge_local(&cx, run),
         Action::Close => crate::landing::close(&cx, run),
@@ -177,6 +180,7 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
             Ok(())
         }
         Action::Release { why } => {
+            crate::browse::stop(&cx, run);
             cx.comment(run, &format!("Run {} ended: {why}", run.id));
             cx.release(run);
             Ok(())
@@ -193,6 +197,8 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     let Some(_slot) = cx.runner.check_slots.try_take()? else {
         return crate::room::wait(cx, run, &Action::Check, crate::slots::WAITING);
     };
+    // What it served is gone: the next preview serves this round.
+    crate::browse::stop(cx, run);
     if merge::commit_leftovers(&run.worktree, &run.id)? {
         cx.log(
             &run.id,
@@ -260,8 +266,10 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         .collect();
     let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);
     let security = failed.is_none() && crate::security::wants(&cx.config.security, run, &head);
+    let browse = failed.is_none() && cx.config.preview.is_some();
     let (_, ()) = cx.runner.update(cx.kernel, &run.id, |r| {
         r.checks = checks;
+        r.shots.clear();
         r.reason = failed
             .as_ref()
             .map(|o| format!("check `{}` failed", o.name));
@@ -273,6 +281,7 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
             ok: failed.is_none(),
             review,
             security,
+            browse,
         },
     )?;
     Ok(())

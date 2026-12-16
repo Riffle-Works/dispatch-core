@@ -11,7 +11,7 @@ use crate::git::{git, git_lines, git_ok};
 use crate::worktree::Worktree;
 
 /// The committer the runner's own commits record.
-const IDENTITY: [&str; 4] = [
+pub(crate) const IDENTITY: [&str; 4] = [
     "-c",
     "user.name=Dispatch",
     "-c",

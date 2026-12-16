@@ -12,6 +12,7 @@ mod milestone_dispatch;
 mod milestones;
 mod monorepo;
 mod outcome;
+mod preview;
 mod scope;
 mod security;
 mod slots;
@@ -70,8 +71,13 @@ impl Repo {
     /// The same, connected to a fake GitHub (`acme/app`), whose pull
     /// requests are pushed to the bare `origin`.
     pub fn with_github(config: &str) -> Repo {
+        Repo::with_github_env(config, &[])
+    }
+
+    /// Connected to a fake GitHub, with `env` for its core.
+    pub fn with_github_env(config: &str, env: &[(&str, &str)]) -> Repo {
         let server = crate::fake_github::GithubServer::start();
-        let repo = Repo::make(config, Some(server), &[]);
+        let repo = Repo::make(config, Some(server), env);
         repo.call(
             "integrate.connect",
             &json!({ "project": "p", "provider": "github", "token": "ghp_fake", "repo": "acme/app" }),

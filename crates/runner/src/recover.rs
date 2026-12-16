@@ -19,7 +19,11 @@ pub const GONE: &str = "its run-host was gone when the core started";
 pub fn host_gone(run: &Run, terminal: Option<State>) -> bool {
     let hosted = matches!(
         run.state,
-        RunState::Starting | RunState::Working | RunState::Fixing | RunState::Reviewing
+        RunState::Starting
+            | RunState::Working
+            | RunState::Fixing
+            | RunState::Reviewing
+            | RunState::Browsing
     );
     hosted && !matches!(terminal, Some(State::Starting | State::Live))
 }

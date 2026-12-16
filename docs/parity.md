@@ -84,7 +84,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | TypeSafe judgments: model tier, difficulty autopilot, readiness, landing checklist | `packages/server/src/judgments/`, `difficultyAutopilot.ts` | **dropped on purpose** † | No plan; fail-open extras on an outside API |
 | Harness experiments (A/B prompt changes) | `orchestrator/experiments.ts` | **dropped on purpose** † | No plan |
 | File hotspots across runs | `orchestrator/hotspots.ts` | **dropped on purpose** † | No plan |
-| Live preview of a run's app | `preview.ts`, `previewGateway.ts`, Preview tab | **dropped on purpose** † | No plan. A terminal running the dev server in the worktree is the substitute |
+| Live preview of a run's app | `preview.ts`, `previewGateway.ts`, Preview tab | **changed** | `preview` in `.dispatch/config.yml`: after the checks the core serves the run's worktree (`run.preview.url`), the agent writes browser steps, a failed step fails the checks, and the screenshots (before/after) go on the run and in its pull request (`docs/plans/2026-12-11-preview-and-browser-checks.md`) |
 | Share a run as a self-contained HTML page | `commands/share.ts`, `sharePage.ts` | **dropped on purpose** † | No plan |
 | Driven browser and Design mode (`dispatch browser`) | `packages/server/src/browser/`, `components/browser/` | **dropped on purpose** † | No plan; agents bring their own browser tools |
 

@@ -45,12 +45,36 @@ impl Terminals {
         self: &Arc<Self>,
         kernel: &Kernel,
         new: &New,
+        env: Vec<(String, String)>,
+    ) -> Result<Terminal, RpcError> {
+        self.launch(kernel, new, env, true)
+    }
+
+    /// The same, for a program that never calls the core (a run's preview
+    /// server): observers prepare nothing for it, so no session token is
+    /// minted and none reaches it.
+    pub fn run_bare(
+        self: &Arc<Self>,
+        kernel: &Kernel,
+        new: &New,
+        env: Vec<(String, String)>,
+    ) -> Result<Terminal, RpcError> {
+        self.launch(kernel, new, env, false)
+    }
+
+    fn launch(
+        self: &Arc<Self>,
+        kernel: &Kernel,
+        new: &New,
         mut env: Vec<(String, String)>,
+        prepare: bool,
     ) -> Result<Terminal, RpcError> {
         self.running()?;
         let id = kernel.write(|w| store::insert(w.conn(), new, kernel::now_ms()))?;
         env.push(("DISPATCH_TERMINAL".into(), id.clone()));
-        env.extend(self.prepare(&id));
+        if prepare {
+            env.extend(self.prepare(&id));
+        }
         let spec = Spec {
             argv: new.argv.clone(),
             cwd: new.cwd.clone(),

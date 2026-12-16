@@ -286,6 +286,7 @@ pub fn phase_word(phase: Phase) -> &'static str {
         Phase::Security => "security",
         Phase::Fix => "fix",
         Phase::Answer => "answer",
+        Phase::Browse => "browse",
     }
 }
 
@@ -309,7 +310,11 @@ impl terminals::observe::Observer for Runner {
         };
         let live = matches!(
             run.state,
-            RunState::Starting | RunState::Working | RunState::Fixing | RunState::Reviewing
+            RunState::Starting
+                | RunState::Working
+                | RunState::Fixing
+                | RunState::Reviewing
+                | RunState::Browsing
         );
         if run.session.as_deref() != Some(t.id.as_str()) || !live || run.phase != Some(phase) {
             return Ok(());

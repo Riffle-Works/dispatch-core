@@ -226,6 +226,8 @@ fn new_run(
         model: p.model.clone(),
         context: p.context.clone(),
         context_from: p.context_from.unwrap_or_default(),
+        preview: None,
+        shots: Vec::new(),
         created_at_ms: now,
         launched_at_ms: None,
         machine: None,

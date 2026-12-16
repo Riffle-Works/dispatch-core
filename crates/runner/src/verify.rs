@@ -86,22 +86,26 @@ pub fn run_step_in(
     timeout: Duration,
     env: &std::collections::BTreeMap<String, String>,
 ) -> Outcome {
+    // Both streams into one pipe, in the order they were written.
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("-c")
+        .arg(format!("exec 2>&1; {}", step.command))
+        .current_dir(dir)
+        .envs(env);
+    run_command(cmd, &step.name, &step.command, timeout)
+}
+
+/// Run `cmd` (its stdin closed, its stdout read) as the step `name`, shown
+/// as `command`, stopping it after `timeout`.
+pub fn run_command(mut cmd: Command, name: &str, command: &str, timeout: Duration) -> Outcome {
     let outcome = |ok, code, output: String| Outcome {
-        name: step.name.clone(),
-        command: step.command.clone(),
+        name: name.to_owned(),
+        command: command.to_owned(),
         ok,
         code,
         output: excerpt(&output),
     };
-    // Both streams into one pipe, in the order they were written.
-    let spawned = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(format!("exec 2>&1; {}", step.command))
-        .current_dir(dir)
-        .envs(env)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn();
+    let spawned = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn();
     let mut child = match spawned {
         Ok(child) => child,
         Err(err) => return outcome(false, None, format!("could not start: {err}")),

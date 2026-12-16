@@ -360,8 +360,10 @@ fn a_pull_request_closed_unmerged_puts_the_task_back_to_ready_with_a_flag() {
     repo.gh().close(1);
     let run = repo.wait_state(&id, "closed");
     assert_eq!(run["pr"]["state"], "closed");
+    // The run is closed before its task is put back, as it is landed
+    // before its task is closed.
+    crate::common::wait_for(|| repo.task_view(&task)["fields"]["status"] == "ready");
     let t = repo.task_view(&task);
-    assert_eq!(t["fields"]["status"], "ready");
     assert!(
         t["records"].to_string().contains("closed without merging"),
         "{t}"

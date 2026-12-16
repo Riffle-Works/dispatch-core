@@ -49,6 +49,8 @@ fn run(state: RunState, round: u32) -> Run {
         model: None,
         context: None,
         context_from: ContextFrom::Person,
+        preview: None,
+        shots: Vec::new(),
         created_at_ms: 0,
         launched_at_ms: None,
         machine: None,
@@ -88,6 +90,7 @@ fn a_finished_turn_is_checked_and_a_pass_opens_a_pull_request() {
         ok: true,
         review: false,
         security: false,
+        browse: false,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &pass),
@@ -122,6 +125,7 @@ fn a_review_runs_only_when_wanted_and_never_blocks() {
         ok: true,
         review: true,
         security: false,
+        browse: false,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &wanted),
@@ -139,6 +143,7 @@ fn the_security_pass_runs_before_ready_then_the_review_and_never_blocks() {
         ok: true,
         review: true,
         security: true,
+        browse: false,
     };
     // Commits landed and passed their checks: the pass goes first.
     assert_eq!(
@@ -173,6 +178,77 @@ fn the_security_pass_runs_before_ready_then_the_review_and_never_blocks() {
     assert_eq!(
         advance(&run(RunState::Checking, 1), &both).1,
         Action::Security
+    );
+}
+
+#[test]
+fn passed_checks_with_a_preview_go_to_the_browser_before_review_or_pull_request() {
+    let browse = Step::Checked {
+        ok: true,
+        review: true,
+        security: true,
+        browse: true,
+    };
+    assert_eq!(
+        advance(&run(RunState::Checking, 0), &browse),
+        (RunState::Browsing, Action::Preview)
+    );
+    // The agent's browser turn ends: the core runs its steps.
+    assert_eq!(
+        advance(&run(RunState::Browsing, 0), &DONE),
+        (RunState::Browsing, Action::Browse)
+    );
+    // A pass goes on as passed checks do (the security pass, then the
+    // review); a failure is a failed check, and the send-back path is the
+    // one the checks use.
+    for (security, review, want) in [
+        (true, true, (RunState::Reviewing, Action::Security)),
+        (false, true, (RunState::Reviewing, Action::Review)),
+        (false, false, (RunState::Browsing, Action::Open)),
+    ] {
+        assert_eq!(
+            advance(
+                &run(RunState::Browsing, 0),
+                &Step::Browsed {
+                    ok: true,
+                    review,
+                    security
+                }
+            ),
+            want
+        );
+    }
+    let failed = Step::Browsed {
+        ok: false,
+        review: true,
+        security: true,
+    };
+    assert_eq!(
+        advance(&run(RunState::Browsing, 0), &failed),
+        (RunState::ChecksFailed, Action::Nothing)
+    );
+    assert_eq!(
+        advance(&run(RunState::ChecksFailed, 0), &Step::SentBack),
+        (RunState::Fixing, Action::Rework)
+    );
+    // A browser turn that asks its person waits like any other turn.
+    assert_eq!(
+        advance(
+            &run(RunState::Browsing, 0),
+            &Step::Asked {
+                questions: vec!["m-1".into()]
+            }
+        )
+        .0,
+        RunState::Waiting
+    );
+    let broke = Step::AgentDone {
+        ok: false,
+        reason: Some("boom".into()),
+    };
+    assert_eq!(
+        advance(&run(RunState::Browsing, 0), &broke).0,
+        RunState::Failed
     );
 }
 
@@ -213,6 +289,7 @@ fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
         ok: false,
         review: true,
         security: true,
+        browse: true,
     };
     assert_eq!(
         advance(&run(RunState::Checking, 0), &fail),

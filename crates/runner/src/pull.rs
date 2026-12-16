@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use crate::config::{ReviewWhen, RunnerConfig};
 use crate::forge::Said;
-use crate::model::{Check, Run};
+use crate::model::{Check, Run, Shot};
 use crate::review::Finding;
 use crate::security::SecurityReview;
 use crate::text::{fenced, inline};
@@ -37,6 +37,8 @@ pub struct BodyInput<'a> {
     pub verdict: Option<&'a str>,
     /// The last security pass, when one ran.
     pub security: Option<&'a SecurityReview>,
+    /// The browser steps' screenshots; those with a URL show.
+    pub shots: &'a [Shot],
 }
 
 /// A run's pull request description: the agent's summary, the task, the
@@ -79,6 +81,9 @@ pub fn body(b: &BodyInput<'_>) -> String {
     }
     if let Some(v) = b.verdict {
         let _ = write!(out, "\n**Review**\n\n{}\n", v.trim());
+    }
+    if let Some(s) = crate::browser::markdown(b.shots) {
+        out.push_str(&s);
     }
     out.push_str("\nOpened by Dispatch.\n");
     out
@@ -205,11 +210,19 @@ mod tests {
             checks: &checks,
             verdict: Some("A reviewer agent (claude) read the diff and found nothing to fix."),
             security: None,
+            shots: &[Shot {
+                name: "a.png".into(),
+                when: "after".into(),
+                path: "/x/a.png".into(),
+                url: Some("https://x/a.png".into()),
+            }],
         });
         assert!(text.starts_with("Added a.\n\n---"), "{text}");
         assert!(text.contains("**Task** `t-1`: Add a thing"), "{text}");
         assert!(text.contains("- test: `cargo test` passed"), "{text}");
         assert!(text.contains("**Review**\n\nA reviewer agent"), "{text}");
+        assert!(text.contains("**Screenshots**"), "{text}");
+        assert!(text.contains("![a.png](https://x/a.png)"), "{text}");
         assert!(text.ends_with("Opened by Dispatch.\n"), "{text}");
     }
 

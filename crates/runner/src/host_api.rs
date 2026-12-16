@@ -116,7 +116,9 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
     };
     // A review is its own conversation; work and fix rounds are one.
     let (resume, spent) = match phase {
-        Phase::Fix | Phase::Answer => (run.agent_session.clone(), run.usage.reviews),
+        Phase::Fix | Phase::Answer | Phase::Browse => {
+            (run.agent_session.clone(), run.usage.reviews)
+        }
         Phase::Work => (None, run.usage.reviews),
         Phase::Review | Phase::Security => (None, run.usage.work),
     };
@@ -165,7 +167,7 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
         }
         let slot = match phase {
             Phase::Review | Phase::Security => &mut run.usage.review,
-            Phase::Work | Phase::Fix | Phase::Answer => &mut run.usage.work,
+            Phase::Work | Phase::Fix | Phase::Answer | Phase::Browse => &mut run.usage.work,
         };
         if let Some(v) = p.cost_usd {
             slot.cost_usd = v;

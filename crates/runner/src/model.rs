@@ -9,7 +9,8 @@ use crate::worktree::Worktree;
 
 /// Where a run is.
 ///
-/// working → checking (the project's checks) → on a pass, `pr-open` (or
+/// working → checking (the project's checks) → `browsing` when the project
+/// has a `preview` → on a pass, `pr-open` (or
 /// `ready` when no pull request could be opened); on a failure,
 /// `checks-failed`, until the agent is sent back or a person takes it. An
 /// optional review sits between checking and opening. GitHub merges; the
@@ -32,6 +33,10 @@ pub enum RunState {
     /// The project's checks (`verifySteps`) are running in the worktree.
     #[serde(alias = "verifying")]
     Checking,
+    /// The checks passed and the project has a `preview`: it runs, the agent
+    /// writes browser steps for its visible change, and the core runs them.
+    /// A failed step fails the checks.
+    Browsing,
     /// The checks failed. The Overseer sends the agent back
     /// (`run.sendBack`) or brings it to its person; nothing happens alone.
     ChecksFailed,
@@ -91,6 +96,8 @@ pub enum Phase {
     Fix,
     /// The same agent, resumed with its person's answers to what it asked.
     Answer,
+    /// The same agent, resumed to write browser steps against its preview.
+    Browse,
 }
 
 impl Phase {
@@ -233,6 +240,12 @@ pub struct Run {
     /// Who gave `context`: the person, or the Overseer agent.
     #[serde(default)]
     pub context_from: ContextFrom,
+    /// Its preview (`preview` in the project's config), while it runs.
+    #[serde(default)]
+    pub preview: Option<Preview>,
+    /// Screenshots the browser steps saved, newest round only.
+    #[serde(default)]
+    pub shots: Vec<Shot>,
     pub created_at_ms: i64,
     /// When its agent started, if that waited for the machine to have room.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,6 +301,35 @@ pub struct Pull {
     /// looked at: the new head, until it is pushed through the checks again.
     #[serde(default)]
     pub moved_to: Option<String>,
+}
+
+/// A run's live preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    /// Where it serves.
+    pub url: String,
+    /// The terminal it runs in.
+    pub session: String,
+    pub started_at_ms: i64,
+    /// The head its checks passed on. The browser turn must leave it.
+    #[serde(default)]
+    pub head: String,
+}
+
+/// One screenshot the browser steps saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Shot {
+    /// Its file name, the same for its before and after.
+    pub name: String,
+    /// `after` (the run's head) or `before` (its base).
+    pub when: String,
+    /// Where the core keeps it.
+    pub path: String,
+    /// Where it can be seen on GitHub, once pushed there.
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// One check's outcome.
@@ -424,16 +466,25 @@ pub enum Step {
     /// It was sent back to fix something (by the Overseer or a person), or
     /// its pull request had feedback.
     SentBack,
-    /// The checks ran; `security` when the security pass runs next, and
+    /// The checks ran; `browse` when the project's preview and browser
+    /// steps run first, `security` when the security pass runs next, and
     /// `review` when a review runs (after it, if both).
     Checked {
         ok: bool,
         review: bool,
         security: bool,
+        browse: bool,
     },
     /// The security pass ended; its findings are on the run. `review` when
     /// a review runs next.
     SecurityReviewed { review: bool },
+    /// The browser steps ran (or the preview did not start). `security` and
+    /// `review` as on `Checked`.
+    Browsed {
+        ok: bool,
+        review: bool,
+        security: bool,
+    },
     /// The agent's turn left nothing new for its open pull request.
     Unchanged,
     /// The review ended; its verdict is on the run.
@@ -465,6 +516,10 @@ pub enum Action {
     Security,
     /// Read the finished security pass's findings.
     JudgeSecurity,
+    /// Start the run's preview and resume its agent to write browser steps.
+    Preview,
+    /// Run the agent's browser steps and keep their screenshots.
+    Browse,
     /// Push the branch, and open its pull request or update it.
     Open,
     /// Merge it into its base here, with no GitHub (`landing.local`).
@@ -501,7 +556,9 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         (S::Working | S::Fixing, Step::AgentDone { ok: true, .. }) => (S::Checking, Action::Check),
         // Waiting is not a failure: the agent goes on where it was once
         // answered.
-        (S::Working | S::Fixing, Step::Asked { questions }) if !questions.is_empty() => {
+        (S::Working | S::Fixing | S::Browsing, Step::Asked { questions })
+            if !questions.is_empty() =>
+        {
             (S::Waiting, Action::Nothing)
         }
         (S::Waiting, Step::Answered)
@@ -510,17 +567,38 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
         // Failed is over: its task is given back, so a new run can take it.
-        (S::Working | S::Fixing | S::Reviewing, Step::AgentDone { ok: false, reason }) => {
+        (S::Browsing, Step::AgentDone { ok: true, .. }) => (S::Browsing, Action::Browse),
+        (
+            S::Working | S::Fixing | S::Reviewing | S::Browsing,
+            Step::AgentDone { ok: false, reason },
+        ) => {
             let why = match reason {
                 Some(r) => format!("the agent failed: {r}"),
                 None => "the agent failed".to_owned(),
             };
             (S::Failed, Action::Release { why })
         }
-        (S::Checking, Step::Checked { ok: false, .. }) => (S::ChecksFailed, Action::Nothing),
+        (S::Checking, Step::Checked { ok: false, .. })
+        | (S::Browsing, Step::Browsed { ok: false, .. }) => (S::ChecksFailed, Action::Nothing),
         (
             S::Checking,
             Step::Checked {
+                ok: true,
+                browse: true,
+                ..
+            },
+        ) => (S::Browsing, Action::Preview),
+        (
+            S::Checking,
+            Step::Checked {
+                ok: true,
+                security: true,
+                ..
+            },
+        )
+        | (
+            S::Browsing,
+            Step::Browsed {
                 ok: true,
                 security: true,
                 ..
@@ -534,23 +612,25 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
                 ..
             },
         )
-        | (S::Reviewing, Step::SecurityReviewed { review: true }) => (S::Reviewing, Action::Review),
-        (
-            S::Checking,
-            Step::Checked {
+        | (
+            S::Browsing,
+            Step::Browsed {
                 ok: true,
-                review: false,
+                review: true,
                 ..
             },
         )
+        | (S::Reviewing, Step::SecurityReviewed { review: true }) => (S::Reviewing, Action::Review),
+        (S::Checking, Step::Checked { ok: true, .. })
+        | (S::Browsing, Step::Browsed { ok: true, .. })
         | (S::Reviewing, Step::Reviewed | Step::SecurityReviewed { review: false }) => {
             (run.state, Action::Open)
         }
         (S::Checking, Step::Unchanged) => (S::PrOpen, Action::Nothing),
-        (S::Checking | S::Reviewing | S::Ready | S::PrOpen, Step::Opened) => {
+        (S::Checking | S::Browsing | S::Reviewing | S::Ready | S::PrOpen, Step::Opened) => {
             (S::PrOpen, Action::Nothing)
         }
-        (S::Checking | S::Reviewing | S::Ready | S::PrOpen, Step::NotOpened) => {
+        (S::Checking | S::Browsing | S::Reviewing | S::Ready | S::PrOpen, Step::NotOpened) => {
             (S::Ready, Action::Nothing)
         }
         (state, Step::Merged) if !state.is_over() => (S::Landed, Action::Close),

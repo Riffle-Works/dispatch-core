@@ -41,6 +41,7 @@ fn describe(cx: &Ctx<'_>, run: &Run) -> Result<(String, String), RpcError> {
         checks: &run.checks,
         verdict: run.verdict.as_deref(),
         security: run.security.as_ref(),
+        shots: &run.shots,
     });
     let title = if title.trim().is_empty() {
         format!("Task {}", run.task)
@@ -241,6 +242,7 @@ pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
 /// The run landed: close and archive its task, free it, remove its worktree
 /// and branch, and see whether its milestone is now complete.
 pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    crate::browse::stop(cx, run);
     if let Some(session) = &run.session
         && run.phase.is_some()
     {
@@ -274,6 +276,7 @@ pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
 /// Its pull request closed without merging: the task is ready again, its
 /// claim freed and its worktree removed (the branch stays, as on GitHub).
 pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    crate::browse::stop(cx, run);
     if let Some(session) = &run.session
         && run.phase.is_some()
     {
@@ -281,10 +284,7 @@ pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     }
     let ready = cx.config.statuses.roles.ready.clone();
     cx.release(run);
-    let _ = cx.op(
-        "task.set",
-        json!({ "project": run.project, "id": run.task, "status": ready }),
-    );
+    // Said before the task is ready: whoever sees it ready sees why.
     let number = run.pr.as_ref().map_or(0, |p| p.number);
     cx.comment(
         run,
@@ -293,6 +293,10 @@ pub(crate) fn reopen(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
              again.",
             run.id
         ),
+    );
+    let _ = cx.op(
+        "task.set",
+        json!({ "project": run.project, "id": run.task, "status": ready }),
     );
     let said = crate::cleanup::lifecycle::ended(cx, run, true)?;
     cx.runner.update(cx.kernel, &run.id, |r| {

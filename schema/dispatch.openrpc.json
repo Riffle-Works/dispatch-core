@@ -10558,7 +10558,7 @@
                     ]
                   },
                   "state": {
-                    "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
+                    "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
                     "oneOf": [
                       {
                         "description": "Its worktree and terminal are being set up.",
@@ -10584,6 +10584,11 @@
                         "description": "The project's checks (`verifySteps`) are running in the worktree.",
                         "type": "string",
                         "const": "checking"
+                      },
+                      {
+                        "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks.",
+                        "type": "string",
+                        "const": "browsing"
                       },
                       {
                         "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone.",
@@ -10657,6 +10662,11 @@
                             "description": "The same agent, resumed with its person's answers to what it asked.",
                             "type": "string",
                             "const": "answer"
+                          },
+                          {
+                            "description": "The same agent, resumed to write browser steps against its preview.",
+                            "type": "string",
+                            "const": "browse"
                           }
                         ]
                       },
@@ -10862,6 +10872,32 @@
                               "do": {
                                 "type": "string",
                                 "const": "judgeSecurity"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Start the run's preview and resume its agent to write browser steps.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "preview"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Run the agent's browser steps and keep their screenshots.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "browse"
                               }
                             },
                             "required": [
@@ -11367,6 +11403,74 @@
                       "overseer"
                     ],
                     "default": "person"
+                  },
+                  "preview": {
+                    "description": "Its preview (`preview` in the project's config), while it runs.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "url": {
+                        "description": "Where it serves.",
+                        "type": "string"
+                      },
+                      "session": {
+                        "description": "The terminal it runs in.",
+                        "type": "string"
+                      },
+                      "startedAtMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "head": {
+                        "description": "The head its checks passed on. The browser turn must leave it.",
+                        "type": "string",
+                        "default": ""
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "session",
+                      "startedAtMs"
+                    ],
+                    "default": null
+                  },
+                  "shots": {
+                    "description": "Screenshots the browser steps saved, newest round only.",
+                    "type": "array",
+                    "items": {
+                      "description": "One screenshot the browser steps saved.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "description": "Its file name, the same for its before and after.",
+                          "type": "string"
+                        },
+                        "when": {
+                          "description": "`after` (the run's head) or `before` (its base).",
+                          "type": "string"
+                        },
+                        "path": {
+                          "description": "Where the core keeps it.",
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "Where it can be seen on GitHub, once pushed there.",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "when",
+                        "path"
+                      ]
+                    },
+                    "default": []
                   },
                   "createdAtMs": {
                     "type": "integer",
@@ -40733,6 +40837,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -40772,7 +40881,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -40802,6 +40911,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -41012,6 +41126,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -41514,6 +41654,74 @@
               ],
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
             },
             "createdAtMs": {
               "type": "integer",
@@ -41755,6 +41963,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -41794,7 +42007,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -41824,6 +42037,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -42034,6 +42252,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -42536,6 +42780,74 @@
               ],
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
             },
             "createdAtMs": {
               "type": "integer",
@@ -42797,6 +43109,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "browsing",
+                      "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                    },
+                    {
+                      "type": "string",
                       "const": "checks-failed",
                       "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                     },
@@ -42836,7 +43153,7 @@
                       "description": "Stopped by a person."
                     }
                   ],
-                  "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+                  "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
                 },
                 "phase": {
                   "anyOf": [
@@ -42866,6 +43183,11 @@
                           "type": "string",
                           "const": "answer",
                           "description": "The same agent, resumed with its person's answers to what it asked."
+                        },
+                        {
+                          "type": "string",
+                          "const": "browse",
+                          "description": "The same agent, resumed to write browser steps against its preview."
                         }
                       ],
                       "description": "Which agent session the run's terminal holds now."
@@ -43076,6 +43398,32 @@
                             "do"
                           ],
                           "description": "Read the finished security pass's findings."
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "preview"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Start the run's preview and resume its agent to write browser steps."
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "do": {
+                              "type": "string",
+                              "const": "browse"
+                            }
+                          },
+                          "required": [
+                            "do"
+                          ],
+                          "description": "Run the agent's browser steps and keep their screenshots."
                         },
                         {
                           "type": "object",
@@ -43579,6 +43927,74 @@
                   "description": "Who gave `context`: the person, or the Overseer agent.",
                   "default": "person"
                 },
+                "preview": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "Where it serves."
+                    },
+                    "session": {
+                      "type": "string",
+                      "description": "The terminal it runs in."
+                    },
+                    "startedAtMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "head": {
+                      "type": "string",
+                      "description": "The head its checks passed on. The browser turn must leave it.",
+                      "default": ""
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "session",
+                    "startedAtMs"
+                  ],
+                  "description": "Its preview (`preview` in the project's config), while it runs.",
+                  "default": null
+                },
+                "shots": {
+                  "type": "array",
+                  "items": {
+                    "description": "One screenshot the browser steps saved.",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "description": "Its file name, the same for its before and after.",
+                        "type": "string"
+                      },
+                      "when": {
+                        "description": "`after` (the run's head) or `before` (its base).",
+                        "type": "string"
+                      },
+                      "path": {
+                        "description": "Where the core keeps it.",
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Where it can be seen on GitHub, once pushed there.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "when",
+                      "path"
+                    ]
+                  },
+                  "description": "Screenshots the browser steps saved, newest round only.",
+                  "default": []
+                },
                 "createdAtMs": {
                   "type": "integer",
                   "format": "int64"
@@ -43659,6 +44075,11 @@
                   "type": "string",
                   "const": "answer",
                   "description": "The same agent, resumed with its person's answers to what it asked."
+                },
+                {
+                  "type": "string",
+                  "const": "browse",
+                  "description": "The same agent, resumed to write browser steps against its preview."
                 }
               ],
               "description": "Which agent session the run's terminal holds now."
@@ -43974,7 +44395,7 @@
                     ]
                   },
                   "state": {
-                    "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
+                    "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
                     "oneOf": [
                       {
                         "description": "Its worktree and terminal are being set up.",
@@ -44000,6 +44421,11 @@
                         "description": "The project's checks (`verifySteps`) are running in the worktree.",
                         "type": "string",
                         "const": "checking"
+                      },
+                      {
+                        "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks.",
+                        "type": "string",
+                        "const": "browsing"
                       },
                       {
                         "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone.",
@@ -44073,6 +44499,11 @@
                             "description": "The same agent, resumed with its person's answers to what it asked.",
                             "type": "string",
                             "const": "answer"
+                          },
+                          {
+                            "description": "The same agent, resumed to write browser steps against its preview.",
+                            "type": "string",
+                            "const": "browse"
                           }
                         ]
                       },
@@ -44278,6 +44709,32 @@
                               "do": {
                                 "type": "string",
                                 "const": "judgeSecurity"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Start the run's preview and resume its agent to write browser steps.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "preview"
+                              }
+                            },
+                            "required": [
+                              "do"
+                            ]
+                          },
+                          {
+                            "description": "Run the agent's browser steps and keep their screenshots.",
+                            "type": "object",
+                            "properties": {
+                              "do": {
+                                "type": "string",
+                                "const": "browse"
                               }
                             },
                             "required": [
@@ -44784,6 +45241,74 @@
                     ],
                     "default": "person"
                   },
+                  "preview": {
+                    "description": "Its preview (`preview` in the project's config), while it runs.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "url": {
+                        "description": "Where it serves.",
+                        "type": "string"
+                      },
+                      "session": {
+                        "description": "The terminal it runs in.",
+                        "type": "string"
+                      },
+                      "startedAtMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "head": {
+                        "description": "The head its checks passed on. The browser turn must leave it.",
+                        "type": "string",
+                        "default": ""
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "session",
+                      "startedAtMs"
+                    ],
+                    "default": null
+                  },
+                  "shots": {
+                    "description": "Screenshots the browser steps saved, newest round only.",
+                    "type": "array",
+                    "items": {
+                      "description": "One screenshot the browser steps saved.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "description": "Its file name, the same for its before and after.",
+                          "type": "string"
+                        },
+                        "when": {
+                          "description": "`after` (the run's head) or `before` (its base).",
+                          "type": "string"
+                        },
+                        "path": {
+                          "description": "Where the core keeps it.",
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "Where it can be seen on GitHub, once pushed there.",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "when",
+                        "path"
+                      ]
+                    },
+                    "default": []
+                  },
                   "createdAtMs": {
                     "type": "integer",
                     "format": "int64"
@@ -44959,6 +45484,11 @@
                             "description": "The same agent, resumed with its person's answers to what it asked.",
                             "type": "string",
                             "const": "answer"
+                          },
+                          {
+                            "description": "The same agent, resumed to write browser steps against its preview.",
+                            "type": "string",
+                            "const": "browse"
                           }
                         ]
                       },
@@ -45172,6 +45702,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -45211,7 +45746,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -45241,6 +45776,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -45451,6 +45991,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -45954,6 +46520,74 @@
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
             },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -46138,6 +46772,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -46177,7 +46816,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "reason": {
               "type": [
@@ -46576,6 +47215,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -46615,7 +47259,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -46645,6 +47289,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -46855,6 +47504,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -47357,6 +48032,74 @@
               ],
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
             },
             "createdAtMs": {
               "type": "integer",
@@ -47620,6 +48363,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -47659,7 +48407,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -47689,6 +48437,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -47899,6 +48652,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -48401,6 +49180,74 @@
               ],
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
             },
             "createdAtMs": {
               "type": "integer",
@@ -48791,6 +49638,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -48830,7 +49682,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -48860,6 +49712,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -49070,6 +49927,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -49573,6 +50456,74 @@
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
             },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
             "createdAtMs": {
               "type": "integer",
               "format": "int64"
@@ -49655,6 +50606,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "browsing",
+                      "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                    },
+                    {
+                      "type": "string",
                       "const": "checks-failed",
                       "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                     },
@@ -49694,7 +50650,7 @@
                       "description": "Stopped by a person."
                     }
                   ],
-                  "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+                  "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
                 },
                 "reason": {
                   "type": [
@@ -49988,6 +50944,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
                   "const": "checks-failed",
                   "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                 },
@@ -50027,7 +50988,7 @@
                   "description": "Stopped by a person."
                 }
               ],
-              "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
             },
             "phase": {
               "anyOf": [
@@ -50057,6 +51018,11 @@
                       "type": "string",
                       "const": "answer",
                       "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
                     }
                   ],
                   "description": "Which agent session the run's terminal holds now."
@@ -50267,6 +51233,32 @@
                         "do"
                       ],
                       "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
                     },
                     {
                       "type": "object",
@@ -50769,6 +51761,74 @@
               ],
               "description": "Who gave `context`: the person, or the Overseer agent.",
               "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
             },
             "createdAtMs": {
               "type": "integer",
@@ -69550,6 +70610,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "browsing",
+                    "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                  },
+                  {
+                    "type": "string",
                     "const": "checks-failed",
                     "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                   },
@@ -69589,7 +70654,7 @@
                     "description": "Stopped by a person."
                   }
                 ],
-                "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+                "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
               },
               "phase": {
                 "anyOf": [
@@ -69619,6 +70684,11 @@
                         "type": "string",
                         "const": "answer",
                         "description": "The same agent, resumed with its person's answers to what it asked."
+                      },
+                      {
+                        "type": "string",
+                        "const": "browse",
+                        "description": "The same agent, resumed to write browser steps against its preview."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -69829,6 +70899,32 @@
                           "do"
                         ],
                         "description": "Read the finished security pass's findings."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "preview"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the run's preview and resume its agent to write browser steps."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "browse"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Run the agent's browser steps and keep their screenshots."
                       },
                       {
                         "type": "object",
@@ -70332,6 +71428,74 @@
                 "description": "Who gave `context`: the person, or the Overseer agent.",
                 "default": "person"
               },
+              "preview": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Where it serves."
+                  },
+                  "session": {
+                    "type": "string",
+                    "description": "The terminal it runs in."
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "head": {
+                    "type": "string",
+                    "description": "The head its checks passed on. The browser turn must leave it.",
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "url",
+                  "session",
+                  "startedAtMs"
+                ],
+                "description": "Its preview (`preview` in the project's config), while it runs.",
+                "default": null
+              },
+              "shots": {
+                "type": "array",
+                "items": {
+                  "description": "One screenshot the browser steps saved.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "description": "Its file name, the same for its before and after.",
+                      "type": "string"
+                    },
+                    "when": {
+                      "description": "`after` (the run's head) or `before` (its base).",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Where the core keeps it.",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "Where it can be seen on GitHub, once pushed there.",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "when",
+                    "path"
+                  ]
+                },
+                "description": "Screenshots the browser steps saved, newest round only.",
+                "default": []
+              },
               "createdAtMs": {
                 "type": "integer",
                 "format": "int64"
@@ -70450,6 +71614,11 @@
                         "type": "string",
                         "const": "answer",
                         "description": "The same agent, resumed with its person's answers to what it asked."
+                      },
+                      {
+                        "type": "string",
+                        "const": "browse",
+                        "description": "The same agent, resumed to write browser steps against its preview."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -70795,6 +71964,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "browsing",
+                    "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                  },
+                  {
+                    "type": "string",
                     "const": "checks-failed",
                     "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
                   },
@@ -70834,7 +72008,7 @@
                     "description": "Stopped by a person."
                   }
                 ],
-                "description": "Where a run is.\n\nworking → checking (the project's checks) → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+                "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
               },
               "phase": {
                 "anyOf": [
@@ -70864,6 +72038,11 @@
                         "type": "string",
                         "const": "answer",
                         "description": "The same agent, resumed with its person's answers to what it asked."
+                      },
+                      {
+                        "type": "string",
+                        "const": "browse",
+                        "description": "The same agent, resumed to write browser steps against its preview."
                       }
                     ],
                     "description": "Which agent session the run's terminal holds now."
@@ -71074,6 +72253,32 @@
                           "do"
                         ],
                         "description": "Read the finished security pass's findings."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "preview"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Start the run's preview and resume its agent to write browser steps."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "do": {
+                            "type": "string",
+                            "const": "browse"
+                          }
+                        },
+                        "required": [
+                          "do"
+                        ],
+                        "description": "Run the agent's browser steps and keep their screenshots."
                       },
                       {
                         "type": "object",
@@ -71576,6 +72781,74 @@
                 ],
                 "description": "Who gave `context`: the person, or the Overseer agent.",
                 "default": "person"
+              },
+              "preview": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Where it serves."
+                  },
+                  "session": {
+                    "type": "string",
+                    "description": "The terminal it runs in."
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "head": {
+                    "type": "string",
+                    "description": "The head its checks passed on. The browser turn must leave it.",
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "url",
+                  "session",
+                  "startedAtMs"
+                ],
+                "description": "Its preview (`preview` in the project's config), while it runs.",
+                "default": null
+              },
+              "shots": {
+                "type": "array",
+                "items": {
+                  "description": "One screenshot the browser steps saved.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "description": "Its file name, the same for its before and after.",
+                      "type": "string"
+                    },
+                    "when": {
+                      "description": "`after` (the run's head) or `before` (its base).",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Where the core keeps it.",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "Where it can be seen on GitHub, once pushed there.",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "when",
+                    "path"
+                  ]
+                },
+                "description": "Screenshots the browser steps saved, newest round only.",
+                "default": []
               },
               "createdAtMs": {
                 "type": "integer",

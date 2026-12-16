@@ -69,6 +69,8 @@ pub struct RunnerConfig {
     pub programs: BTreeMap<String, String>,
     pub worktree_budget: u64,
     pub statuses: StatusModel,
+    /// The preview the browser steps run against (`preview`), if any.
+    pub preview: Option<crate::preview::PreviewConfig>,
 }
 
 /// How often open pull requests are looked at by default, in seconds.
@@ -172,6 +174,7 @@ impl RunnerConfig {
             .and_then(Value::as_u64)
             .unwrap_or(crate::worktree::DEFAULT_BUDGET);
         let statuses = StatusModel::from_config(raw)?;
+        let preview = crate::preview::from_config(raw)?;
         Ok(RunnerConfig {
             verify_steps,
             review,
@@ -185,6 +188,7 @@ impl RunnerConfig {
             programs,
             worktree_budget,
             statuses,
+            preview,
         })
     }
 }
