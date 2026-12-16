@@ -21114,7 +21114,7 @@
                 "warn",
                 "critical"
               ],
-              "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+              "description": "The memory pressure that counts as busy: `warn` (critical, or high\nwhile swap also grows past the calm mark) or only `critical`. macOS\nsays `warn` at rest with compressed memory, so `warn` alone never\ncounts.",
               "default": "warn"
             },
             "loadBusy": {
@@ -21257,7 +21257,7 @@
               "critical",
               null
             ],
-            "description": "The memory pressure that counts: `warn` (and critical) or `critical`."
+            "description": "The memory pressure that counts: `warn` (critical, or high while swap\ngrows past the calm mark) or `critical`."
           }
         },
         {
@@ -21305,7 +21305,7 @@
                 "warn",
                 "critical"
               ],
-              "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+              "description": "The memory pressure that counts as busy: `warn` (critical, or high\nwhile swap also grows past the calm mark) or only `critical`. macOS\nsays `warn` at rest with compressed memory, so `warn` alone never\ncounts.",
               "default": "warn"
             },
             "loadBusy": {
@@ -21499,7 +21499,7 @@
                     "warn",
                     "critical"
                   ],
-                  "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+                  "description": "The memory pressure that counts as busy: `warn` (critical, or high\nwhile swap also grows past the calm mark) or only `critical`. macOS\nsays `warn` at rest with compressed memory, so `warn` alone never\ncounts.",
                   "default": "warn"
                 },
                 "loadBusy": {
@@ -68373,7 +68373,7 @@
                   "warn",
                   "critical"
                 ],
-                "description": "The memory pressure that counts as busy: `warn` (and critical) or only\n`critical`.",
+                "description": "The memory pressure that counts as busy: `warn` (critical, or high\nwhile swap also grows past the calm mark) or only `critical`. macOS\nsays `warn` at rest with compressed memory, so `warn` alone never\ncounts.",
                 "default": "warn"
               },
               "loadBusy": {

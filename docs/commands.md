@@ -2278,7 +2278,7 @@ Inputs:
   --swap-calm      optional. Swap growth it must fall under to end (default a quarter of `swap`).
   --disk           optional. Free disk, in MB, under which busy starts (default 5120).
   --disk-calm      optional. Free disk it must rise to to end (default 1.6 times `disk`).
-  --memory         optional. The memory pressure that counts: `warn` (and critical) or `critical`.
+  --memory         optional. The memory pressure that counts: `warn` (critical, or high while swap grows past the calm mark) or `critical`.
   --on             optional. Judge the machine again.
   --off            optional. Never judge the machine busy.
   --reset          optional. Go back to the defaults first, then apply anything else given.

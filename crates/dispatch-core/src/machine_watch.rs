@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use kernel::Kernel;
-use runner::pressure::{Sample, Thresholds, Verdict, judge};
+use runner::pressure::{Sample, Thresholds, Verdict, judge, swap_rate};
 use runner::slots::Slots;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -34,6 +34,8 @@ pub struct Watch {
     pub slots: Slots,
     /// A folder on the worktrees' volume, for free disk.
     pub disk: PathBuf,
+    /// Log every sample and its verdict (`DISPATCH_MACHINE_WATCH=debug`).
+    pub debug: bool,
     seen: Mutex<Seen>,
 }
 
@@ -58,9 +60,13 @@ pub struct MachineStatus {
     pub pace: Thresholds,
 }
 
-/// The oldest sample of `window` within [`WINDOW_MS`] of `now_ms`.
-fn earlier(window: &VecDeque<Sample>, now_ms: i64) -> Option<&Sample> {
-    window.iter().find(|s| now_ms - s.at_ms <= WINDOW_MS)
+/// The samples of `window` within [`WINDOW_MS`] of `now_ms`, oldest first.
+fn earlier(window: &VecDeque<Sample>, now_ms: i64) -> Vec<Sample> {
+    window
+        .iter()
+        .filter(|s| now_ms - s.at_ms <= WINDOW_MS)
+        .cloned()
+        .collect()
 }
 
 /// Whether `DISPATCH_MACHINE_WATCH` leaves the watch on.
@@ -68,11 +74,39 @@ pub fn on(raw: Option<&str>) -> bool {
     !matches!(raw.map(str::trim), Some("off" | "0" | "false"))
 }
 
+/// Whether `DISPATCH_MACHINE_WATCH=debug` asks for every sample in the log.
+pub fn debug(raw: Option<&str>) -> bool {
+    raw.map(str::trim) == Some("debug")
+}
+
+/// One sample's raw readings and the verdict on them, for the log.
+pub fn debug_line(s: &Sample, swap_rate: Option<u64>, v: &Verdict) -> String {
+    fn or_none<T: std::fmt::Display>(v: Option<T>) -> String {
+        v.map_or_else(|| "-".to_owned(), |v| v.to_string())
+    }
+    let memory = s.memory.map_or("-", |m| match m {
+        runner::pressure::Memory::Normal => "normal",
+        runner::pressure::Memory::Warn => "warn",
+        runner::pressure::Memory::Critical => "critical",
+    });
+    format!(
+        "machine watch: memory={memory} swap_mb={} swap_mb_per_min={} load1={} cpus={} \
+         disk_free_mb={} -> {}",
+        or_none(s.swap_used_mb),
+        or_none(swap_rate),
+        or_none(s.load1),
+        s.cpus,
+        or_none(s.disk_free_mb),
+        v.why.as_deref().unwrap_or("calm"),
+    )
+}
+
 impl Watch {
     pub fn new(slots: Slots, disk: PathBuf) -> Arc<Watch> {
         Arc::new(Watch {
             slots,
             disk,
+            debug: debug(std::env::var("DISPATCH_MACHINE_WATCH").ok().as_deref()),
             seen: Mutex::default(),
         })
     }
@@ -83,7 +117,12 @@ impl Watch {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let was = seen.verdict.clone();
         let was_busy = was.as_ref().is_some_and(|v| v.busy);
-        let verdict = judge(was_busy, earlier(&seen.window, sample.at_ms), &sample, pace);
+        let earlier = earlier(&seen.window, sample.at_ms);
+        let verdict = judge(was_busy, &earlier, &sample, pace);
+        if self.debug {
+            let rate = swap_rate(&earlier, &sample);
+            eprintln!("{}", debug_line(&sample, rate, &verdict));
+        }
         let turned = was.as_ref().map(|v| v.busy) != Some(verdict.busy);
         if turned {
             seen.since_ms = Some(sample.at_ms);
@@ -183,19 +222,20 @@ mod tests {
             },
             tmp.path().into(),
         );
-        let warn = || sample(0, Memory::Warn);
-        assert!(watch.observe_default(warn()).0.busy);
-        let critical_only = Thresholds {
-            memory: Memory::Critical,
-            ..Thresholds::default()
-        };
-        let (v, changed) = watch.observe(warn(), &critical_only);
-        assert!(!v.busy && changed);
+        let critical = || sample(0, Memory::Critical);
+        assert!(watch.observe_default(critical()).0.busy);
         let off = Thresholds {
             on: false,
             ..Thresholds::default()
         };
-        assert!(!watch.observe(sample(5_000, Memory::Critical), &off).0.busy);
+        let (v, changed) = watch.observe(critical(), &off);
+        assert!(!v.busy && changed);
+        assert!(
+            watch
+                .observe_default(sample(5_000, Memory::Critical))
+                .0
+                .busy
+        );
     }
 
     #[test]
@@ -213,7 +253,11 @@ mod tests {
             "first look"
         );
         assert!(!watch.observe_default(sample(5_000, Memory::Normal)).1);
-        let (v, changed) = watch.observe_default(sample(10_000, Memory::Warn));
+        assert!(
+            !watch.observe_default(sample(7_000, Memory::Warn)).0.busy,
+            "high pressure alone is how macOS rests"
+        );
+        let (v, changed) = watch.observe_default(sample(10_000, Memory::Critical));
         assert!(v.busy && changed);
         assert!(
             !watch.observe_default(sample(15_000, Memory::Critical)).1,
@@ -230,7 +274,39 @@ mod tests {
             ..Sample::default()
         };
         let window: VecDeque<Sample> = [at(0), at(30_000), at(70_000)].into();
-        assert_eq!(earlier(&window, 80_000).map(|s| s.at_ms), Some(30_000));
+        let kept: Vec<i64> = earlier(&window, 80_000).iter().map(|s| s.at_ms).collect();
+        assert_eq!(kept, [30_000, 70_000]);
+    }
+
+    #[test]
+    fn debug_logs_each_samples_raw_values_and_the_reason() {
+        assert!(debug(Some("debug")) && on(Some("debug")));
+        assert!(!debug(None) && !debug(Some("on")));
+        let s = Sample {
+            at_ms: 0,
+            memory: Some(Memory::Warn),
+            swap_used_mb: Some(11_660),
+            load1: Some(9.68),
+            cpus: 16,
+            disk_free_mb: None,
+        };
+        let v = Verdict {
+            busy: true,
+            why: Some("swap grew 300 MB a minute".into()),
+        };
+        assert_eq!(
+            debug_line(&s, Some(300), &v),
+            "machine watch: memory=warn swap_mb=11660 swap_mb_per_min=300 load1=9.68 \
+             cpus=16 disk_free_mb=- -> swap grew 300 MB a minute"
+        );
+        let calm = Verdict {
+            busy: false,
+            why: None,
+        };
+        assert!(
+            debug_line(&s, None, &calm)
+                .ends_with("swap_mb_per_min=- load1=9.68 cpus=16 disk_free_mb=- -> calm")
+        );
     }
 
     #[test]

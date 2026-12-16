@@ -40,8 +40,10 @@ pub struct Sample {
 pub struct Thresholds {
     /// Whether the machine is judged at all; off, it is never busy.
     pub on: bool,
-    /// The memory pressure that counts as busy: `warn` (and critical) or only
-    /// `critical`.
+    /// The memory pressure that counts as busy: `warn` (critical, or high
+    /// while swap also grows past the calm mark) or only `critical`. macOS
+    /// says `warn` at rest with compressed memory, so `warn` alone never
+    /// counts.
     pub memory: Memory,
     /// Load average per core.
     pub load_busy: f64,
@@ -77,9 +79,17 @@ pub struct Verdict {
     pub why: Option<String>,
 }
 
-/// Judge `now` against `earlier` (about a minute before, for swap growth),
-/// given whether the machine was busy at the last look.
-pub fn judge(was_busy: bool, earlier: Option<&Sample>, now: &Sample, t: &Thresholds) -> Verdict {
+/// How long the swap readings must cover before growth is judged: right
+/// after the core starts there is no trend yet.
+pub const SWAP_SPAN_MS: i64 = 45_000;
+/// The longest gap between two readings that still counts as one trend; a
+/// longer one is a sleep, or a stalled core.
+pub const SWAP_GAP_MS: i64 = 20_000;
+
+/// Judge `now` against the `earlier` samples of the last minute (oldest
+/// first, for swap growth), given whether the machine was busy at the last
+/// look.
+pub fn judge(was_busy: bool, earlier: &[Sample], now: &Sample, t: &Thresholds) -> Verdict {
     let mut why = Vec::new();
     if !t.on {
         return Verdict {
@@ -87,19 +97,25 @@ pub fn judge(was_busy: bool, earlier: Option<&Sample>, now: &Sample, t: &Thresho
             why: None,
         };
     }
-    // The OS's own level already has its hysteresis.
+    let swap = swap_rate(earlier, now).unwrap_or(0);
+    let swap_line = pick(was_busy, t.swap_calm_mb_per_min, t.swap_busy_mb_per_min);
+    let swap_busy = swap > 0 && swap >= swap_line;
+    // The OS's own level already has its hysteresis. High pressure alone is
+    // how macOS rests, so it counts only while swap grows too.
     match now.memory {
-        Some(m) if m < t.memory || m == Memory::Normal => {}
         Some(Memory::Critical) => why.push("memory pressure is critical".to_owned()),
-        Some(_) => why.push("memory pressure is high".to_owned()),
-        None => {}
+        Some(Memory::Warn)
+            if t.memory == Memory::Warn
+                && !swap_busy
+                && swap > 0
+                && swap >= t.swap_calm_mb_per_min =>
+        {
+            why.push("memory pressure is high and swap grows".to_owned());
+        }
+        _ => {}
     }
-    if let Some(grew) = swap_growth(
-        earlier,
-        now,
-        pick(was_busy, t.swap_calm_mb_per_min, t.swap_busy_mb_per_min),
-    ) {
-        why.push(format!("swap grew {grew} MB"));
+    if swap_busy {
+        why.push(format!("swap grew {swap} MB a minute"));
     }
     if let Some(load) = now.load1
         && now.cpus > 0
@@ -127,14 +143,38 @@ fn pick<T>(was_busy: bool, calm: T, busy: T) -> T {
     if was_busy { calm } else { busy }
 }
 
-/// How much swap grew since `earlier`, when at least `line` MiB a minute.
-fn swap_growth(earlier: Option<&Sample>, now: &Sample, line: u64) -> Option<u64> {
-    let earlier = earlier?;
-    let grew = now.swap_used_mb?.saturating_sub(earlier.swap_used_mb?);
-    let ms = u64::try_from(now.at_ms - earlier.at_ms)
-        .ok()
-        .filter(|ms| *ms > 0)?;
-    (grew > 0 && grew * 60_000 >= line * ms).then_some(grew)
+/// How fast swap grows, in MiB a minute, judged only on a trend: readings
+/// that cover [`SWAP_SPAN_MS`] with no gap over [`SWAP_GAP_MS`]. macOS adds
+/// and drops whole swap files, so one reading to the next swings by a
+/// gigabyte either way at rest; growth counts only when every reading of
+/// the last third sits above every reading of the first, and is measured
+/// between the two.
+pub fn swap_rate(earlier: &[Sample], now: &Sample) -> Option<u64> {
+    now.swap_used_mb?;
+    let pts: Vec<(i64, u64)> = earlier
+        .iter()
+        .chain(std::iter::once(now))
+        .filter_map(|s| Some((s.at_ms, s.swap_used_mb?)))
+        .collect();
+    if pts
+        .windows(2)
+        .any(|w| !(1..=SWAP_GAP_MS).contains(&(w[1].0 - w[0].0)))
+    {
+        return None;
+    }
+    let (first, last) = (pts.first()?.0, now.at_ms);
+    if last - first < SWAP_SPAN_MS {
+        return None;
+    }
+    let third = (last - first) / 3;
+    let old: Vec<&(i64, u64)> = pts.iter().filter(|p| p.0 <= first + third).collect();
+    let new: Vec<&(i64, u64)> = pts.iter().filter(|p| p.0 >= last - third).collect();
+    let old_at = old.iter().map(|p| p.0).max()?;
+    let old_high = old.iter().map(|p| p.1).max()?;
+    let new_at = new.iter().map(|p| p.0).min()?;
+    let new_low = new.iter().map(|p| p.1).min()?;
+    let ms = u64::try_from(new_at - old_at).ok().filter(|ms| *ms > 0)?;
+    Some(new_low.saturating_sub(old_high) * 60_000 / ms)
 }
 
 /// The memory level macOS's `kern.memorystatus_vm_pressure_level` names.

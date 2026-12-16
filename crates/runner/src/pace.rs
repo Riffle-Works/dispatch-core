@@ -26,7 +26,8 @@ pub struct Change {
     pub disk: Option<u64>,
     /// Free disk it must rise to to end (default 1.6 times `disk`).
     pub disk_calm: Option<u64>,
-    /// The memory pressure that counts: `warn` (and critical) or `critical`.
+    /// The memory pressure that counts: `warn` (critical, or high while swap
+    /// grows past the calm mark) or `critical`.
     pub memory: Option<Memory>,
     /// Judge the machine again.
     #[serde(default)]
