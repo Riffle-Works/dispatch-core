@@ -131,13 +131,7 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
     .ok_or_else(|| {
         RpcError::conflict(format!("`{}` has no `origin` to clone from", project.name))
     })?;
-    super::check::safe_component("project", &project.name)?;
-    super::check::url(&url)?;
-    let cloned = links.call(
-        machine,
-        "cloud.clone",
-        json!({ "url": url, "name": project.name }),
-    )?;
+    let cloned = links.call(machine, "cloud.clone", clone_params(&url, &project.name)?)?;
     let mut path = PathBuf::from(cloned["path"].as_str().unwrap_or_default());
     if let Some(sub) = subdir {
         path = path.join(sub);
@@ -146,6 +140,15 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
                        "path": path, "name": project.name });
     let linked = links.call(machine, "project.link", link)?;
     Ok(linked["id"].as_str().unwrap_or_default().to_owned())
+}
+
+/// What `cloud.clone` is sent: a checked name, and the origin without any
+/// password or token, which stay here; the machine has its own sign-in.
+pub fn clone_params(origin: &str, name: &str) -> Result<serde_json::Value, RpcError> {
+    super::check::safe_component("project", name)?;
+    let url = super::check::strip_userinfo(origin);
+    super::check::url(&url)?;
+    Ok(json!({ "url": url, "name": name }))
 }
 
 /// `git clone`, using `GH_TOKEN` for GitHub when this core has one.
@@ -195,7 +198,7 @@ pub fn clone(cloud: &Cloud, url: &str, name: &str) -> Result<Cloned, RpcError> {
     if !out.ok {
         return Err(RpcError::new(
             ErrorKind::Unavailable,
-            format!("cloning {url} failed: {}", out.said()),
+            super::check::redact(&format!("cloning {url} failed: {}", out.said())),
         ));
     }
     Ok(Cloned {
@@ -222,6 +225,18 @@ mod tests {
             one.hint
         );
         assert!(share_first("app", "cloud", &[]).hint.contains("team found"));
+    }
+
+    #[test]
+    fn the_origins_token_is_never_sent_to_the_machine() {
+        let sent = clone_params("https://me:ghp_x@github.com/a/b.git", "app").unwrap();
+        assert_eq!(
+            sent,
+            json!({ "url": "https://github.com/a/b.git", "name": "app" })
+        );
+        let err = clone_params("/srv/b.git", "app").unwrap_err();
+        assert!(err.message.contains("not a repo"), "{}", err.message);
+        assert!(clone_params("https://github.com/a/b", "../x").is_err());
     }
 
     #[test]

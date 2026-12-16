@@ -315,6 +315,659 @@
       }
     },
     {
+      "name": "cloud.add",
+      "summary": "Set up a machine for runs: your own box over SSH, or a service in your Railway account.",
+      "description": "Set up a machine for runs: your own box over SSH, or a service in your Railway account.\n\nInstalls this release there (over SSH the release build, on Railway its Docker image with a volume at /data), copies the sign-ins you name, links it as a machine, and tests that its core and agent answer.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "target",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "`ssh` (a box of yours) or `railway` (a service in your Railway account)."
+          }
+        },
+        {
+          "name": "host",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `ssh`: the host, as `ssh` takes it (`user@host` or a config name)."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call the machine here (default `cloud`)."
+          }
+        },
+        {
+          "name": "signIns",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sign-ins the person agreed to copy there: `claude`, `github`,\n`codex`. None are copied unless named.",
+            "default": []
+          }
+        },
+        {
+          "name": "claudeToken",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A token from `claude setup-token`, when this core's environment has none."
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `railway`: the workspace, when the account has several."
+          }
+        },
+        {
+          "name": "waitSeconds",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "How long to wait for the core there to answer (default 30 s over SSH,\n120 s on Railway, whose first deploy pulls an image)."
+          }
+        },
+        {
+          "name": "teams",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Your teams to join it to, by id (`cloud check` lists them). None\nunless named: joining gives the machine a team's keys.",
+            "default": []
+          }
+        },
+        {
+          "name": "approval",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an agent: the gate its person approved for exactly this."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The program run to reach its core; its stdin and stdout carry the API.\nEmpty for a server."
+                },
+                "server": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The Dispatch server's address, when the machine is one."
+                },
+                "addedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "status": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "description": "`up`, `connecting` or `down`."
+                    },
+                    "sinceMs": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Since when, in milliseconds since the Unix epoch."
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why it is down, as the pipe reported it."
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Reconnect attempts since it was last up."
+                    },
+                    "machineId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The machine id its core reported when last up. Never a server's."
+                    },
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "description": "A team held back on a server, as `machine list` shows it.",
+                        "type": "object",
+                        "properties": {
+                          "team": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "description": "`paused` (the team's hosted service waits for payment) or `refused`\n(the server will not take this device's changes for it).",
+                            "type": "string"
+                          },
+                          "why": {
+                            "description": "Why, as the server's answers say.",
+                            "type": "string"
+                          },
+                          "retryAtMs": {
+                            "description": "When its projects are tried again, in milliseconds since the epoch.",
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "tries": {
+                            "description": "Refusals in a row.",
+                            "type": "integer",
+                            "format": "uint32",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "team",
+                          "state",
+                          "why",
+                          "retryAtMs",
+                          "tries"
+                        ]
+                      },
+                      "description": "Teams a server is holding back: paused for payment, or refusing\nthis device. Their projects wait; the rest go on."
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "sinceMs",
+                    "attempts"
+                  ],
+                  "description": "How a machine's pipe is doing, as `machine list` reports it."
+                },
+                "cloud": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set for a machine `cloud add` set up: `ssh` or `railway`."
+                }
+              },
+              "required": [
+                "name",
+                "command",
+                "addedAtMs",
+                "status"
+              ],
+              "description": "A machine and how its pipe is doing."
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "description": "One setup step, as it went.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "said": {
+                    "description": "What it did or found.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "said"
+                ]
+              }
+            },
+            "core": {
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "type": "boolean"
+                },
+                "said": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ok",
+                "said"
+              ],
+              "description": "Whether the core there answered, and with what version."
+            },
+            "agent": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "ok": {
+                  "type": "boolean"
+                },
+                "said": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ok",
+                "said"
+              ],
+              "description": "The agent there asked for one word with the copied sign-in; absent\nwhen it has no `claude`."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What still needs the person, such as tools the machine lacks."
+            },
+            "teams": {
+              "type": "array",
+              "items": {
+                "description": "How joining one team went.",
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "description": "The machine hosting the team, as both cores name it.",
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "signIn": {
+                    "description": "When the host is a server the cloud machine is not signed in to: its address.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "team",
+                  "host",
+                  "ok",
+                  "said"
+                ]
+              },
+              "description": "Each of your teams it joined, so `--on` reaches your shared projects."
+            },
+            "asked": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Asked of an agent: the gate its person answers. Once they approve,\ncall again with `approval` set to it."
+            }
+          },
+          "description": "What `cloud.add` came to: the machine set up, or a gate asked.",
+          "title": "AddAnswer"
+        }
+      }
+    },
+    {
+      "name": "cloud.check",
+      "summary": "What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.",
+      "description": "What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sshHosts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Hosts named in `~/.ssh/config`, for `cloud add ssh <host>`."
+            },
+            "railway": {
+              "type": "object",
+              "properties": {
+                "installed": {
+                  "type": "boolean",
+                  "description": "Whether the `railway` program runs here."
+                },
+                "signedIn": {
+                  "type": "boolean"
+                },
+                "workspaces": {
+                  "type": "array",
+                  "items": {
+                    "description": "A Railway workspace a project can be made in.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  }
+                },
+                "said": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What it said when it was not signed in."
+                }
+              },
+              "required": [
+                "installed",
+                "signedIn",
+                "workspaces"
+              ],
+              "description": "What `railway whoami --json` says."
+            },
+            "signIns": {
+              "type": "array",
+              "items": {
+                "description": "Whether this machine has a sign-in, and where it came from or how to get it.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "`claude`, `github` or `codex`.",
+                    "type": "string"
+                  },
+                  "found": {
+                    "type": "boolean"
+                  },
+                  "from": {
+                    "description": "Where it was found, or what to run to make one.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "found",
+                  "from"
+                ]
+              },
+              "description": "The agents' sign-ins here that a cloud machine can be given."
+            },
+            "teams": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "host"
+                ]
+              },
+              "description": "Your teams, by id, with the machine hosting each."
+            }
+          },
+          "required": [
+            "sshHosts",
+            "railway",
+            "signIns",
+            "teams"
+          ],
+          "description": "What this machine has for setting up a cloud machine.",
+          "title": "Found"
+        }
+      }
+    },
+    {
+      "name": "cloud.clone",
+      "summary": "Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.",
+      "description": "Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "url",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "What `git clone` takes."
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The folder's name under this core's clones."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "cloned": {
+              "type": "boolean",
+              "description": "False when it was there already."
+            }
+          },
+          "required": [
+            "path",
+            "cloned"
+          ],
+          "description": "A clone made, or found from before.",
+          "title": "Cloned"
+        }
+      }
+    },
+    {
+      "name": "cloud.join",
+      "summary": "Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate.",
+      "description": "Join one of your machines to the teams you name, so runs started `--on` it reach those shared projects. It is given this core's way to each team's host and an invite from here. An agent asks you first through a gate.",
+      "paramStructure": "by-name",
+      "x-access": "session",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine, as `machine list` names it."
+          }
+        },
+        {
+          "name": "teams",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Your teams to join it to, by id. Joining gives it a team's keys."
+          }
+        },
+        {
+          "name": "approval",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an agent: the gate its person approved for exactly this."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "teams": {
+              "type": "array",
+              "items": {
+                "description": "How joining one team went.",
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "description": "The machine hosting the team, as both cores name it.",
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "signIn": {
+                    "description": "When the host is a server the cloud machine is not signed in to: its address.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "team",
+                  "host",
+                  "ok",
+                  "said"
+                ]
+              }
+            },
+            "asked": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Asked of an agent: the gate its person answers first."
+            }
+          },
+          "required": [
+            "teams"
+          ],
+          "title": "JoinedAll"
+        }
+      }
+    },
+    {
+      "name": "cloud.place",
+      "summary": "The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it.",
+      "description": "The id of a machine's copy of one of your shared projects, made when missing: it clones the repo and links the project. The machine must be in the project's team already (`cloud join`); a project only on this machine is refused with the command that shares it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "This core's project: its id, name or folder."
+          }
+        },
+        {
+          "name": "task",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Wait until this task shows on that machine's copy of the board."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id on that machine."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "title": "Placed"
+        }
+      }
+    },
+    {
       "name": "collection.list",
       "summary": "List the live items of one collection in a project.",
       "description": "List the live items of one collection in a project.",
@@ -8080,6 +8733,21 @@
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "machine": {
+                    "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "unreachableSinceMs": {
+                    "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
                   }
                 },
                 "required": [
@@ -10508,6 +11176,11 @@
                 "type": "string",
                 "const": "overseer-action",
                 "description": "An action the Overseer proposes: `conversation`, `actionId`, `summary`."
+              },
+              {
+                "type": "string",
+                "const": "cloud-setup",
+                "description": "Setting up a cloud machine, or joining it to teams: `shown`, the\nmachine, its host, the sign-ins that go and the teams it joins."
               }
             ],
             "description": "What kind of decision this is."
@@ -17337,6 +18010,13 @@
                 "attempts"
               ],
               "description": "How a machine's pipe is doing, as `machine list` reports it."
+            },
+            "cloud": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Set for a machine `cloud add` set up: `ssh` or `railway`."
             }
           },
           "required": [
@@ -17502,6 +18182,13 @@
                       "state",
                       "sinceMs",
                       "attempts"
+                    ]
+                  },
+                  "cloud": {
+                    "description": "Set for a machine `cloud add` set up: `ssh` or `railway`.",
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   }
                 },
@@ -17815,8 +18502,8 @@
     },
     {
       "name": "machine.status",
-      "summary": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.",
-      "description": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, and how many runs wait on it.",
+      "summary": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs.",
+      "description": "Whether this machine is too busy for more work (memory pressure, CPU load, swap growth, free disk), why, how many runs wait on it, and which cloud machines could take new runs.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [],
@@ -17972,16 +18659,31 @@
                 }
               },
               "description": "The thresholds in force (`machine.pace`)."
+            },
+            "cloud": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Cloud machines (`cloud add`) whose core answers now."
+            },
+            "offer": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "While busy with runs waiting and a cloud machine up: what to offer\nthe person. Nothing moves without their yes."
             }
           },
           "required": [
             "busy",
             "waiting",
             "watching",
-            "pace"
+            "pace",
+            "cloud"
           ],
-          "description": "How this machine is doing, as `machine.status` and its event say.",
-          "title": "MachineStatus"
+          "description": "The machine's status, with where its waiting work could go.",
+          "title": "WithCloud"
         }
       },
       "x-phone": true
@@ -23909,6 +24611,17 @@
               "null"
             ],
             "description": "For `send-back`: also pass on every finding of the run's last\nsecurity pass, so `why` may be left out."
+          }
+        },
+        {
+          "name": "on",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `dispatch`: start it on this cloud machine of the person's\n(`machine_status` names those up) instead of here."
           }
         }
       ],
@@ -37096,6 +37809,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -38099,6 +38827,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -39122,6 +39865,21 @@
                 "updatedAtMs": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "machine": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+                },
+                "unreachableSinceMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
                 }
               },
               "required": [
@@ -39330,6 +40088,15 @@
               "null"
             ],
             "description": "Only this project's runs: its id, name or folder."
+          }
+        },
+        {
+          "name": "everywhere",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Your other machines' runs too, each with its `machine`. A machine\nout of reach is named in `unreachable`, its runs as last seen.",
+            "default": false
           }
         }
       ],
@@ -40299,6 +41066,21 @@
                   "updatedAtMs": {
                     "type": "integer",
                     "format": "int64"
+                  },
+                  "machine": {
+                    "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "unreachableSinceMs": {
+                    "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
                   }
                 },
                 "required": [
@@ -40322,10 +41104,38 @@
                   "updatedAtMs"
                 ]
               }
+            },
+            "unreachable": {
+              "type": "array",
+              "items": {
+                "description": "A machine whose runs could not be asked for.",
+                "type": "object",
+                "properties": {
+                  "machine": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "description": "Why, as its link or its answer said.",
+                    "type": "string"
+                  },
+                  "sinceMs": {
+                    "description": "Since when it is out of reach, as its link reported it.",
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "machine",
+                  "error",
+                  "sinceMs"
+                ]
+              },
+              "description": "With `everywhere`: the machines that could not be asked, and since when."
             }
           },
           "required": [
-            "runs"
+            "runs",
+            "unreachable"
           ],
           "title": "RunList"
         }
@@ -41422,6 +42232,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -42803,6 +43628,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -43828,6 +44668,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -44006,6 +44861,17 @@
             "type": "boolean",
             "description": "Hold the answer until the run settles (rests, ends or asks its\nperson) and answer with its outcome too: a one-shot completion notice.",
             "default": false
+          }
+        },
+        {
+          "name": "on",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start it on another of your machines (`machine list`) once the base is\npushed. A team project only: that machine joins the team and gets its\ncopy first if needed. The run is that machine's."
           }
         }
       ],
@@ -44969,6 +45835,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             },
             "notice": {
               "type": [
@@ -46143,6 +47024,21 @@
             "updatedAtMs": {
               "type": "integer",
               "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
             }
           },
           "required": [
@@ -65542,6 +66438,21 @@
               "updatedAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "machine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+              },
+              "unreachableSinceMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
               }
             },
             "required": [
@@ -66768,6 +67679,21 @@
               "updatedAtMs": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "machine": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+              },
+              "unreachableSinceMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
               }
             },
             "required": [

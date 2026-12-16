@@ -322,3 +322,21 @@ fn a_clone_takes_one_safe_folder_and_a_url_that_is_no_option() {
         .unwrap();
     assert_eq!(argv[at - 1], "--", "{argv:?}");
 }
+
+#[test]
+fn a_failed_clone_never_shows_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let said = "fatal: repository 'https://me:ghp_x@github.com/a/b/' not found";
+    let fake = std::sync::Arc::new(Fake::default().on(&["git"], Out::failed(said)));
+    let cloud = super::Cloud {
+        dir: dir.path().to_path_buf(),
+        shell: fake,
+    };
+    let err = super::place::clone(&cloud, "https://me:ghp_x@github.com/a/b", "app").unwrap_err();
+    assert!(!err.message.contains("ghp_x"), "{}", err.message);
+    assert!(
+        err.message.contains("https://***@github.com/a/b"),
+        "{}",
+        err.message
+    );
+}

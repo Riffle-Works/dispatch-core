@@ -66,7 +66,11 @@ fn render(v: &Value) -> String {
         }
         None => "Calm: runs start and check as usual.".into(),
     };
-    match v["cloud"].as_array().and_then(|c| c.first()).and_then(Value::as_str) {
+    match v["cloud"]
+        .as_array()
+        .and_then(|c| c.first())
+        .and_then(Value::as_str)
+    {
         Some(m) if v["offer"].is_string() => {
             format!("{text} `{m}` can take new runs: `run start <task> --on {m}`.")
         }
@@ -115,7 +119,11 @@ pub(crate) fn register(table: &mut MethodTable, watch: &Arc<Watch>, links: &Arc<
                 let status = w.status(ctx.kernel);
                 let cloud = cloud_up(ctx, &l)?;
                 let offer = offer(status.busy, status.waiting, &cloud);
-                Ok(WithCloud { status, cloud, offer })
+                Ok(WithCloud {
+                    status,
+                    cloud,
+                    offer,
+                })
             },
         )
         .render(render)
@@ -162,7 +170,10 @@ mod tests {
     fn the_cloud_is_offered_only_when_busy_with_work_waiting_and_a_machine_up() {
         let up = ["cloud".to_owned()];
         let said = offer(true, 2, &up).unwrap();
-        assert!(said.contains("--on cloud") && said.contains("without a yes"), "{said}");
+        assert!(
+            said.contains("--on cloud") && said.contains("without a yes"),
+            "{said}"
+        );
         assert_eq!(offer(false, 2, &up), None, "calm");
         assert_eq!(offer(true, 0, &up), None, "nothing waits");
         assert_eq!(offer(true, 2, &[]), None, "no cloud machine up");

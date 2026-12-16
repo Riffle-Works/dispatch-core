@@ -87,6 +87,35 @@ fn another_machines_runs_list_here_with_their_machine_and_stay_when_it_is_out_of
     repo.call("run.stop", &json!({ "run": run }));
 }
 
+/// A local path is never cloned: `mac`'s origin becomes a remote address with
+/// a token that must stay on `mac`. No network is used: the cloud's clone is
+/// made here first, from the bare origin.
+fn remote_origin(mac: &Repo, cloud: &Session, task: &str) {
+    let local_origin = mac.origin.to_str().unwrap().to_owned();
+    let on = json!({ "project": "p", "task": task, "on": "cloud" });
+    let refused = mac.refused("run.start", &on);
+    assert!(refused.contains("not a repo to clone"), "{refused}");
+    let clones = cloud.home.path().join("cloud/cloud/clones");
+    std::fs::create_dir_all(&clones).unwrap();
+    git(&clones, &["clone", "-q", &local_origin, "p"]);
+    let secret = "https://me:ghp_secret@github.com/acme/app.git";
+    git(&mac.dir, &["remote", "set-url", "origin", secret]);
+}
+
+/// Every byte under `dir`, as text, to search for a secret.
+fn bytes_under(dir: &std::path::Path) -> String {
+    let mut out = String::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.push_str(&bytes_under(&path));
+        } else if let Ok(bytes) = std::fs::read(&path) {
+            out.push_str(&String::from_utf8_lossy(&bytes));
+        }
+    }
+    out
+}
+
 /// `machine add <name>` on `from`, through a `connect` pipe to `to`'s core; waits until it is up.
 fn add_pipe(from: &Session, name: &str, to: &Session) {
     let home = format!("DISPATCH_CORE_HOME={}", to.home.path().display());
@@ -169,7 +198,8 @@ fn a_run_started_on_a_cloud_machine_joins_it_to_the_team_and_runs_there() {
     assert_eq!(joined["teams"][0]["ok"], true, "{joined}");
     let none = mac.call("cloud.join", &json!({ "machine": "cloud", "teams": [] }));
     assert_eq!(none["teams"], json!([]), "none named, none joined");
-    // Now it clones, links its copy and runs the same task.
+    remote_origin(&mac, &cloud, &task);
+    // Now it links its copy and runs the same task.
     let out = mac
         .session
         .command()
@@ -194,6 +224,10 @@ fn a_run_started_on_a_cloud_machine_joins_it_to_the_team_and_runs_there() {
     let copy = &cloud.run_json(&["project", "list"])["projects"][0];
     assert_eq!(copy["name"], "p", "{copy}");
     assert!(copy["path"].as_str().unwrap().contains("clones"), "{copy}");
+    assert!(
+        !bytes_under(cloud.home.path()).contains("ghp_secret"),
+        "the token stayed here"
+    );
     assert_eq!(
         mac.call("run.list", &json!({ "all": true }))["runs"],
         json!([])
