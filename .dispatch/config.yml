@@ -9,3 +9,6 @@ landing:
   remote: https
 milestone:
   prs: main
+runner:
+  # Run worktrees may hold this many bytes in all (64 GiB): Rust runs build ~8 GiB each.
+  worktreeBudget: 68719476736
