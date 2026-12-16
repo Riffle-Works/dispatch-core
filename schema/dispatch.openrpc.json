@@ -9746,6 +9746,13 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "parent": {
+                    "description": "The project this one is nested under, by id; absent at the top.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -39092,6 +39099,13 @@
               ],
               "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
             },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this one is nested under, by id; absent at the top."
+            },
             "notice": {
               "type": [
                 "string",
@@ -39344,6 +39358,13 @@
                 "null"
               ],
               "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this one is nested under, by id; absent at the top."
             }
           },
           "required": [
@@ -39422,6 +39443,13 @@
                   },
                   "subdir": {
                     "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent": {
+                    "description": "The project this one is nested under, by id; absent at the top.",
                     "type": [
                       "string",
                       "null"
@@ -39517,6 +39545,13 @@
                 "null"
               ],
               "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this one is nested under, by id; absent at the top."
             }
           },
           "required": [
@@ -39636,6 +39671,109 @@
             "scripts"
           ],
           "title": "Scripts"
+        }
+      }
+    },
+    {
+      "name": "project.set",
+      "summary": "Nest a project under another, or put it back at the top.",
+      "description": "Nest a project under another, or put it back at the top.\n\nA project cannot be nested under itself or under one of its own children.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id, name or path."
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project to nest it under, by id, name or path. `null` or absent\nputs it at the top."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `p-3f9a1c`."
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique on this machine. Defaults to the folder's name."
+            },
+            "path": {
+              "type": "string",
+              "description": "The folder, absolute and with symlinks resolved."
+            },
+            "addedAtMs": {
+              "type": "integer",
+              "format": "int64",
+              "description": "When it was added, in milliseconds since the Unix epoch."
+            },
+            "home": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "machine": {
+                  "type": "string",
+                  "description": "The machine, as `machine list` names it."
+                },
+                "project": {
+                  "type": "string",
+                  "description": "The project's id on that machine."
+                }
+              },
+              "required": [
+                "machine",
+                "project"
+              ],
+              "description": "Set when the project's home is another machine; absent when it is\nthis one."
+            },
+            "repo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The git repo its folder is in, by its top level; absent outside one."
+            },
+            "subdir": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this one is nested under, by id; absent at the top."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "path",
+            "addedAtMs"
+          ],
+          "description": "A registered project.",
+          "title": "Project"
         }
       }
     },
@@ -39760,6 +39898,13 @@
                 "null"
               ],
               "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project this one is nested under, by id; absent at the top."
             }
           },
           "required": [
@@ -69103,6 +69248,13 @@
                   "null"
                 ],
                 "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The project this one is nested under, by id; absent at the top."
               }
             },
             "required": [
@@ -69118,6 +69270,92 @@
           "project"
         ],
         "title": "ProjectAdded"
+      }
+    },
+    {
+      "name": "project.changed",
+      "summary": "A project's fields changed, such as the project it is nested under.",
+      "description": "A project's fields changed, such as the project it is nested under.",
+      "apply": "Replace the project whose `id` matches in `projects`.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Stable id, such as `p-3f9a1c`."
+              },
+              "name": {
+                "type": "string",
+                "description": "Unique on this machine. Defaults to the folder's name."
+              },
+              "path": {
+                "type": "string",
+                "description": "The folder, absolute and with symlinks resolved."
+              },
+              "addedAtMs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "When it was added, in milliseconds since the Unix epoch."
+              },
+              "home": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "machine": {
+                    "type": "string",
+                    "description": "The machine, as `machine list` names it."
+                  },
+                  "project": {
+                    "type": "string",
+                    "description": "The project's id on that machine."
+                  }
+                },
+                "required": [
+                  "machine",
+                  "project"
+                ],
+                "description": "Set when the project's home is another machine; absent when it is\nthis one."
+              },
+              "repo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The git repo its folder is in, by its top level; absent outside one."
+              },
+              "subdir": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a project that is a folder inside its repo (a monorepo's\n`apps/web`): that folder, relative to `repo`. Runs start there."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The project this one is nested under, by id; absent at the top."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "path",
+              "addedAtMs"
+            ],
+            "description": "A registered project."
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "ProjectChanged"
       }
     },
     {

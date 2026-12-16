@@ -91,6 +91,7 @@ pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, R
         home: None,
         repo: None,
         subdir: None,
+        parent: None,
     };
     board.read_replica(&held, |log| {
         let state = log.state();

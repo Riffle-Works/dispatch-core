@@ -112,3 +112,105 @@ fn adding_a_project_without_a_config_says_how_to_add_one() {
         "the project's fields stay: {added:#}"
     );
 }
+
+/// Add a project named `name` in a fresh folder; the folder is kept alive
+/// by the returned guard.
+fn add_named(session: &Session, name: &str) -> (tempfile::TempDir, Value) {
+    let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
+    let params = json!({ "path": folder.path(), "name": name }).to_string();
+    let added = session.run_json(&["call", "project.add", &params]);
+    (folder, added)
+}
+
+fn set_parent(session: &Session, project: &str, parent: Option<&str>) -> std::process::Output {
+    let params = json!({ "project": project, "parent": parent }).to_string();
+    session.run(&["call", "project.set", &params])
+}
+
+/// Each listed project's name and parent id.
+fn parents(session: &Session) -> Vec<(String, Value)> {
+    let list = session.run_json(&["call", "project.list"]);
+    list["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            let parent = p.get("parent").cloned().unwrap_or(Value::Null);
+            (p["name"].as_str().unwrap().to_owned(), parent)
+        })
+        .collect()
+}
+
+#[test]
+fn a_project_can_be_put_under_another() {
+    let session = Session::new();
+    let (_a, dispatch) = add_named(&session, "dispatch");
+    let (_b, core) = add_named(&session, "core");
+    let out = set_parent(&session, "core", Some("dispatch"));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let set: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(set["id"], core["id"]);
+    assert_eq!(set["parent"], dispatch["id"]);
+    assert_eq!(
+        parents(&session),
+        vec![
+            ("core".to_owned(), dispatch["id"].clone()),
+            ("dispatch".to_owned(), Value::Null),
+        ]
+    );
+    // `null` puts it back at the top.
+    assert!(set_parent(&session, "core", None).status.success());
+    assert_eq!(parents(&session)[0], ("core".to_owned(), Value::Null));
+}
+
+#[test]
+fn a_project_cannot_be_its_own_ancestor() {
+    let session = Session::new();
+    let (_a, _) = add_named(&session, "a");
+    let (_b, _) = add_named(&session, "b");
+    let (_c, _) = add_named(&session, "c");
+    assert!(set_parent(&session, "b", Some("a")).status.success());
+    assert!(set_parent(&session, "c", Some("b")).status.success());
+    for (child, parent) in [("a", "a"), ("a", "c"), ("a", "b")] {
+        let out = set_parent(&session, child, Some(parent));
+        assert!(!out.status.success(), "{child} under {parent}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains("would make a loop"), "{err}");
+    }
+    let out = set_parent(&session, "a", Some("nope"));
+    assert!(!out.status.success());
+}
+
+#[test]
+fn removing_a_parent_lifts_its_children_to_the_top() {
+    let session = Session::new();
+    let (_a, dispatch) = add_named(&session, "dispatch");
+    let (_b, _) = add_named(&session, "core");
+    let (_c, _) = add_named(&session, "app");
+    assert!(
+        set_parent(&session, "core", Some("dispatch"))
+            .status
+            .success()
+    );
+    assert!(
+        set_parent(&session, "app", Some("dispatch"))
+            .status
+            .success()
+    );
+    session.run_json(&[
+        "call",
+        "project.remove",
+        &json!({ "project": dispatch["id"] }).to_string(),
+    ]);
+    assert_eq!(
+        parents(&session),
+        vec![
+            ("app".to_owned(), Value::Null),
+            ("core".to_owned(), Value::Null),
+        ]
+    );
+}

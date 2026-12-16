@@ -245,6 +245,7 @@ Commands:
   dispatch-core project list                List registered projects.
   dispatch-core project remove              Unregister a project. Its folder is left untouched; its open follow-ups are dropped.
   dispatch-core project scripts             The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.
+  dispatch-core project set                 Nest a project under another, or put it back at the top.
   dispatch-core project setPrivate          Make a project private to its people, or open it again. Only one of its people may make it private; once it has an owner or admin, only they may.
   dispatch-core project share               Share a project into a team: its board moves, sealed, to the team's home.
   dispatch-core project statuses get        The project's statuses in order, with each one's type, colour and description.
@@ -4156,6 +4157,22 @@ Inputs:
   <project>        required. The project's id, name or folder.
 
 Calls `project.scripts`. Add --json for the raw result.
+```
+
+## `dispatch-core project set`
+
+```text
+Usage: dispatch-core project set <project> [<parent>]
+
+Nest a project under another, or put it back at the top.
+
+A project cannot be nested under itself or under one of its own children.
+
+Inputs:
+  <project>        required. The project's id, name or path.
+  <parent>         optional. The project to nest it under, by id, name or path. `null` or absent puts it at the top.
+
+Calls `project.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project setPrivate`

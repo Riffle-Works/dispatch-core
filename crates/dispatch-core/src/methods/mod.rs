@@ -17,6 +17,7 @@ mod memory;
 pub(crate) mod overseer;
 pub(crate) mod planning;
 pub mod project;
+mod project_parent;
 mod remote;
 pub mod repo;
 mod run_diff;

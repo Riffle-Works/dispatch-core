@@ -29,6 +29,10 @@ const MIGRATIONS: &[Migration] = &[
         sql: "ALTER TABLE projects ADD COLUMN home_machine TEXT;
               ALTER TABLE projects ADD COLUMN home_project TEXT;",
     },
+    Migration {
+        id: "project/0003-parent",
+        sql: "ALTER TABLE projects ADD COLUMN parent TEXT;",
+    },
 ];
 
 /// Where a linked project's home is: another machine's core.
@@ -64,6 +68,9 @@ pub struct Project {
     /// `apps/web`): that folder, relative to `repo`. Runs start there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subdir: Option<String>,
+    /// The project this one is nested under, by id; absent at the top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 impl Project {
@@ -144,6 +151,7 @@ pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Hom
         "Remove the project whose `id` matches from `projects`.",
     ));
     table.add_snapshot(snapshot("projects", list));
+    super::project_parent::register(table);
     table.add(
         method(
             "project.add",
@@ -251,12 +259,13 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
         },
         repo: None,
         subdir: None,
+        parent: row.get(6)?,
     })
 }
 
-const COLUMNS: &str = "id, name, path, added_at_ms, home_machine, home_project";
+const COLUMNS: &str = "id, name, path, added_at_ms, home_machine, home_project, parent";
 
-fn list(conn: &Connection) -> Result<Vec<Project>, RpcError> {
+pub(super) fn list(conn: &Connection) -> Result<Vec<Project>, RpcError> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM projects ORDER BY name"))?;
     let projects: Vec<Project> = stmt.query_map([], from_row)?.collect::<Result<_, _>>()?;
     Ok(projects.into_iter().map(Project::located).collect())
@@ -286,7 +295,7 @@ pub fn resolve(conn: &Connection, key: &str) -> Result<Project, RpcError> {
     })
 }
 
-fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcError> {
+pub(super) fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcError> {
     let mut by_path = None;
     if Path::new(key).is_absolute() {
         by_path = Path::new(key)
@@ -339,6 +348,7 @@ pub fn insert(
         home,
         repo: None,
         subdir: None,
+        parent: None,
     }
     .located();
     w.conn().execute(
@@ -368,6 +378,7 @@ fn remove(w: &mut Write<'_>, key: &str) -> Result<Project, RpcError> {
     })?;
     w.conn()
         .execute("DELETE FROM projects WHERE id = ?1", [&project.id])?;
+    super::project_parent::lift_children(w, &project.id)?;
     // Its tasks stay in its folder, but its open follow-ups have nowhere
     // left to go: drop them.
     super::followup::drop_for_project(w, &[&project.id, &project.name, &project.path])?;
