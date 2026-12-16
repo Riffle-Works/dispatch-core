@@ -23028,6 +23028,276 @@
       }
     },
     {
+      "name": "milestone.dispatch",
+      "summary": "Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.",
+      "description": "Dispatch a whole milestone: start a run on every open task whose blockers are done, and queue the rest.\n\nEach queued task starts on its own once its blockers are done (their runs landed, or a person set them done), wave by wave, until the milestone is done. Tasks with a live run are left alone. A busy machine holds starts as `run.start` does. Dispatching again requeues every open task without a live run.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder."
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extra instructions for every run, added to each opening prompt."
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "manual",
+                    "description": "Every call the agent asks about goes to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "acceptEdits",
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "bypassPermissions",
+                    "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                  }
+                ],
+                "description": "Who answers a tool call that needs permission."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who answers each run's tool calls, as `run.start` takes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "milestone": {
+              "type": "string"
+            },
+            "started": {
+              "type": "array",
+              "items": {
+                "description": "One task in a dispatch's answer.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "wave": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "run": {
+                    "description": "Its run: the one started, or the live one it already had.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why it did not start, when it failed to.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "key",
+                  "title",
+                  "wave"
+                ]
+              },
+              "description": "Started now: wave 1."
+            },
+            "queued": {
+              "type": "array",
+              "items": {
+                "description": "One task in a dispatch's answer.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "wave": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "run": {
+                    "description": "Its run: the one started, or the live one it already had.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why it did not start, when it failed to.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "key",
+                  "title",
+                  "wave"
+                ]
+              },
+              "description": "Queued: each starts once its blockers are done."
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "description": "One task in a dispatch's answer.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "wave": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "run": {
+                    "description": "Its run: the one started, or the live one it already had.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why it did not start, when it failed to.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "key",
+                  "title",
+                  "wave"
+                ]
+              },
+              "description": "Left alone: each already had a live run."
+            },
+            "failed": {
+              "type": "array",
+              "items": {
+                "description": "One task in a dispatch's answer.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "wave": {
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  },
+                  "run": {
+                    "description": "Its run: the one started, or the live one it already had.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why it did not start, when it failed to.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "key",
+                  "title",
+                  "wave"
+                ]
+              },
+              "description": "Refused to start, with why."
+            }
+          },
+          "required": [
+            "milestone",
+            "started",
+            "queued",
+            "skipped",
+            "failed"
+          ],
+          "description": "What `milestone.dispatch` did.",
+          "title": "Dispatched"
+        }
+      },
+      "x-phone": true
+    },
+    {
       "name": "milestone.land",
       "summary": "Land a finished milestone: open its one pull request from its branch into the default branch.",
       "description": "Land a finished milestone: open its one pull request from its branch into the default branch.\n\nRefused while any child is not done. It opens on its own once the last child lands; this opens it now, or answers the one it has. With no GitHub and `landing.local: true`, its branch merges into the default branch here as one merge commit instead.",
@@ -23059,8 +23329,8 @@
     },
     {
       "name": "milestone.progress",
-      "summary": "Show a milestone's children: each one's wave and where it stands.",
-      "description": "Show a milestone's children: each one's wave and where it stands.",
+      "summary": "Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running.",
+      "description": "Show a milestone's children: each one's wave and where it stands, and its dispatch: whether it was dispatched and which wave is running.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -23121,6 +23391,14 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "done": {
+                    "description": "Its status is a done one.",
+                    "type": "boolean"
+                  },
+                  "queued": {
+                    "description": "A milestone dispatch holds it, to start once its blockers are done.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -23128,9 +23406,41 @@
                   "title",
                   "status",
                   "wave",
-                  "phase"
+                  "phase",
+                  "done",
+                  "queued"
                 ]
               }
+            },
+            "dispatch": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "description": "`running`, `stopped` or `done`."
+                },
+                "wave": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint",
+                  "minimum": 0,
+                  "description": "The wave running, as the children's `wave` counts; none once done."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "state",
+                "atMs"
+              ],
+              "description": "Its `milestone.dispatch`, when it had one."
             }
           },
           "required": [
@@ -23139,6 +23449,62 @@
             "children"
           ],
           "title": "Progress"
+        }
+      },
+      "x-phone": true
+    },
+    {
+      "name": "milestone.stop",
+      "summary": "Stop a milestone's dispatch: end the live runs it started, and drop the tasks still queued so they do not start.",
+      "description": "Stop a milestone's dispatch: end the live runs it started, and drop the tasks still queued so they do not start.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "milestone": {
+              "type": "string"
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it stopped."
+            },
+            "unqueued": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks that were queued and no longer follow."
+            }
+          },
+          "required": [
+            "milestone",
+            "runs",
+            "unqueued"
+          ],
+          "title": "Stopped"
         }
       },
       "x-phone": true
@@ -24027,7 +24393,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says) or `clean-worktrees` (clean the worktrees `paths` names)."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says) or `clean-worktrees` (clean the worktrees `paths` names)."
           }
         },
         {
@@ -24622,6 +24988,17 @@
               "null"
             ],
             "description": "For `dispatch`: start it on this cloud machine of the person's\n(`machine_status` names those up) instead of here."
+          }
+        },
+        {
+          "name": "milestone",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `dispatch-milestone`: the milestone whose tasks it starts."
           }
         }
       ],
@@ -27243,6 +27620,129 @@
               "null"
             ],
             "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken) or\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
+      "name": "overseer.dispatchMilestone",
+      "summary": "Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks whose blockers are done, and the rest wave by wave as their blockers land.",
+      "description": "Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks whose blockers are done, and the rest wave by wave as their blockers land.\n\nAlways asks its person through a gate that names the milestone and counts its tasks: `queued`, not done, until they approve.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "milestone",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The milestone's task id."
+          }
+        },
+        {
+          "name": "context",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Notes for every run, added to each opening prompt as the Overseer's."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding."
           }
         }
       ],

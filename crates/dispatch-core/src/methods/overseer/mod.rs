@@ -33,6 +33,7 @@ mod look;
 mod make;
 mod make_api;
 mod make_run;
+mod milestone_act;
 pub(crate) mod names;
 mod outcome;
 mod projects;
@@ -90,6 +91,7 @@ pub const ACTIONS: &[&str] = &[
     "split",
     "dispatch",
     "start-run",
+    "dispatch-milestone",
     "create-task",
     "create-plan",
     "edit-task",

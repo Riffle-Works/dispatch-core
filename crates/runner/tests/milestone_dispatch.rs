@@ -1,0 +1,57 @@
+//! What a milestone dispatch does with each child, decided from values.
+
+use runner::milestone_dispatch::{Kid, Step, order, running_wave, step, waves};
+use serde_json::json;
+
+fn kid(id: &str, wave: usize, done: bool, ready: bool, live: Option<&str>) -> Kid {
+    Kid {
+        id: id.into(),
+        key: id.to_uppercase(),
+        title: id.into(),
+        wave,
+        done,
+        ready,
+        live: live.map(str::to_owned),
+    }
+}
+
+#[test]
+fn waves_come_from_blockers_among_siblings_and_ignore_the_rest() {
+    let kids = vec![
+        json!({ "id": "a", "fields": {} }),
+        json!({ "id": "b", "fields": { "blockedBy": ["a"] } }),
+        json!({ "id": "c", "fields": { "blockedBy": ["b", "elsewhere"] } }),
+        json!({ "id": "d", "fields": { "blockedBy": ["elsewhere"] } }),
+    ];
+    assert_eq!(waves(&kids), vec![0, 1, 2, 0]);
+}
+
+#[test]
+fn a_child_starts_only_when_open_unblocked_and_without_a_live_run() {
+    assert_eq!(step(&kid("a", 0, false, true, None)), Step::Start);
+    assert_eq!(step(&kid("a", 1, false, false, None)), Step::Wait);
+    assert_eq!(step(&kid("a", 0, false, true, Some("r-1"))), Step::Skip);
+    assert_eq!(step(&kid("a", 0, true, true, None)), Step::Done);
+    assert_eq!(step(&kid("a", 0, true, true, Some("r-1"))), Step::Done);
+}
+
+#[test]
+fn children_start_wave_by_wave_in_listed_order() {
+    let kids = vec![
+        kid("late", 2, false, false, None),
+        kid("first", 0, false, true, None),
+        kid("mid", 1, false, false, None),
+        kid("second", 0, false, true, None),
+    ];
+    let ids: Vec<&str> = order(&kids)
+        .into_iter()
+        .map(|i| kids[i].id.as_str())
+        .collect();
+    assert_eq!(ids, ["first", "second", "mid", "late"]);
+}
+
+#[test]
+fn the_running_wave_is_the_lowest_not_done() {
+    assert_eq!(running_wave([(true, 0), (false, 1), (false, 2)]), Some(1));
+    assert_eq!(running_wave([(true, 0), (true, 1)]), None);
+}

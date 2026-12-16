@@ -277,6 +277,7 @@ pub fn carry_out(
             });
         }
         "create-plan" => return make_run::create_plan(kernel, p),
+        super::milestone_act::KIND => return super::milestone_act::carry_out(kernel, p),
         "message-run" | "send-as-person" => {
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }

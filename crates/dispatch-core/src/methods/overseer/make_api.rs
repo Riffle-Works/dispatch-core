@@ -1,4 +1,5 @@
-//! `overseer.createTask`, `overseer.createPlan` and `overseer.dispatch`:
+//! `overseer.createTask`, `overseer.createPlan`, `overseer.dispatch` and
+//! `overseer.dispatchMilestone`:
 //! the Overseer making and dispatching work. Each is an action like
 //! `overseer.act`'s, with its own inputs, so the agent's tools say exactly
 //! what each takes; consent and gates are the same (`consent`).
@@ -67,6 +68,19 @@ struct DispatchParams {
     /// task's description comes first.
     context: Option<String>,
     /// Why, for the person deciding when it asks them.
+    why: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DispatchMilestoneParams {
+    /// The project: its id or name.
+    project: String,
+    /// The milestone's task id.
+    milestone: String,
+    /// Notes for every run, added to each opening prompt as the Overseer's.
+    context: Option<String>,
+    /// Why, for the person deciding.
     why: Option<String>,
 }
 
@@ -143,6 +157,25 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     model: p.model,
                     context: p.context,
                     ..action("dispatch", &p.project, p.why)
+                };
+                ask_to_act(&b, ctx, &asked)
+            },
+        )
+        .access(Access::Overseer),
+    );
+    let b = board.clone();
+    table.add(
+        method(
+            "overseer.dispatchMilestone",
+            "Dispatch a whole milestone (`milestone.dispatch`): start runs on its tasks \
+             whose blockers are done, and the rest wave by wave as their blockers land.\n\n\
+             Always asks its person through a gate that names the milestone and counts its \
+             tasks: `queued`, not done, until they approve.",
+            move |ctx, p: DispatchMilestoneParams| {
+                let asked = ActParams {
+                    milestone: Some(p.milestone),
+                    context: p.context,
+                    ..action(super::milestone_act::KIND, &p.project, p.why)
                 };
                 ask_to_act(&b, ctx, &asked)
             },

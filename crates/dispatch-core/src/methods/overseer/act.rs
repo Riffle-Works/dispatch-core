@@ -31,7 +31,8 @@ pub struct Part {
 pub struct ActParams {
     /// `requeue` (release its claim and make it ready again), `reassign`,
     /// `split`, `dispatch` (start a run; `start-run` is its old name),
-    /// `create-task`, `create-plan`, `edit-task`, `message-run`,
+    /// `dispatch-milestone` (start runs on a milestone's tasks, wave by
+    /// wave), `create-task`, `create-plan`, `edit-task`, `message-run`,
     /// `send-as-person`, `send-back` (resume a run's agent to fix what
     /// `why` says) or `clean-worktrees` (clean the worktrees `paths` names).
     pub kind: String,
@@ -87,6 +88,14 @@ pub struct ActParams {
     /// (`machine_status` names those up) instead of here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// For `dispatch-milestone`: the milestone whose tasks it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milestone: Option<String>,
+    /// For `dispatch-milestone`: its title and tasks, read by the core for
+    /// the person deciding; never the Overseer's to give.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub counted: Option<super::milestone_act::Counted>,
 }
 
 impl ActParams {
@@ -113,6 +122,8 @@ impl ActParams {
             watch: None,
             security: None,
             on: None,
+            milestone: None,
+            counted: None,
         }
     }
 }
@@ -163,6 +174,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
     if p.kind == "clean-worktrees" {
         return clean_paths(p);
+    }
+    if p.kind == super::milestone_act::KIND {
+        return super::milestone_act::check(p);
     }
     if p.kind == "watch" {
         return watch_check(p);
@@ -296,6 +310,7 @@ pub fn summary(p: &ActParams) -> String {
             format!("split {} into {}", short(&p.task), titles.join(", "))
         }
         "edit-task" => edit::what(p),
+        super::milestone_act::KIND => super::milestone_act::what(p),
         "watch" => watch_words(p),
         "message-run" | "send-as-person" => speak::what(p),
         "send-back" if p.security == Some(true) => format!(

@@ -53,6 +53,10 @@ struct Child {
     /// Its status once done, else its latest run's state, else `waiting`.
     phase: String,
     run: Option<String>,
+    /// Its status is a done one.
+    done: bool,
+    /// A milestone dispatch holds it, to start once its blockers are done.
+    queued: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -62,6 +66,8 @@ struct Progress {
     /// Its integration branch, `milestone/<id>`.
     branch: String,
     children: Vec<Child>,
+    /// Its `milestone.dispatch`, when it had one.
+    dispatch: Option<crate::milestone_dispatch::Shown>,
 }
 
 fn create(runner: &Runner, kernel: &Kernel, fields: &Value) -> Result<String, RpcError> {
@@ -127,19 +133,8 @@ fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Pro
     let project = project(runner, kernel, &p.project)?;
     let config = RunnerConfig::read(std::path::Path::new(&project.path))?;
     let kids = crate::milestone::children(runner, kernel, &project.id, &p.milestone)?;
-    let ids: Vec<&str> = kids.iter().filter_map(|c| c["id"].as_str()).collect();
-    let deps: Vec<Vec<usize>> = kids
-        .iter()
-        .map(|c| {
-            c["fields"]["blockedBy"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|b| ids.iter().position(|id| Some(*id) == b.as_str()))
-                .collect()
-        })
-        .collect();
-    let waves = plan::waves(&deps);
+    let waves = crate::milestone_dispatch::waves(&kids);
+    let queue = kernel.read(|c| crate::milestone_dispatch::queue(c, &project.id, &p.milestone))?;
     let runs = kernel.read(crate::store::list)?;
     let children = kids
         .iter()
@@ -148,17 +143,22 @@ fn progress(runner: &Runner, kernel: &Kernel, p: &MilestoneParams) -> Result<Pro
             let id = c["id"].as_str().unwrap_or_default();
             let status = text(c, "status");
             let run = runs.iter().rev().find(|r| r.task == id);
+            let done = config.statuses.is_done(status);
             Child {
                 id: id.to_owned(),
                 title: text(c, "title").to_owned(),
                 status: status.to_owned(),
                 wave,
-                phase: crate::milestone::phase(config.statuses.is_done(status), status, run),
+                phase: crate::milestone::phase(done, status, run),
                 run: run.map(|r| r.id.clone()),
+                done,
+                queued: queue.iter().any(|(t, s, _)| t == id && s == "queued"),
             }
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let wave = crate::milestone_dispatch::running_wave(children.iter().map(|c| (c.done, c.wave)));
     Ok(Progress {
+        dispatch: crate::milestone_dispatch::shown(kernel, &project.id, &p.milestone, wave)?,
         branch: crate::milestone::branch(&p.milestone),
         milestone: p.milestone.clone(),
         children,
@@ -181,7 +181,8 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add(
         method(
             "milestone.progress",
-            "Show a milestone's children: each one's wave and where it stands.",
+            "Show a milestone's children: each one's wave and where it stands, and its \
+             dispatch: whether it was dispatched and which wave is running.",
             move |ctx, p: MilestoneParams| progress(&r, ctx.kernel, &p),
         )
         .positional(&["milestone"])

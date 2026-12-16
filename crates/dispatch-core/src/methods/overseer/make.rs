@@ -241,9 +241,11 @@ pub fn kinds(p: &ActParams) -> Vec<&'static str> {
 
 /// Whether the action always asks its person, whatever they granted: a
 /// dispatch carrying the Overseer's own words for the run's prompt or sent
-/// to another machine, or a watch, whose command runs as them.
+/// to another machine, a whole milestone's dispatch, or a watch, whose
+/// command runs as them.
 pub fn always_asks(p: &ActParams) -> bool {
     p.kind == "watch"
+        || p.kind == super::milestone_act::KIND
         || (canonical(&p.kind) == "dispatch"
             && (p.context.as_deref().is_some_and(|c| !c.trim().is_empty()) || p.on.is_some()))
 }

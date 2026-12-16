@@ -116,13 +116,15 @@ pub fn status_changed(event: &Event) -> Option<(&str, &str)> {
 }
 
 /// Follow the core's events until the core or the runner is gone, ending
-/// resting runs as their tasks are set done and marking runs whose agent
-/// waits on its person (`held`).
+/// resting runs as their tasks are set done, starting a dispatched
+/// milestone's next tasks, and marking runs whose agent waits on its
+/// person (`held`).
 pub(crate) fn work(runner: &Weak<Runner>, mut events: Receiver<Arc<Event>>) {
     if let Some(r) = runner.upgrade()
         && let Ok(kernel) = r.kernel()
     {
         settle_all(&r, &kernel);
+        crate::milestone_dispatch::follow_all(&r, &kernel);
     }
     loop {
         let next = events.blocking_recv();
@@ -132,10 +134,15 @@ pub(crate) fn work(runner: &Weak<Runner>, mut events: Receiver<Arc<Event>>) {
             Ok(event) => {
                 if let Some((p, t)) = status_changed(&event) {
                     settle_task(&r, &kernel, p, t);
+                    // A run landing sets its task done too, so this starts follow-ons for both.
+                    crate::milestone_dispatch::follow(&r, &kernel, p);
                 }
                 let _ = crate::held::follow(&r, &kernel, &event);
             }
-            Err(RecvError::Lagged(_)) => settle_all(&r, &kernel),
+            Err(RecvError::Lagged(_)) => {
+                settle_all(&r, &kernel);
+                crate::milestone_dispatch::follow_all(&r, &kernel);
+            }
             Err(RecvError::Closed) => return,
         }
     }

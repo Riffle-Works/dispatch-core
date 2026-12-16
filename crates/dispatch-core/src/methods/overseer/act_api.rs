@@ -243,7 +243,11 @@ fn by_name(board: &Board, kernel: &Kernel, p: &ActParams, outcome: &Outcome) -> 
     let Ok(project) = kernel.read(|c| crate::methods::project::resolve(c, &p.project)) else {
         return outcome.text.clone();
     };
-    let mut ids: Vec<&str> = vec![p.task.as_str(), p.run.as_deref().unwrap_or("")];
+    let mut ids: Vec<&str> = vec![
+        p.task.as_str(),
+        p.run.as_deref().unwrap_or(""),
+        p.milestone.as_deref().unwrap_or(""),
+    ];
     ids.extend(outcome.tasks.iter().map(String::as_str));
     ids.extend(outcome.runs.iter().map(String::as_str));
     names::rename(
@@ -342,8 +346,15 @@ fn ask(
         .kernel
         .read(|conn| crate::methods::project::resolve(conn, &asked.project))?;
     words::plain("project", &project.id).map_err(RpcError::invalid_params)?;
+    // The core counts a milestone's tasks for the gate; the Overseer cannot.
+    let counted = asked
+        .milestone
+        .as_deref()
+        .filter(|_| asked.kind == super::milestone_act::KIND)
+        .and_then(|m| super::milestone_act::count(ctx.kernel, &project.id, m));
     let pinned = ActParams {
         project: project.id.clone(),
+        counted,
         ..asked.clone()
     };
     let p = &pinned;
@@ -352,7 +363,11 @@ fn ask(
         _ => None,
     };
     let id = id.map_or_else(|| format!("a-{}", kernel::random_hex(4)), str::to_owned);
-    let ids = [p.task.as_str(), p.run.as_deref().unwrap_or("")];
+    let ids = [
+        p.task.as_str(),
+        p.run.as_deref().unwrap_or(""),
+        p.milestone.as_deref().unwrap_or(""),
+    ];
     // A watch's summary shows its command exactly as it will run.
     let summary = if let Some(said) = for_run {
         said.to_owned()

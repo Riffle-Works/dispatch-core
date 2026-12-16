@@ -38,6 +38,7 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_create_task", "overseer.createTask"),
         method_tool("overseer_create_plan", "overseer.createPlan"),
         method_tool("overseer_dispatch", "overseer.dispatch"),
+        method_tool("milestone_dispatch", "overseer.dispatchMilestone"),
         method_tool("overseer_answer", "overseer.answer"),
         method_tool("overseer_requests", "overseer.requests"),
         method_tool("overseer_answer_request", "overseer.answerRequest"),

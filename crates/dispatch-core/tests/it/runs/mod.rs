@@ -8,6 +8,7 @@ mod diff;
 mod elsewhere;
 mod landing;
 mod mail;
+mod milestone_dispatch;
 mod milestones;
 mod monorepo;
 mod outcome;

@@ -30,6 +30,8 @@ mod landing;
 pub mod mailed;
 pub mod merge;
 pub mod milestone;
+pub mod milestone_dispatch;
+mod milestone_dispatch_api;
 pub mod model;
 pub mod outcome;
 mod outcome_api;
@@ -78,6 +80,7 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     api::register(table, runner);
     host_api::register(table, runner);
     plan_api::register(table, runner);
+    milestone_dispatch_api::register(table, runner);
     cleanup::register(table, runner);
     connectors::register(table, runner);
     runner.terminals.observe(runner.clone());

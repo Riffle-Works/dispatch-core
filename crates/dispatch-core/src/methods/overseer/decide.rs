@@ -48,6 +48,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_create_task",
     "mcp__dispatch__overseer_create_plan",
     "mcp__dispatch__overseer_dispatch",
+    "mcp__dispatch__milestone_dispatch",
     "mcp__dispatch__overseer_answer",
     "mcp__dispatch__overseer_edit_task",
     "mcp__dispatch__overseer_message_run",

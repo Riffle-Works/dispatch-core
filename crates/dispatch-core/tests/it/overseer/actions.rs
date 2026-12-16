@@ -168,3 +168,52 @@ fn a_person_can_split_a_task_and_start_a_run_through_the_overseer() {
     let runs = repo.call("run.list", &json!({ "all": true }))["runs"].to_string();
     assert!(runs.contains(&first), "{runs}");
 }
+
+#[test]
+fn a_milestone_dispatch_asks_its_person_naming_the_milestone_and_its_tasks() {
+    let config = format!("runner:\n  agents:\n    claude:\n      program: {FAKE}\n");
+    let repo = Repo::new(&config);
+    let task = |title: &str, after: &[usize]| {
+        json!({ "title": title, "description": "Do it.", "acceptanceCriteria": ["done"],
+                "blockedByIndices": after, "priority": "medium" })
+    };
+    let applied = repo.call(
+        "plan.apply",
+        &json!({ "project": "p", "proposal": {
+            "milestone": { "title": "Ship the widget", "description": "All of it." },
+            "tasks": [task("Design it", &[]), task("Build it", &[0])] } }),
+    );
+    let m = applied["milestone"].as_str().unwrap();
+    let call =
+        json!({ "mcp": "milestone_dispatch", "arguments": { "project": "p", "milestone": m } });
+    let id = open(
+        &repo,
+        &json!({ "when": [{ "contains": "please act", "steps": [call] }], "work": [{ "say": "ok" }] }),
+    );
+    // Even asked for in the person's own words, it goes through their gate.
+    say(&repo, &id, "please act");
+    let asked = wait_action(&repo, |a| a["kind"] == "dispatch-milestone");
+    assert_eq!(asked["state"], "queued", "{asked}");
+    let summary = asked["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("\"Ship the widget\"") && summary.contains("its 2 open tasks (of 2)"),
+        "{summary}"
+    );
+    assert_eq!(
+        repo.call("run.list", &json!({ "all": true }))["runs"],
+        json!([])
+    );
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    let done = wait_action(&repo, |a| {
+        a["kind"] == "dispatch-milestone" && a["state"] == "done"
+    });
+    assert_eq!(done["runs"].as_array().unwrap().len(), 1, "{done}");
+    let shown = repo.call(
+        "milestone.progress",
+        &json!({ "project": "p", "milestone": m }),
+    );
+    assert_eq!(shown["dispatch"]["state"], "running");
+}
