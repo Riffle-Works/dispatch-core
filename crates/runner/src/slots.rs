@@ -137,7 +137,14 @@ mod tests {
         assert_ne!(a.n, b.n);
         assert!(slots.try_take().unwrap().is_none(), "both held");
         drop(a);
-        assert!(slots.try_take().unwrap().is_some(), "one freed");
+        // A child another test forks right now keeps the lock until it execs.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let mut freed = slots.try_take().unwrap();
+        while freed.is_none() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            freed = slots.try_take().unwrap();
+        }
+        assert!(freed.is_some(), "one freed");
     }
 
     #[test]
