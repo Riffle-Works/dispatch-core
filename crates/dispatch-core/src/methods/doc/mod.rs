@@ -9,11 +9,16 @@
 //! Docs nest: a doc may be a page of another (`parent`), and `doc.tree`,
 //! `doc.move`, `doc.diff` and `doc.revert` live in `tree`.
 
+mod folder;
+#[cfg(test)]
+mod folder_tests;
 mod handlers;
 mod render;
 mod review;
 pub(crate) mod share;
 mod shelf;
+mod source;
+mod source_api;
 mod tree;
 #[cfg(test)]
 mod tree_tests;
@@ -41,6 +46,7 @@ pub(super) fn add(table: &mut MethodTable, def: MethodDef) {
 pub fn register(table: &mut MethodTable, board: &Board) {
     let homes = board.homes.clone();
     table.add_migrations(shelf::MIGRATIONS);
+    table.add_migrations(source::MIGRATIONS);
     table.add_event(event::<DocChangedEvent>(
         "doc.changed",
         "A doc was created or changed.",
@@ -55,10 +61,16 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     table.add_snapshot(snapshot("docs", move |conn| {
         let mut all: Vec<DocSummary> = Vec::new();
         for p in project::all(conn)? {
-            h.with(&p.id, |log| {
-                all.extend(log.state().docs.docs.values().map(|d| summary(&p.id, d)));
-                Ok(())
-            })?;
+            if source::stored(conn, &p.id)?.is_some() {
+                // The folder's docs as last read; git is not asked here.
+                let lib = folder::load(conn, &p.id)?;
+                all.extend(lib.docs.values().map(|d| summary(&p.id, d)));
+            } else {
+                h.with(&p.id, |log| {
+                    all.extend(log.state().docs.docs.values().map(|d| summary(&p.id, d)));
+                    Ok(())
+                })?;
+            }
             all.extend(
                 shelf::personal(conn, &p.id)?
                     .docs
@@ -75,6 +87,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     share::register(table, &board);
     tree::register(table, &board);
     review::register(table, &board);
+    source_api::register(table, &board);
 }
 
 fn register_reads(table: &mut MethodTable, board: &Board) {
@@ -112,6 +125,7 @@ fn register_reads(table: &mut MethodTable, board: &Board) {
                         Ok(())
                     })?;
                 }
+                shelf::mark(ctx, &project, &mut docs)?;
                 Ok(DocList { docs })
             },
         )

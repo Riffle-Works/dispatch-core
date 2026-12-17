@@ -66,6 +66,9 @@ Commands:
   dispatch-core doc save                    Save a doc's whole body against the revision you read.
   dispatch-core doc search                  Search docs by words: titles count most, then headings, then text.
   dispatch-core doc shareLinear             Share a team doc to Linear as a document on the Linear issue or project of a task it is linked to. Once per doc; later edits are not copied.
+  dispatch-core doc source get              Where a project's team docs live: the core, or a folder of a repo.
+  dispatch-core doc source import           Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept.
+  dispatch-core doc source set              Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again.
   dispatch-core doc status                  Accept, reopen, archive or restore a doc. Only a person can.
   dispatch-core doc tree                    List docs as a tree: each doc with its pages, in order.
   dispatch-core events subscribe            Follow every change: a snapshot now, then each event in order.
@@ -1383,6 +1386,49 @@ Inputs:
   <doc>            required. The doc: its slug or id.
 
 Calls `doc.shareLinear`. Add --json for the raw result.
+```
+
+## `dispatch-core doc source get`
+
+```text
+Usage: dispatch-core doc source get [--project <string>]
+
+Where a project's team docs live: the core, or a folder of a repo.
+
+Inputs:
+  --project        optional. 
+
+Calls `doc.source.get`. Add --json for the raw result.
+```
+
+## `dispatch-core doc source import`
+
+```text
+Usage: dispatch-core doc source import [--project <string>]
+
+Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept.
+
+Inputs:
+  --project        optional. 
+
+Calls `doc.source.import`. Add --json for the raw result.
+```
+
+## `dispatch-core doc source set`
+
+```text
+Usage: dispatch-core doc source set [<folder>] [--project <string>] [--from <string>]
+
+Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again.
+
+The folder is made when missing. Docs written through Dispatch become file changes there; nothing is committed. The core's own docs are not moved: `doc source import` copies them in.
+
+Inputs:
+  --project        optional. 
+  <folder>         optional. The folder, relative to the top of the repo (`docs`). Left out, the core keeps the docs again.
+  --from           optional. Another registered project whose repo holds the folder, by id, name or path. Left out, it is this project's repo.
+
+Calls `doc.source.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core doc status`

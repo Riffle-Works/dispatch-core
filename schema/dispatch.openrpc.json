@@ -4836,6 +4836,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -5189,6 +5212,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -5474,6 +5520,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -5794,6 +5863,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -6188,6 +6280,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -6461,6 +6576,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -6935,6 +7073,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -7232,6 +7393,29 @@
                     "description": "Its place among its siblings: lower comes first.",
                     "type": "number",
                     "format": "double"
+                  },
+                  "file": {
+                    "description": "Set when the doc is a file in the project's docs folder.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "path": {
+                        "description": "Relative to the docs folder, such as `guide/setup.md`.",
+                        "type": "string"
+                      },
+                      "uncommitted": {
+                        "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say.",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
                   }
                 },
                 "required": [
@@ -7450,6 +7634,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -7920,6 +8127,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -8200,6 +8430,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -8460,6 +8713,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -8757,6 +9033,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -9017,6 +9316,299 @@
       }
     },
     {
+      "name": "doc.source.get",
+      "summary": "Where a project's team docs live: the core, or a folder of a repo.",
+      "description": "Where a project's team docs live: the core, or a folder of a repo.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "kind": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "core",
+                  "description": "The core keeps them, in the project's line."
+                },
+                {
+                  "type": "string",
+                  "const": "folder",
+                  "description": "Markdown files in a folder of a repo."
+                }
+              ],
+              "description": "Where docs live."
+            },
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project whose repo holds the folder."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder, relative to that repo's top."
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder on this machine."
+            },
+            "docs": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many docs the folder holds."
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "description": "A file the folder holds that is not read as a doc, and why.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "description": "Relative to the docs folder.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "why"
+                ]
+              },
+              "description": "Files in the folder not read as docs, and why."
+            }
+          },
+          "required": [
+            "project",
+            "kind",
+            "docs",
+            "skipped"
+          ],
+          "description": "Where a project's team docs live.",
+          "title": "SourceView"
+        }
+      }
+    },
+    {
+      "name": "doc.source.import",
+      "summary": "Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept.",
+      "description": "Copy the core's team docs into the project's docs folder, pages into their parent's folder, keeping status and links. A file already there is left as it is; archived docs stay behind, and the core's copies are kept.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "written": {
+              "type": "array",
+              "items": {
+                "description": "One file `doc.source.import` wrote.",
+                "type": "object",
+                "properties": {
+                  "doc": {
+                    "description": "The core doc's slug.",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Relative to the docs folder.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "doc",
+                  "path"
+                ]
+              }
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "description": "A file the folder holds that is not read as a doc, and why.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "description": "Relative to the docs folder.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "why"
+                ]
+              },
+              "description": "Docs not written, because a file was already there."
+            },
+            "notice": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "written",
+            "skipped",
+            "notice"
+          ],
+          "title": "Imported"
+        }
+      }
+    },
+    {
+      "name": "doc.source.set",
+      "summary": "Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again.",
+      "description": "Keep a project's team docs as Markdown files in a folder of its repo, or of another project's repo; with no folder, the core keeps them again.\n\nThe folder is made when missing. Docs written through Dispatch become file changes there; nothing is committed. The core's own docs are not moved: `doc source import` copies them in.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder, relative to the top of the repo (`docs`). Left out, the\ncore keeps the docs again."
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another registered project whose repo holds the folder, by id, name\nor path. Left out, it is this project's repo."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "kind": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "core",
+                  "description": "The core keeps them, in the project's line."
+                },
+                {
+                  "type": "string",
+                  "const": "folder",
+                  "description": "Markdown files in a folder of a repo."
+                }
+              ],
+              "description": "Where docs live."
+            },
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The project whose repo holds the folder."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder, relative to that repo's top."
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder on this machine."
+            },
+            "docs": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "How many docs the folder holds."
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "description": "A file the folder holds that is not read as a doc, and why.",
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "description": "Relative to the docs folder.",
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "why"
+                ]
+              },
+              "description": "Files in the folder not read as docs, and why."
+            }
+          },
+          "required": [
+            "project",
+            "kind",
+            "docs",
+            "skipped"
+          ],
+          "description": "Where a project's team docs live.",
+          "title": "SourceView"
+        }
+      }
+    },
+    {
       "name": "doc.status",
       "summary": "Accept, reopen, archive or restore a doc. Only a person can.",
       "description": "Accept, reopen, archive or restore a doc. Only a person can.",
@@ -9184,6 +9776,29 @@
                   "type": "number",
                   "format": "double",
                   "description": "Its place among its siblings: lower comes first."
+                },
+                "file": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Relative to the docs folder, such as `guide/setup.md`."
+                    },
+                    "uncommitted": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "description": "Set when the doc is a file in the project's docs folder."
                 }
               },
               "required": [
@@ -9459,6 +10074,29 @@
                         "description": "Its place among its siblings: lower comes first.",
                         "type": "number",
                         "format": "double"
+                      },
+                      "file": {
+                        "description": "Set when the doc is a file in the project's docs folder.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "path": {
+                            "description": "Relative to the docs folder, such as `guide/setup.md`.",
+                            "type": "string"
+                          },
+                          "uncommitted": {
+                            "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say.",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path"
+                        ]
                       }
                     },
                     "required": [
@@ -9621,6 +10259,29 @@
                       "type": "number",
                       "format": "double",
                       "description": "Its place among its siblings: lower comes first."
+                    },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "Relative to the docs folder, such as `guide/setup.md`."
+                        },
+                        "uncommitted": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "description": "Set when the doc is a file in the project's docs folder."
                     }
                   },
                   "required": [
@@ -11714,6 +12375,29 @@
                     "description": "Its place among its siblings: lower comes first.",
                     "type": "number",
                     "format": "double"
+                  },
+                  "file": {
+                    "description": "Set when the doc is a file in the project's docs folder.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "path": {
+                        "description": "Relative to the docs folder, such as `guide/setup.md`.",
+                        "type": "string"
+                      },
+                      "uncommitted": {
+                        "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say.",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ]
                   }
                 },
                 "required": [
@@ -73302,6 +73986,29 @@
                 "type": "number",
                 "format": "double",
                 "description": "Its place among its siblings: lower comes first."
+              },
+              "file": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Relative to the docs folder, such as `guide/setup.md`."
+                  },
+                  "uncommitted": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "Git sees it changed or new: changed, not committed. Null when git was\nnot asked or could not say."
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "description": "Set when the doc is a file in the project's docs folder."
               }
             },
             "required": [

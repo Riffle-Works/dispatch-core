@@ -77,6 +77,9 @@ pub fn write(
             let Ok(doc) = summary else {
                 return Err(RpcError::not_found(format!("doc `{doc}` is gone")));
             };
+            let mut doc = [doc];
+            shelf::mark(ctx, project, &mut doc)?;
+            let [doc] = doc;
             Ok(DocSaved {
                 doc,
                 outcome,
@@ -147,7 +150,7 @@ pub fn get(
     };
     let section_ref = p.section.clone().or(anchor);
     let scope = locate(board, ctx, project, reference)?;
-    shelf::read(board, ctx, project, scope, |lib| {
+    let mut view = shelf::read(board, ctx, project, scope, |lib| {
         let doc = lib.resolve(reference).ok_or_else(|| {
             refused(Refusal::NotFound {
                 what: format!("doc `{reference}`"),
@@ -210,7 +213,9 @@ pub fn get(
                 .collect(),
             attachments: doc.attachments.values().cloned().collect(),
         })
-    })
+    })?;
+    shelf::mark(ctx, project, std::slice::from_mut(&mut view.doc))?;
+    Ok(view)
 }
 
 /// A task's parents, nearest first: `parent`, else `milestone`, at most 8.
@@ -248,13 +253,20 @@ pub fn prompt(
     } else {
         ctx.kernel.read(|conn| shelf::personal(conn, &project.id))?
     };
+    let folder = match shelf::folder_of(ctx, project)? {
+        Some(_) => Some(shelf::read(board, ctx, project, Scope::Team, |lib| {
+            Ok(lib.clone())
+        })?),
+        None => None,
+    };
     board.read_replica(project, |log| {
         let state = log.state();
         if state.live(task).is_none() {
             return Err(RpcError::not_found(format!("no task `{task}`")));
         }
         let up = ancestors(state, task);
-        let picks = docs::prompt::pick(&[&state.docs, &mine], task, &up);
+        let team = folder.as_ref().unwrap_or(&state.docs);
+        let picks = docs::prompt::pick(&[team, &mine], task, &up);
         let options = docs::prompt::Options {
             tools,
             ..docs::prompt::Options::default()

@@ -7,6 +7,7 @@
 //! comparing and reverting revisions (`history`). Everything here is pure.
 
 mod checks;
+pub mod folder;
 pub mod history;
 mod links;
 pub mod merge;

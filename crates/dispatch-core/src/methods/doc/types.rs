@@ -35,6 +35,20 @@ pub struct DocSummary {
     pub parent: Option<String>,
     /// Its place among its siblings: lower comes first.
     pub order: f64,
+    /// Set when the doc is a file in the project's docs folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<DocFile>,
+}
+
+/// The file a doc in a docs folder is.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DocFile {
+    /// Relative to the docs folder, such as `guide/setup.md`.
+    pub path: String,
+    /// Git sees it changed or new: changed, not committed. Null when git was
+    /// not asked or could not say.
+    pub uncommitted: Option<bool>,
 }
 
 pub fn summary(project: &str, d: &Doc) -> DocSummary {
@@ -60,6 +74,10 @@ pub fn summary(project: &str, d: &Doc) -> DocSummary {
         updated_ms: d.updated_ms,
         parent: d.parent.clone(),
         order: d.order,
+        file: docs::folder::path_of(d).map(|p| DocFile {
+            path: p.to_owned(),
+            uncommitted: None,
+        }),
     }
 }
 

@@ -1,7 +1,8 @@
 //! Where docs live. Team docs go through the project's line (`home`'s
 //! `Doc` command); personal docs are one library per project in this
-//! machine's database and never enter a line. Both are decided by the same
-//! `docs` rules.
+//! machine's database and never enter a line. A project whose docs source
+//! is a folder keeps its team docs there instead (`folder`). All are decided
+//! by the same `docs` rules.
 
 use std::collections::BTreeSet;
 
@@ -109,6 +110,19 @@ pub fn apply(
     if scope == Scope::Personal && crate::methods::caller::is_session(ctx) {
         return Err(crate::methods::caller::personal_refused());
     }
+    if scope == Scope::Team
+        && let Some(folder) = folder_of(ctx, project)?
+    {
+        let tasks = live_tasks(board, project)?;
+        let known = |kind: &str, id: &str| kind == "task" && tasks.contains(id);
+        let stamp = Stamp {
+            seq: 0,
+            at_ms: kernel::now_ms(),
+            actor: author.to_owned(),
+            cid: cid.to_owned(),
+        };
+        return super::folder::apply(ctx.kernel, &folder, &project.id, &stamp, &op, &known);
+    }
     if scope == Scope::Team {
         return match board.submit_as(ctx, project, cid, author, &Command::Doc { op })? {
             Ack::Doc(ack) => Ok(ack),
@@ -145,11 +159,37 @@ pub fn read<T>(
     f: impl FnOnce(&Library) -> Result<T, RpcError>,
 ) -> Result<T, RpcError> {
     match scope {
-        Scope::Team => board.read_replica(project, |log| f(&log.state().docs)),
+        Scope::Team => match folder_of(ctx, project)? {
+            Some(folder) => super::folder::read(ctx.kernel, &folder, &project.id, |lib, _| f(lib)),
+            None => board.read_replica(project, |log| f(&log.state().docs)),
+        },
         // A session's listings simply leave personal docs out.
         Scope::Personal if crate::methods::caller::is_session(ctx) => f(&Library::default()),
         Scope::Personal => ctx.kernel.read(|conn| f(&personal(conn, &project.id)?)),
     }
+}
+
+/// The project's docs folder, when its team docs live in one.
+pub fn folder_of(
+    ctx: &Ctx<'_>,
+    project: &Project,
+) -> Result<Option<super::source::Folder>, RpcError> {
+    ctx.kernel
+        .read(|conn| super::source::folder(conn, &project.id))
+}
+
+/// Fill in what git says of the files behind these summaries.
+pub fn mark(
+    ctx: &Ctx<'_>,
+    project: &Project,
+    summaries: &mut [super::types::DocSummary],
+) -> Result<(), RpcError> {
+    if summaries.iter().any(|s| s.file.is_some())
+        && let Some(folder) = folder_of(ctx, project)?
+    {
+        super::folder::mark(&folder, summaries);
+    }
+    Ok(())
 }
 
 /// Which scope a reference names: `~slug` and personal ids are personal,
