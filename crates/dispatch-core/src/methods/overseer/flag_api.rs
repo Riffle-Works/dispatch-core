@@ -237,9 +237,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         let key = names.key(&h.project, &h.task);
         out.push(super::flag_milestone::waiting(&h, key.as_deref()));
     }
-    for p in crate::methods::automation::pending(conn)? {
-        out.push(super::flag_automation::waiting(&p));
-    }
+    out.extend(super::flag_automation::all(conn)?);
     out.extend(super::request_store::waiting(conn)?);
     Ok(out)
 }

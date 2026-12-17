@@ -53,14 +53,16 @@ fn covered(conn: &Connection, kind: &str, conversation: &str) -> Result<bool, Rp
 /// action keyed by a run acts on that run's task, so a firing's hold to
 /// one task, and its check for outside text, reach it too. A run not
 /// found leaves it on no task anyone has.
-fn target(conn: &Connection, p: &ActParams) -> Result<String, RpcError> {
+fn target(conn: &Connection, p: &ActParams) -> String {
     if !p.task.is_empty() {
-        return Ok(p.task.clone());
+        return p.task.clone();
     }
-    Ok(match p.run.as_deref().filter(|r| !r.is_empty()) {
-        Some(run) => runner::store::find(conn, run).map_or_else(|_| format!("{run}:gone"), |r| r.task),
+    match p.run.as_deref().filter(|r| !r.is_empty()) {
+        Some(run) => {
+            runner::store::find(conn, run).map_or_else(|_| format!("{run}:gone"), |r| r.task)
+        }
         None => String::new(),
-    })
+    }
 }
 
 /// Whether the action goes ahead now, and on whose word: the operator
@@ -76,7 +78,7 @@ fn target(conn: &Connection, p: &ActParams) -> Result<String, RpcError> {
 pub(super) fn consent_now(
     ctx: &Ctx<'_>,
     board: &Board,
-    project: &Project,
+    project: Option<&Project>,
     conversation: Option<&str>,
     p: &ActParams,
 ) -> Result<Consent, RpcError> {
@@ -105,10 +107,16 @@ pub(super) fn consent_now(
         .kernel
         .read(|conn| crate::methods::automation::firing_of(conn, c))?;
     let every = ctx.kernel.read(|conn| {
-        let task = target(conn, p)?;
+        let task = target(conn, p);
         let outside = match &firing {
             Some(f) if f.task.is_none() && !task.is_empty() => {
-                crate::methods::automation::task_from_outside(conn, board, project, &task)?
+                // A task in no project known here is not known to be inside.
+                match project {
+                    Some(project) => {
+                        crate::methods::automation::task_from_outside(conn, board, project, &task)?
+                    }
+                    None => true,
+                }
             }
             _ => false,
         };

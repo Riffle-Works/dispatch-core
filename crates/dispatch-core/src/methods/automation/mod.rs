@@ -45,7 +45,7 @@ use crate::methods::overseer::automate;
 use crate::methods::overseer::live::Live;
 use crate::methods::project::Project;
 use crate::methods::task::board::Board;
-pub use approval::{Pending, pending};
+pub use approval::{Capped, Pending, capped, clear_capped, pending};
 pub use approve::answer;
 pub use fire::{cap, grants};
 use history::Firing;

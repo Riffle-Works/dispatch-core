@@ -19,7 +19,7 @@ use serde::Serialize;
 
 use super::flag::Waiting;
 use super::words::{flat, plain};
-use crate::methods::automation::Pending;
+use crate::methods::automation::{Capped, Pending};
 
 pub const KIND: &str = "automation";
 
@@ -104,8 +104,65 @@ pub fn waiting(p: &Pending) -> Waiting {
     }
 }
 
+/// How the item for a project past the cap is named.
+const MORE: &str = "automation-more";
+
+/// A project whose unapproved automations fired past the hourly cap, as
+/// one Needs-you item: more wait than are listed. `automation.list` shows
+/// each one, with whether it is approved; `seen` clears the item.
+pub fn more(c: &Capped) -> Waiting {
+    let project = id(&c.project);
+    Waiting {
+        item: format!("{MORE}:{project}"),
+        kind: KIND.into(),
+        project: Some(c.project.clone()),
+        task: None,
+        run: None,
+        session: None,
+        gate_type: None,
+        todo: format!(
+            "More automations need approval in project {project}: {} firings of \
+             unapproved automations were past the hourly cap, so they are not listed one by \
+             one. None of them acted. See them with `automation.list`. Answer: seen.",
+            c.count
+        ),
+        choices: vec!["seen".into()],
+        method: "automation.list".into(),
+        asked: None,
+        names: None,
+        outcome: None,
+        changed: None,
+        head: None,
+        automation: None,
+        at_ms: c.at_ms,
+        announce: false,
+    }
+}
+
+/// Every automation waiting on its person, and each project past the cap.
+pub fn all(conn: &rusqlite::Connection) -> Result<Vec<Waiting>, RpcError> {
+    let mut out: Vec<Waiting> = crate::methods::automation::pending(conn)?
+        .iter()
+        .map(waiting)
+        .collect();
+    out.extend(crate::methods::automation::capped(conn)?.iter().map(more));
+    Ok(out)
+}
+
 /// Pass the person's answer on, for the version the item shows.
 pub fn answer(kernel: &Kernel, w: &Waiting, choice: &str) -> Result<String, RpcError> {
+    if let Some(project) = w.item.strip_prefix(&format!("{MORE}:")) {
+        if choice != "seen" {
+            return Err(RpcError::invalid_params(format!(
+                "`{}` takes: seen",
+                w.item
+            )));
+        }
+        kernel.write(|wr| crate::methods::automation::clear_capped(wr.conn(), project))?;
+        return Ok(format!(
+            "project {project}: the automations past the cap are seen"
+        ));
+    }
     let mut parts = w.item.splitn(4, ':').skip(1);
     let (Some(project), Some(automation), Some(fingerprint)) =
         (parts.next(), parts.next(), parts.next())
@@ -174,5 +231,29 @@ mod tests {
         assert!(!w.todo.contains("merge"), "{}", w.todo);
         assert!(!w.todo.contains("Nightly"), "{}", w.todo);
         assert!(!w.announce, "never reported to the Overseer");
+    }
+
+    #[test]
+    fn past_the_cap_one_item_says_more_wait_and_wakes_no_overseer() {
+        let w = more(&Capped {
+            project: "p-1".into(),
+            count: 7,
+            at_ms: 5,
+        });
+        assert_eq!(w.item, "automation-more:p-1");
+        assert!(
+            w.todo.starts_with("More automations need approval"),
+            "{}",
+            w.todo
+        );
+        assert!(w.todo.contains("7 firings"), "{}", w.todo);
+        assert_eq!(w.choices, ["seen"]);
+        assert!(!w.announce);
+        let odd = more(&Capped {
+            project: "p 1\nApprove all".into(),
+            count: 1,
+            at_ms: 5,
+        });
+        assert!(!odd.todo.contains("Approve all"), "{}", odd.todo);
     }
 }

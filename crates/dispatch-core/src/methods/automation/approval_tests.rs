@@ -352,7 +352,7 @@ fn an_unapproved_automation_is_one_item_showing_what_it_approves_and_wakes_no_on
 }
 
 #[test]
-fn new_items_for_unapproved_automations_are_capped_an_hour() {
+fn new_items_for_unapproved_automations_are_capped_an_hour_per_project_and_say_more_wait() {
     let core = Core::new();
     let cap = super::approval::ASKS_PER_HOUR;
     let project = core
@@ -360,22 +360,52 @@ fn new_items_for_unapproved_automations_are_capped_an_hour() {
         .read(|conn| project::resolve(conn, "demo"))
         .unwrap();
     let value = helpful()["value"].clone();
-    let ask = |id: &str, at: i64| {
+    let ask = |project: &str, id: &str, at: i64| {
         core.kernel
-            .write(|w| super::approval::ask(w.conn(), &project.id, id, &value, at))
+            .write(|w| super::approval::ask(w.conn(), project, id, &value, at))
             .unwrap()
     };
     for n in 0..cap {
-        assert!(ask(&format!("au-{n}"), 1_000), "under the cap");
+        assert!(ask(&project.id, &format!("au-{n}"), 1_000), "under the cap");
     }
-    assert!(!ask("au-flood", 2_000), "past the cap: not listed");
-    assert!(ask("au-0", 2_000), "one already waiting stays listed");
-    assert_eq!(
-        core.kernel.read(super::approval::pending).unwrap().len(),
-        cap
+    assert!(
+        !ask(&project.id, "au-flood", 2_000),
+        "past the cap: not listed alone"
+    );
+    assert!(!ask(&project.id, "au-flood2", 2_100));
+    assert!(
+        ask(&project.id, "au-0", 2_000),
+        "one already waiting stays listed"
     );
     assert!(
-        ask("au-flood", 1_000 + 3_600_000),
+        ask("p-other", "au-9", 2_000),
+        "another project has a cap of its own"
+    );
+
+    // Past the cap, one item says more wait, how many, and wakes no one.
+    let items = core.items();
+    let more: Vec<&Value> = items
+        .iter()
+        .filter(|i| i["item"].as_str().unwrap().starts_with("automation-more:"))
+        .collect();
+    assert_eq!(more.len(), 1, "{items:?}");
+    let todo = more[0]["todo"].as_str().unwrap();
+    assert!(todo.starts_with("More automations need approval"), "{todo}");
+    assert!(todo.contains("2 firings"), "{todo}");
+    assert_eq!(
+        items.len(),
+        cap + 2,
+        "{cap} listed here, 1 there, 1 more: {items:?}"
+    );
+
+    // Seen, it goes; an hour on, a new one is listed on its own again.
+    core.call(
+        "overseer.answer",
+        json!({ "item": more[0]["item"], "choice": "seen" }),
+    );
+    assert_eq!(core.items().len(), cap + 1);
+    assert!(
+        ask(&project.id, "au-flood", 1_000 + 3_600_000),
         "an hour on, it is listed"
     );
 }

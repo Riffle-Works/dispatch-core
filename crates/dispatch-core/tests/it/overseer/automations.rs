@@ -244,3 +244,55 @@ fn an_automation_on_a_merged_pull_request_fires_once_it_merges_held_to_its_runs_
     assert_eq!(asked[0]["kind"], "edit-task");
     assert_ne!(repo.task_view(&other)["fields"]["priority"], "high");
 }
+
+#[test]
+fn a_scheduled_firing_acting_by_run_asks_when_the_runs_task_came_from_outside() {
+    let repo = Repo::new("");
+    let work = json!({ "work": [{ "say": "Added src/a.txt." },
+        { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
+    let start = |title: &str| {
+        let task = repo.task(title, &["src/**"]);
+        let run = repo.start(
+            &task,
+            "claude",
+            &work,
+            &json!({ "mode": "bypassPermissions" }),
+        );
+        repo.wait_state(&run, "ready");
+        (task, run)
+    };
+    let (_, mine) = start("Add a");
+    let (synced, theirs) = start("Add b");
+    repo.call(
+        "task.set",
+        &json!({ "project": "p", "id": synced, "fields": { "external": "linear:i-12" } }),
+    );
+    let back = |run: &str| json!({ "kind": "send-back", "project": "p", "run": run, "why": "Add a test." });
+    open(
+        &repo,
+        &script("its schedule", &[back(&mine), back(&theirs)]),
+    );
+    let made = repo.call(
+        "automation.set",
+        &json!({ "project": "p", "name": "Sweep", "instructions": "Send back what needs it.",
+                 "trigger": { "on": "schedule", "cron": "* * * * *" },
+                 "grants": ["send-back"] }),
+    );
+    approve(&repo, &made);
+    let f = wait_firing(&repo, made["id"].as_str().unwrap());
+    assert_eq!(f["state"], "done", "{f}");
+    let asked = f["asked"].as_array().unwrap();
+    assert_eq!(
+        asked.len(),
+        1,
+        "only the run on a task from outside asks: {f}"
+    );
+    assert_eq!(asked[0]["kind"], "send-back");
+    assert_eq!(asked[0]["state"], "queued");
+    let changed = f["changed"].as_array().unwrap();
+    assert_eq!(
+        changed.len(),
+        1,
+        "the run on its person's own task is granted: {f}"
+    );
+}

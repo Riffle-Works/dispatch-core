@@ -9,8 +9,9 @@
 //! you (`overseer.attention`, kind `automation`), which shows the version
 //! that fired, whole, so approving it approves what was seen. One item
 //! waits per automation (a newer version replaces it), and at most
-//! [`ASKS_PER_HOUR`] new ones a hour across the core: automations written
-//! elsewhere cannot flood the list.
+//! [`ASKS_PER_HOUR`] new ones an hour in each project: automations written
+//! elsewhere cannot flood the list. Past the cap, one item per project
+//! says more wait ([`Capped`]), so nothing is dropped unsaid.
 
 use std::fmt::Write;
 
@@ -45,12 +46,18 @@ pub const MIGRATIONS: &[Migration] = &[
         // What waited before shows no version: it is asked afresh when it fires.
         sql: "DELETE FROM automation_pending;
           ALTER TABLE automation_pending ADD COLUMN value TEXT;
-          CREATE TABLE automation_asks (at_ms INTEGER NOT NULL);",
+          CREATE TABLE automation_asks (project TEXT NOT NULL, at_ms INTEGER NOT NULL);
+          CREATE TABLE automation_capped (
+              project TEXT PRIMARY KEY,
+              count INTEGER NOT NULL,
+              at_ms INTEGER NOT NULL
+          );",
     },
 ];
 
 /// The most new Needs-you items unapproved automations raise in an hour,
-/// across the core. A firing past it is dropped as unapproved, unlisted.
+/// in each project. Past it, a firing is counted on the project's one
+/// "more need approval" item instead.
 pub const ASKS_PER_HOUR: usize = 5;
 const HOUR_MS: i64 = 3_600_000;
 
@@ -146,13 +153,14 @@ pub fn forget(conn: &Connection, project: &str, id: &str) -> Result<(), RpcError
 
 /// Whether an unapproved firing raises a Needs-you item: an automation
 /// already waiting keeps its one item (shown at its newest version);
-/// a new one is listed only under the hourly cap.
+/// a new one is listed only under its project's hourly cap.
 pub fn may_ask(waiting: bool, asked_last_hour: usize) -> bool {
     waiting || asked_last_hour < ASKS_PER_HOUR
 }
 
 /// An unapproved automation fired as `value`: ask the person, one item per
-/// automation, under the hourly cap. Answers whether it is listed.
+/// automation, under its project's hourly cap; past it, the project's
+/// [`Capped`] item counts it. Answers whether it is listed on its own.
 pub fn ask(
     conn: &Connection,
     project: &str,
@@ -175,15 +183,27 @@ pub fn ask(
         "DELETE FROM automation_asks WHERE at_ms <= ?1",
         [now_ms - HOUR_MS],
     )?;
-    let asked: i64 = conn.query_row("SELECT count(*) FROM automation_asks", [], |r| r.get(0))?;
+    let asked: i64 = conn.query_row(
+        "SELECT count(*) FROM automation_asks WHERE project = ?1",
+        [project],
+        |r| r.get(0),
+    )?;
     if !may_ask(
         waiting.is_some(),
         usize::try_from(asked).unwrap_or(usize::MAX),
     ) {
+        conn.execute(
+            "INSERT INTO automation_capped (project, count, at_ms) VALUES (?1, 1, ?2)
+             ON CONFLICT (project) DO UPDATE SET count = count + 1, at_ms = excluded.at_ms",
+            rusqlite::params![project, now_ms],
+        )?;
         return Ok(false);
     }
     if waiting.is_none() {
-        conn.execute("INSERT INTO automation_asks (at_ms) VALUES (?1)", [now_ms])?;
+        conn.execute(
+            "INSERT INTO automation_asks (project, at_ms) VALUES (?1, ?2)",
+            rusqlite::params![project, now_ms],
+        )?;
     }
     conn.execute(
         "INSERT OR REPLACE INTO automation_pending (project, automation, fingerprint, at_ms, value)
@@ -224,4 +244,37 @@ pub fn pending(conn: &Connection) -> Result<Vec<Pending>, RpcError> {
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// A project whose unapproved automations fired past the hourly cap: one
+/// item says how many firings were not listed on their own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capped {
+    pub project: String,
+    /// Firings past the cap since its person last cleared the item.
+    pub count: u64,
+    pub at_ms: i64,
+}
+
+/// Every project with automations past the cap.
+pub fn capped(conn: &Connection) -> Result<Vec<Capped>, RpcError> {
+    let mut stmt =
+        conn.prepare("SELECT project, count, at_ms FROM automation_capped ORDER BY at_ms")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Capped {
+            project: r.get(0)?,
+            count: u64::try_from(r.get::<_, i64>(1)?).unwrap_or_default(),
+            at_ms: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Its person saw the project's "more need approval" item.
+pub fn clear_capped(conn: &Connection, project: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "DELETE FROM automation_capped WHERE project = ?1",
+        [project],
+    )?;
+    Ok(())
 }
