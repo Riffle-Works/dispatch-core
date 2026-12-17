@@ -189,20 +189,29 @@ fn a_dry_run_records_what_it_would_do_and_changes_nothing() {
 }
 
 #[test]
-fn an_automation_on_a_merged_pull_request_fires_once_it_merges() {
+fn an_automation_on_a_merged_pull_request_fires_once_it_merges_held_to_its_runs_task() {
     let repo = Repo::with_github(
         "verifySteps:\n  - name: has-a\n    command: test -f src/a.txt\n\
          landing:\n  pollSeconds: 1\n",
     );
-    open(&repo, &json!({ "work": [{ "say": "Noted what landed." }] }));
+    let task = repo.task("Add a", &["src/**"]);
+    // Its turn asks to edit the run's task and another: held to the run's
+    // task, it takes the first under its grant and asks for the second.
+    let other = repo.task("Something else", &[]);
+    open(
+        &repo,
+        &script(
+            "was merged",
+            &[edit_priority(&repo, &task), edit_priority(&repo, &other)],
+        ),
+    );
     let made = repo.call(
         "automation.set",
         &json!({ "project": "p", "name": "On merge", "trigger": { "on": "pr.merged" },
-                 "instructions": "Say what landed." }),
+                 "instructions": "Say what landed.", "grants": ["edit-task"] }),
     );
     approve(&repo, &made);
     let id = made["id"].as_str().unwrap().to_owned();
-    let task = repo.task("Add a", &["src/**"]);
     let work = json!({ "work": [{ "say": "Added src/a.txt." },
         { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
     let run = repo.start(
@@ -226,5 +235,12 @@ fn an_automation_on_a_merged_pull_request_fires_once_it_merges() {
         format!("pull request #1 (run {run}) was merged"),
         "{f}"
     );
-    assert_eq!(f["changed"], json!([]));
+    let changed = f["changed"].as_array().unwrap();
+    assert_eq!(changed.len(), 1, "{f}");
+    assert_eq!(changed[0]["kind"], "edit-task");
+    assert_eq!(repo.task_view(&task)["fields"]["priority"], "high");
+    let asked = f["asked"].as_array().unwrap();
+    assert_eq!(asked.len(), 1, "another task than its run's: it asks: {f}");
+    assert_eq!(asked[0]["kind"], "edit-task");
+    assert_ne!(repo.task_view(&other)["fields"]["priority"], "high");
 }
