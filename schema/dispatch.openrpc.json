@@ -11309,6 +11309,11 @@
                         "const": "failed"
                       },
                       {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
                         "description": "Stopped by a person.",
                         "type": "string",
                         "const": "stopped"
@@ -44933,6 +44938,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -46122,6 +46132,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -47334,6 +47349,11 @@
                       "type": "string",
                       "const": "failed",
                       "description": "The agent failed, or a step could not run."
+                    },
+                    {
+                      "type": "string",
+                      "const": "interrupted",
+                      "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                     },
                     {
                       "type": "string",
@@ -48717,6 +48737,11 @@
                         "const": "failed"
                       },
                       {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
                         "description": "Stopped by a person.",
                         "type": "string",
                         "const": "stopped"
@@ -50074,6 +50099,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -51210,6 +51240,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -51411,6 +51446,19 @@
             "minimum": 0,
             "description": "How large the agent's context is: its latest model call's input."
           }
+        },
+        {
+          "name": "agentPid",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The agent's process id, once it started: a core that starts again\nstops it before resuming the agent, so no two run."
+          }
         }
       ],
       "result": {
@@ -51432,8 +51480,8 @@
     },
     {
       "name": "run.retry",
-      "summary": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
-      "description": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "summary": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "description": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -51650,6 +51698,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -52842,6 +52895,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -54056,6 +54114,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -55400,6 +55463,11 @@
                 },
                 {
                   "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
                   "const": "stopped",
                   "description": "Stopped by a person."
                 }
@@ -56434,6 +56502,11 @@
                     },
                     {
                       "type": "string",
+                      "const": "interrupted",
+                      "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                    },
+                    {
+                      "type": "string",
                       "const": "stopped",
                       "description": "Stopped by a person."
                     }
@@ -56769,6 +56842,11 @@
                   "type": "string",
                   "const": "failed",
                   "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                 },
                 {
                   "type": "string",
@@ -77016,6 +77094,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "interrupted",
+                    "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                  },
+                  {
+                    "type": "string",
                     "const": "stopped",
                     "description": "Stopped by a person."
                   }
@@ -78433,6 +78516,11 @@
                     "type": "string",
                     "const": "failed",
                     "description": "The agent failed, or a step could not run."
+                  },
+                  {
+                    "type": "string",
+                    "const": "interrupted",
+                    "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
                   },
                   {
                     "type": "string",

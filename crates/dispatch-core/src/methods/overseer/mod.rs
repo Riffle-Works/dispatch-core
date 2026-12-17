@@ -346,6 +346,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let _ = request_api::settle(&kernel);
             let _ = flag_api::sweep(&kernel, &board);
             let _ = wake::tick(&kernel, &live);
+            let _ = recover::resume_due(&kernel, &live);
             let _ = usage::at_reset(&kernel, &live);
             let _ = crate::methods::followup::scan::sweep(&kernel);
             crate::methods::automation::tick(&kernel, &board, &live);

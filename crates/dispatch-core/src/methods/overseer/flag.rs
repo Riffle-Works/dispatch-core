@@ -395,6 +395,7 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
                 at,
             )
         }),
+        "interrupted" => out.push(super::flag_usage::interrupted(run, at)),
         "failed" if v.out_of_usage => {
             out.push(super::flag_usage::run(run, v.resets.as_deref(), at));
         }
@@ -428,45 +429,55 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
         _ => {}
     }
     if v.pr_open && !over {
-        out.push(Waiting {
-            head: v.head.clone(),
-            ..item(
-                run,
-                "pr",
-                format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
-                &["merge", "dismiss"],
-                "run.merge",
-                v.opened_at_ms,
-            )
-        });
-        if let Some(fed) = v.feedback_at_ms {
-            out.push(item(
-                run,
-                "pr-feedback",
-                format!(
-                    "{who}: pull request #{n} has review comments; its agent is fixing them. \
-                     Answer: dismiss."
-                ),
-                &["dismiss"],
-                "overseer.answer",
-                fed,
-            ));
-        }
-        if v.moved {
-            out.push(item(
-                run,
-                "pr-moved",
-                format!(
-                    "{who}: pull request #{n} changed since it was looked at, so nothing \
-                     merged. Look at it on GitHub. Answer: dismiss."
-                ),
-                &["dismiss"],
-                "overseer.answer",
-                at,
-            ));
-        }
+        out.extend(open_pull(run, v));
     }
     out.extend(security(run, v));
+    out
+}
+
+/// What waits on the person about a run's open pull request.
+fn open_pull(run: &RunRef, v: &RunView) -> Vec<Waiting> {
+    let who = of_run(run);
+    let at = v.updated_at_ms;
+    let n = v.pr.unwrap_or(0);
+    let mut out = Vec::new();
+    out.push(Waiting {
+        head: v.head.clone(),
+        ..item(
+            run,
+            "pr",
+            format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
+            &["merge", "dismiss"],
+            "run.merge",
+            v.opened_at_ms,
+        )
+    });
+    if let Some(fed) = v.feedback_at_ms {
+        out.push(item(
+            run,
+            "pr-feedback",
+            format!(
+                "{who}: pull request #{n} has review comments; its agent is fixing them. \
+                 Answer: dismiss."
+            ),
+            &["dismiss"],
+            "overseer.answer",
+            fed,
+        ));
+    }
+    if v.moved {
+        out.push(item(
+            run,
+            "pr-moved",
+            format!(
+                "{who}: pull request #{n} changed since it was looked at, so nothing \
+                 merged. Look at it on GitHub. Answer: dismiss."
+            ),
+            &["dismiss"],
+            "overseer.answer",
+            at,
+        ));
+    }
     out
 }
 

@@ -332,6 +332,22 @@ pub fn alive(pid: u32) -> bool {
     String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
 }
 
+/// What process `pid` runs: its image name, when it exists.
+pub fn command_of(pid: u32) -> Option<String> {
+    let out = Command::new("tasklist")
+        .args(["/NH", "/FO", "CSV", "/FI", &format!("PID eq {pid}")])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if !text.contains(&format!("\"{pid}\"")) {
+        return None;
+    }
+    text.split(',')
+        .next()
+        .map(|name| name.trim().trim_matches('"').to_owned())
+}
+
 /// End one process at once.
 pub fn kill_now(pid: u32) {
     taskkill(&["/F", "/PID", &pid.to_string()]);

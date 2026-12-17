@@ -70,6 +70,9 @@ struct ReportParams {
     turns: Option<u32>,
     /// How large the agent's context is: its latest model call's input.
     tokens: Option<u64>,
+    /// The agent's process id, once it started: a core that starts again
+    /// stops it before resuming the agent, so no two run.
+    agent_pid: Option<u32>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -160,8 +163,13 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
         for e in &p.entries {
             runner.log_in(w, &run.id, Some(&e.key), &e.kind, &e.text, Some(phase))?;
         }
+        let worked = p.entries.iter().any(|e| e.kind != "system");
+        if !phase.is_review() {
+            crate::recover::reported_in(w, &run.id, p.agent_pid, worked)?;
+        }
         let mut run = store::find(w.conn(), &run.id)?;
-        if run.state == model::RunState::Starting {
+        // The agent's pid alone says it was spawned, not that it started.
+        if run.state == model::RunState::Starting && (worked || p.agent_pid.is_none()) {
             crate::stall::started(&mut run);
             runner.log_in(w, &run.id, None, "system", "the agent started", Some(phase))?;
         }
@@ -232,6 +240,7 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
     };
     let now = kernel::now_ms();
     let retry_at_reset = !p.ok && crate::retry::at_reset_wanted(ctx.kernel, &run.id)?;
+    let restarted = !phase.is_review() && crate::recover::take_restarted(ctx.kernel, &run.id)?;
     let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
         r.phase = None;
         if r.state.is_over() {
@@ -303,6 +312,8 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             r.asked.clone_from(&asked);
         }
         r.pending = (action != model::Action::Nothing).then_some(action);
+        // A resumed session that failed before its agent did anything.
+        crate::recover::not_resumed(r, restarted, p.error.as_deref());
         Ok(())
     })?;
     if run.state == model::RunState::Waiting {

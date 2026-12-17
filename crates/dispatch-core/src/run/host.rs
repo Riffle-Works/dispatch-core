@@ -115,6 +115,16 @@ impl Host {
         self.report(&json!({ "entries": [{ "key": key, "kind": kind, "text": text }] }))
     }
 
+    /// Tell the core which process the agent is, so a core that starts
+    /// again after this host is gone stops it before resuming the run.
+    /// The Overseer's turns are not resumed by pid.
+    pub fn spawned(&mut self, pid: u32) -> Result<(), RpcError> {
+        if self.methods.report == RUN.report {
+            self.report(&json!({ "agentPid": pid }))?;
+        }
+        Ok(())
+    }
+
     pub fn report(&mut self, params: &Value) -> Result<Option<String>, RpcError> {
         let answer = self.link.call(self.methods.report, params)?;
         Ok(answer["stop"].as_str().map(str::to_owned))

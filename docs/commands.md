@@ -272,7 +272,7 @@ Commands:
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
   dispatch-core run record                  Record verification evidence on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
-  dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
+  dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
   dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
   dispatch-core run sendBack                Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                   Dispatch a task: start its agent in a worktree, in a held terminal.
@@ -4566,7 +4566,7 @@ Calls `run.record`. Add --json for the raw result.
 ## `dispatch-core run report`
 
 ```text
-Usage: dispatch-core run report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--turns <integer>] [--tokens <integer>]
+Usage: dispatch-core run report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--turns <integer>] [--tokens <integer>] [--agent-pid <integer>]
 
 Report a run's log entries and what its agent has used.
 
@@ -4578,6 +4578,7 @@ Inputs:
   --cost-usd       optional. This phase's totals so far, as the agent reported them.
   --turns          optional. 
   --tokens         optional. How large the agent's context is: its latest model call's input.
+  --agent-pid      optional. The agent's process id, once it started: a core that starts again stops it before resuming the agent, so no two run.
 
 Calls `run.report`. Add --json for the raw result.
 ```
@@ -4587,7 +4588,7 @@ Calls `run.report`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run retry <run>
 
-Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
+Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
 
 Inputs:
   <run>            required. The run's id.

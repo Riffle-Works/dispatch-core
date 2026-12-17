@@ -62,6 +62,15 @@ pub struct Spec {
     /// reset: it does so only once.
     #[serde(default)]
     pub retried_at_reset: bool,
+    /// The agent's process, as its host last reported it: a core that
+    /// starts again stops it before resuming its session, so no two run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_pid: Option<u32>,
+    /// Set while the phase running now resumed the agent after a core
+    /// restart and the agent has done nothing yet: if it fails then, its
+    /// session could not be resumed, and the run is interrupted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restarted: bool,
 }
 
 /// One entry in a run's log: what the agent said or did.

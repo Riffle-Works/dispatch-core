@@ -1,5 +1,6 @@
-//! What waits on the person when an agent ran out of usage: a failed run,
-//! or the Overseer itself. Fixed words, as every flag's are; when its
+//! What waits on the person when an agent ran out of usage (a failed run,
+//! or the Overseer itself), or a run the core could not resume after it
+//! restarted. Fixed words, as every flag's are; when its
 //! usage resets is the core's own reading of the time, never the agent's
 //! words.
 
@@ -22,6 +23,21 @@ pub fn run(run: &RunRef, resets_at: Option<&str>, at_ms: i64) -> Waiting {
         choices: vec!["retry".into(), "stop".into()],
         method: "run.retry".into(),
         ..with_run(blank(&run.id, "usage-limit", at_ms), Who::Run(run))
+    }
+}
+
+/// A run the core could not resume after it restarted: Resume it where it
+/// was, or stop it.
+pub fn interrupted(run: &RunRef, at_ms: i64) -> Waiting {
+    Waiting {
+        todo: format!(
+            "{} was interrupted: Dispatch restarted and could not resume its agent. \
+             Answer: resume, or stop.",
+            of_run(run)
+        ),
+        choices: vec!["resume".into(), "stop".into()],
+        method: "run.retry".into(),
+        ..with_run(blank(&run.id, "interrupted", at_ms), Who::Run(run))
     }
 }
 
@@ -51,6 +67,20 @@ mod tests {
             key: Some("APP-3".into()),
             project_name: Some("dispatch-app".into()),
         }
+    }
+
+    #[test]
+    fn an_interrupted_run_waits_with_resume() {
+        let w = interrupted(&app3(), 5);
+        assert_eq!(w.kind, "interrupted");
+        assert_eq!(
+            w.todo,
+            "The run on APP-3 (project dispatch-app) was interrupted: Dispatch restarted and \
+             could not resume its agent. Answer: resume, or stop."
+        );
+        assert_eq!(w.choices, ["resume", "stop"]);
+        assert_eq!(w.method, "run.retry");
+        assert_eq!(w.run.as_deref(), Some("r-1"));
     }
 
     #[test]

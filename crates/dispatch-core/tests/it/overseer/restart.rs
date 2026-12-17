@@ -1,6 +1,8 @@
 //! A core that died with an Overseer turn and a run on gates, their hosts
-//! gone with it: the next core ends the turn, fails the run and withdraws
-//! their gates, each saying why, instead of leaving them waiting forever.
+//! gone with it: the next core withdraws their gates, saying why, and both
+//! go on where they were: the run's agent session and the conversation
+//! resume, told that Dispatch restarted, instead of failing or waiting
+//! forever.
 
 use std::time::{Duration, Instant};
 
@@ -47,7 +49,7 @@ fn die_hard(repo: &Repo, conversation: &str, terminals: &[&str]) {
 }
 
 #[test]
-fn a_restarted_core_closes_turns_runs_and_gates_whose_host_is_gone() {
+fn a_restarted_core_resumes_turns_and_runs_whose_host_is_gone() {
     let repo = Repo::new("");
     let id = open(
         &repo,
@@ -69,24 +71,13 @@ fn a_restarted_core_closes_turns_runs_and_gates_whose_host_is_gone() {
     ] });
     let run = repo.start(&task, "claude", &script, &json!({}));
     let run_gate = repo.wait_gate(&run);
+    let session = repo.run(&run)["agentSession"].clone();
     let run_terminal = repo.run(&run)["session"].as_str().unwrap().to_owned();
 
     die_hard(&repo, &id, &[&turn_terminal, &run_terminal]);
 
-    // The next core (started by this call) closes all of it.
-    let after = repo.call("overseer.conversation", &json!({ "conversation": id }));
-    assert_eq!(after["conversation"]["state"], "idle", "{after:#}");
-    assert!(
-        super::talk::text(&after).contains("its host was gone when the core started"),
-        "{}",
-        super::talk::text(&after)
-    );
-    let failed = repo.run(&run);
-    assert_eq!(failed["state"], "failed", "{failed:#}");
-    assert_eq!(
-        failed["reason"], "its run-host was gone when the core started",
-        "{failed:#}"
-    );
+    // The next core (started by this call) withdraws the gates of the
+    // hosts gone; the resumed agents ask again.
     for gate in [&turn_gate, &run_gate] {
         let got = repo.call("gate.get", &json!({ "gate": gate }));
         assert_eq!(got["answer"]["choice"], "deny", "{got:#}");
@@ -98,4 +89,27 @@ fn a_restarted_core_closes_turns_runs_and_gates_whose_host_is_gone() {
             "{got:#}"
         );
     }
+    let again = wait_gate(&repo, "mcp__dispatch__session_label");
+    assert_ne!(again, turn_gate, "the resumed turn asks again");
+    let after = repo.call("overseer.conversation", &json!({ "conversation": id }));
+    assert!(
+        super::talk::text(&after).contains("[notice] Dispatch restarted; continue where you were."),
+        "{}",
+        super::talk::text(&after)
+    );
+    assert_ne!(after["conversation"]["session"], turn_terminal.as_str());
+
+    let resumed = repo.wait_run(&run, |r| {
+        r["session"].is_string() && r["session"] != run_terminal.as_str()
+    });
+    assert_ne!(resumed["state"], "failed", "{resumed:#}");
+    assert_eq!(resumed["agentSession"], session, "its own session");
+    let again = repo.wait_gate(&run);
+    assert_ne!(again, run_gate, "the resumed agent asks again");
+    assert!(
+        repo.log_text(&run)
+            .contains("Dispatch restarted: resuming its agent's session"),
+        "{}",
+        repo.log_text(&run)
+    );
 }

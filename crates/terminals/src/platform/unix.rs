@@ -61,6 +61,18 @@ pub fn alive(raw: u32) -> bool {
     pid(raw).is_some_and(|pid| kill(pid, None).is_ok())
 }
 
+/// What process `raw` runs, its whole command line, when it exists.
+pub fn command_of(raw: u32) -> Option<String> {
+    pid(raw)?;
+    let out = Command::new("ps")
+        .args(["-o", "args=", "-p", &raw.to_string()])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    (out.status.success() && !line.is_empty()).then_some(line)
+}
+
 /// End one process at once (SIGKILL).
 pub fn kill_now(raw: u32) {
     if let Some(pid) = pid(raw) {

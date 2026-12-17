@@ -417,6 +417,11 @@ impl terminals::observe::Observer for Live {
         if c.session.as_deref() != Some(t.id.as_str()) {
             return Ok(());
         }
+        // Its holder is gone (the machine restarted): the conversation goes
+        // on where it was, in a new turn.
+        if t.reason == Some(terminals::store::Reason::Lost) && c.state.busy() {
+            return super::recover::resume_in(w, &mut c);
+        }
         end_turn(&mut c);
         say(
             w,

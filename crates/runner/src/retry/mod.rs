@@ -1,4 +1,5 @@
-//! `run.retry`: a failed run tried again. Its agent's own session resumes
+//! `run.retry`: a failed or interrupted run tried again (an interrupted
+//! one's Resume). Its agent's own session resumes
 //! with a turn that says to go on where it left off, in the same worktree
 //! with its commits; it is not a new run. And, when its person turned it
 //! on (`usage.configure`), a run out of usage tried again by itself once
@@ -25,9 +26,11 @@ use crate::store;
 /// whether its worktree is still there.
 pub fn refusal(run: &Run, worktree: bool) -> Option<String> {
     let id = &run.id;
-    if run.state != RunState::Failed {
+    if !matches!(run.state, RunState::Failed | RunState::Interrupted) {
         let state = store::text_of(&serde_json::to_value(run.state).unwrap_or_default());
-        return Some(format!("{id} is {state}: only a failed run is tried again"));
+        return Some(format!(
+            "{id} is {state}: only a failed or interrupted run is tried again"
+        ));
     }
     if run.pending.is_some() {
         return Some(format!("{id} is still ending; try again in a moment"));
@@ -36,7 +39,9 @@ pub fn refusal(run: &Run, worktree: bool) -> Option<String> {
         .failure
         .is_some_and(|f| f.kind == FailureKind::UsageLimit);
     let resumable = run.adapter.abilities().resume && run.agent_session.is_some();
-    if !out_of_usage && !resumable {
+    // An interrupted run with no session to resume starts over, in its
+    // worktree, with the task again.
+    if run.state == RunState::Failed && !out_of_usage && !resumable {
         return Some(format!(
             "{id} failed before its agent had a session to resume: start a new run on the task"
         ));
@@ -52,6 +57,9 @@ pub fn refusal(run: &Run, worktree: bool) -> Option<String> {
 /// What the agent is told when its run is tried again.
 pub fn prompt(run: &Run) -> String {
     let why = match run.failure.map(|f| f.kind) {
+        _ if run.state == RunState::Interrupted => {
+            "Dispatch restarted while you worked, and your turn was cut short.".to_owned()
+        }
         Some(FailureKind::UsageLimit) => {
             "You stopped because you ran out of usage. It is available again.".to_owned()
         }
@@ -181,9 +189,10 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "Try a failed run again: its agent's own session resumes with a turn that \
              says to go on where it left off, in the same worktree with its commits. Not a \
              new run. For a run whose agent ran out of usage (`failure.kind` \
-             `usage-limit`), or any failed run whose agent's session can resume. Refused \
-             for a run that did not fail (stopped, landed, still working) and when another \
-             run holds its task now.",
+             `usage-limit`), any failed run whose agent's session can resume, and an \
+             `interrupted` run (the core restarted and could not resume it): this is its \
+             Resume. Refused for a run that did not fail (stopped, landed, still working) \
+             and when another run holds its task now.",
             move |ctx, p: RetryParams| retry(&r, ctx.kernel, &p.run, By::Person),
         )
         .positional(&["run"]),

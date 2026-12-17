@@ -135,6 +135,14 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             ))
         }
         ("usage-limit", _) => super::usage::answer(kernel, operator(), w, choice),
+        ("interrupted", "stop") => {
+            kernel.call(operator(), "run.stop", json!({ "run": w.item }))?;
+            Ok(format!("run {} is stopped", w.item))
+        }
+        ("interrupted", _) => {
+            kernel.call(operator(), "run.retry", json!({ "run": w.item }))?;
+            Ok(format!("run {} resumes where it was", w.item))
+        }
         ("failed" | "closed", _) => {
             let old = kernel.read(|c| runner::store::find(c, &w.item))?;
             let run = start_run(

@@ -48,7 +48,7 @@ fn a_stopped_or_landed_run_is_never_tried_again() {
         let r = run(state, Some("s-1"), Some(FailureKind::UsageLimit));
         let why = refusal(&r, true).unwrap();
         assert!(
-            why.contains(&format!("r-1 is {state}: only a failed run")),
+            why.contains(&format!("r-1 is {state}: only a failed or interrupted run")),
             "{why}"
         );
     }
@@ -61,4 +61,20 @@ fn the_agent_is_told_to_go_on_where_it_left_off() {
     assert!(usage.contains("Continue where you left off"), "{usage}");
     let other = prompt(&run("failed", Some("s"), Some(FailureKind::Agent)));
     assert!(other.contains("Your last turn failed: boom"), "{other}");
+}
+
+#[test]
+fn an_interrupted_run_is_resumed_with_or_without_a_session() {
+    for session in [Some("s-1"), None] {
+        let r = run("interrupted", session, None);
+        assert_eq!(refusal(&r, true), None, "{session:?}");
+    }
+    let gone = refusal(&run("interrupted", Some("s-1"), None), false).unwrap();
+    assert!(gone.contains("worktree is gone"), "{gone}");
+    let told = prompt(&run("interrupted", Some("s-1"), None));
+    assert!(
+        told.contains("Dispatch restarted while you worked"),
+        "{told}"
+    );
+    assert!(told.contains("Continue where you left off"), "{told}");
 }

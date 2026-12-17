@@ -246,6 +246,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     });
     let overseer = spec.get("conversation").is_some();
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;
+    host.spawned(child.id())?;
     let opening = claude_opening(spec["prompt"].as_str().unwrap_or_default(), &spec["images"]);
     writeln!(stdin, "{opening}")
         .and_then(|()| stdin.flush())
@@ -283,6 +284,7 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
         servers: servers(&spec),
     });
     let (child, stdin, tx, rx) = spawn(&runner::codex::argv(&program), &spec["env"])?;
+    host.spawned(child.id())?;
     for out in codex.begin() {
         host.handle(out, &tx)?;
     }
@@ -313,6 +315,7 @@ pub fn one_shot(host: &mut Host) -> Result<(), RpcError> {
         Ok(child) => child,
         Err(err) => return host.finish(false, None, Some(&format!("start {program}: {err}"))),
     };
+    host.spawned(child.id())?;
     let stdout = child.stdout.take().expect("stdout is piped");
     let mut said = Vec::new();
     for line in BufReader::new(stdout).lines() {

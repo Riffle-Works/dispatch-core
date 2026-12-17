@@ -297,6 +297,15 @@ A holder is a small process that owns one terminal and the program in it, and
 outlives the core. The core restarts or updates, then reattaches. This removes
 "cannot restart while a run is live".
 
+When a holder is gone too (the machine restarted, or the holder was killed), a
+run goes on where it was instead of failing: its agent's own session resumes in
+the same worktree, told only "Dispatch restarted; continue where you were.", and
+the agent process the old host started, found by its pid, is stopped first so
+two never run. A run that was checking runs its checks again; one waiting on a
+person keeps waiting on the same gate; one still starting starts again; an
+Overseer turn resumes the same way. A run whose agent cannot be resumed reads
+`interrupted`, keeping its worktree and task, and `run.retry` resumes it.
+
 This is herdr-core's design, taken as it is: a running agent is a program in a
 held terminal, whichever of the three ways started it. A person can list
 terminals, read one without attaching, attach and take over, and detach without

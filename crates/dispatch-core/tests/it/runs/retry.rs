@@ -88,9 +88,15 @@ fn only_a_failed_run_is_tried_again() {
     let id = repo.start(&task, "claude", &work, &bypass());
     repo.wait_state(&id, "ready");
     let err = repo.refused("run.retry", &json!({ "run": id }));
-    assert!(err.contains("is ready: only a failed run"), "{err}");
+    assert!(
+        err.contains("is ready: only a failed or interrupted run"),
+        "{err}"
+    );
     repo.call("run.stop", &json!({ "run": id }));
     repo.wait_state(&id, "stopped");
     let err = repo.refused("run.retry", &json!({ "run": id }));
-    assert!(err.contains("is stopped: only a failed run"), "{err}");
+    assert!(
+        err.contains("is stopped: only a failed or interrupted run"),
+        "{err}"
+    );
 }

@@ -233,15 +233,19 @@ impl Modules {
 
 impl Modules {
     /// What the last core left hanging, now that terminals are found again:
-    /// Overseer turns whose host is gone end (runs are the runner's, in
-    /// `runner.start`), and the tool gates of every session gone with them
-    /// are withdrawn. Each says why.
+    /// Overseer turns whose host is gone go on in a new turn (runs are the
+    /// runner's, in `runner.start`), and the tool gates of every session
+    /// gone with them are withdrawn, saying why: the resumed agent asks
+    /// again.
     fn recover(&self, kernel: &Kernel) {
         if let Err(err) = overseer::recover::orphans(kernel) {
             eprintln!(
                 "overseer: look for turns whose host is gone: {}",
                 err.message
             );
+        }
+        if let Err(err) = overseer::recover::resume_due(kernel, &self.overseer) {
+            eprintln!("overseer: resume turns cut short: {}", err.message);
         }
         if let Some(mail) = self.mail.get()
             && let Err(err) = kernel.write(|w| mail.withdraw_gone(w))

@@ -144,7 +144,7 @@ impl Runner {
     pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>) {
         let _ = self.kernel.set(Arc::downgrade(kernel));
         if let Err(err) = crate::recover::orphans(self, kernel) {
-            eprintln!("runner: look for runs whose host is gone: {}", err.message);
+            eprintln!("runner: resume the runs that were live: {}", err.message);
         }
         let runner = Arc::downgrade(self);
         std::thread::spawn(move || crate::pipeline::work(&runner));
@@ -307,7 +307,8 @@ pub fn phase_word(phase: Phase) -> &'static str {
 
 impl terminals::observe::Observer for Runner {
     /// A phase's terminal ended without the host saying the phase was over:
-    /// the run failed, and says so.
+    /// the run failed, and says so. One whose holder was lost goes on
+    /// instead (`recover`).
     fn terminal(
         &self,
         w: &mut Write<'_>,
@@ -315,6 +316,12 @@ impl terminals::observe::Observer for Runner {
         t: &terminals::store::Terminal,
     ) -> Result<(), RpcError> {
         if change != terminals::observe::Change::Ended {
+            return Ok(());
+        }
+        // Its holder is gone (the machine restarted): no one says how the
+        // phase ended, so the run goes on where it was.
+        if t.reason == Some(terminals::store::Reason::Lost) {
+            crate::recover::lost_in(self, w, &t.id)?;
             return Ok(());
         }
         let Some((id, phase)) = store::run_of_session(w.conn(), &t.id)? else {

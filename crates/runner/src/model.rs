@@ -56,6 +56,9 @@ pub enum RunState {
     Closed,
     /// The agent failed, or a step could not run.
     Failed,
+    /// The core restarted and could not resume its agent's session. Its
+    /// worktree and its task are kept: `run.retry` resumes it.
+    Interrupted,
     /// Stopped by a person.
     #[serde(alias = "needs-person")]
     Stopped,
@@ -586,7 +589,7 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
             (resumed, Action::Resume)
         }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
-        (S::Failed, Step::Retried) => (resumed, Action::Resume),
+        (S::Failed | S::Interrupted, Step::Retried) => (resumed, Action::Resume),
         // Failed is over: its task is given back, so a new run can take it.
         (S::Browsing, Step::AgentDone { ok: true, .. }) => (S::Browsing, Action::Browse),
         (
