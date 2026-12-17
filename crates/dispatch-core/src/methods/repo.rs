@@ -185,7 +185,7 @@ struct WorkspacesParams {
 }
 
 fn read(root: &Path, file: &str) -> Option<String> {
-    std::fs::read_to_string(root.join(file)).ok()
+    super::manifest::read(&root.join(file))
 }
 
 /// The members a repo's manifests declare, each with the project it is.

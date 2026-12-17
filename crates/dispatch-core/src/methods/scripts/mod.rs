@@ -137,8 +137,12 @@ struct Folder<'a> {
 }
 
 impl Folder<'_> {
+    /// `file`'s text, when the folders on the way are not symlinks and it
+    /// is a regular file `manifest::read` takes.
     fn read(&self, file: &str) -> Option<String> {
-        std::fs::read_to_string(unlinked(self.dir, file)?).ok()
+        let file = Path::new(file);
+        let folder = file.parent().and_then(Path::to_str).unwrap_or("");
+        super::manifest::read(&unlinked(self.dir, folder)?.join(file.file_name()?))
     }
 
     /// The first of `files` in this folder, with its text. Names are
@@ -171,9 +175,12 @@ impl Folder<'_> {
         };
         // A client types `command` into a terminal, where a newline, ESC or
         // any other control character acts instead of being text.
-        if [&name, &command]
-            .iter()
-            .any(|s| s.chars().any(char::is_control))
+        // A name starting with `-` would be taken as an option
+        // (`npm run --foo`, `make --foo`).
+        if name.starts_with('-')
+            || [&name, &command]
+                .iter()
+                .any(|s| s.chars().any(char::is_control))
         {
             return;
         }

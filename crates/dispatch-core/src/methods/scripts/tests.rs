@@ -361,3 +361,53 @@ fn symlinked_manifests_and_entries_are_not_followed() {
     // leave them out.
     assert_eq!(scripts(&elsewhere).len(), 7);
 }
+
+#[test]
+fn a_name_starting_with_a_dash_is_left_out() {
+    // `npm run --foo` or `make --foo` would take it as an option.
+    let (_dir, root) = folder(&[
+        (
+            "package.json",
+            r#"{"scripts": {"ok": "x", "--foo": "x", "-x": "x", "a-b": "x"}}"#,
+        ),
+        (
+            "mise.toml",
+            "[tasks.fine]\nrun = \"x\"\n[tasks.\"--help\"]\nrun = \"x\"\n",
+        ),
+    ]);
+    assert_eq!(
+        lines(&root, &scripts(&root)),
+        [
+            "package package.json: npm run ok ()",
+            "package package.json: npm run a-b ()",
+            "mise mise.toml: mise run fine ()",
+        ]
+    );
+}
+
+#[test]
+fn a_manifest_over_1_mib_is_not_read() {
+    let scripts_json = |pad: usize| format!(r#"{{"scripts": {{"ok": "x"}}}}{}"#, " ".repeat(pad));
+    let at_limit = scripts_json(
+        usize::try_from(crate::methods::manifest::MAX).unwrap() - scripts_json(0).len(),
+    );
+    let (_dir, root) = folder(&[("package.json", &at_limit)]);
+    assert_eq!(scripts(&root).len(), 1);
+    write(&root, "package.json", &format!("{at_limit} "));
+    assert_eq!(scripts(&root), Vec::<Value>::new());
+}
+
+#[test]
+fn a_manifest_that_is_a_fifo_is_skipped_without_waiting() {
+    let (_dir, root) = folder(&[("justfile", "recipe:\n    true\n")]);
+    // Windows has none; there the test checks only that the rest is read.
+    let fifo = crate::platform::make_fifo(&root.join("package.json")).is_ok();
+    // Opening a FIFO with no writer waits forever, so a wait is a failure.
+    let (send, got) = std::sync::mpsc::channel();
+    let at = root.clone();
+    std::thread::spawn(move || send.send(lines(&at, &scripts(&at))));
+    let got = got
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("project.scripts waited on the FIFO");
+    assert_eq!(got, ["just justfile: just recipe ()"], "fifo made: {fifo}");
+}

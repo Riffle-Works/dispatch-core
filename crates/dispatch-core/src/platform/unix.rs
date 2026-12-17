@@ -313,6 +313,23 @@ pub fn is_executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// Open `path` to read without following it when it is a symlink, and
+/// without waiting when it is a FIFO: the caller checks the open file's
+/// type, so a link or pipe swapped in after a look cannot be read through.
+pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+        .open(path)
+}
+
+/// Make a FIFO at `path`.
+#[cfg(test)]
+pub fn make_fifo(path: &Path) -> io::Result<()> {
+    nix::unistd::mkfifo(path, nix::sys::stat::Mode::S_IRWXU).map_err(io::Error::from)
+}
+
 /// Let anyone run `path`, as `chmod +x` does.
 #[cfg(test)]
 pub fn make_executable(path: &Path) -> io::Result<()> {

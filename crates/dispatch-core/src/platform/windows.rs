@@ -305,6 +305,25 @@ pub fn is_executable(path: &Path) -> bool {
     runs && path.is_file()
 }
 
+/// Open `path` to read without following it when it is a symlink or
+/// other reparse point: the open file is then the link itself, whose type
+/// the caller checks, so a link swapped in after a look is not read through.
+pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// `FILE_FLAG_OPEN_REPARSE_POINT`.
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+/// Windows has no FIFOs on disk.
+#[cfg(test)]
+pub fn make_fifo(_path: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 /// Nothing to do: Windows runs a file by its extension.
 #[cfg(test)]
 pub fn make_executable(_path: &Path) -> io::Result<()> {

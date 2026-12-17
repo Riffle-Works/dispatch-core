@@ -13,6 +13,7 @@ mod link;
 pub(crate) mod machine;
 mod machine_install;
 mod machine_status;
+pub mod manifest;
 mod memory;
 pub(crate) mod overseer;
 pub(crate) mod planning;
