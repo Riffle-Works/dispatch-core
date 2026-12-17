@@ -141,7 +141,14 @@ pub fn carry_out(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
         "merge" => {
             let id = p.run.clone().unwrap_or_default();
             ready(kernel, p)?;
-            let run = kernel.call(operator(), "run.merge", json!({ "run": id }))?;
+            // The commit its person was shown, checked and pinned in the
+            // same step as the merge.
+            let head = p.shown.as_ref().map(|s| s.head.clone());
+            let run = kernel.call(
+                operator(),
+                "run.merge",
+                json!({ "run": id, "expectedHead": head }),
+            )?;
             let text = if run["state"] == "landed" {
                 format!("run {id} merged")
             } else {

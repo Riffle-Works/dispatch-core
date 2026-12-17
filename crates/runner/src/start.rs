@@ -218,6 +218,7 @@ fn new_run(
         landed: None,
         landed_base: None,
         pending: None,
+        merging: None,
         pr: None,
         checks: Vec::new(),
         check_retried: None,

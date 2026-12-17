@@ -45,6 +45,7 @@ fn run(state: RunState, round: u32) -> Run {
         checks: Vec::new(),
         check_retried: None,
         review_asked: false,
+        merging: None,
         security: None,
         verdict: None,
         usage: Usages::default(),

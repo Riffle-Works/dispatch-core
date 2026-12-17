@@ -11067,6 +11067,13 @@
                       }
                     ]
                   },
+                  "merging": {
+                    "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "pr": {
                     "description": "Its pull request, once opened.",
                     "type": [
@@ -26334,9 +26341,9 @@
     {
       "name": "milestone.land",
       "summary": "Land a finished milestone: open its one pull request from its branch into the default branch.",
-      "description": "Land a finished milestone: open its one pull request from its branch into the default branch.\n\nRefused while any child is not done. It opens on its own once the last child lands; this opens it now, or answers the one it has. With no GitHub and `landing.local: true`, its branch merges into the default branch here as one merge commit instead.",
+      "description": "Land a finished milestone: open its one pull request from its branch into the default branch.\n\nRefused while any child is not done. It opens on its own once the last child lands; this opens it now, or answers the one it has. With no GitHub and `landing.local: true`, its branch merges into the default branch here as one merge commit instead.\n\nFrom the Overseer, the person's policy for merges decides, as for `run.merge`.",
       "paramStructure": "by-name",
-      "x-access": "decide",
+      "x-access": "overseer",
       "params": [
         {
           "name": "project",
@@ -27437,7 +27444,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says) or `clean-worktrees` (clean the worktrees `paths` names)."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says), `clean-worktrees` (clean the worktrees `paths` names),\n`merge` (a run), `land` (a milestone) or `set-policy` (`policy`)."
           }
         },
         {
@@ -28044,6 +28051,152 @@
             ],
             "description": "For `dispatch-milestone`: the milestone whose tasks it starts."
           }
+        },
+        {
+          "name": "policy",
+          "required": false,
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "approach",
+                    "description": "How to build it, which approach; starting work."
+                  },
+                  {
+                    "type": "string",
+                    "const": "split",
+                    "description": "Split a task, add follow-ups, reorder inside a milestone."
+                  },
+                  {
+                    "type": "string",
+                    "const": "send-back",
+                    "description": "Send work back, retry."
+                  },
+                  {
+                    "type": "string",
+                    "const": "merge",
+                    "description": "Merge green work, land a milestone."
+                  },
+                  {
+                    "type": "string",
+                    "const": "release",
+                    "description": "Cut a release."
+                  },
+                  {
+                    "type": "string",
+                    "const": "permission",
+                    "description": "An agent's permission prompts, within the person's rules."
+                  },
+                  {
+                    "type": "string",
+                    "const": "ui-call",
+                    "description": "Small UI calls."
+                  },
+                  {
+                    "type": "string",
+                    "const": "keys",
+                    "description": "Secrets, sign-ins, API keys, billing."
+                  },
+                  {
+                    "type": "string",
+                    "const": "outside",
+                    "description": "Posting, messaging people, others' repos, spending money."
+                  },
+                  {
+                    "type": "string",
+                    "const": "irreversible",
+                    "description": "What cannot be undone: deleting data, force-push, wiping."
+                  },
+                  {
+                    "type": "string",
+                    "const": "direction",
+                    "description": "New or killed projects, cutting scope, conflicts between projects."
+                  },
+                  {
+                    "type": "string",
+                    "const": "stuck",
+                    "description": "The same thing failed three times below, or usage limits hit."
+                  }
+                ],
+                "description": "A kind of decision."
+              },
+              "mode": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "decide",
+                    "description": "The manager does it and logs it."
+                  },
+                  {
+                    "type": "string",
+                    "const": "propose",
+                    "description": "The manager prepares it and waits for its person's yes; their own\nwords in a conversation are that yes."
+                  },
+                  {
+                    "type": "string",
+                    "const": "ask",
+                    "description": "Its person decides, always: no grant and no manager answers it."
+                  }
+                ],
+                "description": "What a manager may do with a decision of one kind."
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "main"
+                          }
+                        },
+                        "required": [
+                          "level"
+                        ],
+                        "description": "Everything: Main."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "workspace"
+                          },
+                          "project": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "project"
+                        ],
+                        "description": "One workspace project, by id or name."
+                      }
+                    ],
+                    "description": "Where a manager works, as far as the policy reads it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where it applies; left out, everywhere."
+              }
+            },
+            "required": [
+              "kind",
+              "mode"
+            ],
+            "description": "For `set-policy`: the change to the person's policy."
+          }
         }
       ],
       "result": {
@@ -28091,7 +28244,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -28177,7 +28330,7 @@
                     "type": "boolean"
                   },
                   "consent": {
-                    "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits.",
+                    "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits.",
                     "type": [
                       "string",
                       "null"
@@ -28754,7 +28907,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands).",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved),\n`automation` (an automation fired that this machine has not approved\nas it stands), or `proposal` (the Overseer proposes an action and\nwaits for a yes).",
                     "type": "string"
                   },
                   "project": {
@@ -29194,7 +29347,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -30382,7 +30535,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -30607,7 +30760,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -30875,7 +31028,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -30998,7 +31151,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -31201,7 +31354,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -31726,7 +31879,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "One of: requeue, reassign, split, dispatch (or start-run),\ncreate-task, create-plan, edit-task, message-run, send-as-person."
+            "description": "One of: requeue, reassign, split, dispatch (or start-run),\ncreate-task, create-plan, edit-task, message-run, send-as-person,\nmerge, land; or a kind of decision (`policy.get` lists them), which\ncovers every action of that kind. A kind that asks its person\ncannot be granted."
           }
         },
         {
@@ -32385,7 +32538,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -33977,7 +34130,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -34099,7 +34252,7 @@
                 "string",
                 "null"
               ],
-              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
             },
             "tasks": {
               "type": "array",
@@ -38869,6 +39022,518 @@
       }
     },
     {
+      "name": "policy.get",
+      "summary": "Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from.",
+      "description": "Per kind of decision, whether managers decide it, propose it for the person's yes, or ask the person; and where each mode comes from.\n\nWith `scope`, as it applies there: a workspace project's own override first, then the person's global one, then the built-in default.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "main"
+                      }
+                    },
+                    "required": [
+                      "level"
+                    ],
+                    "description": "Everything: Main."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "workspace"
+                      },
+                      "project": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "project"
+                    ],
+                    "description": "One workspace project, by id or name."
+                  }
+                ],
+                "description": "Where a manager works, as far as the policy reads it."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where to read it for; left out, everywhere (Main)."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "policy": {
+              "type": "array",
+              "items": {
+                "description": "One kind's mode where it was read.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "A kind of decision.",
+                    "oneOf": [
+                      {
+                        "description": "How to build it, which approach; starting work.",
+                        "type": "string",
+                        "const": "approach"
+                      },
+                      {
+                        "description": "Split a task, add follow-ups, reorder inside a milestone.",
+                        "type": "string",
+                        "const": "split"
+                      },
+                      {
+                        "description": "Send work back, retry.",
+                        "type": "string",
+                        "const": "send-back"
+                      },
+                      {
+                        "description": "Merge green work, land a milestone.",
+                        "type": "string",
+                        "const": "merge"
+                      },
+                      {
+                        "description": "Cut a release.",
+                        "type": "string",
+                        "const": "release"
+                      },
+                      {
+                        "description": "An agent's permission prompts, within the person's rules.",
+                        "type": "string",
+                        "const": "permission"
+                      },
+                      {
+                        "description": "Small UI calls.",
+                        "type": "string",
+                        "const": "ui-call"
+                      },
+                      {
+                        "description": "Secrets, sign-ins, API keys, billing.",
+                        "type": "string",
+                        "const": "keys"
+                      },
+                      {
+                        "description": "Posting, messaging people, others' repos, spending money.",
+                        "type": "string",
+                        "const": "outside"
+                      },
+                      {
+                        "description": "What cannot be undone: deleting data, force-push, wiping.",
+                        "type": "string",
+                        "const": "irreversible"
+                      },
+                      {
+                        "description": "New or killed projects, cutting scope, conflicts between projects.",
+                        "type": "string",
+                        "const": "direction"
+                      },
+                      {
+                        "description": "The same thing failed three times below, or usage limits hit.",
+                        "type": "string",
+                        "const": "stuck"
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "description": "What a manager may do with a decision of one kind.",
+                    "oneOf": [
+                      {
+                        "description": "The manager does it and logs it.",
+                        "type": "string",
+                        "const": "decide"
+                      },
+                      {
+                        "description": "The manager prepares it and waits for its person's yes; their own\nwords in a conversation are that yes.",
+                        "type": "string",
+                        "const": "propose"
+                      },
+                      {
+                        "description": "Its person decides, always: no grant and no manager answers it.",
+                        "type": "string",
+                        "const": "ask"
+                      }
+                    ]
+                  },
+                  "from": {
+                    "description": "Where it comes from: `default` (the built-in table), `global` (the\nperson's own, everywhere) or `workspace:<project id>`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mode",
+                  "from"
+                ]
+              },
+              "description": "Every kind of decision, in the table's order."
+            }
+          },
+          "required": [
+            "policy"
+          ],
+          "title": "Policy"
+        }
+      }
+    },
+    {
+      "name": "policy.set",
+      "summary": "Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project.",
+      "description": "Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project.\n\nFrom the person, it applies at once. From the Overseer, it is always a proposal in Needs you showing the mode before and after, which applies only on the person's explicit yes there (never on their words in the conversation). The Overseer can never set irreversible, keys or outside decisions to decide.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "approach",
+                "description": "How to build it, which approach; starting work."
+              },
+              {
+                "type": "string",
+                "const": "split",
+                "description": "Split a task, add follow-ups, reorder inside a milestone."
+              },
+              {
+                "type": "string",
+                "const": "send-back",
+                "description": "Send work back, retry."
+              },
+              {
+                "type": "string",
+                "const": "merge",
+                "description": "Merge green work, land a milestone."
+              },
+              {
+                "type": "string",
+                "const": "release",
+                "description": "Cut a release."
+              },
+              {
+                "type": "string",
+                "const": "permission",
+                "description": "An agent's permission prompts, within the person's rules."
+              },
+              {
+                "type": "string",
+                "const": "ui-call",
+                "description": "Small UI calls."
+              },
+              {
+                "type": "string",
+                "const": "keys",
+                "description": "Secrets, sign-ins, API keys, billing."
+              },
+              {
+                "type": "string",
+                "const": "outside",
+                "description": "Posting, messaging people, others' repos, spending money."
+              },
+              {
+                "type": "string",
+                "const": "irreversible",
+                "description": "What cannot be undone: deleting data, force-push, wiping."
+              },
+              {
+                "type": "string",
+                "const": "direction",
+                "description": "New or killed projects, cutting scope, conflicts between projects."
+              },
+              {
+                "type": "string",
+                "const": "stuck",
+                "description": "The same thing failed three times below, or usage limits hit."
+              }
+            ],
+            "description": "A kind of decision."
+          }
+        },
+        {
+          "name": "mode",
+          "required": true,
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string",
+                "const": "decide",
+                "description": "The manager does it and logs it."
+              },
+              {
+                "type": "string",
+                "const": "propose",
+                "description": "The manager prepares it and waits for its person's yes; their own\nwords in a conversation are that yes."
+              },
+              {
+                "type": "string",
+                "const": "ask",
+                "description": "Its person decides, always: no grant and no manager answers it."
+              }
+            ],
+            "description": "What a manager may do with a decision of one kind."
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "main"
+                      }
+                    },
+                    "required": [
+                      "level"
+                    ],
+                    "description": "Everything: Main."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "workspace"
+                      },
+                      "project": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "project"
+                    ],
+                    "description": "One workspace project, by id or name."
+                  }
+                ],
+                "description": "Where a manager works, as far as the policy reads it."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it applies; left out, everywhere."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "policy": {
+              "type": "array",
+              "items": {
+                "description": "One kind's mode where it was read.",
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "description": "A kind of decision.",
+                    "oneOf": [
+                      {
+                        "description": "How to build it, which approach; starting work.",
+                        "type": "string",
+                        "const": "approach"
+                      },
+                      {
+                        "description": "Split a task, add follow-ups, reorder inside a milestone.",
+                        "type": "string",
+                        "const": "split"
+                      },
+                      {
+                        "description": "Send work back, retry.",
+                        "type": "string",
+                        "const": "send-back"
+                      },
+                      {
+                        "description": "Merge green work, land a milestone.",
+                        "type": "string",
+                        "const": "merge"
+                      },
+                      {
+                        "description": "Cut a release.",
+                        "type": "string",
+                        "const": "release"
+                      },
+                      {
+                        "description": "An agent's permission prompts, within the person's rules.",
+                        "type": "string",
+                        "const": "permission"
+                      },
+                      {
+                        "description": "Small UI calls.",
+                        "type": "string",
+                        "const": "ui-call"
+                      },
+                      {
+                        "description": "Secrets, sign-ins, API keys, billing.",
+                        "type": "string",
+                        "const": "keys"
+                      },
+                      {
+                        "description": "Posting, messaging people, others' repos, spending money.",
+                        "type": "string",
+                        "const": "outside"
+                      },
+                      {
+                        "description": "What cannot be undone: deleting data, force-push, wiping.",
+                        "type": "string",
+                        "const": "irreversible"
+                      },
+                      {
+                        "description": "New or killed projects, cutting scope, conflicts between projects.",
+                        "type": "string",
+                        "const": "direction"
+                      },
+                      {
+                        "description": "The same thing failed three times below, or usage limits hit.",
+                        "type": "string",
+                        "const": "stuck"
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "description": "What a manager may do with a decision of one kind.",
+                    "oneOf": [
+                      {
+                        "description": "The manager does it and logs it.",
+                        "type": "string",
+                        "const": "decide"
+                      },
+                      {
+                        "description": "The manager prepares it and waits for its person's yes; their own\nwords in a conversation are that yes.",
+                        "type": "string",
+                        "const": "propose"
+                      },
+                      {
+                        "description": "Its person decides, always: no grant and no manager answers it.",
+                        "type": "string",
+                        "const": "ask"
+                      }
+                    ]
+                  },
+                  "from": {
+                    "description": "Where it comes from: `default` (the built-in table), `global` (the\nperson's own, everywhere) or `workspace:<project id>`.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mode",
+                  "from"
+                ]
+              },
+              "description": "The policy as it stands for the change's scope."
+            },
+            "action": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+                },
+                "gate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The gate its person answers, when it asked."
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What came of it."
+                },
+                "done": {
+                  "type": "boolean",
+                  "description": "Whether it has happened: report it as done only when this is set."
+                },
+                "queued": {
+                  "type": "boolean",
+                  "description": "Whether it waits on a person: report it as asked, never as done."
+                },
+                "consent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tasks it made, a plan's milestone first."
+                },
+                "runs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The runs it started."
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "summary",
+                "state",
+                "done",
+                "queued",
+                "tasks",
+                "runs"
+              ],
+              "description": "For an Overseer's change: the action proposing it, `queued` until\nits person says yes."
+            }
+          },
+          "required": [
+            "policy"
+          ],
+          "title": "Set"
+        }
+      }
+    },
+    {
       "name": "pr.comment",
       "summary": "Comment on a pull request.",
       "description": "Comment on a pull request.",
@@ -41715,6 +42380,13 @@
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
             },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+            },
             "pr": {
               "type": [
                 "object",
@@ -42899,6 +43571,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -44104,6 +44783,13 @@
                     }
                   ],
                   "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+                },
+                "merging": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
                 },
                 "pr": {
                   "type": [
@@ -45478,6 +46164,13 @@
                       }
                     ]
                   },
+                  "merging": {
+                    "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "pr": {
                     "description": "Its pull request, once opened.",
                     "type": [
@@ -46155,9 +46848,9 @@
     {
       "name": "run.merge",
       "summary": "Merge a run.",
-      "description": "Merge a run.\n\nWith an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.",
+      "description": "Merge a run.\n\nWith an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.\n\nWith `expectedHead`, only that commit merges: refused when the run's head is any other.\n\nFrom the Overseer, the person's policy for merges decides: it merges now only when the policy lets it decide (or the person said so); otherwise it is refused, and a proposal or question waits on the person.",
       "paramStructure": "by-name",
-      "x-access": "decide",
+      "x-access": "overseer",
       "params": [
         {
           "name": "run",
@@ -46165,6 +46858,18 @@
           "schema": {
             "type": "string",
             "description": "The run's id."
+          }
+        },
+        {
+          "name": "expectedHead",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit the caller saw and means to merge: refused, and nothing\nmerges, when the run's head is any other. A merge here lands exactly\nthis commit.",
+            "default": null
           }
         }
       ],
@@ -46815,6 +47520,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -48388,6 +49100,13 @@
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
             },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+            },
             "pr": {
               "type": [
                 "object",
@@ -49572,6 +50291,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -50779,6 +51505,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -52113,6 +52846,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -53478,6 +54218,13 @@
                 }
               ],
               "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
             },
             "pr": {
               "type": [
@@ -71734,7 +72481,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`, or\n`gate` (its person approved it). None while it waits."
+                "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
               },
               "tasks": {
                 "type": "array",
@@ -71989,7 +72736,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands)."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved),\n`automation` (an automation fired that this machine has not approved\nas it stands), or `proposal` (the Overseer proposes an action and\nwaits for a yes)."
               },
               "project": {
                 "type": [
@@ -73497,6 +74244,13 @@
                 ],
                 "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
               },
+              "merging": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+              },
               "pr": {
                 "type": [
                   "object",
@@ -74909,6 +75663,13 @@
                   }
                 ],
                 "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+              },
+              "merging": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
               },
               "pr": {
                 "type": [

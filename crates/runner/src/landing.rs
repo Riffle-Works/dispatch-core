@@ -222,7 +222,10 @@ pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         run.id,
         crate::text::inline(crate::start::text(&t, "title"))
     );
-    let sha = crate::merge::merge_into(repo, &scratch, &run.worktree.branch, &base, &message)?;
+    // The commit asked for when one was pinned, never what the branch
+    // moved to since.
+    let tip = run.merging.as_deref().unwrap_or(&run.worktree.branch);
+    let sha = crate::merge::merge_into(repo, &scratch, tip, &base, &message)?;
     cx.runner.update(cx.kernel, &run.id, |r| {
         r.landed = Some(sha.clone());
         r.landed_base = Some(before.clone());

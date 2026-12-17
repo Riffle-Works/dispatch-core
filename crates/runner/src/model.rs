@@ -216,6 +216,11 @@ pub struct Run {
     pub landed_base: Option<String>,
     /// What the pipeline has yet to do for it; kept so a restart picks it up.
     pub pending: Option<Action>,
+    /// For a merge here (`landing.local`): the commit `run.merge` was asked
+    /// to land, pinned when asked; that commit merges, whatever the branch
+    /// holds by then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merging: Option<String>,
     /// Its pull request, once opened.
     #[serde(default)]
     pub pr: Option<Pull>,

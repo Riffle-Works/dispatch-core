@@ -4437,16 +4437,19 @@ Calls `run.log`. Add --json for the raw result.
 ## `dispatch-core run merge`
 
 ```text
-Usage: dispatch-core run merge <run>
+Usage: dispatch-core run merge <run> [--expected-head <string>]
 
 Merge a run.
 
 With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.
 
+With `expectedHead`, only that commit merges: refused when the run's head is any other.
+
 From the Overseer, the person's policy for merges decides: it merges now only when the policy lets it decide (or the person said so); otherwise it is refused, and a proposal or question waits on the person.
 
 Inputs:
   <run>            required. The run's id.
+  --expected-head  optional. The commit the caller saw and means to merge: refused, and nothing merges, when the run's head is any other. A merge here lands exactly this commit.
 
 Calls `run.merge`. Add --json for the raw result.
 ```

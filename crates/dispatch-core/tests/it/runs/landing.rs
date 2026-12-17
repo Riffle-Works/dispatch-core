@@ -481,3 +481,31 @@ fn with_no_github_a_run_stops_at_ready_and_merges_here_only_when_allowed() {
     );
     assert_eq!(local.task_view(&task)["fields"]["status"], "landed");
 }
+
+#[test]
+fn a_merge_given_the_head_it_saw_lands_only_that_commit() {
+    let repo = Repo::new("landing:\n  local: true\n");
+    let task = repo.task("Add a", &[]);
+    let id = repo.start(&task, "claude", &writes_a(), &bypass());
+    let run = repo.wait_state(&id, "ready");
+    let dir = std::path::PathBuf::from(run["worktree"]["path"].as_str().unwrap());
+    let seen = git(&dir, &["rev-parse", "HEAD"]);
+
+    let refused = repo.refused(
+        "run.merge",
+        &json!({ "run": id, "expectedHead": "0000000000000000000000000000000000000000" }),
+    );
+    assert!(refused.contains("moved"), "{refused}");
+    assert_eq!(repo.run(&id)["state"], "ready", "nothing merged");
+
+    // Asked with the head it saw, then the branch moves: the commit seen
+    // lands, never the later one.
+    repo.call("run.merge", &json!({ "run": id, "expectedHead": seen }));
+    std::fs::write(dir.join("src/b.txt"), "b\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "Add b"]);
+    repo.wait_state(&id, "landed");
+    assert_eq!(git(&repo.dir, &["show", "main:src/a.txt"]), "a");
+    let tree = git(&repo.dir, &["ls-tree", "-r", "--name-only", "main"]);
+    assert!(!tree.contains("src/b.txt"), "{tree}");
+}

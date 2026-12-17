@@ -26,6 +26,26 @@ struct RunParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct MergeParams {
+    /// The run's id.
+    run: String,
+    /// The commit the caller saw and means to merge: refused, and nothing
+    /// merges, when the run's head is any other. A merge here lands exactly
+    /// this commit.
+    #[serde(default)]
+    expected_head: Option<String>,
+}
+
+/// The run's head: its pull request's pushed commit, else its worktree's.
+fn head_of(run: &Run) -> Result<String, RpcError> {
+    match &run.pr {
+        Some(p) if p.state == "open" => Ok(p.pushed.clone()),
+        _ => crate::worktree::head(&run.worktree),
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SendBackParams {
     /// The run's id.
@@ -73,13 +93,28 @@ pub(crate) fn by_overseer(
 /// Merge a run: its pull request through GitHub, pinned to the head its
 /// checks ran on; with no pull request, open one, or merge it here when
 /// the project allows (`landing.local`).
-fn merge(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
+fn merge(
+    runner: &Runner,
+    kernel: &Kernel,
+    id: &str,
+    expected: Option<&str>,
+) -> Result<Run, RpcError> {
     let run = kernel.read(|c| store::find(c, id))?;
     if !crate::landing::mergeable(&run) {
         return Err(
             conflict(format!("{} is {}, not ready to merge", run.id, word(&run)))
                 .hint("A run is ready to merge once its checks pass."),
         );
+    }
+    let head = head_of(&run)?;
+    if let Some(want) = expected
+        && want != head
+    {
+        return Err(conflict(format!(
+            "{} moved: its head is {head}, not {want}; nothing merged",
+            run.id
+        ))
+        .hint("Look at it again before merging."));
     }
     let cx = Ctx::of(runner, kernel, &run.project)?;
     let forge = runner.forge();
@@ -101,6 +136,7 @@ fn merge(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcError> {
         };
         let (run, ()) = runner.update(kernel, id, |r| {
             r.pending = Some(action.clone());
+            r.merging = (action == Action::MergeLocal).then(|| head.clone());
             Ok(())
         })?;
         runner.poke();
@@ -255,12 +291,21 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              repository allows, pinned to the commit its checks ran on: branch protection \
              and a head that moved since are refused, and nothing merges. With none, it \
              opens one, or, with no GitHub and `landing.local: true`, merges the run into \
-             its base here.\n\nFrom the Overseer, the person's policy for merges decides: \
+             its base here.\n\nWith `expectedHead`, only that commit merges: refused when the \
+             run's head is any other.\n\nFrom the Overseer, the person's policy for merges decides: \
              it merges now only when the policy lets it decide (or the person said so); \
              otherwise it is refused, and a proposal or question waits on the person.",
-            move |ctx, p: RunParams| {
+            move |ctx, p: MergeParams| {
                 if ctx.caller.session_row().is_some() {
                     let run = ctx.kernel.read(|c| store::find(c, &p.run))?;
+                    if let Some(want) = &p.expected_head
+                        && *want != head_of(&run)?
+                    {
+                        return Err(conflict(format!(
+                            "{} moved since you looked: nothing merged",
+                            run.id
+                        )));
+                    }
                     by_overseer(
                         ctx,
                         serde_json::json!({ "kind": "merge", "project": run.project,
@@ -268,7 +313,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
                     )?;
                     return ctx.kernel.read(|c| store::find(c, &p.run));
                 }
-                merge(&r, ctx.kernel, &p.run)
+                merge(&r, ctx.kernel, &p.run, p.expected_head.as_deref())
             },
         )
         .positional(&["run"])
