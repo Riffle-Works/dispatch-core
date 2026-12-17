@@ -16,6 +16,7 @@ mod attach;
 pub(crate) mod automate;
 mod care;
 mod care_api;
+mod chain;
 mod clean_api;
 mod consent;
 mod cost;
@@ -374,6 +375,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     register_grants(table);
     talk_api::register(table, live);
     delegate::register(table, live);
+    chain::register(table);
     decide::register(table, live);
     cost::register(table);
     care_api::register(table, board);

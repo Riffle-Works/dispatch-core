@@ -173,6 +173,7 @@ Commands:
   dispatch-core overseer attention          What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap                Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care               Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
+  dispatch-core overseer chain              Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call.
   dispatch-core overseer cleanWorktrees     Clean up worktrees a `worktrees.clean` dry run listed: remove the ones whose work is done and delete build output in idle ones, by the same rules, never one with uncommitted or unpushed work.
   dispatch-core overseer collisions         Open tasks that declare paths a claim already writes.
   dispatch-core overseer continue           Take up an ended conversation again: the next thing said resumes its agent's session where it left off.
@@ -3088,6 +3089,20 @@ Usage: dispatch-core overseer care
 Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
 
 Calls `overseer.care`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer chain`
+
+```text
+Usage: dispatch-core overseer chain --scope <object> [--above <object>]
+
+Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call.
+
+Inputs:
+  --scope          required. The board initiative, board project or milestone whose manager it is.
+  --above          optional. The manager above it. Left out, what the board says now.
+
+Calls `overseer.chain`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer cleanWorktrees`

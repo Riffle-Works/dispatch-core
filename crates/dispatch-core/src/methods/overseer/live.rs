@@ -302,6 +302,7 @@ fn role_of(kernel: &Kernel, id: &str) -> Result<String, RpcError> {
         scope: &c.scope,
         project: project.as_ref(),
         name: super::scope::name(kernel, &c.scope),
+        title: super::scope::title(kernel, &c.scope),
         above: super::scope::signed(kernel, &above)
             .unwrap_or_else(|| "your person's Main Overseer".into()),
     }))

@@ -132,28 +132,12 @@ pub fn resolve(kernel: &Kernel, caller: Caller, given: &Scope) -> Result<Scope, 
     })
 }
 
-/// The container of kind `want` that `t` sits under (its `parent`, then
-/// its `initiatives`), on any board.
-fn above(kernel: &Kernel, t: &TaskRef, want: &str) -> Option<TaskRef> {
-    let me = task(kernel, operator(), t)?;
-    let fields = &me["fields"];
-    let names = fields["parent"].as_str().into_iter().chain(
-        fields["initiatives"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str),
-    );
-    names
-        .filter_map(|n| named(kernel, operator(), &t.project, n))
-        .find(|r| task(kernel, operator(), r).is_some_and(|v| kind_of(&v) == want))
-}
-
-/// The manager above `scope`'s. The board chain climbs milestone → its
-/// board project (else its own workspace) → its initiative → Main; the
-/// workspace chain climbs a project → the project it is nested in → Main.
-/// Main is its own top. A container that moved or was deleted reads as
-/// sitting under nothing.
+/// The manager above `scope`'s. The board chain is what the person
+/// recorded (`chain`): never a container's `parent` or `initiatives` as
+/// edited since. With nothing recorded a milestone answers to its own
+/// board's workspace, and a board project or initiative to Main. The
+/// workspace chain climbs a project to the project it is nested in, then
+/// Main. Main is its own top.
 pub fn parent(kernel: &Kernel, scope: &Scope) -> Result<Scope, RpcError> {
     Ok(match scope {
         Scope::Main => Scope::Main,
@@ -162,15 +146,9 @@ pub fn parent(kernel: &Kernel, scope: &Scope) -> Result<Scope, RpcError> {
             .into_iter()
             .next()
             .map_or(Scope::Main, |p| Scope::Workspace { project: p.id }),
-        Scope::Milestone { task } => match above(kernel, task, "project") {
-            Some(t) => Scope::BoardProject { task: t },
-            None => Scope::Workspace {
-                project: task.project.clone(),
-            },
-        },
-        Scope::BoardProject { task } | Scope::Initiative { task } => {
-            above(kernel, task, "initiative").map_or(Scope::Main, |t| Scope::Initiative { task: t })
-        }
+        board => kernel
+            .read(|conn| super::chain::recorded(conn, board))?
+            .unwrap_or_else(|| super::chain::fallback(board)),
     })
 }
 
@@ -244,29 +222,37 @@ pub fn manager_for(
     Ok(c)
 }
 
-/// How a person reads `scope`: "Main", the workspace project's name, or
-/// the container's level and title. Titles are written by people and
-/// agents: one line, never with a double quote.
+/// How `scope` is named to agents and people: "Main", the workspace
+/// project's name, or the container's level and key (its id when it has
+/// none). Never its title, which agents can write: that goes only into
+/// prompts as quoted data (`title`).
 pub fn name(kernel: &Kernel, scope: &Scope) -> String {
-    let clean = |s: &str| super::words::one_line(s, 100).replace('"', "'");
     if let Scope::Workspace { project } = scope {
         let found = kernel
             .read(|conn| crate::methods::project::resolve(conn, project))
             .map_or_else(|_| project.clone(), |p| p.name);
-        return format!("the workspace \"{}\"", clean(&found));
+        return format!(
+            "the workspace {}",
+            super::words::one_line(&found, 100).replace(['"', '`'], "'")
+        );
     }
     let Some((_, t)) = scope.container() else {
         return "Main".into();
     };
-    let title = task(kernel, operator(), t)
-        .and_then(|v| {
-            v["fields"]["title"]
-                .as_str()
-                .or(v["title"].as_str())
-                .map(str::to_owned)
-        })
+    let key = task(kernel, operator(), t)
+        .and_then(|v| v["key"].as_str().map(str::to_owned))
         .unwrap_or_else(|| t.id.clone());
-    format!("the {} \"{}\"", scope.level_word(), clean(&title))
+    format!("the {} {key}", scope.level_word())
+}
+
+/// A container's title, as written on the board: data, never a name.
+pub fn title(kernel: &Kernel, scope: &Scope) -> Option<String> {
+    let (_, t) = scope.container()?;
+    task(kernel, operator(), t).and_then(|v| {
+        v["fields"]["title"]
+            .as_str()
+            .map(|s| super::words::one_line(s, 200))
+    })
 }
 
 /// What a manager's asks are signed with: "the manager of" its scope, or

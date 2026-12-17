@@ -152,14 +152,18 @@ fn put(
     let project = project_of(&scope);
     let (target, n) = ctx.kernel.write(|w| {
         let target = super::scope::manager_for(w, &scope, Some(asker))?;
-        // The person's own words in the asker's turn carry over: the
-        // manager asked acts on them as on its person's.
+        // The person's own words in Main's turn carry over: the manager
+        // asked acts on them as on its person's.
         // Each ask spends one of the asker's asked actions, and the one
         // asked then draws on the same budget (`use_asked`): never more
         // than ASKED_LIMIT actions per line of the person's, both sides
         // together.
         let mut spec = store::spec(w.conn(), &asker.id)?;
-        let consent = super::consent::take(&mut spec.asked).is_some();
+        // Only Main's asks carry it: the person answered Main and Main
+        // passes their request down; a manager's ask up never takes the
+        // person's words to a manager they did not answer.
+        let consent = asker.scope == Scope::Main
+            && super::consent::take(&mut spec.asked).is_some();
         let spent = spec.asked.filter(|_| consent).map(|a| (a.used, a.line));
         store::save_spec(w.conn(), &asker.id, &spec)?;
         let asker_n = last_n(w.conn(), &asker.id)? + 1;
