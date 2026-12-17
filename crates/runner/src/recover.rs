@@ -69,15 +69,25 @@ pub fn recovery(run: &Run, terminal: Option<State>) -> Recovery {
 }
 
 /// Whether `command` (a process's command line) runs `program` (a path or
-/// a name on `PATH`): a pid the last core recorded may since belong to
-/// something else, which is never stopped.
+/// a name on `PATH`): the program it names first is the agent's, by name.
+/// A pid the last core recorded may since belong to something else, which
+/// is never stopped.
 pub fn runs(command: &str, program: &str) -> bool {
-    let name = std::path::Path::new(program)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    !name.is_empty() && command.contains(name)
+    let name = |path: &str| {
+        let file = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        file.strip_suffix(".exe").unwrap_or(file).to_owned()
+    };
+    let first = command.split_whitespace().next().unwrap_or_default();
+    let want = name(program);
+    !want.is_empty() && name(first) == want
+}
+
+/// The agent's pid for this phase, once `reported` comes in: the host
+/// reports it first, before the agent runs, and only that one counts, so
+/// nothing the agent sends as the run's session can point a later core at
+/// another process.
+pub fn pinned_pid(recorded: Option<u32>, reported: Option<u32>) -> Option<u32> {
+    recorded.or(reported)
 }
 
 /// Stop the agent the last core's host started, if it still runs, so the
@@ -212,9 +222,7 @@ pub(crate) fn reported_in(
     }
     let mut spec = store::spec(w.conn(), id)?;
     let before = (spec.agent_pid, spec.restarted);
-    if pid.is_some() {
-        spec.agent_pid = pid;
-    }
+    spec.agent_pid = pinned_pid(spec.agent_pid, pid);
     if worked {
         spec.restarted = false;
     }

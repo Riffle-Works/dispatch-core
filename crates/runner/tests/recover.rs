@@ -4,7 +4,7 @@
 //! by itself is interrupted, never failed.
 
 use runner::model::{Action, Adapter, Phase, Run, RunState, Usages};
-use runner::recover::{Recovery, not_resumed, recovery, runs};
+use runner::recover::{Recovery, not_resumed, pinned_pid, recovery, runs};
 use serde_json::json;
 use terminals::store::State;
 
@@ -161,8 +161,28 @@ fn only_a_process_running_the_agents_program_is_stopped() {
         "/usr/local/bin/claude -p --resume s-1",
         "/usr/local/bin/claude"
     ));
-    assert!(runs("node /opt/claude/cli.js claude -p", "claude"));
-    assert!(runs("codex.exe", "C:/tools/codex.exe"));
+    assert!(runs("claude -p --resume s-1", "/opt/bin/claude"));
+    assert!(runs(
+        "C:\\tools\\codex.exe app-server",
+        "C:/tools/codex.exe"
+    ));
     assert!(!runs("/usr/bin/vim notes.txt", "claude"), "a reused pid");
+    assert!(
+        !runs("/usr/bin/vim claude.md", "claude"),
+        "only the program it runs counts, not its arguments"
+    );
+    assert!(!runs("/usr/local/bin/claude-helper", "claude"));
     assert!(!runs("anything", ""));
+}
+
+#[test]
+fn the_first_pid_reported_in_a_phase_is_the_one_stopped() {
+    assert_eq!(pinned_pid(None, Some(41)), Some(41), "the host's report");
+    assert_eq!(
+        pinned_pid(Some(41), Some(7)),
+        Some(41),
+        "a later report (the agent's own) moves nothing"
+    );
+    assert_eq!(pinned_pid(Some(41), None), Some(41));
+    assert_eq!(pinned_pid(None, None), None);
 }
