@@ -100,8 +100,10 @@ fn a_configured_clean_filter_does_not_run() {
     std::fs::write(folder.root.join("a.md"), "# A, changed\n").unwrap();
     std::fs::write(folder.root.join("c.md"), "# C\n").unwrap();
 
-    // As configured, git runs the repo's filter on a status...
-    plain(&folder.repo, &["status", "--porcelain"]);
+    // As configured, git runs the repo's filter when it hashes a file...
+    // (Not `git status`: it hashes only the files its timestamps leave in
+    // doubt, so whether it runs the filter depends on the clock.)
+    plain(&folder.repo, &["hash-object", "docs/a.md"]);
     assert!(marker.exists(), "the control run should run the filter");
     std::fs::remove_file(&marker).unwrap();
 
