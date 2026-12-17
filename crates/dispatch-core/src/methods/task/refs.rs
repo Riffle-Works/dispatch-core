@@ -81,8 +81,16 @@ pub fn resolve(
         return Ok(Some(at(from, own)));
     }
     let others = boards(ctx, from)?.split_off(1);
+    // An id, on whichever other board has it.
+    let mut hits = Vec::new();
+    for p in &others {
+        if live(board, ctx, p, text)? {
+            hits.push(at(p, text.to_owned()));
+        }
+    }
+    // A key, on the board whose prefix it carries. An id can read as a key
+    // too (`e-12345678` as `E-12345678`), so both are tried.
     if let Some((prefix, _)) = keys::parse_key(text) {
-        let mut hits = Vec::new();
         for p in &others {
             let key = project_key(p)?;
             if !key.eq_ignore_ascii_case(&prefix) {
@@ -91,14 +99,11 @@ pub fn resolve(
             let found = ctx.kernel.read(|conn| {
                 board.read(conn, p, |state, _| Ok(keys::resolve(state, &key, text)))
             })?;
-            hits.extend(found.map(|id| at(p, id)));
-        }
-        return one(text, hits);
-    }
-    let mut hits = Vec::new();
-    for p in &others {
-        if live(board, ctx, p, text)? {
-            hits.push(at(p, text.to_owned()));
+            if let Some(hit) = found.map(|id| at(p, id))
+                && !hits.contains(&hit)
+            {
+                hits.push(hit);
+            }
         }
     }
     one(text, hits)

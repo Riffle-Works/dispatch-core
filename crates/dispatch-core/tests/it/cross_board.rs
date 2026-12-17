@@ -233,3 +233,26 @@ fn a_session_sees_no_children_from_a_board_it_cannot_reach() {
     let all = b.call("milestone.progress", &params);
     assert!(child_ids(&all).contains(&there.as_str()), "{all}");
 }
+
+#[test]
+fn an_id_that_reads_like_a_key_still_resolves_across_boards() {
+    // `e-` and eight hex digits that are all decimal reads as the key `E-…`.
+    let b = Boards::new(&["core", "app"]);
+    let init = b.id(
+        "core",
+        "Make it calm",
+        json!({ "kind": "initiative", "id": "e-12345678" }),
+    );
+    assert_eq!(init, "e-12345678");
+    let project = b.id(
+        "app",
+        "Calm app",
+        json!({ "kind": "project", "fields": { "initiatives": [init] } }),
+    );
+    let tree = b.call("initiative.tree", &json!({ "project": "core", "id": init }));
+    assert_eq!(
+        tree["initiatives"][0]["projects"],
+        json!([project]),
+        "{tree}"
+    );
+}
