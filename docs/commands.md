@@ -4024,7 +4024,7 @@ Usage: dispatch-core policy set --kind <string> --mode <string> [--scope <object
 
 Set whether managers decide, propose or ask a kind of decision, everywhere or for one workspace project.
 
-From the person, it applies at once. From the Overseer, it is a proposal: it applies when the person says yes, in their own words in the conversation or in Needs you.
+From the person, it applies at once. From the Overseer, it is always a proposal in Needs you showing the mode before and after, which applies only on the person's explicit yes there (never on their words in the conversation). The Overseer can never set irreversible, keys or outside decisions to decide.
 
 Inputs:
   --kind           required. A kind of decision.

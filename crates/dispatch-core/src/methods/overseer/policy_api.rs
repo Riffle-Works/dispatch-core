@@ -6,7 +6,7 @@
 
 use kernel::Kernel;
 use kernel::methods::{Access, Ctx, MethodTable, method};
-use kernel::rpc::{ErrorKind, RpcError};
+use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -65,7 +65,7 @@ struct Policy {
 }
 
 /// `scope` with its project resolved to the project's id.
-fn pinned(conn: &Connection, scope: Option<&Scope>) -> Result<Scope, RpcError> {
+pub(super) fn pinned(conn: &Connection, scope: Option<&Scope>) -> Result<Scope, RpcError> {
     Ok(match scope {
         None | Some(Scope::Main) => Scope::Main,
         Some(Scope::Workspace { project }) => Scope::Workspace {
@@ -124,7 +124,7 @@ pub fn words(change: &Change, was: Option<&str>) -> String {
 
 /// Kinds an Overseer may never set to `decide` for itself: what cannot be
 /// undone, keys and accounts, and anything outside the company.
-const NEVER_ITS_OWN: [Kind; 3] = [Kind::Irreversible, Kind::Keys, Kind::Outside];
+pub const NEVER_ITS_OWN: [Kind; 3] = [Kind::Irreversible, Kind::Keys, Kind::Outside];
 
 /// What the Overseer's change asks as: an action on the scope's project,
 /// or none for everywhere.
@@ -150,24 +150,10 @@ struct Set {
 }
 
 fn set(board: &Board, ctx: &Ctx<'_>, change: &Change) -> Result<Set, RpcError> {
+    // From an Overseer: asked as an action, which `policy_act::pin` holds
+    // to what an Overseer may propose, its project pinned by id.
     let action = if ctx.caller.session_row().is_some() {
-        if change.mode == Mode::Decide && NEVER_ITS_OWN.contains(&change.kind) {
-            return Err(RpcError::new(
-                ErrorKind::Forbidden,
-                format!(
-                    "the Overseer never sets {} decisions to decide; only your person can",
-                    change.kind.name()
-                ),
-            ));
-        }
-        // The proposal names its project by id: a rename before the yes
-        // changes nothing.
-        let scope = ctx.kernel.read(|c| pinned(c, change.scope.as_ref()))?;
-        let change = Change {
-            scope: Some(scope),
-            ..change.clone()
-        };
-        Some(ask_to_act(board, ctx, &as_action(&change))?)
+        Some(ask_to_act(board, ctx, &as_action(change))?)
     } else {
         apply(ctx.kernel, change)?;
         None

@@ -346,16 +346,20 @@ fn an_asked_turn_that_sets_the_policy_yields_a_gate_not_a_change() {
     let change = json!({ "mcp": "policy_set", "arguments": {
         "kind": "merge", "mode": "decide", "scope": { "level": "workspace", "project": "p" } } });
     let keys = json!({ "mcp": "policy_set", "arguments": { "kind": "keys", "mode": "decide" } });
+    // The same change asked as an action, past `policy.set`.
+    let around = json!({ "mcp": "overseer_act", "arguments": { "kind": "set-policy",
+        "project": "", "policy": { "kind": "outside", "mode": "decide" } } });
     let id = open(
         &repo,
-        &json!({ "when": [{ "contains": "stop asking me about merges", "steps": [change, keys] }],
+        &json!({ "when": [{ "contains": "stop asking me about merges", "steps": [change, keys, around] }],
                  "work": [{ "say": "ok" }] }),
     );
     // The person's own words: still only a proposal, never the change.
     let log = text(&say(&repo, &id, "stop asking me about merges"));
     assert!(
-        log.contains("never sets keys decisions to decide"),
-        "it can never let itself decide keys: {log}"
+        log.contains("never sets keys decisions to decide")
+            && log.contains("never sets outside decisions to decide"),
+        "it can never let itself decide keys or outside, by either way: {log}"
     );
     let here = json!({ "level": "workspace", "project": "p" });
     assert_eq!(

@@ -3,12 +3,13 @@
 
 use kernel::Kernel;
 use kernel::methods::{Caller, Transport};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use runner::model::RunState;
 use serde_json::json;
 
 use super::act::{ActParams, Outcome};
-use super::policy_api::{self, SET_POLICY};
+use super::policy::{Mode, Scope};
+use super::policy_api::{self, Change, SET_POLICY};
 use super::policy_bind;
 use super::words::{one_line, plain};
 
@@ -84,16 +85,50 @@ pub fn ready(kernel: &Kernel, p: &ActParams) -> Result<(), RpcError> {
 pub fn pin(kernel: &Kernel, p: ActParams) -> Result<ActParams, RpcError> {
     ready(kernel, &p)?;
     let shown = policy_bind::bind(kernel, &p)?;
-    let policy_was = match &p.policy {
+    let (policy, policy_was) = match &p.policy {
         Some(change) if p.kind == SET_POLICY => {
-            Some(kernel.read(|c| policy_api::before(c, change))?)
+            let change = proposable(kernel, &p.project, change)?;
+            let was = kernel.read(|c| policy_api::before(c, &change))?;
+            (Some(change), Some(was))
         }
-        _ => None,
+        _ => (p.policy.clone(), None),
     };
     Ok(ActParams {
+        policy,
         shown,
         policy_was,
         ..p
+    })
+}
+
+/// A policy change as an action may carry it, whoever asks it through
+/// `overseer.act` or `policy.set`: never one letting the Overseer decide
+/// what it must not, and its project pinned by id and the action's own
+/// (`project`, already pinned; empty for a change everywhere).
+fn proposable(kernel: &Kernel, project: &str, change: &Change) -> Result<Change, RpcError> {
+    if change.mode == Mode::Decide && policy_api::NEVER_ITS_OWN.contains(&change.kind) {
+        return Err(RpcError::new(
+            ErrorKind::Forbidden,
+            format!(
+                "the Overseer never sets {} decisions to decide; only your person can, \
+                 with `policy.set`",
+                change.kind.name()
+            ),
+        ));
+    }
+    let scope = kernel.read(|c| policy_api::pinned(c, change.scope.as_ref()))?;
+    let names = match &scope {
+        Scope::Main => "",
+        Scope::Workspace { project } => project.as_str(),
+    };
+    if names != project {
+        return Err(RpcError::invalid_params(
+            "a policy change names its project in `policy.scope`, and only there",
+        ));
+    }
+    Ok(Change {
+        scope: Some(scope),
+        ..change.clone()
     })
 }
 
