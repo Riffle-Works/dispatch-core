@@ -28,6 +28,7 @@ mod flag;
 mod flag_api;
 mod flag_automation;
 mod flag_milestone;
+mod flag_usage;
 mod grants;
 mod host_api;
 mod leads;
@@ -53,6 +54,7 @@ pub(crate) mod store;
 mod summary;
 mod talk;
 mod talk_api;
+pub(crate) mod usage;
 pub(crate) mod wake;
 mod warm_api;
 pub(crate) mod words;
@@ -331,6 +333,7 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let _ = request_api::settle(&kernel);
             let _ = flag_api::sweep(&kernel, &board);
             let _ = wake::tick(&kernel, &live);
+            let _ = usage::at_reset(&kernel, &live);
             let _ = crate::methods::followup::scan::sweep(&kernel);
             crate::methods::automation::tick(&kernel, &board, &live);
         }

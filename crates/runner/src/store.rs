@@ -58,6 +58,10 @@ pub struct Spec {
     /// phase (a review, a fix round).
     #[serde(default)]
     pub current: String,
+    /// Set once the core tried the run again by itself when its usage
+    /// reset: it does so only once.
+    #[serde(default)]
+    pub retried_at_reset: bool,
 }
 
 /// One entry in a run's log: what the agent said or did.

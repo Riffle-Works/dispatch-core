@@ -313,6 +313,8 @@ mod tests {
             created_at_ms: 0,
             updated_at_ms: 0,
             signed_out: false,
+            out_of_usage: None,
+            retried_at_reset: false,
             project: None,
             title: None,
             automation: None,

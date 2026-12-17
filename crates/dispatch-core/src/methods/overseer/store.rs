@@ -110,6 +110,16 @@ pub struct Conversation {
     /// again, and a turn that works clears it.
     #[serde(default)]
     pub signed_out: bool,
+    /// Set when a turn failed because the agent ran out of usage: no turn
+    /// starts on its own until a person's line or `overseer.retry` tries
+    /// again (or the core does, once, at reset, when its person turned
+    /// that on), and a turn that works clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_usage: Option<super::usage::OutOfUsage>,
+    /// Set while the turn the core started by itself at reset runs: it
+    /// does that once, not again if that turn runs out of usage too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried_at_reset: bool,
     /// The project this conversation is about, by id; none for every
     /// project (Main).
     #[serde(default)]

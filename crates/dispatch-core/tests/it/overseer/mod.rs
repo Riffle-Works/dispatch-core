@@ -16,6 +16,7 @@ mod requests;
 mod restart;
 pub(crate) mod talk;
 mod tools;
+mod usage;
 mod waiting;
 
 use crate::common::Session;

@@ -52,6 +52,8 @@ pub struct Runner {
     forge: OnceLock<Arc<dyn crate::forge::Forge>>,
     /// Each other machine's runs as last seen, shown while it is out of reach.
     pub(crate) seen_elsewhere: Mutex<crate::elsewhere::Seen>,
+    /// How far from UTC a named time zone, or this machine's own, is.
+    utc_offsets: OnceLock<crate::limit::UtcOffsets>,
 }
 
 /// A teammate's run's log, read from where their core sends it.
@@ -97,6 +99,7 @@ impl Runner {
             remote: OnceLock::new(),
             forge: OnceLock::new(),
             seen_elsewhere: Mutex::default(),
+            utc_offsets: OnceLock::new(),
         })
     }
 
@@ -114,6 +117,18 @@ impl Runner {
 
     pub(crate) fn remote(&self) -> Option<Arc<dyn RemoteLog>> {
         self.remote.get().cloned()
+    }
+
+    /// Read how far from UTC a time zone is with `offsets`, to tell when
+    /// an agent's usage resets from a time of day it names.
+    pub fn set_utc_offsets(&self, offsets: crate::limit::UtcOffsets) {
+        let _ = self.utc_offsets.set(offsets);
+    }
+
+    /// The offset from UTC, in seconds, of `zone` (this machine's own when
+    /// `None`), when it is known.
+    pub fn utc_offset(&self, zone: Option<&str>) -> Option<i32> {
+        self.utc_offsets.get().and_then(|f| f(zone))
     }
 
     /// Open and watch pull requests through `forge`.

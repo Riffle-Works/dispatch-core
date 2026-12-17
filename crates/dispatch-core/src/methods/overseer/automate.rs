@@ -60,6 +60,8 @@ pub fn open(
             updated_at_ms: now,
             automation: Some(automation.to_owned()),
             signed_out: false,
+            out_of_usage: None,
+            retried_at_reset: false,
             project: Some(project.to_owned()),
             title: Some(format!("Automation: {name}")),
         };

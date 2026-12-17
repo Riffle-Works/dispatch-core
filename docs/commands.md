@@ -202,7 +202,7 @@ Commands:
   dispatch-core overseer reports            What the Overseer has reported about this machine's sessions, the latest 100.
   dispatch-core overseer requestTask        Ask the Overseer for a task. You never create one yourself: the Overseer looks through the project's tasks, then creates it, points to a task that already covers it, or declines with why.
   dispatch-core overseer requests           The task requests agents sent, and what came of each. `wanted` is the requester's own words, as data.
-  dispatch-core overseer retry              Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.
+  dispatch-core overseer retry              Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.
   dispatch-core overseer revoke             Withdraw a grant: that action asks again.
   dispatch-core overseer say                Say something to the Overseer. A turn starts at once, or after the one running now.
   dispatch-core overseer sendAsPerson       Send mail or a channel message as its person.
@@ -266,6 +266,7 @@ Commands:
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
   dispatch-core run record                  Record verification evidence on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
+  dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
   dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
   dispatch-core run sendBack                Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                   Dispatch a task: start its agent in a worktree, in a held terminal.
@@ -386,6 +387,8 @@ Commands:
   dispatch-core update late                 Projects and initiatives whose scheduled update is overdue, with who should post it.
   dispatch-core update list                 A container's updates, newest first, and its health.
   dispatch-core update post                 Post an update with health (on track, at risk, off track) on a project, initiative or milestone.
+  dispatch-core usage configure             Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets.
+  dispatch-core usage settings              What the core does when an agent runs out of usage: `retryAtReset`.
   dispatch-core view create                 Save a view: a name and a `task.query` query, with how to show it.
   dispatch-core view get                    Show one view.
   dispatch-core view list                   Your views: the project's team views (every project's when none is named) and your personal ones.
@@ -2998,7 +3001,7 @@ The person's own answer: the operator calls it, or the Overseer passes on what t
 
 Inputs:
   --item           optional. What waits, as `overseer.attention` names it in `item`: a gate's id, a run's id, or `departure:<team>:<device>`. Left out, the one thing waiting that takes `choice` ("merge it" with one run ready); refused when more than one does.
-  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …); `merge` or `dismiss` for a run's open pull request or a run ready to merge (GitHub merges a pull request when its protection allows; otherwise tell your person to merge it on GitHub); `send-back` or `dismiss` for a run whose checks failed (`body` says what to fix); `retry` or `dismiss` for a failed run or a closed pull request; `dismiss` for news; `reply` for a question; `approve` or `deny` for a departure; `approve` or `skip` for a milestone task changed since it was approved.
+  --choice         required. One of its `choices`: a gate's own (`approve`, `deny`, …); `merge` or `dismiss` for a run's open pull request or a run ready to merge (GitHub merges a pull request when its protection allows; otherwise tell your person to merge it on GitHub); `send-back` or `dismiss` for a run whose checks failed (`body` says what to fix); `retry` or `dismiss` for a failed run or a closed pull request; `retry` or `stop` for a run or the Overseer out of usage; `dismiss` for news; `reply` for a question; `approve` or `deny` for a departure; `approve` or `skip` for a milestone task changed since it was approved.
   --body           optional. A note with the answer; the reply itself for a question.
 
 Calls `overseer.answer`. Add --json for the raw result.
@@ -3526,7 +3529,7 @@ Calls `overseer.requests`. Add --json for the raw result.
 ```text
 Usage: dispatch-core overseer retry [--conversation <string>]
 
-Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.
+Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.
 
 Inputs:
   --conversation   optional. The conversation; the latest open one when left out.
@@ -4468,6 +4471,19 @@ Inputs:
   --tokens         optional. How large the agent's context is: its latest model call's input.
 
 Calls `run.report`. Add --json for the raw result.
+```
+
+## `dispatch-core run retry`
+
+```text
+Usage: dispatch-core run retry <run>
+
+Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
+
+Inputs:
+  <run>            required. The run's id.
+
+Calls `run.retry`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run review`
@@ -6352,6 +6368,29 @@ Inputs:
   <body>           required. Markdown.
 
 Calls `update.post`. Add --json for the raw result.
+```
+
+## `dispatch-core usage configure`
+
+```text
+Usage: dispatch-core usage configure [--retry-at-reset]
+
+Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets.
+
+Inputs:
+  --retry-at-reset optional. 
+
+Calls `usage.configure`. Add --json for the raw result.
+```
+
+## `dispatch-core usage settings`
+
+```text
+Usage: dispatch-core usage settings
+
+What the core does when an agent runs out of usage: `retryAtReset`.
+
+Calls `usage.settings`. Add --json for the raw result.
 ```
 
 ## `dispatch-core view create`

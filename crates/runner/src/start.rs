@@ -211,6 +211,7 @@ fn new_run(
         },
         writes,
         reason: None,
+        failure: None,
         asked: Vec::new(),
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
@@ -320,6 +321,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
         },
         template: agent.template.clone(),
         current: String::new(),
+        retried_at_reset: false,
     };
     let claim = runner.op(
         kernel,

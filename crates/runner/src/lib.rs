@@ -31,6 +31,7 @@ pub mod held;
 mod host_api;
 mod land_api;
 mod landing;
+pub mod limit;
 pub mod mailed;
 pub mod merge;
 pub mod milestone;
@@ -55,6 +56,7 @@ pub mod pull;
 pub mod real;
 pub mod recover;
 pub mod rest;
+pub mod retry;
 pub mod review;
 mod room;
 mod runtime;
@@ -90,5 +92,6 @@ pub fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     milestone_dispatch_api::register(table, runner);
     cleanup::register(table, runner);
     connectors::register(table, runner);
+    retry::register(table, runner);
     runner.terminals.observe(runner.clone());
 }

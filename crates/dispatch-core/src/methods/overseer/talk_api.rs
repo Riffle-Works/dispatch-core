@@ -160,6 +160,8 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
         created_at_ms: now,
         updated_at_ms: now,
         signed_out: false,
+        out_of_usage: None,
+        retried_at_reset: false,
         project,
         title: None,
         automation: None,
@@ -336,13 +338,16 @@ fn register_person(table: &mut MethodTable, live: &Arc<Live>) {
     let l = live.clone();
     table.add(method(
         "overseer.retry",
-        "Try the Overseer's agent again after signing it in: clears `signedOut` and \
-         starts the turn that waits, if any.",
+        "Try the Overseer's agent again after signing it in, or once it has usage again: \
+         clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its \
+         agent's session resumes where it left off.",
         move |ctx, p: ConversationParams| {
             let c = pick(ctx, p.conversation.as_deref())?;
             ctx.kernel.write(|w| {
                 let mut c = store::find(w.conn(), &c.id)?;
                 c.signed_out = false;
+                c.out_of_usage = None;
+                c.retried_at_reset = false;
                 save(w, &mut c)
             })?;
             l.start_turn(ctx.kernel, &c.id)

@@ -115,7 +115,9 @@ pub struct Waiting {
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
     /// `review` (ready to merge, with no pull request), `security` (its
     /// security review found high or critical findings), `failed`,
-    /// `departure`, `request` (an agent asks the Overseer for a task),
+    /// `usage-limit` (a run or the Overseer stopped: its agent ran out of
+    /// usage; `retry` or `stop`), `departure`, `request` (an agent asks
+    /// the Overseer for a task),
     /// `milestone-task` (a task changed since its dispatch was approved), or
     /// `automation` (an automation fired that this machine has not approved
     /// as it stands).
@@ -182,7 +184,7 @@ fn id(value: &str) -> String {
 
 /// A run as a report names it: by its task's key and its project's name,
 /// never its own id.
-fn of_run(run: &RunRef) -> String {
+pub(super) fn of_run(run: &RunRef) -> String {
     let project = run
         .project_name
         .as_deref()
@@ -195,7 +197,7 @@ fn of_run(run: &RunRef) -> String {
     }
 }
 
-fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
+pub(super) fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
     Waiting {
         item: id(item),
         kind: kind.into(),
@@ -239,7 +241,7 @@ impl Who<'_> {
     }
 }
 
-fn with_run(mut w: Waiting, who: Who<'_>) -> Waiting {
+pub(super) fn with_run(mut w: Waiting, who: Who<'_>) -> Waiting {
     if let Who::Run(r) = who {
         w.project = Some(id(&r.project));
         w.task = Some(id(&r.task));
@@ -303,6 +305,11 @@ pub struct RunView {
     pub updated_at_ms: i64,
     /// High or critical findings of its last security pass.
     pub security_high: usize,
+    /// Whether it failed because its agent ran out of usage.
+    pub out_of_usage: bool,
+    /// Then, when its usage resets, in words (`4:00 PM`), when the agent
+    /// named a time.
+    pub resets: Option<String>,
     /// When that pass finished.
     pub security_at_ms: i64,
 }
@@ -348,6 +355,9 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
             "run.merge",
             at,
         )),
+        "failed" if v.out_of_usage => {
+            out.push(super::flag_usage::run(run, v.resets.as_deref(), at));
+        }
         "failed" => out.push(item(
             run,
             "failed",

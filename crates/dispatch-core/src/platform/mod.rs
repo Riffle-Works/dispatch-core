@@ -22,6 +22,10 @@ pub enum Shell {
 mod unix;
 #[cfg(unix)]
 pub use unix::*;
+#[cfg(unix)]
+mod unix_clock;
+#[cfg(unix)]
+pub use unix_clock::utc_offset;
 
 #[cfg(windows)]
 mod windows;

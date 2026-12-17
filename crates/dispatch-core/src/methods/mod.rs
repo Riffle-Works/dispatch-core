@@ -106,6 +106,7 @@ impl Modules {
             slots,
             exe.clone(),
         );
+        runner.set_utc_offsets(crate::platform::utc_offset);
         let homes = Arc::new(Homes::new(paths.dir.join("projects")));
         let overseer = Arc::new(overseer::live::Live {
             terminals: terminals.clone(),

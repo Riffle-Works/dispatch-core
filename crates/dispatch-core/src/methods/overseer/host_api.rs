@@ -218,6 +218,23 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
     let c = role::mine(ctx)?;
     let next = ctx.kernel.write(|w| {
         let error = p.error.as_deref().filter(|_| !p.ok);
+        let now = kernel::now_ms();
+        let found = store::find(w.conn(), &c.id)?;
+        let retry = super::usage::retry_wanted(w.conn(), &found)?;
+        let out = error
+            .filter(|e| !signed_out(e))
+            .and_then(|e| super::usage::out_of_usage(e, now, retry));
+        if let Some(out) = out {
+            // Like a sign-in failure: one banner, not a line per turn, and
+            // what its person said waits for the turn that works.
+            let mut c = found;
+            end_turn(&mut c);
+            c.out_of_usage = Some(out);
+            c.retried_at_reset = false;
+            undeliver_unheard(w.conn(), &c.id)?;
+            save(w, &mut c)?;
+            return Ok(false);
+        }
         if error.is_some_and(signed_out) {
             let mut c = store::find(w.conn(), &c.id)?;
             end_turn(&mut c);
@@ -241,6 +258,8 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         c.turns += 1;
         if p.ok {
             c.signed_out = false;
+            c.out_of_usage = None;
+            c.retried_at_reset = false;
         }
         save(w, &mut c)?;
         let waiting = store::lines(w.conn(), &c.id)?

@@ -230,6 +230,8 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
     } else {
         Vec::new()
     };
+    let now = kernel::now_ms();
+    let retry_at_reset = !p.ok && crate::retry::at_reset_wanted(ctx.kernel, &run.id)?;
     let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
         r.phase = None;
         if r.state.is_over() {
@@ -287,7 +289,11 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
         r.state = state;
         if state == model::RunState::Failed {
             let said = p.error.clone().unwrap_or_else(|| "the agent failed".into());
-            r.reason = Some(crate::protocol::signed_out(r.adapter, &said).unwrap_or(said));
+            let offsets = |zone: Option<&str>| runner.utc_offset(zone);
+            let (failure, reason) =
+                crate::limit::failed(r.adapter, &said, now, &offsets, retry_at_reset);
+            r.failure = Some(failure);
+            r.reason = Some(reason);
         }
         if state == model::RunState::Waiting {
             r.reason = Some(format!(

@@ -20,7 +20,7 @@ use serde::Serialize;
 use super::flag::{self, RunRef, Waiting, Who};
 use super::live::say_with;
 use super::names::Index;
-use super::{store, wake};
+use super::{store, usage, wake};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -139,8 +139,9 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         })
         .collect();
     let mut out = blocking(conn, &refs)?;
-    let dismissed = words(conn, "SELECT item FROM overseer_dismissed")?;
-    let since = kernel::now_ms() - FAILED_FOR_MS;
+    let dismissed_at = dismissals(conn)?;
+    let now = kernel::now_ms();
+    let since = now - FAILED_FOR_MS;
     for (i, r) in all.iter().enumerate() {
         // A later run on the same task supersedes this one.
         let superseded = all[i + 1..]
@@ -150,9 +151,18 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         let open = r.pr.as_ref().is_some_and(|p| p.state == "open");
         let waits = state == "ready" || state == "checks-failed" || open;
         let old = !waits && r.updated_at_ms < since;
-        if superseded || old || dismissed.contains(&r.id) {
+        // One dismissed while out of usage before shows again when it runs
+        // out again.
+        let gone = match (usage_failed(r), dismissed_at.get(&r.id)) {
+            (true, Some(at)) => *at >= r.updated_at_ms,
+            (_, at) => at.is_some(),
+        };
+        if superseded || old || gone {
             continue;
         }
+        let usage = r
+            .failure
+            .filter(|f| f.kind == runner::limit::FailureKind::UsageLimit);
         let view = flag::RunView {
             state,
             pr: r.pr.as_ref().map(|p| p.number),
@@ -166,6 +176,10 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
                 .as_ref()
                 .map_or(0, runner::security::SecurityReview::high),
             security_at_ms: r.security.as_ref().map_or(0, |s| s.at_ms),
+            out_of_usage: usage.is_some(),
+            resets: usage
+                .and_then(|f| f.resets_at_ms)
+                .and_then(|at| runner::limit::resets_words(at, now, usage::local_offset(now))),
         };
         out.extend(flag::run(&refs[&r.id], &view));
     }
@@ -183,6 +197,21 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
     for d in departures {
         out.push(d?);
     }
+    for c in store::list(conn)? {
+        if let Some(o) = c.out_of_usage
+            && c.state != store::TalkState::Ended
+            && dismissed_at.get(&c.id).is_none_or(|at| *at < o.failed)
+        {
+            let resets = o
+                .resets_at_ms
+                .and_then(|at| runner::limit::resets_words(at, now, usage::local_offset(now)));
+            out.push(super::flag_usage::overseer(
+                &c.id,
+                resets.as_deref(),
+                o.failed,
+            ));
+        }
+    }
     for h in runner::milestone_dispatch::held(conn)? {
         let key = names.key(&h.project, &h.task);
         out.push(super::flag_milestone::waiting(&h, key.as_deref()));
@@ -192,6 +221,19 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
     }
     out.extend(super::request_store::waiting(conn)?);
     Ok(out)
+}
+
+fn usage_failed(r: &runner::model::Run) -> bool {
+    r.state == runner::model::RunState::Failed
+        && r.failure
+            .is_some_and(|f| f.kind == runner::limit::FailureKind::UsageLimit)
+}
+
+/// What the person dismissed, and when.
+fn dismissals(conn: &Connection) -> Result<BTreeMap<String, i64>, RpcError> {
+    let mut stmt = conn.prepare("SELECT item, at_ms FROM overseer_dismissed")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Stop listing a run that waits on the person: they have seen it.

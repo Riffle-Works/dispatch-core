@@ -34,7 +34,8 @@ struct AnswerParams {
     /// (GitHub merges a pull request when its protection allows; otherwise
     /// tell your person to merge it on GitHub); `send-back` or `dismiss` for
     /// a run whose checks failed (`body` says what to fix); `retry` or
-    /// `dismiss` for a failed run or a closed pull request; `dismiss` for
+    /// `dismiss` for a failed run or a closed pull request; `retry` or
+    /// `stop` for a run or the Overseer out of usage; `dismiss` for
     /// news; `reply` for a question; `approve` or `deny` for a departure;
     /// `approve` or `skip` for a milestone task changed since it was approved.
     choice: String,
@@ -123,6 +124,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
                 w.item
             ))
         }
+        ("usage-limit", _) => super::usage::answer(kernel, operator(), w, choice),
         ("failed" | "closed", _) => {
             let old = kernel.read(|c| runner::store::find(c, &w.item))?;
             let run = start_run(

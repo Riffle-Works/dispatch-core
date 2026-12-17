@@ -10745,6 +10745,54 @@
                       "null"
                     ]
                   },
+                  "failure": {
+                    "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "description": "Why a run's agent failed, as far as what it said shows.",
+                        "oneOf": [
+                          {
+                            "description": "It ran out of usage: a usage limit, a quota or a rate limit.",
+                            "type": "string",
+                            "const": "usage-limit"
+                          },
+                          {
+                            "description": "Its CLI is not signed in.",
+                            "type": "string",
+                            "const": "signed-out"
+                          },
+                          {
+                            "description": "Anything else.",
+                            "type": "string",
+                            "const": "agent"
+                          }
+                        ]
+                      },
+                      "resetsAtMs": {
+                        "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      },
+                      "retryAtMs": {
+                        "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
                   "asked": {
                     "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
                     "type": "array",
@@ -28178,7 +28226,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "One of its `choices`: a gate's own (`approve`, `deny`, …); `merge`\nor `dismiss` for a run's open pull request or a run ready to merge\n(GitHub merges a pull request when its protection allows; otherwise\ntell your person to merge it on GitHub); `send-back` or `dismiss` for\na run whose checks failed (`body` says what to fix); `retry` or\n`dismiss` for a failed run or a closed pull request; `dismiss` for\nnews; `reply` for a question; `approve` or `deny` for a departure;\n`approve` or `skip` for a milestone task changed since it was approved."
+            "description": "One of its `choices`: a gate's own (`approve`, `deny`, …); `merge`\nor `dismiss` for a run's open pull request or a run ready to merge\n(GitHub merges a pull request when its protection allows; otherwise\ntell your person to merge it on GitHub); `send-back` or `dismiss` for\na run whose checks failed (`body` says what to fix); `retry` or\n`dismiss` for a failed run or a closed pull request; `retry` or\n`stop` for a run or the Overseer out of usage; `dismiss` for\nnews; `reply` for a question; `approve` or `deny` for a departure;\n`approve` or `skip` for a milestone task changed since it was approved."
           }
         },
         {
@@ -28690,7 +28738,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands).",
+                    "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands).",
                     "type": "string"
                   },
                   "project": {
@@ -29352,6 +29400,43 @@
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
             },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
+            },
             "project": {
               "type": [
                 "string",
@@ -29526,6 +29611,43 @@
                   "type": "boolean",
                   "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
                   "default": false
+                },
+                "outOfUsage": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "failedAtMs": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "When the turn failed, in milliseconds since 1970."
+                    },
+                    "resetsAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "When the agent said its usage resets, when it named a time."
+                    },
+                    "retryAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                    }
+                  },
+                  "required": [
+                    "failedAtMs"
+                  ],
+                  "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+                },
+                "retriedAtReset": {
+                  "type": "boolean",
+                  "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
                 },
                 "project": {
                   "type": [
@@ -29892,6 +30014,43 @@
                     "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
                     "type": "boolean",
                     "default": false
+                  },
+                  "outOfUsage": {
+                    "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "failedAtMs": {
+                        "description": "When the turn failed, in milliseconds since 1970.",
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "resetsAtMs": {
+                        "description": "When the agent said its usage resets, when it named a time.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      },
+                      "retryAtMs": {
+                        "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "failedAtMs"
+                    ]
+                  },
+                  "retriedAtReset": {
+                    "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too.",
+                    "type": "boolean"
                   },
                   "project": {
                     "description": "The project this conversation is about, by id; none for every\nproject (Main).",
@@ -31189,6 +31348,43 @@
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
             },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
+            },
             "project": {
               "type": [
                 "string",
@@ -31423,6 +31619,43 @@
               "type": "boolean",
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
+            },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
             },
             "project": {
               "type": [
@@ -31672,6 +31905,43 @@
                   "type": "boolean",
                   "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
                   "default": false
+                },
+                "outOfUsage": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "failedAtMs": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "When the turn failed, in milliseconds since 1970."
+                    },
+                    "resetsAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "When the agent said its usage resets, when it named a time."
+                    },
+                    "retryAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                    }
+                  },
+                  "required": [
+                    "failedAtMs"
+                  ],
+                  "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+                },
+                "retriedAtReset": {
+                  "type": "boolean",
+                  "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
                 },
                 "project": {
                   "type": [
@@ -32367,6 +32637,43 @@
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
             },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
+            },
             "project": {
               "type": [
                 "string",
@@ -33036,8 +33343,8 @@
     },
     {
       "name": "overseer.retry",
-      "summary": "Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.",
-      "description": "Try the Overseer's agent again after signing it in: clears `signedOut` and starts the turn that waits, if any.",
+      "summary": "Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.",
+      "description": "Try the Overseer's agent again after signing it in, or once it has usage again: clears `signedOut` and `outOfUsage` and starts the turn that waits, if any. Its agent's session resumes where it left off.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -33164,6 +33471,43 @@
               "type": "boolean",
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
+            },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
             },
             "project": {
               "type": [
@@ -33436,6 +33780,43 @@
               "type": "boolean",
               "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
               "default": false
+            },
+            "outOfUsage": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "failedAtMs": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "When the turn failed, in milliseconds since 1970."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the agent said its usage resets, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                }
+              },
+              "required": [
+                "failedAtMs"
+              ],
+              "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+            },
+            "retriedAtReset": {
+              "type": "boolean",
+              "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
             },
             "project": {
               "type": [
@@ -40996,6 +41377,54 @@
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
             },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
             "asked": {
               "type": "array",
               "items": {
@@ -42121,6 +42550,54 @@
                 "null"
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
             },
             "asked": {
               "type": "array",
@@ -43267,6 +43744,54 @@
                     "null"
                   ],
                   "description": "Why the run stopped, failed, went to a person or is waiting."
+                },
+                "failure": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "const": "usage-limit",
+                          "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                        },
+                        {
+                          "type": "string",
+                          "const": "signed-out",
+                          "description": "Its CLI is not signed in."
+                        },
+                        {
+                          "type": "string",
+                          "const": "agent",
+                          "description": "Anything else."
+                        }
+                      ],
+                      "description": "Why a run's agent failed, as far as what it said shows."
+                    },
+                    "resetsAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                    },
+                    "retryAtMs": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64",
+                      "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
                 },
                 "asked": {
                   "type": "array",
@@ -44582,6 +45107,54 @@
                       "null"
                     ]
                   },
+                  "failure": {
+                    "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "description": "Why a run's agent failed, as far as what it said shows.",
+                        "oneOf": [
+                          {
+                            "description": "It ran out of usage: a usage limit, a quota or a rate limit.",
+                            "type": "string",
+                            "const": "usage-limit"
+                          },
+                          {
+                            "description": "Its CLI is not signed in.",
+                            "type": "string",
+                            "const": "signed-out"
+                          },
+                          {
+                            "description": "Anything else.",
+                            "type": "string",
+                            "const": "agent"
+                          }
+                        ]
+                      },
+                      "resetsAtMs": {
+                        "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      },
+                      "retryAtMs": {
+                        "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "format": "int64"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
                   "asked": {
                     "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
                     "type": "array",
@@ -45861,6 +46434,54 @@
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
             },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
             "asked": {
               "type": "array",
               "items": {
@@ -47033,6 +47654,1180 @@
       }
     },
     {
+      "name": "run.retry",
+      "summary": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "description": "Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), or any failed run whose agent's session can resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `r-3f9a1c2b`. It holds the task's claim."
+            },
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string",
+              "description": "The agent's name: `claude`, `codex`, or a one-shot preset."
+            },
+            "adapter": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "claude",
+                  "description": "`claude -p` with stream-json in and out."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "`codex app-server`, JSON-RPC over stdio."
+                },
+                {
+                  "type": "string",
+                  "const": "one-shot",
+                  "description": "\"Run this prompt and exit\": no gates, no cost, no resume."
+                }
+              ],
+              "description": "How an agent CLI is driven."
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "manual",
+                  "description": "Every call the agent asks about goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "acceptEdits",
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "bypassPermissions",
+                  "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                }
+              ],
+              "description": "Who answers a tool call that needs permission."
+            },
+            "worktree": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it was cut from, and that branch's commit at the time."
+                },
+                "baseSha": {
+                  "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
+                },
+                "subdir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a project that is a folder inside its repo (`apps/web` of a\nmonorepo): that folder, relative to the repo. The run works there."
+                }
+              },
+              "required": [
+                "path",
+                "branch",
+                "base",
+                "baseSha"
+              ],
+              "description": "Where a run works."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its worktree and terminal are being set up."
+                },
+                {
+                  "type": "string",
+                  "const": "working",
+                  "description": "The agent is working on the task."
+                },
+                {
+                  "type": "string",
+                  "const": "fixing",
+                  "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
+                },
+                {
+                  "type": "string",
+                  "const": "checking",
+                  "description": "The project's checks (`verifySteps`) are running in the worktree."
+                },
+                {
+                  "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
+                  "const": "checks-failed",
+                  "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
+                },
+                {
+                  "type": "string",
+                  "const": "reviewing",
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
+                },
+                {
+                  "type": "string",
+                  "const": "ready",
+                  "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which)."
+                },
+                {
+                  "type": "string",
+                  "const": "pr-open",
+                  "description": "Its pull request is open; the core watches it."
+                },
+                {
+                  "type": "string",
+                  "const": "landed",
+                  "description": "Merged; the task is closed."
+                },
+                {
+                  "type": "string",
+                  "const": "closed",
+                  "description": "Its pull request closed without merging; the task is ready again."
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "stopped",
+                  "description": "Stopped by a person."
+                }
+              ],
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "work",
+                      "description": "The agent doing the task (round 0)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "review",
+                      "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "fix",
+                      "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
+                    }
+                  ],
+                  "description": "Which agent session the run's terminal holds now."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The agent session the run's terminal holds now, while one runs."
+            },
+            "round": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "0 for the first attempt, then one per fix round."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session (terminal) of the current phase."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent's own session or thread id, to resume it."
+            },
+            "costUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Spend so far, in dollars, as the agent reported it."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "maxUsd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
+                "maxTurns": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
+            "approvedTools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Tools a person approved for the rest of the run."
+            },
+            "landed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The landed commit, once landed."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "nothing"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "check"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the project's checks (`verify` is its old name)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "review"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judge"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "open"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Push the branch, and open its pull request or update it."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "mergeLocal"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Merge it into its base here, with no GitHub (`landing.local`)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers or words."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "rework"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with what it was sent back to fix."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "release"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "do",
+                        "why"
+                      ],
+                      "description": "The run stopped: say why on the task and free its claim."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "close"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Close the task and remove the worktree."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "reopen"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Its pull request closed unmerged: the task is ready again."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "retired"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Something the old review loop and merge queue had pending. Nothing\nis done for it."
+                    }
+                  ],
+                  "description": "What the pipeline does next."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "pr": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "url": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it merges into: the project's base, or a milestone's."
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`open`, `merged` or `closed`."
+                },
+                "pushed": {
+                  "type": "string",
+                  "description": "The commit last pushed to it: what the checks ran on, and the head a\nmerge is pinned to."
+                },
+                "ci": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "CI on `pushed`, as GitHub reports it: `pending`, `success` or\n`failure`; none until there is any.",
+                  "default": null
+                },
+                "mergedAs": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The commit GitHub merged it as.",
+                  "default": null
+                },
+                "seen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Feedback (review, comment ids) already given to the agent.",
+                  "default": []
+                },
+                "openedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "feedbackAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When feedback last reached the agent.",
+                  "default": null
+                },
+                "movedTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set when a merge was refused because the head moved since it was\nlooked at: the new head, until it is pushed through the checks again.",
+                  "default": null
+                }
+              },
+              "required": [
+                "number",
+                "url",
+                "base",
+                "state",
+                "pushed",
+                "openedAtMs"
+              ],
+              "description": "Its pull request, once opened.",
+              "default": null
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "description": "One check's outcome.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "ok"
+                ]
+              },
+              "description": "What the project's checks found the last time they ran.",
+              "default": []
+            },
+            "reviewAsked": {
+              "type": "boolean",
+              "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
+              "default": false
+            },
+            "verdict": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+              "default": null
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "work": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
+                },
+                "reviews": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Reviews that ended."
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The review running now."
+                }
+              },
+              "required": [
+                "work",
+                "reviews",
+                "review"
+              ],
+              "description": "What each agent session reported, behind `costUsd`, `turns` and\n`tokens`."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "task",
+            "agent",
+            "adapter",
+            "mode",
+            "worktree",
+            "state",
+            "round",
+            "costUsd",
+            "turns",
+            "tokens",
+            "caps",
+            "writes",
+            "approvedTools",
+            "usage",
+            "createdAtMs",
+            "updatedAtMs"
+          ],
+          "description": "A run: one task's attempt, from dispatch to landing.",
+          "title": "Run"
+        }
+      }
+    },
+    {
       "name": "run.review",
       "summary": "Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.",
       "description": "Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.\n\nRuns now when the run's checks passed and it waits between turns, else once its checks next pass.",
@@ -47373,6 +49168,54 @@
                 "null"
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
             },
             "asked": {
               "type": "array",
@@ -48521,6 +50364,54 @@
                 "null"
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
             },
             "asked": {
               "type": "array",
@@ -49796,6 +51687,54 @@
                 "null"
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
             },
             "asked": {
               "type": "array",
@@ -51102,6 +53041,54 @@
                 "null"
               ],
               "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
             },
             "asked": {
               "type": "array",
@@ -64957,6 +66944,63 @@
       }
     },
     {
+      "name": "usage.configure",
+      "summary": "Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets.",
+      "description": "Change what the core does when an agent runs out of usage; each setting given replaces the stored one. `retryAtReset` tries a run or an Overseer conversation again by itself, once, when its agent said its usage resets.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "retryAtReset",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "retryAtReset": {
+              "type": "boolean",
+              "description": "Try a run or an Overseer conversation whose agent ran out of usage\nagain by itself, once, when the agent said its usage resets. Off\nunless its person turns it on.",
+              "default": false
+            }
+          },
+          "description": "Every `usage.*` setting.",
+          "title": "Settings"
+        }
+      }
+    },
+    {
+      "name": "usage.settings",
+      "summary": "What the core does when an agent runs out of usage: `retryAtReset`.",
+      "description": "What the core does when an agent runs out of usage: `retryAtReset`.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "retryAtReset": {
+              "type": "boolean",
+              "description": "Try a run or an Overseer conversation whose agent ran out of usage\nagain by itself, once, when the agent said its usage resets. Off\nunless its person turns it on.",
+              "default": false
+            }
+          },
+          "description": "Every `usage.*` setting.",
+          "title": "Settings"
+        }
+      }
+    },
+    {
       "name": "view.create",
       "summary": "Save a view: a name and a `task.query` query, with how to show it.",
       "description": "Save a view: a name and a `task.query` query, with how to show it.\n\nA personal view (the default) is yours and follows you to your other machines; a team view is in the project for every teammate.",
@@ -69520,6 +71564,43 @@
                 "description": "Set when a turn failed because the agent is not signed in: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain, and a turn that works clears it.",
                 "default": false
               },
+              "outOfUsage": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "failedAtMs": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "When the turn failed, in milliseconds since 1970."
+                  },
+                  "resetsAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "When the agent said its usage resets, when it named a time."
+                  },
+                  "retryAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "When the core tries again by itself, once: set when its person\nturned on `usage.configure --retry-at-reset` and the time is known."
+                  }
+                },
+                "required": [
+                  "failedAtMs"
+                ],
+                "description": "Set when a turn failed because the agent ran out of usage: no turn\nstarts on its own until a person's line or `overseer.retry` tries\nagain (or the core does, once, at reset, when its person turned\nthat on), and a turn that works clears it."
+              },
+              "retriedAtReset": {
+                "type": "boolean",
+                "description": "Set while the turn the core started by itself at reset runs: it\ndoes that once, not again if that turn runs out of usage too."
+              },
               "project": {
                 "type": [
                   "string",
@@ -69583,7 +71664,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`departure`, `request` (an agent asks the Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands)."
+                "description": "`gate`, `question`, `checks-failed`, `pr` (a pull request opened),\n`pr-feedback` (it has review comments), `pr-moved` (it changed under\na merge), `landed` (it merged), `closed` (it closed unmerged),\n`review` (ready to merge, with no pull request), `security` (its\nsecurity review found high or critical findings), `failed`,\n`usage-limit` (a run or the Overseer stopped: its agent ran out of\nusage; `retry` or `stop`), `departure`, `request` (an agent asks\nthe Overseer for a task),\n`milestone-task` (a task changed since its dispatch was approved), or\n`automation` (an automation fired that this machine has not approved\nas it stands)."
               },
               "project": {
                 "type": [
@@ -70768,6 +72849,54 @@
                   "null"
                 ],
                 "description": "Why the run stopped, failed, went to a person or is waiting."
+              },
+              "failure": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "usage-limit",
+                        "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                      },
+                      {
+                        "type": "string",
+                        "const": "signed-out",
+                        "description": "Its CLI is not signed in."
+                      },
+                      {
+                        "type": "string",
+                        "const": "agent",
+                        "description": "Anything else."
+                      }
+                    ],
+                    "description": "Why a run's agent failed, as far as what it said shows."
+                  },
+                  "resetsAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                  },
+                  "retryAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
               },
               "asked": {
                 "type": "array",
@@ -72122,6 +74251,54 @@
                   "null"
                 ],
                 "description": "Why the run stopped, failed, went to a person or is waiting."
+              },
+              "failure": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "const": "usage-limit",
+                        "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                      },
+                      {
+                        "type": "string",
+                        "const": "signed-out",
+                        "description": "Its CLI is not signed in."
+                      },
+                      {
+                        "type": "string",
+                        "const": "agent",
+                        "description": "Anything else."
+                      }
+                    ],
+                    "description": "Why a run's agent failed, as far as what it said shows."
+                  },
+                  "resetsAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                  },
+                  "retryAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64",
+                    "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
               },
               "asked": {
                 "type": "array",

@@ -194,6 +194,10 @@ pub struct Run {
     pub writes: Vec<String>,
     /// Why the run stopped, failed, went to a person or is waiting.
     pub reason: Option<String>,
+    /// For a run whose agent failed: how, as far as what it said shows,
+    /// such as `usage-limit` with when it resets. Cleared by `run.retry`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<crate::limit::Failure>,
     /// While `waiting`: the blocking questions (their message ids) it asked
     /// and waits on.
     #[serde(default)]
@@ -466,6 +470,9 @@ pub enum Step {
     /// It was sent back to fix something (by the Overseer or a person), or
     /// its pull request had feedback.
     SentBack,
+    /// A failed run is tried again (`run.retry`): its agent goes on where
+    /// it stopped, in the same worktree.
+    Retried,
     /// The checks ran; `browse` when the project's preview and browser
     /// steps run first, `security` when the security pass runs next, and
     /// `review` when a review runs (after it, if both).
@@ -566,6 +573,7 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
             (resumed, Action::Resume)
         }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),
+        (S::Failed, Step::Retried) => (resumed, Action::Resume),
         // Failed is over: its task is given back, so a new run can take it.
         (S::Browsing, Step::AgentDone { ok: true, .. }) => (S::Browsing, Action::Browse),
         (

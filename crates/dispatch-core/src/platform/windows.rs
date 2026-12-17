@@ -310,3 +310,10 @@ pub fn is_executable(path: &Path) -> bool {
 pub fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
+
+/// The offset from UTC of a named time zone or this machine's own: not
+/// read on Windows yet, so a time of day an agent names is not turned into
+/// a moment there.
+pub fn utc_offset(_zone: Option<&str>) -> Option<i32> {
+    None
+}

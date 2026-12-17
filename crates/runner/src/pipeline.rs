@@ -38,6 +38,7 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
         let _ = crate::stall::sweep(&r, &kernel);
+        let _ = crate::retry::at_reset(&r, &kernel);
         // A run waiting for room (a check slot, the busy machine) is passed
         // over until the next pass, so it never holds up the rest.
         let mut waiting = std::collections::BTreeSet::new();

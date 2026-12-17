@@ -99,6 +99,8 @@ fn ensure(
         project: Some(project.to_owned()),
         title: None,
         signed_out: false,
+        out_of_usage: None,
+        retried_at_reset: false,
         ..asker.clone()
     };
     let spec = Spec {

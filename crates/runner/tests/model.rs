@@ -34,6 +34,7 @@ fn run(state: RunState, round: u32) -> Run {
         caps: Caps::default(),
         writes: Vec::new(),
         reason: None,
+        failure: None,
         asked: Vec::new(),
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
@@ -281,6 +282,25 @@ fn an_agent_that_fails_frees_its_task_and_says_why() {
             why: "the agent failed".into()
         }
     );
+}
+
+#[test]
+fn a_failed_run_tried_again_resumes_its_agent_and_nothing_else_does() {
+    assert_eq!(
+        advance(&run(RunState::Failed, 0), &Step::Retried),
+        (RunState::Working, Action::Resume)
+    );
+    assert_eq!(
+        advance(&run(RunState::Failed, 2), &Step::Retried),
+        (RunState::Fixing, Action::Resume)
+    );
+    for state in [RunState::Stopped, RunState::Landed, RunState::Ready] {
+        assert_eq!(
+            advance(&run(state, 0), &Step::Retried),
+            (state, Action::Nothing),
+            "{state:?}"
+        );
+    }
 }
 
 #[test]

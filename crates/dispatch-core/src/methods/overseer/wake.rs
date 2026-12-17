@@ -114,7 +114,9 @@ pub fn tick(kernel: &Kernel, live: &Live) -> Result<Option<String>, RpcError> {
         if !busy {
             super::flag_api::drop_answered(w.conn(), &id)?;
         }
-        let signed_out = store::get(w.conn(), &id)?.is_some_and(|c| c.signed_out);
+        // Out of usage counts the same: a wake would only fail again.
+        let signed_out =
+            store::get(w.conn(), &id)?.is_some_and(|c| c.signed_out || c.out_of_usage.is_some());
         match state {
             _ if busy => Ok(None),
             // Waking an agent that cannot sign in only fails again.
