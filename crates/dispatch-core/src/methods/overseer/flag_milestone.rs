@@ -84,6 +84,7 @@ pub fn waiting(h: &Held, key: Option<&str>) -> Waiting {
         names: None,
         outcome: None,
         changed: Some(Changed::of(h)),
+        head: None,
         at_ms: h.at_ms,
         announce: true,
     }

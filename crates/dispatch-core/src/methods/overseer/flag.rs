@@ -153,6 +153,11 @@ pub struct Waiting {
     /// data. Report lines never carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed: Option<super::flag_milestone::Changed>,
+    /// For a run ready to merge: the commit a merge would land, as it was
+    /// when this item was read. An answer to merge it lands only that
+    /// commit, and a moved head is a new item, reported again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
     pub at_ms: i64,
     /// Whether it is reported in the conversation; a gate of a session
     /// that is not a run is care's to report.
@@ -214,6 +219,7 @@ pub(super) fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         names: None,
         outcome: None,
         changed: None,
+        head: None,
         at_ms,
         announce: true,
     }
@@ -332,6 +338,9 @@ pub struct RunView {
     pub resets: Option<String>,
     /// When that pass finished.
     pub security_at_ms: i64,
+    /// The commit a merge would land: its open pull request's pushed
+    /// commit, else its worktree's head while it is ready.
+    pub head: Option<String>,
 }
 
 fn item(
@@ -367,14 +376,19 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
             "run.sendBack",
             at,
         )),
-        "ready" => out.push(item(
-            run,
-            "review",
-            format!("{who} passed its checks and has no pull request. Answer: merge, or dismiss."),
-            &["merge", "dismiss"],
-            "run.merge",
-            at,
-        )),
+        "ready" => out.push(Waiting {
+            head: v.head.clone(),
+            ..item(
+                run,
+                "review",
+                format!(
+                    "{who} passed its checks and has no pull request. Answer: merge, or dismiss."
+                ),
+                &["merge", "dismiss"],
+                "run.merge",
+                at,
+            )
+        }),
         "failed" if v.out_of_usage => {
             out.push(super::flag_usage::run(run, v.resets.as_deref(), at));
         }
@@ -408,14 +422,17 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
         _ => {}
     }
     if v.pr_open && !over {
-        out.push(item(
-            run,
-            "pr",
-            format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
-            &["merge", "dismiss"],
-            "run.merge",
-            v.opened_at_ms,
-        ));
+        out.push(Waiting {
+            head: v.head.clone(),
+            ..item(
+                run,
+                "pr",
+                format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
+                &["merge", "dismiss"],
+                "run.merge",
+                v.opened_at_ms,
+            )
+        });
         if let Some(fed) = v.feedback_at_ms {
             out.push(item(
                 run,

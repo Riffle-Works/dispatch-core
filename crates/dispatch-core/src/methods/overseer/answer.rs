@@ -91,7 +91,13 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             Ok(format!("{} is answered", w.item))
         }
         ("review" | "pr", _) => {
-            let run = kernel.call(operator(), "run.merge", json!({ "run": w.item }))?;
+            // Only the commit the item named when it was read: the one its
+            // person saw reported, when the Overseer relays their word.
+            let run = kernel.call(
+                operator(),
+                "run.merge",
+                json!({ "run": w.item, "expectedHead": w.head }),
+            )?;
             if run["state"] == "landed" {
                 Ok(format!("run {} merged", w.item))
             } else {
@@ -375,6 +381,7 @@ mod tests {
             names: None,
             outcome: None,
             changed: None,
+            head: None,
             at_ms: 0,
             announce: true,
         }

@@ -177,7 +177,14 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         let usage = r
             .failure
             .filter(|f| f.kind == runner::limit::FailureKind::UsageLimit);
+        // Read only for what a merge answers: a ready run, an open pull request.
+        let head = match &r.pr {
+            Some(p) if open => Some(p.pushed.clone()),
+            _ if state == "ready" => runner::worktree::head(&r.worktree).ok(),
+            _ => None,
+        };
         let view = flag::RunView {
+            head,
             state,
             pr: r.pr.as_ref().map(|p| p.number),
             pr_open: open,
@@ -356,5 +363,11 @@ pub fn untold(conn: &Connection, conversation: &str) -> Result<bool, RpcError> {
 /// It names the waiting episode too (when the item began waiting), so a
 /// report of an earlier round never covers a later one.
 pub fn report_key(item: &super::flag::Waiting) -> String {
-    format!("flag:{}:{}", super::flag::key(item), item.at_ms)
+    let at = format!("flag:{}:{}", super::flag::key(item), item.at_ms);
+    // A run to merge is reported per head: a person's word on one never
+    // covers a commit that came after.
+    match &item.head {
+        Some(head) => format!("{at}:{head}"),
+        None => at,
+    }
 }

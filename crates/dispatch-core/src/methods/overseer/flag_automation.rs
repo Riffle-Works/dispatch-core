@@ -44,6 +44,7 @@ pub fn waiting(p: &Pending) -> Waiting {
         names: None,
         outcome: None,
         changed: None,
+        head: None,
         at_ms: p.at_ms,
         announce: true,
     }

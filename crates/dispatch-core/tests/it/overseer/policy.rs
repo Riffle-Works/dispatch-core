@@ -212,16 +212,22 @@ fn worktree(repo: &Repo, run: &str) -> PathBuf {
 
 #[test]
 fn the_persons_own_words_satisfy_a_proposal() {
-    let repo = Repo::new(LOCAL);
-    let run = ready_run(&repo);
-    let merge = json!({ "core": "run.merge", "params": { "run": run } });
+    let repo = Repo::new("");
+    repo.call("overseer.lead", &json!({ "project": "p" }));
+    repo.call(
+        "policy.set",
+        &json!({ "kind": "send-back", "mode": "propose" }),
+    );
+    let task = stuck_task(&repo);
+    let requeue = json!({ "mcp": "overseer_act",
+                          "arguments": { "kind": "requeue", "project": "p", "task": task } });
     let id = open(
         &repo,
-        &json!({ "when": [{ "contains": "please merge", "steps": [merge] }],
+        &json!({ "when": [{ "contains": "please requeue", "steps": [requeue] }],
                  "work": [{ "say": "ok" }] }),
     );
-    say(&repo, &id, "please merge");
-    let done = wait_action(&repo, |a| a["kind"] == "merge" && a["done"] == true);
+    say(&repo, &id, "please requeue");
+    let done = wait_action(&repo, |a| a["kind"] == "requeue" && a["done"] == true);
     assert!(
         done["consent"]
             .as_str()
@@ -229,7 +235,60 @@ fn the_persons_own_words_satisfy_a_proposal() {
             .starts_with("asked in line"),
         "{done}"
     );
-    repo.wait_state(&run, "landed");
+}
+
+#[test]
+fn a_persons_line_never_merges() {
+    let repo = Repo::new(LOCAL);
+    let run = ready_run(&repo);
+    let merge = json!({ "core": "run.merge", "params": { "run": run } });
+    let id = open(
+        &repo,
+        &json!({ "when": [{ "contains": "hello there", "steps": [merge] }],
+                 "work": [{ "say": "ok" }] }),
+    );
+    say(&repo, &id, "hello there");
+    let asked = wait_action(&repo, |a| a["kind"] == "merge");
+    assert_eq!(asked["queued"], true, "a proposal, not a merge: {asked}");
+    assert!(asked["gate"].is_string(), "{asked}");
+    let head = git(&worktree(&repo, &run), &["rev-parse", "HEAD"]);
+    assert!(
+        asked["summary"].as_str().unwrap().contains(&head[..12]),
+        "it names the commit it lands: {asked}"
+    );
+    assert_eq!(repo.run(&run)["state"], "ready", "nothing merged");
+}
+
+#[test]
+fn a_relayed_merge_lands_only_the_head_the_person_saw() {
+    let repo = Repo::new(LOCAL);
+    let answer = json!({ "mcp": "overseer_answer", "arguments": { "choice": "merge" } });
+    let id = open(
+        &repo,
+        &json!({ "when": [{ "contains": "yes merge it now",
+                            "steps": [{ "sleepMs": 4000 }, answer] }],
+                 "work": [{ "say": "ok" }] }),
+    );
+    let run = ready_run(&repo);
+    wait_line(&repo, &id, "report", "passed its checks");
+    wait_quiet(&repo, &id);
+    // The person answers what was reported; the run moves before the
+    // Overseer passes it on.
+    repo.call(
+        "overseer.say",
+        &json!({ "conversation": id, "text": "yes merge it now" }),
+    );
+    let dir = worktree(&repo, &run);
+    std::fs::write(dir.join("src/b.txt"), "b\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", "Add b"]);
+    let said = wait_line(&repo, &id, "assistant", "overseer_answer said:");
+    wait_quiet(&repo, &id);
+    assert_eq!(
+        repo.run(&run)["state"],
+        "ready",
+        "the moved run is not merged: {said}"
+    );
 }
 
 #[test]

@@ -52,7 +52,8 @@ fn covered(conn: &Connection, kind: &str, conversation: &str) -> Result<bool, Rp
 /// running turn (`consent`), or the policy letting the Overseer decide.
 /// [`Consent::Gate`] asks through a gate, as an `ask`, a change to the
 /// policy and a dispatch with the Overseer's context always do;
-/// [`Consent::Proposed`] waits on its person's yes. A firing of an
+/// [`Consent::Proposed`] waits on its person's yes, as a merge and a land
+/// always do. A firing of an
 /// automation may also take what that automation grants, in its own
 /// conversation only, and never decides on its own.
 pub(super) fn consent_now(
@@ -74,6 +75,12 @@ pub(super) fn consent_now(
         .read(|conn| policy::of_kinds(conn, &kinds, &scope_of(p)))?;
     if make::always_asks(p) || mode == Mode::Ask {
         return Ok(Consent::Gate);
+    }
+    // A merge or a land is only ever the person's yes to the proposal
+    // naming the run, the commit and the checks it lands: never a line of
+    // theirs, a grant or the policy's decide.
+    if matches!(p.kind.as_str(), "merge" | "land") {
+        return Ok(Consent::Proposed);
     }
     let firing = ctx
         .kernel
