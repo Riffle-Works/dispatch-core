@@ -23,7 +23,7 @@ use sequence::Stamp;
 use serde::Serialize;
 
 use super::source::Folder;
-use super::types::{DocChangedEvent, DocRemovedEvent, DocSummary, summary};
+use super::types::{DocChangedEvent, DocRemovedEvent, summary};
 
 /// How deep the folder is read, and how many files at most.
 const DEPTH: usize = 16;
@@ -191,61 +191,6 @@ fn store(conn: &Connection, project: &str, lib: &Library) -> Result<(), RpcError
     Ok(())
 }
 
-/// The paths under the folder git sees changed or new: relative to the
-/// folder. None when git could not say (not a repo, no git).
-pub fn uncommitted(folder: &Folder) -> Option<BTreeSet<String>> {
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&folder.repo)
-        .args([
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--",
-        ])
-        .arg(&folder.root)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let prefix = format!("{}/", folder.stored.folder.trim_end_matches('/'));
-    Some(
-        changed_paths(&String::from_utf8_lossy(&out.stdout))
-            .into_iter()
-            .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
-            .collect(),
-    )
-}
-
-/// The paths `git status --porcelain=v1 -z` names, a rename by its new
-/// path.
-pub fn changed_paths(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut records = text.split('\0').filter(|r| !r.is_empty());
-    while let Some(record) = records.next() {
-        let Some(path) = record.get(3..) else {
-            continue;
-        };
-        out.push(path.to_owned());
-        if matches!(record.as_bytes().first(), Some(b'R' | b'C')) {
-            records.next();
-        }
-    }
-    out
-}
-
-/// Fill in what git says of each summary's file.
-pub fn mark(folder: &Folder, summaries: &mut [DocSummary]) {
-    let changed = uncommitted(folder);
-    for s in summaries {
-        if let Some(f) = &mut s.file {
-            f.uncommitted = changed.as_ref().map(|c| c.contains(&f.path));
-        }
-    }
-}
-
 fn emit(
     w: &mut Write<'_>,
     folder: &Folder,
@@ -258,7 +203,7 @@ fn emit(
             docs::Event::Changed { doc } => {
                 if let Some(d) = lib.docs.get(&doc) {
                     let mut s = [summary(project, d)];
-                    mark(folder, &mut s);
+                    super::git_status::mark(folder, &mut s);
                     let [doc] = s;
                     w.emit("doc.changed", &DocChangedEvent { doc })?;
                 }

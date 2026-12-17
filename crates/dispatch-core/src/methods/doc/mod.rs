@@ -12,6 +12,7 @@
 mod folder;
 #[cfg(test)]
 mod folder_tests;
+mod git_status;
 mod handlers;
 mod render;
 mod review;

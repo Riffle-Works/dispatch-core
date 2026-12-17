@@ -187,7 +187,7 @@ pub fn mark(
     if summaries.iter().any(|s| s.file.is_some())
         && let Some(folder) = folder_of(ctx, project)?
     {
-        super::folder::mark(&folder, summaries);
+        super::git_status::mark(&folder, summaries);
     }
     Ok(())
 }

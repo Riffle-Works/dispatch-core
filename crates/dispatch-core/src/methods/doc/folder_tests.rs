@@ -146,7 +146,23 @@ fn edits_made_outside_dispatch_are_picked_up() {
     assert_eq!(got["text"], "# Guide\n\nRewritten by hand.\n");
     let last = got["revisions"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["cause"], "sync");
-    assert_eq!(last["unreviewed"], false);
+    assert_eq!(last["author"], "repo");
+    assert_eq!(last["summary"], "Changed outside Dispatch");
+    assert_eq!(
+        last["unreviewed"], true,
+        "nobody reviewed an edit found on disk"
+    );
+    assert_eq!(got["doc"]["unreviewed"], true);
+    let faq = core.call("doc.get", json!({ "project": "demo", "doc": "faq" }));
+    assert_eq!(
+        faq["doc"]["unreviewed"], true,
+        "a new file is unreviewed too"
+    );
+
+    // A person's Mark reviewed clears it, as for any doc.
+    core.call("doc.review", json!({ "project": "demo", "doc": "guide" }));
+    let got = core.call("doc.get", json!({ "project": "demo", "doc": "guide" }));
+    assert_eq!(got["doc"]["unreviewed"], false);
 }
 
 #[test]
@@ -337,7 +353,7 @@ fn the_cores_docs_can_be_brought_into_the_folder() {
 fn git_status_names_new_and_renamed_paths() {
     let text = " M docs/a.md\0?? docs/b.md\0R  docs/c.md\0docs/old.md\0";
     assert_eq!(
-        super::folder::changed_paths(text),
+        super::git_status::changed_paths(text),
         ["docs/a.md", "docs/b.md", "docs/c.md"]
     );
 }

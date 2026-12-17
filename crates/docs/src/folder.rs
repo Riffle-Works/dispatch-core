@@ -18,7 +18,6 @@ use sequence::Stamp;
 use crate::model::{
     Cause, Doc, Revision, Scope, Status, TITLE_BYTES, cut, hash, normalize, slug_of,
 };
-use crate::review::unreviewed_at_creation;
 use crate::rules::{Event, Library, mint};
 use crate::sections::outline;
 
@@ -27,6 +26,9 @@ pub const ORIGIN: &str = "file:";
 
 /// The author of a revision read from the folder.
 pub const OUTSIDE: &str = "repo";
+
+/// The note on a revision read from a file changed outside Dispatch.
+pub const CHANGED: &str = "Changed outside Dispatch";
 
 /// A file read from the folder: its path relative to the folder, with `/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,8 +219,14 @@ pub fn check_folder(path: &str) -> Result<(), String> {
 /// doc, a changed file a `sync` revision by [`OUTSIDE`], a file gone takes
 /// its doc with it, and every doc's place follows the folders. Docs not
 /// from the folder are left alone.
+///
+/// Text found on disk was not written through Dispatch, so nobody here has
+/// reviewed it: a changed file's revision, and a file new to the folder, are
+/// unreviewed until a person marks them reviewed. Only the first read, the
+/// folder a person just chose, is taken as it is.
 pub fn reconcile(lib: &mut Library, entries: &[Entry], stamp: &Stamp) -> Vec<Event> {
     let mut events = Vec::new();
+    let first = !lib.docs.values().any(|d| path_of(d).is_some());
     let present: BTreeSet<String> = entries.iter().map(|e| origin(&e.path)).collect();
     let gone: Vec<String> = lib
         .docs
@@ -249,7 +257,7 @@ pub fn reconcile(lib: &mut Library, entries: &[Entry], stamp: &Stamp) -> Vec<Eve
             }
             id
         } else {
-            let id = add(lib, entry, (parent, order), stamp);
+            let id = add(lib, entry, (parent, order), stamp, !first);
             events.push(Event::Changed { doc: id.clone() });
             id
         };
@@ -274,7 +282,7 @@ fn update(
     }
     let head = doc.head();
     if head.body != entry.body || head.title != entry.title {
-        let mut rev = Revision {
+        let rev = Revision {
             n: head.n + 1,
             id: mint("rev", &stamp.cid, &format!("{id}/sync")),
             parents: vec![head.id.clone()],
@@ -282,12 +290,11 @@ fn update(
             body: entry.body.clone(),
             author: stamp.actor.clone(),
             cause: Cause::Sync,
-            summary: "changed outside Dispatch".into(),
+            summary: CHANGED.into(),
             hash: hash(&entry.body),
             at_ms: stamp.at_ms,
-            unreviewed: false,
+            unreviewed: true,
         };
-        rev.unreviewed = unreviewed_at_creation(doc, &rev);
         doc.revisions.push(rev);
         doc.updated_by.clone_from(&stamp.actor);
         doc.updated_ms = stamp.at_ms;
@@ -301,6 +308,7 @@ fn add(
     entry: &Entry,
     (parent, order): (Option<String>, f64),
     stamp: &Stamp,
+    unreviewed: bool,
 ) -> String {
     let base = slug_of(&entry.key);
     let mut slug = base.clone();
@@ -323,10 +331,15 @@ fn add(
         body: entry.body.clone(),
         author: stamp.actor.clone(),
         cause: Cause::Sync,
-        summary: "found in the folder".into(),
+        summary: if unreviewed {
+            CHANGED
+        } else {
+            "Found in the folder"
+        }
+        .into(),
         hash: hash(&entry.body),
         at_ms: stamp.at_ms,
-        unreviewed: false,
+        unreviewed,
     };
     let doc = Doc {
         id: id.clone(),

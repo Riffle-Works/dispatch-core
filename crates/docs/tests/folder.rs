@@ -107,7 +107,7 @@ fn outside_edits_become_sync_revisions_and_removals() {
     assert_eq!(guide.status, Status::Draft);
     assert!(
         !guide.unreviewed(),
-        "a file found in the repo needs no review"
+        "the folder a person just chose is taken as it is"
     );
 
     // Nothing changed: nothing happens.
@@ -132,7 +132,20 @@ fn outside_edits_become_sync_revisions_and_removals() {
     assert_eq!(guide.head().cause, Cause::Sync);
     assert_eq!(guide.head().title, "Guide v2");
     assert_eq!(guide.head().author, folder::OUTSIDE);
+    assert_eq!(guide.head().summary, folder::CHANGED);
+    assert!(guide.unreviewed(), "an edit found on disk is unreviewed");
     assert!(lib.resolve("guide-setup").is_none());
+
+    // A file new to the folder after the first read is unreviewed too.
+    folder::reconcile(
+        &mut lib,
+        &folder::layout(&[
+            file("guide.md", "# Guide v2\n\nMore.\n"),
+            file("faq.md", "# FAQ\n"),
+        ]),
+        &stamp(4),
+    );
+    assert!(lib.resolve("faq").unwrap().unreviewed());
 }
 
 #[test]

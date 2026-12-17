@@ -22,8 +22,11 @@ path out of the repo is refused, and `just check` passes.
    proposals work as for docs it stores. Every read and write first reads
    the folder again (`docs::folder::reconcile`): a new file is a new doc, a
    changed file a `sync` revision by `repo`, a file gone takes its doc with
-   it. A file found in the repo needs no review; agent text carried in an
-   earlier revision stays unreviewed.
+   it. Text found on disk was not written through Dispatch, so nobody here
+   reviewed it: a changed file's revision (author `repo`, note `Changed
+   outside Dispatch`) and a file new to the folder are unreviewed until a
+   person marks the doc reviewed. Only the first read, the folder a person
+   just chose, is taken as it is.
 3. **Files and the tree.** Each `.md` file is a doc, its slug from its path
    (`guide/setup.md` is `guide-setup`). `guide.md` and the folder `guide/`
    are a doc and its pages. A folder with no `guide.md` takes its
@@ -39,7 +42,10 @@ path out of the repo is refused, and `just check` passes.
    parent's folder as `<slug>.md`.
 6. **Nothing is committed.** Each summary carries `file {path,
    uncommitted}`, `uncommitted` from `git status` (null when git could not
-   say, and in the snapshot, which does not ask).
+   say, and in the snapshot, which does not ask). Git runs with
+   `-c core.fsmonitor=false -c core.hooksPath=/dev/null
+   --no-optional-locks` and no `GIT_*` variables, so a status runs nothing
+   the repo's config or the caller's environment names.
 7. **Moving, renaming and deleting a folder doc are refused**: do it to the
    file in the repo, and Dispatch follows (a renamed file is a new doc).
 8. **Paths cannot lead out.** The folder is relative, has no `.`/`..`
@@ -56,6 +62,7 @@ path out of the repo is refused, and `just check` passes.
 | --- | --- |
 | Layout, titles, reconcile, export (pure) | `crates/docs/tests/folder.rs` |
 | Round trip, outside edits, review rules, refusals, import | `methods/doc/folder_tests.rs` |
+| Git runs no fsmonitor command | `methods/doc/git_status.rs` tests |
 
 ## Not done
 
