@@ -99,6 +99,7 @@ fn outside_edits_become_sync_revisions_and_removals() {
             file("guide/setup.md", "# Setup\n"),
         ]),
         &stamp(1),
+        true,
     );
     assert_eq!(events.len(), 2);
     let guide = lib.resolve("guide").unwrap().clone();
@@ -116,7 +117,7 @@ fn outside_edits_become_sync_revisions_and_removals() {
         file("guide/setup.md", "# Setup\n"),
     ]);
     assert_eq!(
-        folder::reconcile(&mut lib, &same, &stamp(2)),
+        folder::reconcile(&mut lib, &same, &stamp(2), false),
         Vec::<docs::Event>::new()
     );
 
@@ -125,6 +126,7 @@ fn outside_edits_become_sync_revisions_and_removals() {
         &mut lib,
         &folder::layout(&[file("guide.md", "# Guide v2\n\nMore.\n")]),
         &stamp(3),
+        false,
     );
     assert_eq!(events.len(), 2);
     let guide = lib.resolve("guide").unwrap();
@@ -144,8 +146,24 @@ fn outside_edits_become_sync_revisions_and_removals() {
             file("faq.md", "# FAQ\n"),
         ]),
         &stamp(4),
+        false,
     );
     assert!(lib.resolve("faq").unwrap().unreviewed());
+}
+
+#[test]
+fn an_empty_mirror_is_not_a_first_read() {
+    let mut lib = Library::default();
+    folder::reconcile(
+        &mut lib,
+        &folder::layout(&[file("guide.md", "# Guide\n")]),
+        &stamp(1),
+        false,
+    );
+    assert!(
+        lib.resolve("guide").unwrap().unreviewed(),
+        "only the read a person's choice of folder starts is taken as it is"
+    );
 }
 
 #[test]
@@ -155,6 +173,7 @@ fn a_new_page_goes_beside_its_parent_file() {
         &mut lib,
         &folder::layout(&[file("guide.md", "x"), file("api/index.md", "y")]),
         &stamp(1),
+        true,
     );
     let guide = lib.resolve("guide").unwrap();
     let api = lib.resolve("api").unwrap();
@@ -170,6 +189,7 @@ fn settling_puts_a_changed_title_into_the_body() {
         &mut lib,
         &folder::layout(&[file("guide.md", "# Guide\nx\n")]),
         &stamp(1),
+        true,
     );
     let id = lib.resolve("guide").unwrap().id.clone();
     let doc = lib.docs.get_mut(&id).unwrap();

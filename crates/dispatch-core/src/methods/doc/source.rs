@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::methods::project::{self, Project};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "doc/0002-sources",
-    sql: "CREATE TABLE doc_sources (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "doc/0002-sources",
+        sql: "CREATE TABLE doc_sources (
               project TEXT PRIMARY KEY,
               repo_project TEXT NOT NULL,
               folder TEXT NOT NULL
@@ -23,7 +24,14 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               project TEXT PRIMARY KEY,
               library TEXT NOT NULL
           );",
-}];
+    },
+    // Set when a person chooses the folder, cleared once it has been read:
+    // that one read is taken as it is, unreviewed text or not.
+    Migration {
+        id: "doc/0003-first-read",
+        sql: "ALTER TABLE doc_sources ADD COLUMN first_read INTEGER NOT NULL DEFAULT 0;",
+    },
+];
 
 /// Where docs live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -80,12 +88,34 @@ pub fn store(conn: &Connection, project: &str, s: Option<&Stored>) -> Result<(),
     match s {
         None => conn.execute("DELETE FROM doc_sources WHERE project = ?1", [project])?,
         Some(s) => conn.execute(
-            "INSERT INTO doc_sources (project, repo_project, folder) VALUES (?1, ?2, ?3)
+            "INSERT INTO doc_sources (project, repo_project, folder, first_read)
+             VALUES (?1, ?2, ?3, 1)
              ON CONFLICT (project) DO UPDATE SET repo_project = excluded.repo_project,
-                 folder = excluded.folder",
+                 folder = excluded.folder, first_read = 1",
             (project, &s.repo_project, &s.folder),
         )?,
     };
+    Ok(())
+}
+
+/// Whether the folder's next read is the first since a person chose it.
+pub fn first_read(conn: &Connection, project: &str) -> Result<bool, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT first_read FROM doc_sources WHERE project = ?1",
+            [project],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+        .is_some_and(|f| f != 0))
+}
+
+/// The first read is done: later reads find text nobody reviewed.
+pub fn read_once(conn: &Connection, project: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE doc_sources SET first_read = 0 WHERE project = ?1",
+        [project],
+    )?;
     Ok(())
 }
 

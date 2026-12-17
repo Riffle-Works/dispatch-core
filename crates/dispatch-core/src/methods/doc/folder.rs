@@ -120,8 +120,9 @@ pub fn read_file(path: &Path) -> Result<String, String> {
 }
 
 /// Write `text` to `rel` under `root`. Every folder on the way must be a
-/// real folder (made when missing); the text goes to a fresh file that is
-/// renamed over the old, so a symlink at the end is replaced, not followed.
+/// real folder (made when missing), opened from the folder above without
+/// following links; the text goes to a fresh file renamed over the old, so a
+/// symlink at the end is replaced, not followed.
 pub fn write_file(root: &Path, rel: &str, text: &str) -> Result<(), RpcError> {
     let parts: Vec<&str> = rel.split('/').collect();
     if parts
@@ -133,37 +134,22 @@ pub fn write_file(root: &Path, rel: &str, text: &str) -> Result<(), RpcError> {
             "`{rel}` is not a doc's place"
         )));
     }
+    // A friendly refusal first; the handle-based write below is the guard.
     let mut dir = root.to_path_buf();
     for part in &parts[..parts.len() - 1] {
         dir.push(part);
-        match std::fs::symlink_metadata(&dir) {
-            Ok(m) if m.is_dir() && !m.file_type().is_symlink() => {}
-            Ok(_) => {
-                return Err(RpcError::invalid_params(format!(
-                    "{} is not a folder Dispatch writes into (a file or a symlink)",
-                    dir.display()
-                )));
-            }
-            Err(_) => std::fs::create_dir(&dir)
-                .map_err(|e| RpcError::internal(format!("make {}: {e}", dir.display())))?,
+        if let Ok(m) = std::fs::symlink_metadata(&dir)
+            && (!m.is_dir() || m.file_type().is_symlink())
+        {
+            return Err(RpcError::invalid_params(format!(
+                "{} is not a folder Dispatch writes into (a file or a symlink)",
+                dir.display()
+            )));
         }
     }
-    let name = parts[parts.len() - 1];
-    let target = dir.join(name);
-    let tmp = dir.join(format!(
-        ".{name}.{}.tmp",
-        crate::methods::task::board::random_hex()
-    ));
-    let wrote = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)
-        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
-        .and_then(|()| std::fs::rename(&tmp, &target));
-    wrote.map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        RpcError::internal(format!("write {}: {e}", target.display()))
-    })
+    let (name, dirs) = parts.split_last().expect("a path has a part");
+    crate::platform::write_beneath(root, dirs, name, text.as_bytes())
+        .map_err(|e| RpcError::internal(format!("write {rel} in {}: {e}", root.display())))
 }
 
 /// The folder's mirror, as last stored.
@@ -237,7 +223,11 @@ fn sync(
         actor: rules::OUTSIDE.into(),
         cid: format!("sync-{}", crate::methods::task::board::random_hex()),
     };
-    let events = rules::reconcile(lib, &rules::layout(&scan.files), &stamp);
+    let first = super::source::first_read(w.conn(), project)?;
+    let events = rules::reconcile(lib, &rules::layout(&scan.files), &stamp, first);
+    if first {
+        super::source::read_once(w.conn(), project)?;
+    }
     if !events.is_empty() {
         store(w.conn(), project, lib)?;
         emit(w, folder, project, events, lib)?;

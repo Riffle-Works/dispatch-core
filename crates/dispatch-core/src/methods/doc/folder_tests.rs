@@ -166,6 +166,22 @@ fn edits_made_outside_dispatch_are_picked_up() {
 }
 
 #[test]
+fn only_the_read_after_choosing_the_folder_is_taken_as_it_is() {
+    let (core, repo) = with_folder();
+    let docs = list(&core);
+    assert!(
+        docs.iter().all(|d| d["unreviewed"] == false),
+        "the folder the person chose: {docs:?}"
+    );
+    // Emptied, the mirror holds nothing; what comes next was not chosen.
+    std::fs::remove_file(repo.join("docs/guide.md")).unwrap();
+    std::fs::remove_dir_all(repo.join("docs/guide")).unwrap();
+    assert_eq!(list(&core), Vec::<Value>::new());
+    write(&repo.join("docs/later.md"), "# Later\n");
+    assert_eq!(by_slug(&list(&core), "later")["unreviewed"], true);
+}
+
+#[test]
 fn agents_writes_follow_the_review_rules() {
     let (core, repo) = with_folder();
     // A draft: an agent's save lands in the file, marked unreviewed.
@@ -293,6 +309,24 @@ fn symlinks_in_the_folder_are_neither_read_nor_written_through() {
         assert!(super::folder::write_file(&root, bad, "x").is_err(), "{bad}");
     }
     assert!(!outside.path().join("x.md").exists());
+
+    // Past the friendly check, the write itself refuses the link: each
+    // folder is opened from the one above without following it.
+    std::fs::create_dir(root.join("real")).unwrap();
+    crate::platform::symlink(outside.path(), root.join("real/linked")).unwrap();
+    for dirs in [&["elsewhere"][..], &["real", "linked"][..]] {
+        let wrote = crate::platform::write_beneath(&root, dirs, "x.md", b"x");
+        assert!(wrote.is_err(), "{dirs:?} was written through");
+    }
+    assert!(
+        !outside.path().join("x.md").exists(),
+        "a write left the folder"
+    );
+    crate::platform::write_beneath(&root, &["real", "deeper"], "y.md", b"y").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("real/deeper/y.md")).unwrap(),
+        "y"
+    );
 }
 
 #[test]
@@ -347,13 +381,4 @@ fn the_cores_docs_can_be_brought_into_the_folder() {
     let again = core.call("doc.source.import", json!({ "project": "demo" }));
     assert_eq!(again["written"].as_array().unwrap().len(), 0);
     assert_eq!(again["skipped"].as_array().unwrap().len(), 2);
-}
-
-#[test]
-fn git_status_names_new_and_renamed_paths() {
-    let text = " M docs/a.md\0?? docs/b.md\0R  docs/c.md\0docs/old.md\0";
-    assert_eq!(
-        super::git_status::changed_paths(text),
-        ["docs/a.md", "docs/b.md", "docs/c.md"]
-    );
 }

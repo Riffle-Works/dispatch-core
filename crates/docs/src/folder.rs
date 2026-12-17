@@ -222,11 +222,10 @@ pub fn check_folder(path: &str) -> Result<(), String> {
 ///
 /// Text found on disk was not written through Dispatch, so nobody here has
 /// reviewed it: a changed file's revision, and a file new to the folder, are
-/// unreviewed until a person marks them reviewed. Only the first read, the
+/// unreviewed until a person marks them reviewed. Only the `first` read, the
 /// folder a person just chose, is taken as it is.
-pub fn reconcile(lib: &mut Library, entries: &[Entry], stamp: &Stamp) -> Vec<Event> {
+pub fn reconcile(lib: &mut Library, entries: &[Entry], stamp: &Stamp, first: bool) -> Vec<Event> {
     let mut events = Vec::new();
-    let first = !lib.docs.values().any(|d| path_of(d).is_some());
     let present: BTreeSet<String> = entries.iter().map(|e| origin(&e.path)).collect();
     let gone: Vec<String> = lib
         .docs

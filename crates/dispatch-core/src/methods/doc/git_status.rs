@@ -1,11 +1,15 @@
-//! What git says of a docs folder's files: changed, not committed.
+//! Which of a docs folder's files are changed, not committed.
 //!
-//! The repo is the person's, and an agent may have written its config: git
-//! runs here with no fsmonitor command, no hooks, no optional locks, and
-//! none of the caller's `GIT_*` variables, so reading a status runs nothing
-//! the repo or the environment names.
+//! The repo is the person's, and an agent may have written its config. So
+//! the core never asks `git status`, which runs the repo's clean filters and
+//! fsmonitor command. It compares instead: the blob ids `git ls-tree` names
+//! at `HEAD`, and the ids `git hash-object --no-filters` gives the files on
+//! disk. A file whose ids differ, or that one side lacks, is not committed.
+//! Neither command runs anything the repo's config names, and git runs with
+//! no fsmonitor, no hooks, no optional locks and none of the caller's
+//! `GIT_*` variables besides.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -32,52 +36,109 @@ pub fn git(repo: &Path) -> Command {
     cmd
 }
 
-/// The paths under the folder git sees changed or new: relative to the
-/// folder. None when git could not say (not a repo, no git).
-pub fn uncommitted(folder: &Folder) -> Option<BTreeSet<String>> {
+/// The folder as the repo names it: `docs`, with `/`.
+fn in_repo(folder: &Folder) -> Option<String> {
+    let rel = folder.root.strip_prefix(&folder.repo).ok()?;
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    Some(parts.join("/"))
+}
+
+/// The blob each file under `prefix` has at `HEAD`, by its path relative to
+/// the folder, from `git ls-tree -r -z` output.
+pub fn parse_tree(text: &str, prefix: &str) -> BTreeMap<String, String> {
+    let lead = format!("{}/", prefix.trim_end_matches('/'));
+    text.split('\0')
+        .filter_map(|record| {
+            let (meta, path) = record.split_once('\t')?;
+            let mut words = meta.split(' ');
+            let (_mode, kind, id) = (words.next()?, words.next()?, words.next()?);
+            let rel = path.strip_prefix(&lead)?;
+            (kind == "blob").then(|| (rel.to_owned(), id.to_owned()))
+        })
+        .collect()
+}
+
+/// Which of `paths` are not committed: the id on disk differs from the id
+/// at `HEAD`, or one of them is missing. A path neither has is nothing to
+/// commit.
+pub fn differing(
+    at_head: &BTreeMap<String, String>,
+    on_disk: &BTreeMap<String, String>,
+    paths: &[&str],
+) -> BTreeSet<String> {
+    paths
+        .iter()
+        .filter(|p| at_head.get(**p) != on_disk.get(**p))
+        .map(|p| (*p).to_owned())
+        .collect()
+}
+
+/// The blobs at `HEAD` under the folder. Empty in a repo with no commit
+/// yet; None outside a repo, or when git could not say.
+fn at_head(folder: &Folder, prefix: &str) -> Option<BTreeMap<String, String>> {
     let out = git(&folder.repo)
-        .args([
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--",
-        ])
-        .arg(&folder.root)
+        .args(["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", prefix])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        return Some(parse_tree(&String::from_utf8_lossy(&out.stdout), prefix));
+    }
+    let repo = git(&folder.repo)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .ok()?;
+    repo.status.success().then(BTreeMap::new)
+}
+
+/// The blob id each of `paths` would have, read as it is on disk with no
+/// filter. Paths that are not regular files are left out.
+fn on_disk(folder: &Folder, paths: &[&str]) -> Option<BTreeMap<String, String>> {
+    let here: Vec<&str> = paths
+        .iter()
+        .copied()
+        .filter(|p| std::fs::symlink_metadata(folder.root.join(p)).is_ok_and(|m| m.is_file()))
+        .collect();
+    if here.is_empty() {
+        return Some(BTreeMap::new());
+    }
+    let out = git(&folder.repo)
+        .args(["hash-object", "--no-filters", "--"])
+        .args(here.iter().map(|p| folder.root.join(p)))
         .output()
         .ok()?;
     if !out.status.success() {
         return None;
     }
-    let prefix = format!("{}/", folder.stored.folder.trim_end_matches('/'));
-    Some(
-        changed_paths(&String::from_utf8_lossy(&out.stdout))
-            .into_iter()
-            .filter_map(|p| p.strip_prefix(&prefix).map(str::to_owned))
-            .collect(),
-    )
+    let text = String::from_utf8_lossy(&out.stdout);
+    let ids: Vec<&str> = text.lines().collect();
+    (ids.len() == here.len()).then(|| {
+        here.iter()
+            .zip(ids)
+            .map(|(p, id)| ((*p).to_owned(), id.to_owned()))
+            .collect()
+    })
 }
 
-/// The paths `git status --porcelain=v1 -z` names, a rename by its new
-/// path.
-pub fn changed_paths(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut records = text.split('\0').filter(|r| !r.is_empty());
-    while let Some(record) = records.next() {
-        let Some(path) = record.get(3..) else {
-            continue;
-        };
-        out.push(path.to_owned());
-        if matches!(record.as_bytes().first(), Some(b'R' | b'C')) {
-            records.next();
-        }
-    }
-    out
+/// Which of `paths` (relative to the folder) are changed, not committed.
+/// None when git could not say.
+pub fn not_committed(folder: &Folder, paths: &[&str]) -> Option<BTreeSet<String>> {
+    let prefix = in_repo(folder)?;
+    let head = at_head(folder, &prefix)?;
+    let disk = on_disk(folder, paths)?;
+    Some(differing(&head, &disk, paths))
 }
 
 /// Fill in what git says of each summary's file.
 pub fn mark(folder: &Folder, summaries: &mut [DocSummary]) {
-    let changed = uncommitted(folder);
+    let paths: Vec<String> = summaries
+        .iter()
+        .filter_map(|s| s.file.as_ref().map(|f| f.path.clone()))
+        .collect();
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let changed = not_committed(folder, &refs);
     for s in summaries {
         if let Some(f) = &mut s.file {
             f.uncommitted = changed.as_ref().map(|c| c.contains(&f.path));
@@ -86,51 +147,5 @@ pub fn mark(folder: &Folder, summaries: &mut [DocSummary]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::Path;
-    use std::process::Command;
-
-    /// `git` as anyone would run it, with the repo's own config.
-    fn plain(dir: &Path, args: &[&str]) {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "git {args:?}: {out:?}");
-    }
-
-    #[test]
-    fn a_configured_fsmonitor_command_does_not_run() {
-        let repo = tempfile::tempdir().unwrap();
-        let marker = repo.path().join("fsmonitor-ran");
-        let hook = repo.path().join("fsmonitor.sh");
-        std::fs::write(
-            &hook,
-            format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display()),
-        )
-        .unwrap();
-        crate::platform::make_executable(&hook).unwrap();
-        plain(repo.path(), &["init", "-q"]);
-        plain(
-            repo.path(),
-            &["config", "core.fsmonitor", hook.to_str().unwrap()],
-        );
-        std::fs::write(repo.path().join("a.md"), "# A\n").unwrap();
-
-        // As configured, git runs the repo's command on a status...
-        plain(repo.path(), &["status", "--porcelain"]);
-        assert!(marker.exists(), "the control run should run the hook");
-        std::fs::remove_file(&marker).unwrap();
-
-        // ...but not when the core asks.
-        let out = super::git(repo.path())
-            .args(["status", "--porcelain=v1", "-z"])
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        assert!(String::from_utf8_lossy(&out.stdout).contains("a.md"));
-        assert!(!marker.exists(), "the repo's fsmonitor command ran");
-    }
-}
+#[path = "git_status_tests.rs"]
+mod tests;
