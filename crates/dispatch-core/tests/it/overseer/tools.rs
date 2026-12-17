@@ -9,7 +9,7 @@ use super::talk::{open, say, text, wait_quiet};
 use crate::runs::Repo;
 
 /// Wait (up to a minute) for the item in Needs you that `pick` finds.
-fn wait_item(repo: &Repo, pick: impl Fn(&Value) -> bool) -> Value {
+pub(super) fn wait_item(repo: &Repo, pick: impl Fn(&Value) -> bool) -> Value {
     let deadline = Instant::now() + Duration::from_mins(1);
     loop {
         let items = repo.call("overseer.attention", &json!({}))["items"].clone();
@@ -198,14 +198,20 @@ fn every_waiting_gate_is_in_needs_you_and_answering_it_unblocks_the_session() {
         "overseer.answer",
         &json!({ "item": gate, "choice": "approve" }),
     );
-    let log = text(&wait_quiet(&repo, &id));
+    let done = wait_quiet(&repo, &id);
+    let log = text(&done);
     assert!(
         log.contains("session_label said:") && log.contains("[assistant] after"),
         "answering it unblocked the Overseer: {log}"
     );
     assert!(
-        !log.contains("[report] The Overseer waits on you"),
-        "its own gate is never reported to it: {log}"
+        done["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["role"] == "report")
+            .all(|l| l["delivered"] == true),
+        "its own gate is never reported to it: {done}"
     );
     assert!(
         !repo.call("overseer.attention", &json!({}))["items"]

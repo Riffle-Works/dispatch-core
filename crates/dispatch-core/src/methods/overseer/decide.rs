@@ -26,9 +26,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::live::{Live, say, set_waiting};
+use super::live::{Live, say, say_with, set_waiting};
 use super::store::{self, Conversation};
-use super::{look, role};
+use super::{flag, look, role};
 
 /// The Dispatch tools the Overseer calls without asking, by the exact names
 /// Claude Code gives them (`mcp__<server>__<tool>`, the server `dispatch`).
@@ -77,6 +77,14 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__memory_read",
     "mcp__dispatch__planning_digest",
     "mcp__dispatch__planning_audit",
+    // Reads never ask, in any mode or turn: an ask for one only stalls it.
+    "mcp__dispatch__linear_issue",
+    "mcp__dispatch__linear_search",
+    "mcp__dispatch__gate_get",
+    "mcp__dispatch__msg_thread",
+    "mcp__dispatch__channel_list",
+    "mcp__dispatch__inbox_read",
+    "mcp__dispatch__sim_list",
     "mcp__dispatch__followup_add",
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
@@ -169,6 +177,31 @@ fn answered(ctx: &Ctx<'_>, c: &Conversation, tool: &str, gate: &str) -> Result<D
     }
 }
 
+/// The Overseer's own gate as Needs you lists it: what its chat card
+/// carries, so its person answers it there with the same buttons.
+fn own_gate(
+    c: &Conversation,
+    gate: &str,
+    ty: &str,
+    message: &Value,
+    body: &str,
+    data: &Value,
+) -> flag::Waiting {
+    let choices: Vec<String> =
+        serde_json::from_value(message["choices"].clone()).unwrap_or_default();
+    let at = message["createdAtMs"].as_i64().unwrap_or_default();
+    let mut w = flag::gate(
+        gate,
+        ty,
+        &choices,
+        flag::Who::Overseer,
+        flag::asked(body, Some(data)),
+        at,
+    );
+    w.session.clone_from(&c.session);
+    w
+}
+
 fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcError> {
     let c = role::mine(ctx)?;
     // A firing's turn writes outside `overseer.act` only as its automation
@@ -234,6 +267,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
                 GateKind::ToolApproval => "tool-approval",
                 GateKind::Scope => "scope",
             };
+            let data = Value::Object(data);
             let sent = ctx.kernel.call(
                 ctx.caller,
                 "gate.ask",
@@ -243,8 +277,21 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
-            note(ctx, &c, &format!("asked a person ({gate}): {body}"))?;
-            ctx.kernel.write(|w| set_waiting(w, &c.id, Some(&gate)))?;
+            let card = own_gate(&c, &gate, ty, &sent["message"], &body, &data);
+            ctx.kernel.write(|w| {
+                // Its person answers it from the chat as from Needs you;
+                // the agent, which is the one waiting, is never told.
+                say_with(
+                    w,
+                    &c.id,
+                    Some(&flag::key(&card)),
+                    "report",
+                    &card.todo,
+                    true,
+                    Some(&flag::refs(&card)),
+                )?;
+                set_waiting(w, &c.id, Some(&gate))
+            })?;
             Ok(decided("wait", Some(body), Some(gate)))
         }
     }
@@ -343,6 +390,73 @@ mod tests {
         ] {
             assert!(!allowed_outright(tool, &Value::Null), "{tool}");
         }
+    }
+
+    /// Tools that change something outside the core's own consent, so
+    /// their person may be asked. Every other tool reads, and never asks.
+    const MAY_ASK: &[&str] = &[
+        "session_label",
+        "session_purpose",
+        "msg_send",
+        "msg_reply",
+        "msg_ask",
+        "msg_wait",
+        "msg_wake",
+        "gate_ask",
+        "channel_join",
+        "channel_leave",
+        "doc_save",
+        "doc_link",
+        "memory_save",
+        "sim_boot",
+        "sim_build",
+        "sim_install",
+        "sim_launch",
+        "sim_openurl",
+        "sim_screenshot",
+        "sim_tap",
+        "sim_swipe",
+        "sim_type",
+        "task_comment",
+        "task_set",
+        "task_claim",
+        "task_release",
+        "task_request",
+        "record_evidence",
+        "record_mutation",
+        "approve",
+        "linear_state",
+        "linear_comment",
+        "linear_watch",
+    ];
+
+    #[test]
+    fn every_read_tool_is_allowed_outright() {
+        for tool in [
+            "linear_search",
+            "linear_issue",
+            "task_get",
+            "task_list",
+            "run_list",
+            "run_outcome",
+            "doc_read",
+            "doc_search",
+            "overseer_projects",
+        ] {
+            let name = format!("mcp__dispatch__{tool}");
+            assert!(allowed_outright(&name, &Value::Null), "{name} would ask");
+        }
+        let mut unsorted = Vec::new();
+        for tool in crate::mcp::tools::all() {
+            let name = format!("mcp__dispatch__{}", tool.name);
+            if !allowed_outright(&name, &Value::Null) && !MAY_ASK.contains(&tool.name) {
+                unsorted.push(tool.name);
+            }
+        }
+        assert!(
+            unsorted.is_empty(),
+            "a read is allowed outright, a write listed in MAY_ASK: {unsorted:?}"
+        );
     }
 
     /// Every Overseer tool is a read or an action whose consent the core

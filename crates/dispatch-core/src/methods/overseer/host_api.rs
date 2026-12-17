@@ -244,14 +244,10 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
             return Ok(false);
         }
         if let Some(error) = error {
-            say(
-                w,
-                &c.id,
-                None,
-                "error",
-                &format!("The Overseer's turn failed: {error}"),
-                true,
-            )?;
+            let lines = store::lines(w.conn(), &c.id)?;
+            if let Some(text) = failure_line(error, &lines) {
+                say(w, &c.id, None, "error", &text, true)?;
+            }
         }
         let mut c = store::find(w.conn(), &c.id)?;
         end_turn(&mut c);
@@ -275,6 +271,18 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         return live.start_turn(ctx.kernel, &c.id);
     }
     ctx.kernel.read(|conn| store::find(conn, &c.id))
+}
+
+/// What a failed turn adds to its conversation: why it failed, unless the
+/// agent already said exactly that this turn (a usage limit comes as the
+/// agent's words and again as the turn's error), so it is said once.
+fn failure_line(error: &str, lines: &[store::Line]) -> Option<String> {
+    let said = lines
+        .iter()
+        .rev()
+        .take_while(|l| l.role != "user")
+        .any(|l| l.role == "assistant" && l.text.trim() == error.trim());
+    (!said).then(|| format!("The Overseer's turn failed: {error}"))
 }
 
 /// Whether an agent's error says it is not signed in to its provider.
@@ -353,7 +361,36 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
 
 #[cfg(test)]
 mod tests {
-    use super::signed_out;
+    use super::{failure_line, signed_out, store};
+
+    fn line(role: &str, text: &str) -> store::Line {
+        store::Line {
+            n: 0,
+            role: role.into(),
+            text: text.into(),
+            delivered: true,
+            at_ms: 0,
+            refs: None,
+            dismissed: false,
+            attachments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_failure_the_agent_already_said_this_turn_is_said_once() {
+        let limit = "You've hit your weekly limit";
+        let turn = [line("user", "hi"), line("assistant", limit)];
+        assert_eq!(failure_line(limit, &turn), None);
+        assert_eq!(
+            failure_line("boom", &turn).as_deref(),
+            Some("The Overseer's turn failed: boom")
+        );
+        let earlier = [line("assistant", limit), line("user", "again?")];
+        assert!(
+            failure_line(limit, &earlier).is_some(),
+            "said in an earlier turn, this one says it"
+        );
+    }
 
     #[test]
     fn a_sign_in_failure_is_told_apart_from_other_errors() {

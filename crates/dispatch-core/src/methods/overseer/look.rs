@@ -34,7 +34,11 @@ pub fn rule(
     if tool == "Read" {
         return Some(readable(input, folders));
     }
-    if runs_shell(tool) || writes_files(tool) || SEARCH_TOOLS.contains(&tool) {
+    if runs_shell(tool)
+        || writes_files(tool)
+        || SEARCH_TOOLS.contains(&tool)
+        || runner::claude::OVERSEER_DENIED.contains(&tool)
+    {
         return Some(Err(REFUSED.to_owned()));
     }
     if stage == Stage::Approval && !tool.starts_with("mcp__dispatch__") {
@@ -71,6 +75,20 @@ fn readable(input: &Value, folders: &[PathBuf]) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A tool it is not offered is refused too, should an agent call it.
+    #[test]
+    fn every_tool_the_overseer_is_not_offered_is_refused() {
+        for tool in runner::claude::OVERSEER_DENIED {
+            for stage in [Stage::Hook, Stage::Approval] {
+                assert_eq!(
+                    rule(tool, &json!({}), stage, &[]),
+                    Some(Err(REFUSED.to_owned())),
+                    "{tool}"
+                );
+            }
+        }
+    }
 
     /// A project folder, a sibling whose name starts the same, and a
     /// secret outside both.

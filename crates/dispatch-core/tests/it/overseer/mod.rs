@@ -14,6 +14,7 @@ mod quiet;
 mod reach;
 mod requests;
 mod restart;
+mod survey;
 pub(crate) mod talk;
 mod tools;
 mod usage;

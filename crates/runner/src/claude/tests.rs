@@ -152,6 +152,46 @@ fn the_overseer_has_only_dispatch_and_its_tools_from_the_start() {
 }
 
 #[test]
+fn the_overseer_is_never_offered_a_shell_an_edit_or_a_search() {
+    // Offered, it tried Bash and its person saw each refusal as a failure.
+    let start = |overseer| Start {
+        program: "claude",
+        exe: "/bin/dc",
+        mode: Mode::Manual,
+        resume: None,
+        model: None,
+        review: false,
+        overseer,
+        plugins: &[],
+        effort: None,
+        servers: None,
+    };
+    let a = argv(&start(true));
+    let at = a.iter().position(|x| x == "--disallowedTools").unwrap();
+    let denied: Vec<&str> = a[at + 1].split(',').collect();
+    for tool in [
+        "Bash",
+        "Write",
+        "Edit",
+        "MultiEdit",
+        "NotebookEdit",
+        "Glob",
+        "Grep",
+    ] {
+        assert!(denied.contains(&tool), "{tool}: {a:?}");
+    }
+    assert!(!denied.contains(&"Read"), "it reads project files: {a:?}");
+    assert!(
+        a[at + 2].starts_with("--"),
+        "the list is one argument: {a:?}"
+    );
+    assert!(
+        !argv(&start(false)).iter().any(|x| x == "--disallowedTools"),
+        "a run keeps its tools"
+    );
+}
+
+#[test]
 fn the_chosen_servers_come_from_a_file_beside_dispatchs_own() {
     for overseer in [false, true] {
         let a = argv(&Start {

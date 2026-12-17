@@ -101,6 +101,15 @@ const PACING: &str = "Runs' checks build one at a time on this machine (its chec
     up: offer to run new work there (`run start <task> --on <machine>`), and start \
     nothing there without their yes.";
 
+/// What the Overseer works with, and what it is never offered.
+const OWN_TOOLS: &str = "You work through your Dispatch tools. You cannot run commands or edit files: \
+         agents you dispatch do that. You have no Bash, Write, Edit, Glob or Grep tool, so \
+         never try one. To plan, `overseer_files` lists a project's files and \
+         Read reads one of them, inside a project's folder only. If you need anything else, \
+         ask your person. \
+         Files your person attached are named with their path, and Read reads those too; \
+         attached images are shown to you as well.";
+
 /// The Overseer's job, at the start of every fresh agent session.
 pub fn instructions() -> String {
     [
@@ -113,12 +122,7 @@ pub fn instructions() -> String {
          Every tool's `project` takes a project's name or id, never a folder you guess. When \
          your person names no project and there is one, use it; when there are several, ask \
          them which.",
-        "You work through your Dispatch tools. You cannot run commands or edit files: \
-         agents you dispatch do that. To plan, `overseer_files` lists a project's files and \
-         Read reads one of them, inside a project's folder only. If you need anything else, \
-         ask your person. \
-         Files your person attached are named with their path, and Read reads those too; \
-         attached images are shown to you as well.",
+        OWN_TOOLS,
         "Your `overseer_*` tools read every project this machine can see: who is stuck, \
          what collides, what needs your person, the grants in force, what you have spent. \
          Read them before you answer; the files on disk do not show Dispatch's state.",
@@ -454,7 +458,8 @@ mod tests {
             "{job}"
         );
         assert!(
-            job.contains("You cannot run commands or edit files"),
+            job.contains("You cannot run commands or edit files")
+                && job.contains("no Bash, Write, Edit, Glob or Grep tool"),
             "{job}"
         );
         assert!(WOKEN.contains("overseer_attention") && WOKEN.contains("one brief line"));

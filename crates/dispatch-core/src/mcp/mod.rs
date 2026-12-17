@@ -12,7 +12,7 @@ mod final_message;
 pub mod install;
 pub(crate) mod overseer_tools;
 mod run_tools;
-mod tools;
+pub(crate) mod tools;
 mod unread;
 
 use std::io::{BufRead, Write};

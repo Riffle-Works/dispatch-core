@@ -15,6 +15,20 @@ pub const PROMPT_TOOL: &str = "mcp__dispatch__approve";
 const HOOK_TIMEOUT_S: u64 = 7 * 24 * 60 * 60;
 /// How hard every agent thinks, whatever the person's own setting.
 pub const EFFORT: &str = "medium";
+/// Built-in tools the Overseer is never offered: it works through Dispatch,
+/// so a shell, an edit or a recursive search would only be refused, and
+/// its person would see each refusal as a failure.
+pub const OVERSEER_DENIED: &[&str] = &[
+    "Bash",
+    "BashOutput",
+    "KillShell",
+    "Write",
+    "Edit",
+    "MultiEdit",
+    "NotebookEdit",
+    "Glob",
+    "Grep",
+];
 
 /// How one Claude phase starts.
 #[derive(Debug, Clone)]
@@ -101,6 +115,8 @@ pub fn argv(s: &Start<'_>) -> Vec<String> {
         // Only Dispatch's setup: the person's own plugins, hooks and
         // skills cost every turn context and time and serve none of it.
         argv.extend(["--setting-sources".into(), "project,local".into()]);
+        // One argument: the flag takes a list and would swallow the next.
+        argv.extend(["--disallowedTools".into(), OVERSEER_DENIED.join(",")]);
     }
     // Medium thinking answers sooner; most steps need no more.
     argv.extend(["--effort".into(), s.effort.unwrap_or(EFFORT).to_owned()]);
