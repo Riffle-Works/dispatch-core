@@ -66,6 +66,9 @@ pub struct SetParams {
     pub enabled: Option<bool>,
     /// The most times its trigger fires it in an hour (default 4).
     pub max_per_hour: Option<u64>,
+    /// The fingerprint you were shown (`automation.get`): if the
+    /// automation changed since, nothing is written.
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -81,6 +84,9 @@ pub struct RunParams {
     pub wait: Option<bool>,
     /// With `wait`: hold at most this long (default 600000, most 3600000).
     pub timeout_ms: Option<u64>,
+    /// The fingerprint you were shown (`automation.get`): if the
+    /// automation changed since, it does not fire.
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

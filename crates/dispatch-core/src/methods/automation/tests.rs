@@ -251,11 +251,11 @@ fn a_firing_a_task_set_off_takes_its_grants_on_that_task_only() {
         dry: false,
         task: Some("t-1".into()),
     };
-    assert!(held.allows("edit-task", "t-1"));
-    assert!(!held.allows("edit-task", "t-2"), "another task asks");
-    assert!(!held.allows("requeue", "t-1"), "not granted");
+    assert!(held.allows("edit-task", "t-1", false));
+    assert!(!held.allows("edit-task", "t-2", false), "another task asks");
+    assert!(!held.allows("requeue", "t-1", false), "not granted");
     assert!(
-        !held.allows("edit-task", ""),
+        !held.allows("edit-task", "", false),
         "no task named is not its task"
     );
     let wide = FiringOf {
@@ -264,10 +264,33 @@ fn a_firing_a_task_set_off_takes_its_grants_on_that_task_only() {
     };
     for kind in ["send-back", "create-task"] {
         assert!(
-            !wide.allows(kind, "t-1"),
+            !wide.allows(kind, "t-1", false),
             "{kind} targets no task of its own: it asks"
         );
     }
+    // A task's own text set it off: held to it, even when from outside.
+    assert!(held.allows("edit-task", "t-1", true));
     let scheduled = FiringOf { task: None, ..held };
-    assert!(scheduled.allows("edit-task", "t-2"));
+    assert!(scheduled.allows("edit-task", "t-2", false));
+}
+
+#[test]
+fn a_firing_no_task_set_off_asks_before_writing_to_a_task_from_outside() {
+    let scheduled = FiringOf {
+        grants: vec!["edit-task".into(), "create-task".into()],
+        dry: false,
+        task: None,
+    };
+    assert!(
+        scheduled.allows("edit-task", "t-2", false),
+        "its person's own task"
+    );
+    assert!(
+        !scheduled.allows("edit-task", "t-3", true),
+        "a Slack-made task's text could have steered it: it asks"
+    );
+    assert!(
+        scheduled.allows("create-task", "", false),
+        "an action on no task is as granted"
+    );
 }

@@ -407,7 +407,7 @@ fn ask(
     }
     let consent = match for_run {
         Some(_) => Consent::Gate,
-        None => consent_now(ctx, conversation.as_deref(), p)?,
+        None => consent_now(ctx, board, &project, conversation.as_deref(), p)?,
     };
     if !consent.waits() {
         return take(board, ctx.kernel, &id, p, consent);

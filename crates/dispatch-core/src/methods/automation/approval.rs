@@ -6,7 +6,11 @@
 //! a fingerprint of those fields, so a change made anywhere else leaves it
 //! unapproved until the operator approves it again. A firing of an
 //! unapproved automation does not act: it waits on the person in Needs
-//! you (`overseer.attention`, kind `automation`).
+//! you (`overseer.attention`, kind `automation`), which shows the version
+//! that fired, whole, so approving it approves what was seen. One item
+//! waits per automation (a newer version replaces it), and at most
+//! [`ASKS_PER_HOUR`] new ones a hour across the core: automations written
+//! elsewhere cannot flood the list.
 
 use std::fmt::Write;
 
@@ -16,9 +20,10 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "automation/0002-approvals",
-    sql: "CREATE TABLE automation_approvals (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "automation/0002-approvals",
+        sql: "CREATE TABLE automation_approvals (
               project TEXT NOT NULL,
               automation TEXT NOT NULL,
               fingerprint TEXT NOT NULL,
@@ -34,7 +39,20 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               PRIMARY KEY (project, automation)
           );
           ALTER TABLE automation_firings ADD COLUMN task TEXT;",
-}];
+    },
+    Migration {
+        id: "automation/0003-pending-shown",
+        // What waited before shows no version: it is asked afresh when it fires.
+        sql: "DELETE FROM automation_pending;
+          ALTER TABLE automation_pending ADD COLUMN value TEXT;
+          CREATE TABLE automation_asks (at_ms INTEGER NOT NULL);",
+    },
+];
+
+/// The most new Needs-you items unapproved automations raise in an hour,
+/// across the core. A firing past it is dropped as unapproved, unlisted.
+pub const ASKS_PER_HOUR: usize = 5;
+const HOUR_MS: i64 = 3_600_000;
 
 /// `v` with every object's keys in order, so two machines that hold the
 /// same automation in a different key order agree on its fingerprint.
@@ -126,16 +144,53 @@ pub fn forget(conn: &Connection, project: &str, id: &str) -> Result<(), RpcError
     Ok(())
 }
 
-/// An unapproved automation fired: ask the person, once per version.
-pub fn ask(conn: &Connection, project: &str, id: &str, fingerprint: &str) -> Result<(), RpcError> {
+/// Whether an unapproved firing raises a Needs-you item: an automation
+/// already waiting keeps its one item (shown at its newest version);
+/// a new one is listed only under the hourly cap.
+pub fn may_ask(waiting: bool, asked_last_hour: usize) -> bool {
+    waiting || asked_last_hour < ASKS_PER_HOUR
+}
+
+/// An unapproved automation fired as `value`: ask the person, one item per
+/// automation, under the hourly cap. Answers whether it is listed.
+pub fn ask(
+    conn: &Connection,
+    project: &str,
+    id: &str,
+    value: &Value,
+    now_ms: i64,
+) -> Result<bool, RpcError> {
+    let print = fingerprint(value);
+    let waiting: Option<String> = conn
+        .query_row(
+            "SELECT fingerprint FROM automation_pending WHERE project = ?1 AND automation = ?2",
+            [project, id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if waiting.as_deref() == Some(print.as_str()) {
+        return Ok(true);
+    }
     conn.execute(
-        "INSERT INTO automation_pending (project, automation, fingerprint, at_ms)
-         VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (project, automation) DO UPDATE SET fingerprint = excluded.fingerprint,
-         at_ms = excluded.at_ms WHERE automation_pending.fingerprint != excluded.fingerprint",
-        rusqlite::params![project, id, fingerprint, kernel::now_ms()],
+        "DELETE FROM automation_asks WHERE at_ms <= ?1",
+        [now_ms - HOUR_MS],
     )?;
-    Ok(())
+    let asked: i64 = conn.query_row("SELECT count(*) FROM automation_asks", [], |r| r.get(0))?;
+    if !may_ask(
+        waiting.is_some(),
+        usize::try_from(asked).unwrap_or(usize::MAX),
+    ) {
+        return Ok(false);
+    }
+    if waiting.is_none() {
+        conn.execute("INSERT INTO automation_asks (at_ms) VALUES (?1)", [now_ms])?;
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO automation_pending (project, automation, fingerprint, at_ms, value)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![project, id, print, now_ms, value.to_string()],
+    )?;
+    Ok(true)
 }
 
 /// An automation waiting on its person's approval.
@@ -144,13 +199,17 @@ pub struct Pending {
     pub project: String,
     pub automation: String,
     pub fingerprint: String,
+    /// The version that fired, as its collection held it: what approving
+    /// the item approves (its fingerprint is `fingerprint`).
+    pub value: Value,
     pub at_ms: i64,
 }
 
 /// Every automation waiting on its person's approval.
 pub fn pending(conn: &Connection) -> Result<Vec<Pending>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT project, automation, fingerprint, at_ms FROM automation_pending ORDER BY at_ms",
+        "SELECT project, automation, fingerprint, at_ms, value FROM automation_pending
+         ORDER BY at_ms",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(Pending {
@@ -158,6 +217,10 @@ pub fn pending(conn: &Connection) -> Result<Vec<Pending>, RpcError> {
             automation: r.get(1)?,
             fingerprint: r.get(2)?,
             at_ms: r.get(3)?,
+            value: r
+                .get::<_, Option<String>>(4)?
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or(Value::Null),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

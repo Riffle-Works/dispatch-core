@@ -57,7 +57,7 @@ pub fn fire(kernel: &Kernel, live: &Live, f: &Fire<'_>) -> Result<Row, RpcError>
         if approval::approved(w.conn(), f.project, f.id)?.as_deref() == Some(&fingerprint) {
             return Ok(true);
         }
-        approval::ask(w.conn(), f.project, f.id, &fingerprint)?;
+        approval::ask(w.conn(), f.project, f.id, f.value, now)?;
         store::dropped(w.conn(), f.project, f.id, "it waits on your approval")?;
         Ok(false)
     })?;

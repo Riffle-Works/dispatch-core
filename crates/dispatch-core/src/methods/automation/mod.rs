@@ -11,8 +11,8 @@
 //! grants, in its own conversation; anything else asks the person through
 //! a gate, as any turn of the Overseer's own initiative does. An
 //! automation fires only as this machine's person approved it
-//! (`approval`): `automation.set` approves what its operator writes, and a
-//! change from anywhere else waits on `automation.approve`.
+//! (`approval`): whoever wrote it, only `automation.approve`, given the
+//! fingerprint its person was shown, approves it (`set`).
 
 mod approval;
 #[cfg(test)]
@@ -21,7 +21,9 @@ mod approve;
 mod decide;
 mod fire;
 mod history;
+mod outside;
 mod prompt;
+mod set;
 mod store;
 mod templates;
 #[cfg(test)]
@@ -36,16 +38,18 @@ use std::time::{Duration, Instant};
 use home::automations;
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::methods::collection;
 use crate::methods::overseer::automate;
 use crate::methods::overseer::live::Live;
 use crate::methods::project::Project;
-use crate::methods::task::board::{Board, random_hex};
+use crate::methods::task::board::Board;
 pub use approval::{Pending, pending};
 pub use approve::answer;
+pub use fire::{cap, grants};
 use history::Firing;
+pub use outside::task_from_outside;
 pub use store::{FiringOf, firing_of};
 pub use tools::tool_refusal;
 use types::{
@@ -106,90 +110,6 @@ fn list(b: &Board, ctx: &Ctx<'_>, p: &ListParams) -> Result<EntryList, RpcError>
     Ok(EntryList { automations })
 }
 
-/// Each grant must be an action the Overseer knows.
-fn check_grants(grants: &[String]) -> Result<(), RpcError> {
-    let known: Vec<&str> = automate::actions_known()
-        .iter()
-        .chain(tools::TOOL_GRANTS)
-        .copied()
-        .collect();
-    match grants.iter().find(|g| !known.contains(&g.as_str())) {
-        Some(bad) => Err(RpcError::invalid_params(format!(
-            "`{bad}` is not an action or tool; grant any of: {}",
-            known.join(", ")
-        ))),
-        None => Ok(()),
-    }
-}
-
-fn set(b: &Board, ctx: &Ctx<'_>, p: SetParams) -> Result<Entry, RpcError> {
-    let project = Board::project(ctx, &p.project)?;
-    if let Some(g) = &p.grants {
-        check_grants(g)?;
-    }
-    let existing = match &p.id {
-        Some(key) => found(b, ctx, &project, key).ok(),
-        None => None,
-    };
-    let mut fields = Map::new();
-    if let Some(key) = &p.template {
-        let t = templates::find(key).ok_or_else(|| {
-            RpcError::invalid_params(format!(
-                "no built-in automation `{key}`; `automation.templates` lists them"
-            ))
-        })?;
-        fields.insert("name".into(), Value::from(t.name));
-        fields.insert("trigger".into(), t.trigger);
-        fields.insert("instructions".into(), Value::from(t.instructions));
-        fields.insert("grants".into(), Value::from(t.grants));
-        fields.insert("template".into(), Value::from(t.key));
-    }
-    for (k, v) in [
-        ("name", p.name.map(Value::from)),
-        ("trigger", p.trigger),
-        ("instructions", p.instructions.map(Value::from)),
-        ("grants", p.grants.map(Value::from)),
-        ("enabled", p.enabled.map(Value::from)),
-        ("maxPerHour", p.max_per_hour.map(Value::from)),
-    ] {
-        if let Some(v) = v {
-            fields.insert(k.into(), v);
-        }
-    }
-    // What its operator writes is approved, unless it was already waiting
-    // on approval for a change made elsewhere: that still needs a look.
-    let was_approved = match &existing {
-        Some((id, value)) => ctx
-            .kernel
-            .read(|conn| approval::is_approved(conn, &project.id, id, value))?,
-        None => true,
-    };
-    // What the operator meant to store: their fields laid on the version
-    // they approved. A change that lands from elsewhere between the read
-    // and the write makes the stored value differ, and stays unapproved.
-    let mut meant = existing
-        .as_ref()
-        .and_then(|(_, v)| v.as_object().cloned())
-        .unwrap_or_default();
-    let (id, op) = if let Some((id, _)) = existing {
-        meant.extend(fields.clone());
-        (id, json!({ "op": "patch", "fields": fields }))
-    } else {
-        fields.entry("enabled").or_insert(Value::Bool(true));
-        meant.extend(fields.clone());
-        let id = p.id.unwrap_or_else(|| format!("au-{}", random_hex()));
-        (id, json!({ "op": "put", "value": fields }))
-    };
-    let item = collection::write(b, ctx, &project, "automation", &id, op)?;
-    let print = approval::fingerprint(&item.value);
-    if was_approved && approval::fingerprint(&Value::Object(meant)) == print {
-        let by = crate::methods::caller::principal(ctx);
-        ctx.kernel
-            .write(|w| approval::approve(w.conn(), &project.id, &id, &print, &by))?;
-    }
-    entry(ctx, &project, &id, &item.value)
-}
-
 fn remove(b: &Board, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<Value, RpcError> {
     let project = Board::project(ctx, &p.project)?;
     let (id, _) = found(b, ctx, &project, &p.automation)?;
@@ -204,6 +124,15 @@ fn remove(b: &Board, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<Value, RpcError>
     Ok(json!({ "id": id, "removed": true }))
 }
 
+/// What `automation.set` does, as its method says.
+const SET_DOC: &str = "Make an automation, or change one named by `id` (its id or name).\n\nA new one \
+    needs a name, a trigger and instructions, or a built-in `template` that gives \
+    them. Its `grants` are the Overseer actions its turns take without asking; \
+    anything else asks you. What it writes is not approved: \
+    `automation.approve` approves it, by the fingerprint this answers. Turning \
+    one on needs it approved as it stands; with `fingerprint`, nothing is \
+    written if it changed since you were shown it.";
+
 /// How long `automation.run` holds by default with `wait`, and at most.
 const DEFAULT_WAIT_MS: u64 = 600_000;
 const MAX_WAIT_MS: u64 = 3_600_000;
@@ -217,6 +146,15 @@ fn run(b: &Board, live: &Live, ctx: &Ctx<'_>, p: &RunParams) -> Result<Firing, R
         ));
     }
     let dry = p.dry_run == Some(true);
+    let approved = ctx
+        .kernel
+        .read(|conn| approval::is_approved(conn, &project.id, &id, &value))?;
+    set::may_run(
+        &id,
+        &approval::fingerprint(&value),
+        p.fingerprint.as_deref(),
+        approved,
+    )?;
     let f = fire::Fire {
         project: &project.id,
         id: &id,
@@ -300,14 +238,9 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
     );
     let b = board.clone();
     table.add(
-        method(
-            "automation.set",
-            "Make an automation, or change one named by `id` (its id or name).\n\nA new one \
-             needs a name, a trigger and instructions, or a built-in `template` that gives \
-             them. Its `grants` are the Overseer actions its turns take without asking; \
-             anything else asks you.",
-            move |ctx, p: SetParams| set(&b, ctx, p),
-        )
+        method("automation.set", SET_DOC, move |ctx, p: SetParams| {
+            set::set(&b, ctx, p)
+        })
         .cli_fills(&["project"])
         .access(Access::Operator),
     );
@@ -316,8 +249,8 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
         method(
             "automation.approve",
             "Approve an automation as it stands, so its trigger fires it on this machine with \
-             its grants. One changed anywhere but this machine's `automation.set` waits on \
-             this. It takes the `fingerprint` you were shown (`automation.get`): if it \
+             its grants. Every automation waits on this, wherever it was written, \
+             `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it \
              changed since, nothing is approved.",
             move |ctx, p: types::ApproveParams| approve::approve(&b, ctx, &p),
         )
@@ -340,9 +273,10 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<Live>) {
     table.add(
         method(
             "automation.run",
-            "Fire an automation now, enabled or not. With `dryRun`, its turn's actions are \
-             recorded as planned and none is taken; the call then holds until the turn is \
-             over (`wait`) and answers with what it planned.",
+            "Fire an automation now, enabled or not, once this machine approved it as it \
+             stands (with `fingerprint`: only the version you were shown). With `dryRun`, \
+             its turn's actions are recorded as planned and none is taken; the call then \
+             holds until the turn is over (`wait`) and answers with what it planned.",
             move |ctx, p: RunParams| run(&b, &l, ctx, &p),
         )
         .positional(&["automation"])

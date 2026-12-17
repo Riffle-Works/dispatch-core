@@ -88,15 +88,21 @@ pub struct FiringOf {
 
 impl FiringOf {
     /// Whether the automation grants action `kind` on `task` (empty for
-    /// an action on no task). A firing a task set off is held to that
-    /// task: only an action whose target is the task it names ([`ON_TASK`])
-    /// and names that task goes ahead; anything else, including an action
-    /// on no task or on a run, asks.
-    pub fn allows(&self, kind: &str, task: &str) -> bool {
+    /// an action on no task); `outside` when that task's text came from
+    /// outside (`outside::from_outside`). A firing a task set off is held
+    /// to that task: only an action whose target is the task it names
+    /// ([`ON_TASK`]) and names that task goes ahead; anything else,
+    /// including an action on no task or on a run, asks. A firing no task
+    /// set off reads what others wrote with nothing holding it to one
+    /// task, so an action on a task whose text came from outside asks.
+    pub fn allows(&self, kind: &str, task: &str, outside: bool) -> bool {
         let kind = crate::methods::overseer::automate::canonical(kind);
         if let Some(held) = self.task.as_deref()
             && (task != held || !ON_TASK.contains(&kind))
         {
+            return false;
+        }
+        if self.task.is_none() && !task.is_empty() && outside {
             return false;
         }
         self.grants

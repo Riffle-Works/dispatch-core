@@ -52,7 +52,7 @@ pub fn prompt(t: &Told<'_>) -> String {
     };
     let held = t.task.map_or_else(String::new, |task| {
         format!(
-            " They cover task {} only, the one that set this off; anything you ask for on \
+            " They cover task {} only, the one this firing is about; anything you ask for on \
              another task waits on your person.",
             one_line(&clean(task), 64)
         )

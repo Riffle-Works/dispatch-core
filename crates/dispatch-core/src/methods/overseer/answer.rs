@@ -385,6 +385,7 @@ mod tests {
             outcome: None,
             changed: None,
             head: None,
+            automation: None,
             at_ms: 0,
             announce: true,
         }

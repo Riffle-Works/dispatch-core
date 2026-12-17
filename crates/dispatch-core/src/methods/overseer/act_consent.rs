@@ -14,6 +14,8 @@ use super::make;
 use super::policy::{self, Mode, Scope};
 use super::policy_api::SET_POLICY;
 use crate::methods::automation::FiringOf;
+use crate::methods::project::Project;
+use crate::methods::task::board::Board;
 
 /// The grant kinds an action needs to go ahead without asking.
 fn needs(p: &ActParams) -> Vec<&str> {
@@ -47,17 +49,34 @@ fn covered(conn: &Connection, kind: &str, conversation: &str) -> Result<bool, Rp
     }
 }
 
+/// The task an action acts on: the one it names, else its run's. An
+/// action keyed by a run acts on that run's task, so a firing's hold to
+/// one task, and its check for outside text, reach it too. A run not
+/// found leaves it on no task anyone has.
+fn target(conn: &Connection, p: &ActParams) -> Result<String, RpcError> {
+    if !p.task.is_empty() {
+        return Ok(p.task.clone());
+    }
+    Ok(match p.run.as_deref().filter(|r| !r.is_empty()) {
+        Some(run) => runner::store::find(conn, run).map_or_else(|_| format!("{run}:gone"), |r| r.task),
+        None => String::new(),
+    })
+}
+
 /// Whether the action goes ahead now, and on whose word: the operator
 /// calling, every kind it needs granted, its person's own words in the
 /// running turn (`consent`), or the policy letting the Overseer decide.
 /// [`Consent::Gate`] asks through a gate, as an `ask`, a change to the
 /// policy and a dispatch with the Overseer's context always do;
 /// [`Consent::Proposed`] waits on its person's yes, as a merge and a land
-/// always do. A firing of an
-/// automation may also take what that automation grants, in its own
-/// conversation only, and never decides on its own.
+/// always do. A firing of an automation may also take what that automation
+/// grants, in its own conversation only, and never decides on its own;
+/// when no task set it off, never on a task whose text came from outside,
+/// whether the action names the task or its run (`target`).
 pub(super) fn consent_now(
     ctx: &Ctx<'_>,
+    board: &Board,
+    project: &Project,
     conversation: Option<&str>,
     p: &ActParams,
 ) -> Result<Consent, RpcError> {
@@ -86,7 +105,14 @@ pub(super) fn consent_now(
         .kernel
         .read(|conn| crate::methods::automation::firing_of(conn, c))?;
     let every = ctx.kernel.read(|conn| {
-        all_granted(firing.as_ref(), &kinds, &p.task, |kind| {
+        let task = target(conn, p)?;
+        let outside = match &firing {
+            Some(f) if f.task.is_none() && !task.is_empty() => {
+                crate::methods::automation::task_from_outside(conn, board, project, &task)?
+            }
+            _ => false,
+        };
+        all_granted(firing.as_ref(), &kinds, &task, outside, |kind| {
             covered(conn, kind, c)
         })
     })?;
@@ -114,10 +140,11 @@ fn all_granted(
     firing: Option<&FiringOf>,
     kinds: &[&str],
     task: &str,
+    outside: bool,
     standing: impl Fn(&str) -> Result<bool, RpcError>,
 ) -> Result<bool, RpcError> {
     if let Some(f) = firing {
-        return Ok(kinds.iter().all(|kind| f.allows(kind, task)));
+        return Ok(kinds.iter().all(|kind| f.allows(kind, task, outside)));
     }
     kinds
         .iter()
@@ -158,13 +185,13 @@ mod tests {
             dry: false,
             task: Some("t-1".into()),
         };
-        assert!(all_granted(Some(&held), &["edit-task"], "t-1", standing).unwrap());
+        assert!(all_granted(Some(&held), &["edit-task"], "t-1", false, standing).unwrap());
         assert!(
-            !all_granted(Some(&held), &["dispatch"], "t-1", standing).unwrap(),
+            !all_granted(Some(&held), &["dispatch"], "t-1", false, standing).unwrap(),
             "a standing dispatch grant does not reach a firing"
         );
         assert!(
-            !all_granted(Some(&held), &["edit-task"], "t-2", standing).unwrap(),
+            !all_granted(Some(&held), &["edit-task"], "t-2", false, standing).unwrap(),
             "nor lifts its hold to one task"
         );
         let nothing = FiringOf {
@@ -172,9 +199,9 @@ mod tests {
             dry: false,
             task: None,
         };
-        assert!(!all_granted(Some(&nothing), &["requeue"], "t-1", standing).unwrap());
+        assert!(!all_granted(Some(&nothing), &["requeue"], "t-1", false, standing).unwrap());
         // The person's own conversations go by their grants as before.
-        assert!(all_granted(None, &["requeue"], "t-1", standing).unwrap());
-        assert!(!all_granted(None, &["requeue"], "t-1", |_: &str| Ok(false)).unwrap());
+        assert!(all_granted(None, &["requeue"], "t-1", false, standing).unwrap());
+        assert!(!all_granted(None, &["requeue"], "t-1", false, |_: &str| Ok(false)).unwrap());
     }
 }

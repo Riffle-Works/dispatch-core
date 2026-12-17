@@ -9,12 +9,12 @@ Any command starts the core when none runs. Each command below is one API call.
 
 Commands:
   dispatch-core audit list                  Every change in a project, newest first, filtered by actor and time.
-  dispatch-core automation approve          Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.
+  dispatch-core automation approve          Approve an automation as it stands, so its trigger fires it on this machine with its grants. Every automation waits on this, wherever it was written, `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.
   dispatch-core automation get              One automation, by id or name, with its latest firings.
   dispatch-core automation history          Each firing, newest first: why it fired, what it changed, what it asked you, what it planned in a dry run, and what it cost.
   dispatch-core automation list             The automations of a project: Overseer turns a schedule or an event starts.
   dispatch-core automation remove           Remove an automation. Its history stays.
-  dispatch-core automation run              Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
+  dispatch-core automation run              Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
   dispatch-core automation set              Make an automation, or change one named by `id` (its id or name).
   dispatch-core automation templates        The built-in automations (Autopilot) that `automation.set` takes as `template`.
   dispatch-core channel join                Join a channel, creating it if it is new.
@@ -466,7 +466,7 @@ Calls `audit.list`. Add --json for the raw result.
 ```text
 Usage: dispatch-core automation approve <automation> [--project <string>] --fingerprint <string>
 
-Approve an automation as it stands, so its trigger fires it on this machine with its grants. One changed anywhere but this machine's `automation.set` waits on this. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.
+Approve an automation as it stands, so its trigger fires it on this machine with its grants. Every automation waits on this, wherever it was written, `automation.set` included. It takes the `fingerprint` you were shown (`automation.get`): if it changed since, nothing is approved.
 
 Inputs:
   --project        optional. 
@@ -535,9 +535,9 @@ Calls `automation.remove`. Add --json for the raw result.
 ## `dispatch-core automation run`
 
 ```text
-Usage: dispatch-core automation run <automation> [--project <string>] [--dry-run] [--wait] [--timeout-ms <integer>]
+Usage: dispatch-core automation run <automation> [--project <string>] [--dry-run] [--wait] [--timeout-ms <integer>] [--fingerprint <string>]
 
-Fire an automation now, enabled or not. With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
+Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
 
 Inputs:
   --project        optional. 
@@ -545,6 +545,7 @@ Inputs:
   --dry-run        optional. Record what its turn would do as planned actions; take none.
   --wait           optional. Hold until the turn is over and answer with the firing as it ended (default: yes for a dry run, no otherwise).
   --timeout-ms     optional. With `wait`: hold at most this long (default 600000, most 3600000).
+  --fingerprint    optional. The fingerprint you were shown (`automation.get`): if the automation changed since, it does not fire.
 
 Calls `automation.run`. Add --json for the raw result.
 ```
@@ -552,11 +553,11 @@ Calls `automation.run`. Add --json for the raw result.
 ## `dispatch-core automation set`
 
 ```text
-Usage: dispatch-core automation set [--project <string>] [--id <string>] [--template <string>] [--name <string>] [--trigger <json>] [--instructions <string>] [--grants <array>] [--enabled] [--max-per-hour <integer>]
+Usage: dispatch-core automation set [--project <string>] [--id <string>] [--template <string>] [--name <string>] [--trigger <json>] [--instructions <string>] [--grants <array>] [--enabled] [--max-per-hour <integer>] [--fingerprint <string>]
 
 Make an automation, or change one named by `id` (its id or name).
 
-A new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you.
+A new one needs a name, a trigger and instructions, or a built-in `template` that gives them. Its `grants` are the Overseer actions its turns take without asking; anything else asks you. What it writes is not approved: `automation.approve` approves it, by the fingerprint this answers. Turning one on needs it approved as it stands; with `fingerprint`, nothing is written if it changed since you were shown it.
 
 Inputs:
   --project        optional. 
@@ -568,6 +569,7 @@ Inputs:
   --grants         optional. The Overseer actions its turns take without asking (as `overseer.grant` names them); anything else asks you.
   --enabled        optional. Whether its trigger fires it (a new one is enabled).
   --max-per-hour   optional. The most times its trigger fires it in an hour (default 4).
+  --fingerprint    optional. The fingerprint you were shown (`automation.get`): if the automation changed since, nothing is written.
 
 Calls `automation.set`. Add --json for the raw result.
 ```

@@ -157,6 +157,7 @@ pub fn waiting(r: &Request) -> Waiting {
         outcome: None,
         changed: None,
         head: None,
+        automation: None,
         at_ms: r.at_ms,
         announce: true,
     }

@@ -158,6 +158,11 @@ pub struct Waiting {
     /// commit, and a moved head is a new item, reported again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// For an unapproved automation: the version that fired, whole, as
+    /// data; approving the item approves that version only. Report lines
+    /// never carry it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<super::flag_automation::Shown>,
     pub at_ms: i64,
     /// Whether it is reported in the conversation; a gate of a session
     /// that is not a run is care's to report.
@@ -220,6 +225,7 @@ pub(super) fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         outcome: None,
         changed: None,
         head: None,
+        automation: None,
         at_ms,
         announce: true,
     }

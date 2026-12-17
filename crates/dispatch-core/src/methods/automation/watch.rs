@@ -2,6 +2,9 @@
 //! firings whose turn is over, fires the schedules that came round, and
 //! reads the core's new events for task, pull request and Slack triggers.
 //!
+//! A pull request's firing is held to its run's task, as a task's firing
+//! is to that task.
+//!
 //! Only projects whose home is this core fire, so two machines sharing a
 //! project never both act on one event. Nothing fires while this core's
 //! Overseer is off: what happens then is passed over, not saved up.
@@ -116,6 +119,20 @@ impl Triage {
     }
 }
 
+/// The task a firing's grants are held to: the task that set it off, or
+/// for a pull request, its run's task (what it reads is that run's work).
+/// A pull request whose run is gone holds it to no task anyone has.
+fn held_to(kernel: &Kernel, what: &Happened) -> Option<String> {
+    match what {
+        Happened::Pr { run, .. } => Some(
+            kernel
+                .read(|conn| runner::store::find(conn, run))
+                .map_or_else(|_| format!("{run}:gone"), |r| r.task),
+        ),
+        other => other.task().map(str::to_owned),
+    }
+}
+
 fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
     let Some(cursor) = kernel.read(store::cursor)? else {
         // The first look starts from now: what happened before is history.
@@ -168,6 +185,7 @@ fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
     }
     let all = enabled(kernel, board)?;
     for (project, what) in &happened {
+        let held = held_to(kernel, what);
         for (p, id, value) in all.iter().filter(|(p, _, _)| &p.id == project) {
             if !trigger(value).is_some_and(|t| t.matches(what)) {
                 continue;
@@ -179,7 +197,7 @@ fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
                 why: what.describe(),
                 dry: false,
                 manual: false,
-                task: what.task(),
+                task: held.as_deref(),
             };
             let _ = fire(kernel, live, &f);
         }
