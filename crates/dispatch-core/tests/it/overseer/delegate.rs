@@ -100,7 +100,7 @@ fn main_asks_a_repos_project_and_a_monorepo_folders_project_and_hears_both() {
     assert_eq!(answers.len(), 2, "both replies show in Main: {t:#}");
     assert!(answers.iter().all(|a| a["delivered"] == true), "{t:#}");
     assert!(
-        text(&t).contains("[Reply from the project's Overseer"),
+        text(&t).contains("[Reply from the manager of the workspace"),
         "{}",
         text(&t)
     );

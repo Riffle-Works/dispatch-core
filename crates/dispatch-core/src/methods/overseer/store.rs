@@ -120,10 +120,15 @@ pub struct Conversation {
     /// does that once, not again if that turn runs out of usage too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried_at_reset: bool,
-    /// The project this conversation is about, by id; none for every
-    /// project (Main).
+    /// The workspace project this conversation manages, by id: set for a
+    /// `workspace` scope only. Kept for older clients; read `scope`.
     #[serde(default)]
     pub project: Option<String>,
+    /// The level this conversation manages: Main, a workspace project, or
+    /// a board initiative, board project or milestone. A conversation
+    /// stored before scopes reads as its `project`'s workspace, or Main.
+    #[serde(default)]
+    pub scope: super::scope::Scope,
     /// A few words to find it by: its person's first line, cut short.
     #[serde(default)]
     pub title: Option<String>,
@@ -134,6 +139,34 @@ pub struct Conversation {
 }
 
 impl Conversation {
+    /// A new, idle conversation managing `scope`.
+    pub fn new(agent: &str, model: Option<String>, scope: super::scope::Scope) -> Conversation {
+        let now = kernel::now_ms();
+        Conversation {
+            id: format!("o-{}", kernel::random_hex(4)),
+            agent: agent.to_owned(),
+            state: TalkState::Idle,
+            generation: 1,
+            agent_session: None,
+            session: None,
+            waiting_on: None,
+            context_tokens: 0,
+            spent_usd: 0.0,
+            turn_usd: 0.0,
+            turns: 0,
+            model,
+            created_at_ms: now,
+            updated_at_ms: now,
+            signed_out: false,
+            out_of_usage: None,
+            retried_at_reset: false,
+            project: scope.workspace().map(str::to_owned),
+            scope,
+            title: None,
+            automation: None,
+        }
+    }
+
     /// Everything this conversation has spent.
     pub fn cost_usd(&self) -> f64 {
         self.spent_usd + self.turn_usd
@@ -222,6 +255,18 @@ pub fn save_spec(conn: &Connection, id: &str, spec: &Spec) -> Result<(), RpcErro
     Ok(())
 }
 
+/// A stored conversation. One stored before scopes has none: it reads as
+/// the workspace its `project` names, or Main.
+fn conversation(raw: &str) -> Result<Conversation, RpcError> {
+    let had_scope =
+        serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v| v.get("scope").is_some());
+    let mut c: Conversation = parse(raw)?;
+    if !had_scope {
+        c.scope = super::scope::Scope::of_project(c.project.as_deref());
+    }
+    Ok(c)
+}
+
 pub fn get(conn: &Connection, id: &str) -> Result<Option<Conversation>, RpcError> {
     conn.query_row(
         "SELECT data FROM overseer_conversations WHERE id = ?1",
@@ -229,7 +274,7 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<Conversation>, RpcError
         |r| r.get::<_, String>(0),
     )
     .optional()?
-    .map(|raw| parse(&raw))
+    .map(|raw| conversation(&raw))
     .transpose()
 }
 
@@ -255,7 +300,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Conversation>, RpcError> {
     let raws: Vec<String> = stmt
         .query_map([], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    raws.iter().map(|r| parse(r)).collect()
+    raws.iter().map(|r| conversation(r)).collect()
 }
 
 /// Add a line at the end, with what a report is about. `None` when a line
@@ -405,8 +450,10 @@ pub fn conversation_of(conn: &Connection, session: &str) -> Result<Option<String
 }
 
 /// The latest conversation that has not ended, where Dispatch's notices go:
-/// the Main Overseer's (about every project) when one is open.
+/// the Main Overseer's (about every project) when one is open, else a
+/// workspace's, else any manager's.
 pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> {
+    use super::scope::Scope;
     let open: Vec<Conversation> = list(conn)?
         .into_iter()
         .rev()
@@ -414,7 +461,34 @@ pub fn latest_open(conn: &Connection) -> Result<Option<Conversation>, RpcError> 
         .collect();
     Ok(open
         .iter()
-        .find(|c| c.project.is_none())
+        .find(|c| c.scope == Scope::Main)
+        .or_else(|| open.iter().find(|c| c.scope.workspace().is_some()))
         .or(open.first())
         .cloned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::scope::Scope;
+    use super::*;
+
+    #[test]
+    fn a_conversation_stored_before_scopes_reads_as_its_project_or_main() {
+        let mut stored =
+            serde_json::to_value(Conversation::new("claude", None, Scope::Main)).unwrap();
+        stored.as_object_mut().unwrap().remove("scope");
+        stored["project"] = serde_json::json!("p-1");
+        let c = conversation(&stored.to_string()).unwrap();
+        assert_eq!(
+            c.scope,
+            Scope::Workspace {
+                project: "p-1".into()
+            }
+        );
+        stored["project"] = serde_json::Value::Null;
+        assert_eq!(
+            conversation(&stored.to_string()).unwrap().scope,
+            Scope::Main
+        );
+    }
 }

@@ -50,4 +50,8 @@ pub struct LineRefs {
     /// actions both sides draw on, one budget between them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<u64>,
+    /// For an `ask` or `answer`: the manager on the other side, by name
+    /// ("the manager of the milestone …"); none when it is Main.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manager: Option<String>,
 }

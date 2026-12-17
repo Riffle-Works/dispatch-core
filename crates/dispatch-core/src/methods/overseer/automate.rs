@@ -13,6 +13,7 @@ use kernel::rpc::RpcError;
 use rusqlite::Connection;
 
 use super::live::{Live, end_turn, save, say};
+use super::scope::Scope;
 use super::store::{self, Conversation, Spec, TalkState};
 
 /// Open the conversation one firing of `automation` runs in, about
@@ -42,29 +43,15 @@ pub fn open(
             }
             None => Spec::default(),
         };
-        let now = kernel::now_ms();
-        let mut c = Conversation {
-            id: format!("o-{}", kernel::random_hex(4)),
-            agent: like.as_ref().map_or("claude".into(), |c| c.agent.clone()),
-            state: TalkState::Idle,
-            generation: 1,
-            agent_session: None,
-            session: None,
-            waiting_on: None,
-            context_tokens: 0,
-            spent_usd: 0.0,
-            turn_usd: 0.0,
-            turns: 0,
-            model: like.and_then(|c| c.model),
-            created_at_ms: now,
-            updated_at_ms: now,
-            automation: Some(automation.to_owned()),
-            signed_out: false,
-            out_of_usage: None,
-            retried_at_reset: false,
-            project: Some(project.to_owned()),
-            title: Some(format!("Automation: {name}")),
-        };
+        let mut c = Conversation::new(
+            like.as_ref().map_or("claude", |c| c.agent.as_str()),
+            like.as_ref().and_then(|c| c.model.clone()),
+            Scope::Workspace {
+                project: project.to_owned(),
+            },
+        );
+        c.automation = Some(automation.to_owned());
+        c.title = Some(format!("Automation: {name}"));
         store::insert(w.conn(), &c, &spec)?;
         save(w, &mut c)?;
         Ok(c)

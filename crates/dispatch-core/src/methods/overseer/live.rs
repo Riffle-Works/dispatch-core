@@ -225,6 +225,7 @@ fn prepare(
     id: &str,
     cap: Option<f64>,
     woken: bool,
+    role: &str,
 ) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if c.state.busy() || c.state == TalkState::Ended {
@@ -247,14 +248,15 @@ fn prepare(
     let fresh = c.agent_session.is_none();
     let projects = if fresh {
         let known = super::projects::known(w.conn(), &live.homes)?;
-        // A project's Overseer is told of its own project only.
+        // A workspace's Overseer is told of its own project only.
         let mine: Vec<_> = known
             .iter()
-            .filter(|k| c.project.is_none() || c.project.as_deref() == Some(k.id.as_str()))
+            .filter(|k| c.scope.workspace().is_none_or(|p| p == k.id))
             .cloned()
             .collect();
         let mut brief = super::projects::brief(&mine);
-        brief.push_str(&scope_line(w.conn(), c.project.as_deref())?);
+        brief.push_str("\n\n");
+        brief.push_str(role);
         brief
     } else {
         String::new()
@@ -278,16 +280,31 @@ fn prepare(
     Ok(true)
 }
 
-/// What a fresh session is told of its conversation's scope: Main over
-/// every project, or one project's Overseer (see `delegate::role`).
-fn scope_line(conn: &rusqlite::Connection, project: Option<&str>) -> Result<String, RpcError> {
-    let found = match project {
-        Some(id) => crate::methods::project::all(conn)?
-            .into_iter()
-            .find(|p| p.id == id),
+/// What a fresh session of conversation `id` is told it is (see
+/// `scope_role`): read before the turn's write, since naming a board
+/// container reads the board.
+fn role_of(kernel: &Kernel, id: &str) -> Result<String, RpcError> {
+    let c = kernel.read(|conn| store::find(conn, id))?;
+    // Only a fresh session hears it: one that rolls over, or has none yet.
+    if c.agent_session.is_some() && !talk::rolls_over(c.context_tokens) {
+        return Ok(String::new());
+    }
+    let project = match c.scope.workspace() {
+        Some(p) => kernel.read(|conn| {
+            Ok(crate::methods::project::all(conn)?
+                .into_iter()
+                .find(|k| k.id == p))
+        })?,
         None => None,
     };
-    Ok(format!("\n\n{}", super::delegate::role(found.as_ref())))
+    let above = super::scope::parent(kernel, &c.scope)?;
+    Ok(super::scope_role::role(&super::scope_role::Seen {
+        scope: &c.scope,
+        project: project.as_ref(),
+        name: super::scope::name(kernel, &c.scope),
+        above: super::scope::signed(kernel, &above)
+            .unwrap_or_else(|| "your person's Main Overseer".into()),
+    }))
 }
 
 impl Live {
@@ -333,7 +350,8 @@ impl Live {
 
     fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
-        if !kernel.write(|w| prepare(w, self, id, cap, woken))? {
+        let role = role_of(kernel, id)?;
+        if !kernel.write(|w| prepare(w, self, id, cap, woken, &role))? {
             return kernel.read(|c| store::find(c, id));
         }
         if let Some(c) = self.hand_to_warm(kernel, id)? {

@@ -169,7 +169,7 @@ Commands:
   dispatch-core overseer actions            The actions the Overseer asked for, and what came of each.
   dispatch-core overseer answer             Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
   dispatch-core overseer answerRequest      Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
-  dispatch-core overseer ask                Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
+  dispatch-core overseer ask                Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
   dispatch-core overseer attention          What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
   dispatch-core overseer cap                Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care               Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
@@ -3043,12 +3043,13 @@ Calls `overseer.answerRequest`. Add --json for the raw result.
 ## `dispatch-core overseer ask`
 
 ```text
-Usage: dispatch-core overseer ask --project <string> --text <string> [--wait] [--timeout-ms <integer>]
+Usage: dispatch-core overseer ask [--project <string>] [--scope <object>] --text <string> [--wait] [--timeout-ms <integer>]
 
-Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
+Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
 
 Inputs:
-  --project        required. The project whose Overseer to ask: its name or id.
+  --project        optional. The project whose Overseer to ask: its name or id. Short for a `workspace` scope.
+  --scope          optional. The manager to ask, by the level it manages (as `overseer.open` takes it). Main asks any manager; every other asks only the one above it. Not with `project`.
   --text           required. What to ask or tell it, in your own words.
   --wait           optional. Hold until it answers (the default), at most `timeoutMs`. Without it the answer comes to you later as a line of its own.
   --timeout-ms     optional. With `wait`: hold at most this long (default 300000, most 600000).
@@ -3441,7 +3442,7 @@ Calls `overseer.next`. Add --json for the raw result.
 ## `dispatch-core overseer open`
 
 ```text
-Usage: dispatch-core overseer open [--agent <string>] [--program <string>] [--model <string>] [--env <object>] [--project <string>]
+Usage: dispatch-core overseer open [--agent <string>] [--program <string>] [--model <string>] [--env <object>] [--project <string>] [--scope <object>]
 
 Open a conversation with this machine's Overseer.
 
@@ -3452,7 +3453,8 @@ Inputs:
   --program        optional. The agent's program, instead of the one on `PATH`.
   --model          optional. The model, for agents that take one.
   --env            optional. Extra environment for the agent.
-  --project        optional. The project it is about: its id, name or folder. Left out, it is about every project (Main).
+  --project        optional. The project it is about: its id, name or folder. Left out, it is about every project (Main). Short for a `workspace` scope.
+  --scope          optional. The level it manages: `{"level":"main"}`, `{"level":"workspace", "project":…}`, or `initiative`, `board-project` or `milestone` with `task` (`{"project":…,"id":…}`, the id or a key). Not with `project`.
 
 Calls `overseer.open`. Add --json for the raw result.
 ```

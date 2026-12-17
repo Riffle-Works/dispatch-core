@@ -53,6 +53,8 @@ mod request;
 mod request_api;
 mod request_store;
 pub mod role;
+pub(crate) mod scope;
+mod scope_role;
 pub(crate) mod skills;
 mod speak;
 pub(crate) mod store;

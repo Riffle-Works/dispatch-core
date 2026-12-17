@@ -28751,17 +28751,157 @@
     },
     {
       "name": "overseer.ask",
-      "summary": "Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.",
-      "description": "Ask a project's Overseer to do or answer something: what the Main Overseer calls to give a project its work. Its words land in that project's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.",
+      "summary": "Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.",
+      "description": "Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
         {
           "name": "project",
-          "required": true,
+          "required": false,
           "schema": {
-            "type": "string",
-            "description": "The project whose Overseer to ask: its name or id."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project whose Overseer to ask: its name or id. Short for a\n`workspace` scope."
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "main"
+                      }
+                    },
+                    "required": [
+                      "level"
+                    ],
+                    "description": "The person's Main Overseer: every project, the top of both chains."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "workspace"
+                      },
+                      "project": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "project"
+                    ],
+                    "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "initiative"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board initiative's manager."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "board-project"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board project's manager: a task of kind `project`."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "milestone"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A milestone's manager."
+                  }
+                ],
+                "description": "The level a conversation manages, and what it is at that level."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manager to ask, by the level it manages (as `overseer.open`\ntakes it). Main asks any manager; every other asks only the one\nabove it. Not with `project`."
           }
         },
         {
@@ -28804,11 +28944,136 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The project's conversation."
+              "description": "The conversation asked."
             },
             "project": {
               "type": "string",
-              "description": "The project, by name."
+              "description": "The project, by name; for a board manager, its board's project."
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level the conversation asked manages."
             },
             "reply": {
               "type": [
@@ -28832,6 +29097,7 @@
           "required": [
             "conversation",
             "project",
+            "scope",
             "pending"
           ],
           "description": "What `overseer.ask` answers.",
@@ -29618,8 +29884,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -29830,8 +30224,136 @@
                     "string",
                     "null"
                   ],
-                  "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                  "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
                   "default": null
+                },
+                "scope": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "main"
+                        }
+                      },
+                      "required": [
+                        "level"
+                      ],
+                      "description": "The person's Main Overseer: every project, the top of both chains."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "workspace"
+                        },
+                        "project": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "project"
+                      ],
+                      "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "initiative"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A board initiative's manager."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "board-project"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A board project's manager: a task of kind `project`."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "milestone"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A milestone's manager."
+                    }
+                  ],
+                  "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+                  "default": {
+                    "level": "main"
+                  }
                 },
                 "title": {
                   "type": [
@@ -29990,6 +30512,13 @@
                         ],
                         "format": "uint64",
                         "minimum": 0
+                      },
+                      "manager": {
+                        "description": "For an `ask` or `answer`: the manager on the other side, by name\n(\"the manager of the milestone …\"); none when it is Main.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
@@ -30229,12 +30758,140 @@
                     "type": "boolean"
                   },
                   "project": {
-                    "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                    "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
                     "type": [
                       "string",
                       "null"
                     ],
                     "default": null
+                  },
+                  "scope": {
+                    "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+                    "oneOf": [
+                      {
+                        "description": "The person's Main Overseer: every project, the top of both chains.",
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "main"
+                          }
+                        },
+                        "required": [
+                          "level"
+                        ]
+                      },
+                      {
+                        "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input).",
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "workspace"
+                          },
+                          "project": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "project"
+                        ]
+                      },
+                      {
+                        "description": "A board initiative's manager.",
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "initiative"
+                          },
+                          "task": {
+                            "description": "A task on some project's board.",
+                            "type": "object",
+                            "properties": {
+                              "project": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project",
+                              "id"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "task"
+                        ]
+                      },
+                      {
+                        "description": "A board project's manager: a task of kind `project`.",
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "board-project"
+                          },
+                          "task": {
+                            "description": "A task on some project's board.",
+                            "type": "object",
+                            "properties": {
+                              "project": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project",
+                              "id"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "task"
+                        ]
+                      },
+                      {
+                        "description": "A milestone's manager.",
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "milestone"
+                          },
+                          "task": {
+                            "description": "A task on some project's board.",
+                            "type": "object",
+                            "properties": {
+                              "project": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "project",
+                              "id"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "task"
+                        ]
+                      }
+                    ],
+                    "default": {
+                      "level": "main"
+                    }
                   },
                   "title": {
                     "description": "A few words to find it by: its person's first line, cut short.",
@@ -31566,8 +32223,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -31838,8 +32623,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -32124,8 +33037,136 @@
                     "string",
                     "null"
                   ],
-                  "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                  "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
                   "default": null
+                },
+                "scope": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "main"
+                        }
+                      },
+                      "required": [
+                        "level"
+                      ],
+                      "description": "The person's Main Overseer: every project, the top of both chains."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "workspace"
+                        },
+                        "project": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "project"
+                      ],
+                      "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "initiative"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A board initiative's manager."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "board-project"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A board project's manager: a task of kind `project`."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "const": "milestone"
+                        },
+                        "task": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "id"
+                          ],
+                          "description": "A task on some project's board."
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "task"
+                      ],
+                      "description": "A milestone's manager."
+                    }
+                  ],
+                  "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+                  "default": {
+                    "level": "main"
+                  }
                 },
                 "title": {
                   "type": [
@@ -32697,7 +33738,144 @@
               "string",
               "null"
             ],
-            "description": "The project it is about: its id, name or folder. Left out, it is\nabout every project (Main)."
+            "description": "The project it is about: its id, name or folder. Left out, it is\nabout every project (Main). Short for a `workspace` scope."
+          }
+        },
+        {
+          "name": "scope",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "main"
+                      }
+                    },
+                    "required": [
+                      "level"
+                    ],
+                    "description": "The person's Main Overseer: every project, the top of both chains."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "workspace"
+                      },
+                      "project": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "project"
+                    ],
+                    "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "initiative"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board initiative's manager."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "board-project"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board project's manager: a task of kind `project`."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "milestone"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A milestone's manager."
+                  }
+                ],
+                "description": "The level a conversation manages, and what it is at that level."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The level it manages: `{\"level\":\"main\"}`, `{\"level\":\"workspace\",\n\"project\":…}`, or `initiative`, `board-project` or `milestone` with\n`task` (`{\"project\":…,\"id\":…}`, the id or a key). Not with\n`project`."
           }
         }
       ],
@@ -32855,8 +34033,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -33690,8 +34996,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -33999,8 +35433,136 @@
                 "string",
                 "null"
               ],
-              "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+              "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
               "default": null
+            },
+            "scope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "main"
+                    }
+                  },
+                  "required": [
+                    "level"
+                  ],
+                  "description": "The person's Main Overseer: every project, the top of both chains."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "workspace"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "project"
+                  ],
+                  "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "initiative"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board initiative's manager."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "board-project"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A board project's manager: a task of kind `project`."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "const": "milestone"
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "project": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "project",
+                        "id"
+                      ],
+                      "description": "A task on some project's board."
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "task"
+                  ],
+                  "description": "A milestone's manager."
+                }
+              ],
+              "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+              "default": {
+                "level": "main"
+              }
             },
             "title": {
               "type": [
@@ -72685,8 +74247,136 @@
                   "string",
                   "null"
                 ],
-                "description": "The project this conversation is about, by id; none for every\nproject (Main).",
+                "description": "The workspace project this conversation manages, by id: set for a\n`workspace` scope only. Kept for older clients; read `scope`.",
                 "default": null
+              },
+              "scope": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "main"
+                      }
+                    },
+                    "required": [
+                      "level"
+                    ],
+                    "description": "The person's Main Overseer: every project, the top of both chains."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "workspace"
+                      },
+                      "project": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "project"
+                    ],
+                    "description": "A workspace project's manager: its repo or folder. `project` is the\nproject's id (its name or folder is taken too, as input)."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "initiative"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board initiative's manager."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "board-project"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A board project's manager: a task of kind `project`."
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "milestone"
+                      },
+                      "task": {
+                        "type": "object",
+                        "properties": {
+                          "project": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "project",
+                          "id"
+                        ],
+                        "description": "A task on some project's board."
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "task"
+                    ],
+                    "description": "A milestone's manager."
+                  }
+                ],
+                "description": "The level this conversation manages: Main, a workspace project, or\na board initiative, board project or milestone. A conversation\nstored before scopes reads as its `project`'s workspace, or Main.",
+                "default": {
+                  "level": "main"
+                }
               },
               "title": {
                 "type": [
@@ -73094,6 +74784,13 @@
                     "format": "uint64",
                     "minimum": 0,
                     "description": "With `consent`: the person's line in Main's conversation whose\nactions both sides draw on, one budget between them."
+                  },
+                  "manager": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "For an `ask` or `answer`: the manager on the other side, by name\n(\"the manager of the milestone …\"); none when it is Main."
                   }
                 },
                 "required": [

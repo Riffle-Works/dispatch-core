@@ -15,6 +15,7 @@ use serde_json::json;
 
 use super::attach;
 use super::live::{ChangedEvent, LineEvent, Live, end_turn, save, say, say_files};
+use super::scope::Scope;
 use super::store::{self, Conversation, Line, Spec, TalkState};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -29,8 +30,13 @@ struct OpenParams {
     /// Extra environment for the agent.
     env: Option<BTreeMap<String, String>>,
     /// The project it is about: its id, name or folder. Left out, it is
-    /// about every project (Main).
+    /// about every project (Main). Short for a `workspace` scope.
     project: Option<String>,
+    /// The level it manages: `{"level":"main"}`, `{"level":"workspace",
+    /// "project":…}`, or `initiative`, `board-project` or `milestone` with
+    /// `task` (`{"project":…,"id":…}`, the id or a key). Not with
+    /// `project`.
+    scope: Option<Scope>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -135,37 +141,18 @@ fn open(ctx: &Ctx<'_>, p: OpenParams) -> Result<Conversation, RpcError> {
             "the Overseer runs on `claude` or `codex`; `{name}` cannot use tools or resume"
         )));
     }
-    let project = match p.project.as_deref() {
-        Some(key) => Some(
-            ctx.kernel
-                .read(|conn| crate::methods::project::resolve(conn, key))?
-                .id,
-        ),
-        None => None,
+    let scope = match (p.project, p.scope) {
+        (Some(_), Some(_)) => {
+            return Err(RpcError::invalid_params(
+                "give `scope` or its shorthand `project`, not both",
+            ));
+        }
+        (Some(project), None) => Scope::Workspace { project },
+        (None, Some(scope)) => scope,
+        (None, None) => Scope::Main,
     };
-    let now = kernel::now_ms();
-    let mut c = Conversation {
-        id: format!("o-{}", kernel::random_hex(4)),
-        agent: agent.name,
-        state: TalkState::Idle,
-        generation: 1,
-        agent_session: None,
-        session: None,
-        waiting_on: None,
-        context_tokens: 0,
-        spent_usd: 0.0,
-        turn_usd: 0.0,
-        turns: 0,
-        model: p.model,
-        created_at_ms: now,
-        updated_at_ms: now,
-        signed_out: false,
-        out_of_usage: None,
-        retried_at_reset: false,
-        project,
-        title: None,
-        automation: None,
-    };
+    let scope = super::scope::resolve(ctx.kernel, ctx.caller, &scope)?;
+    let mut c = Conversation::new(&agent.name, p.model, scope);
     let spec = Spec {
         program: p.program,
         env: p.env.unwrap_or_default(),
