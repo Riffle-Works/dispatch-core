@@ -61,6 +61,25 @@ fn operator() -> Caller {
     Caller::new(Transport::InProcess)
 }
 
+/// Merge the run `w` names: only the commit the item named when it was
+/// read, the one its person saw reported when the Overseer relays their
+/// word.
+fn merge(kernel: &Kernel, w: &Waiting) -> Result<String, RpcError> {
+    let run = kernel.call(
+        operator(),
+        "run.merge",
+        json!({ "run": w.item, "expectedHead": w.head }),
+    )?;
+    if run["state"] == "landed" {
+        Ok(format!("run {} merged", w.item))
+    } else {
+        Ok(format!(
+            "run {} is opening its pull request or merging",
+            w.item
+        ))
+    }
+}
+
 /// Pass the answer on. Answers what came of it.
 fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, RpcError> {
     let choice = p.choice.as_str();
@@ -90,23 +109,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
             )?;
             Ok(format!("{} is answered", w.item))
         }
-        ("review" | "pr", _) => {
-            // Only the commit the item named when it was read: the one its
-            // person saw reported, when the Overseer relays their word.
-            let run = kernel.call(
-                operator(),
-                "run.merge",
-                json!({ "run": w.item, "expectedHead": w.head }),
-            )?;
-            if run["state"] == "landed" {
-                Ok(format!("run {} merged", w.item))
-            } else {
-                Ok(format!(
-                    "run {} is opening its pull request or merging",
-                    w.item
-                ))
-            }
-        }
+        ("review" | "pr", _) => merge(kernel, w),
         ("checks-failed", _) => {
             let why = p
                 .body

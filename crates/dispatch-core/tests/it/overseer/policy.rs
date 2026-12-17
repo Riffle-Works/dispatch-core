@@ -284,6 +284,12 @@ fn a_relayed_merge_lands_only_the_head_the_person_saw() {
     git(&dir, &["commit", "-q", "-m", "Add b"]);
     let said = wait_line(&repo, &id, "assistant", "overseer_answer said:");
     wait_quiet(&repo, &id);
+    // The moved head is a new item, reported after the person spoke: their
+    // word covers only the one they saw.
+    assert!(
+        said.contains("nothing waiting on your person takes"),
+        "{said}"
+    );
     assert_eq!(
         repo.run(&run)["state"],
         "ready",

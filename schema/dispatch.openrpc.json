@@ -29095,6 +29095,13 @@
                       "updated"
                     ]
                   },
+                  "head": {
+                    "description": "For a run ready to merge: the commit a merge would land, as it was\nwhen this item was read. An answer to merge it lands only that\ncommit, and a moved head is a new item, reported again.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
@@ -72922,6 +72929,13 @@
                   "updated"
                 ],
                 "description": "For a held milestone task: the version waiting on the person, as\ndata. Report lines never carry it."
+              },
+              "head": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For a run ready to merge: the commit a merge would land, as it was\nwhen this item was read. An answer to merge it lands only that\ncommit, and a moved head is a new item, reported again."
               },
               "atMs": {
                 "type": "integer",
