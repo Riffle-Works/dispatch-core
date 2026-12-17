@@ -19,6 +19,7 @@ mod security;
 mod slots;
 mod starting;
 mod talk;
+mod timeouts;
 mod worktrees;
 
 use std::io::{BufRead, Write};

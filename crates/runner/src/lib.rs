@@ -13,6 +13,7 @@ pub mod asked;
 mod browse;
 pub mod browser;
 pub mod browser_steps;
+mod checked;
 pub mod claude;
 pub mod clean_env;
 pub mod cleanup;
@@ -73,6 +74,7 @@ pub mod store;
 pub mod text;
 pub mod upstream;
 pub mod verify;
+pub mod verify_clock;
 mod watch;
 pub mod worktree;
 

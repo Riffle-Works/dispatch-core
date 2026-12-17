@@ -11,9 +11,10 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::config::VerifyStep;
+use crate::verify_clock::Clock;
 
-/// How long one step may run.
-pub const STEP_TIMEOUT: Duration = Duration::from_mins(20);
+/// How often a running step looks at whether the machine is busy.
+const BUSY_LOOK: Duration = Duration::from_secs(1);
 /// How many of a step's last lines are kept.
 const TAIL_LINES: usize = 200;
 /// How many earlier lines that name a failure are kept beside them.
@@ -30,6 +31,8 @@ pub struct Outcome {
     pub ok: bool,
     /// The exit code; `None` when it was killed or timed out.
     pub code: Option<i32>,
+    /// Stopped by its time limit: it did not fail, it ran out of time.
+    pub timed_out: bool,
     /// What is kept of what it printed, stdout and stderr together: see
     /// [`excerpt`].
     pub output: String,
@@ -74,17 +77,25 @@ pub fn excerpt(text: &str) -> String {
     out.join("\n")
 }
 
-/// Run one step with `sh -c` in `dir`.
+/// Run one step with `sh -c` in `dir`, on a calm machine.
 pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
-    run_step_in(dir, step, timeout, &std::collections::BTreeMap::new())
+    run_step_in(
+        dir,
+        step,
+        timeout,
+        &std::collections::BTreeMap::new(),
+        &|| false,
+    )
 }
 
-/// The same, with `env` added to the step's environment.
+/// The same, with `env` added to the step's environment; time while `busy`
+/// says the machine is busy does not count against `timeout`.
 pub fn run_step_in(
     dir: &Path,
     step: &VerifyStep,
     timeout: Duration,
     env: &std::collections::BTreeMap<String, String>,
+    busy: &dyn Fn() -> bool,
 ) -> Outcome {
     // Both streams into one pipe, in the order they were written.
     let mut cmd = Command::new("/bin/sh");
@@ -92,17 +103,30 @@ pub fn run_step_in(
         .arg(format!("exec 2>&1; {}", step.command))
         .current_dir(dir)
         .envs(env);
-    run_command(cmd, &step.name, &step.command, timeout)
+    run_paced(cmd, &step.name, &step.command, timeout, busy)
 }
 
 /// Run `cmd` (its stdin closed, its stdout read) as the step `name`, shown
 /// as `command`, stopping it after `timeout`.
-pub fn run_command(mut cmd: Command, name: &str, command: &str, timeout: Duration) -> Outcome {
+pub fn run_command(cmd: Command, name: &str, command: &str, timeout: Duration) -> Outcome {
+    run_paced(cmd, name, command, timeout, &|| false)
+}
+
+/// The same, counting against `timeout` only the time `busy` says the
+/// machine was calm (see [`crate::verify_clock`]).
+pub fn run_paced(
+    mut cmd: Command,
+    name: &str,
+    command: &str,
+    timeout: Duration,
+    busy: &dyn Fn() -> bool,
+) -> Outcome {
     let outcome = |ok, code, output: String| Outcome {
         name: name.to_owned(),
         command: command.to_owned(),
         ok,
         code,
+        timed_out: false,
         output: excerpt(&output),
     };
     let spawned = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn();
@@ -123,16 +147,29 @@ pub fn run_command(mut cmd: Command, name: &str, command: &str, timeout: Duratio
                 .extend_from_slice(&chunk[..n]);
         }
     });
-    let started = Instant::now();
+    let mut clock = Clock::new(timeout);
+    let mut last = Instant::now();
+    let mut looked = last;
+    let mut busy_now = busy();
+    let mut timed_out = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if started.elapsed() >= timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
+            Ok(None) => {
+                let now = Instant::now();
+                if now.duration_since(looked) >= BUSY_LOOK {
+                    busy_now = busy();
+                    looked = now;
+                }
+                if clock.pass(now.duration_since(last), busy_now) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    timed_out = true;
+                    break None;
+                }
+                last = now;
+                std::thread::sleep(Duration::from_millis(50));
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
             Err(_) => break None,
         }
     };
@@ -148,19 +185,34 @@ pub fn run_command(mut cmd: Command, name: &str, command: &str, timeout: Duratio
     if let Some(status) = status {
         return outcome(status.success(), status.code(), output);
     }
-    let _ = write!(output, "\n(stopped after {}s)", timeout.as_secs());
-    outcome(false, None, output)
+    if !timed_out {
+        return outcome(false, None, output);
+    }
+    let _ = write!(
+        output,
+        "\n(timed out: stopped after {}s of calm machine time, {}s in all; its limit is {}s)",
+        clock.counted().as_secs(),
+        clock.wall().as_secs(),
+        timeout.as_secs()
+    );
+    Outcome {
+        timed_out: true,
+        ..outcome(false, None, output)
+    }
 }
 
-/// Run every step in order, stopping at the first that fails.
+/// Run every step in order, each under its own limit, stopping at the first
+/// that fails or times out.
 pub fn run_all(
     dir: &Path,
     steps: &[VerifyStep],
     env: &std::collections::BTreeMap<String, String>,
+    busy: &dyn Fn() -> bool,
 ) -> Vec<Outcome> {
     let mut out = Vec::new();
     for step in steps {
-        let o = run_step_in(dir, step, STEP_TIMEOUT, env);
+        let limit = crate::verify_clock::limit(step);
+        let o = run_step_in(dir, step, limit, env, busy);
         let ok = o.ok;
         out.push(o);
         if !ok {
@@ -178,6 +230,7 @@ mod tests {
         VerifyStep {
             name: "s".into(),
             command: command.into(),
+            timeout_minutes: None,
         }
     }
 
@@ -192,6 +245,7 @@ mod tests {
                 step("true"),
             ],
             &[("SHARED".to_owned(), "yes".to_owned())].into(),
+            &|| false,
         );
         assert_eq!(out.len(), 2);
         assert!(out[0].ok);
@@ -232,6 +286,32 @@ mod tests {
             &step("sleep 5"),
             Duration::from_millis(200),
         );
-        assert!(!o.ok && o.code.is_none() && o.output.contains("stopped"));
+        assert!(!o.ok && o.code.is_none() && o.timed_out, "{o:?}");
+        assert!(o.output.contains("timed out"), "{}", o.output);
+    }
+
+    #[test]
+    fn a_step_that_fails_did_not_time_out() {
+        let o = run_step(
+            &std::env::temp_dir(),
+            &step("exit 1"),
+            Duration::from_secs(5),
+        );
+        assert!(!o.ok && !o.timed_out, "{o:?}");
+    }
+
+    /// A fake slow step: longer than its limit, but the machine is busy the
+    /// whole time, so the limit never runs out and it finishes.
+    #[test]
+    fn a_slow_step_on_a_busy_machine_is_not_stopped() {
+        let o = run_step_in(
+            &std::env::temp_dir(),
+            &step("sleep 1; echo done"),
+            Duration::from_millis(300),
+            &std::collections::BTreeMap::new(),
+            &|| true,
+        );
+        assert!(o.ok && !o.timed_out, "{o:?}");
+        assert!(o.output.contains("done"));
     }
 }

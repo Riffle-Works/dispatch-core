@@ -199,6 +199,7 @@ mod tests {
             name: "test".into(),
             command: "cargo test".into(),
             ok: true,
+            timed_out: false,
             output: String::new(),
         }];
         let text = body(&BodyInput {

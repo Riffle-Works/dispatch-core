@@ -222,6 +222,10 @@ pub struct Run {
     /// What the project's checks found the last time they ran.
     #[serde(default)]
     pub checks: Vec<Check>,
+    /// The head whose timed-out checks already ran again: a check that
+    /// times out runs once more per head, then counts as timed out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_retried: Option<String>,
     /// A person asked for a review (`run.review`); it runs after the next
     /// checks pass, or now when the run is between turns.
     #[serde(default)]
@@ -343,6 +347,10 @@ pub struct Check {
     pub name: String,
     pub command: String,
     pub ok: bool,
+    /// It was stopped by its time limit: it ran out of time, it did not
+    /// fail. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub timed_out: bool,
     /// What a failed check printed: its last lines, and the earlier lines
     /// that name a failure. Empty when it passed.
     #[serde(default, skip_serializing_if = "String::is_empty")]

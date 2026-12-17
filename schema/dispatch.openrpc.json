@@ -11166,6 +11166,10 @@
                         "ok": {
                           "type": "boolean"
                         },
+                        "timedOut": {
+                          "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                          "type": "boolean"
+                        },
                         "output": {
                           "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                           "type": "string"
@@ -11178,6 +11182,13 @@
                       ]
                     },
                     "default": []
+                  },
+                  "checkRetried": {
+                    "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "reviewAsked": {
                     "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
@@ -41802,6 +41813,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -41815,6 +41830,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -42976,6 +42998,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -42989,6 +43015,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -44170,6 +44203,10 @@
                       "ok": {
                         "type": "boolean"
                       },
+                      "timedOut": {
+                        "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                        "type": "boolean"
+                      },
                       "output": {
                         "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                         "type": "string"
@@ -44183,6 +44220,13 @@
                   },
                   "description": "What the project's checks found the last time they ran.",
                   "default": []
+                },
+                "checkRetried": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
                 },
                 "reviewAsked": {
                   "type": "boolean",
@@ -45533,6 +45577,10 @@
                         "ok": {
                           "type": "boolean"
                         },
+                        "timedOut": {
+                          "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                          "type": "boolean"
+                        },
                         "output": {
                           "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                           "type": "string"
@@ -45545,6 +45593,13 @@
                       ]
                     },
                     "default": []
+                  },
+                  "checkRetried": {
+                    "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "reviewAsked": {
                     "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
@@ -46859,6 +46914,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -46872,6 +46931,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -48420,6 +48486,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -48433,6 +48503,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -49594,6 +49671,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -49607,6 +49688,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -50790,6 +50878,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -50803,6 +50895,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -52113,6 +52212,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -52126,6 +52229,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -53467,6 +53577,10 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
                   "output": {
                     "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                     "type": "string"
@@ -53480,6 +53594,13 @@
               },
               "description": "What the project's checks found the last time they ran.",
               "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
             },
             "reviewAsked": {
               "type": "boolean",
@@ -73474,6 +73595,10 @@
                     "ok": {
                       "type": "boolean"
                     },
+                    "timedOut": {
+                      "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                      "type": "boolean"
+                    },
                     "output": {
                       "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                       "type": "string"
@@ -73487,6 +73612,13 @@
                 },
                 "description": "What the project's checks found the last time they ran.",
                 "default": []
+              },
+              "checkRetried": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
               },
               "reviewAsked": {
                 "type": "boolean",
@@ -74876,6 +75008,10 @@
                     "ok": {
                       "type": "boolean"
                     },
+                    "timedOut": {
+                      "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                      "type": "boolean"
+                    },
                     "output": {
                       "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
                       "type": "string"
@@ -74889,6 +75025,13 @@
                 },
                 "description": "What the project's checks found the last time they ran.",
                 "default": []
+              },
+              "checkRetried": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
               },
               "reviewAsked": {
                 "type": "boolean",

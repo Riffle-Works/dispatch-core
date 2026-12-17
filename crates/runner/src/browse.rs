@@ -82,6 +82,7 @@ fn record(cx: &Ctx<'_>, run: &Run, o: &Outcome, shots: Option<&[Shot]>) -> Resul
             name: o.name.clone(),
             command: o.command.clone(),
             ok: o.ok,
+            timed_out: o.timed_out,
             output: if o.ok {
                 String::new()
             } else {
@@ -103,6 +104,7 @@ fn outcome(name: &str, command: &str, ok: bool, output: String) -> Outcome {
         command: command.to_owned(),
         ok,
         code: None,
+        timed_out: false,
         output,
     }
 }

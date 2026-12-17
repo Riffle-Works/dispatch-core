@@ -155,6 +155,7 @@ fn failed(why: String) -> Outcome {
         command: COMMAND.to_owned(),
         ok: false,
         code: None,
+        timed_out: false,
         output: why,
     }
 }

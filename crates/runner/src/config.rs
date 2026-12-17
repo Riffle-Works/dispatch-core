@@ -17,10 +17,15 @@ use serde_json::Value;
 pub use crate::security::SecurityConfig;
 
 /// One verify step: a name and a shell command run in the worktree.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VerifyStep {
     pub name: String,
     pub command: String,
+    /// How many minutes of calm machine time it may run
+    /// (`timeoutMinutes`); unset, [`crate::verify_clock::DEFAULT_LIMIT`].
+    #[serde(default)]
+    pub timeout_minutes: Option<f64>,
 }
 
 /// When a reviewer agent reads a run's diff before its pull request opens.
@@ -130,6 +135,15 @@ impl RunnerConfig {
             }
             _ => Vec::new(),
         };
+        if let Some(bad) = verify_steps.iter().find(|s: &&VerifyStep| {
+            s.timeout_minutes
+                .is_some_and(|m| !(m.is_finite() && m > 0.0))
+        }) {
+            return Err(format!(
+                "`verifySteps`: `timeoutMinutes` of `{}` is a number of minutes over 0",
+                bad.name
+            ));
+        }
         let (review, review_paths) = review(raw)?;
         let security = SecurityConfig::from_value(raw.pointer("/review/security"))?;
         let milestone_prs = match raw.pointer("/milestone/prs").and_then(Value::as_str) {
@@ -236,6 +250,24 @@ mod tests {
         assert!(
             RunnerConfig::from_value(&serde_json::json!({ "milestone": { "prs": "x" } })).is_err()
         );
+    }
+
+    #[test]
+    fn a_verify_step_sets_its_own_timeout_in_minutes() {
+        let raw = serde_json::json!({ "verifySteps": [
+            { "name": "check", "command": "just check", "timeoutMinutes": 45 },
+            { "name": "quick", "command": "true" },
+        ] });
+        let c = RunnerConfig::from_value(&raw).unwrap();
+        assert_eq!(c.verify_steps[0].timeout_minutes, Some(45.0));
+        assert_eq!(c.verify_steps[1].timeout_minutes, None);
+        for bad in [0, -5] {
+            let raw = serde_json::json!({ "verifySteps": [
+                { "name": "check", "command": "true", "timeoutMinutes": bad },
+            ] });
+            let err = RunnerConfig::from_value(&raw).unwrap_err();
+            assert!(err.contains("timeoutMinutes"), "{err}");
+        }
     }
 }
 

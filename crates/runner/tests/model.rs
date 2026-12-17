@@ -43,6 +43,7 @@ fn run(state: RunState, round: u32) -> Run {
         pending: None,
         pr: None,
         checks: Vec::new(),
+        check_retried: None,
         review_asked: false,
         security: None,
         verdict: None,

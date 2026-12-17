@@ -231,49 +231,22 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     let dir = run.worktree.dir();
     let dir = Path::new(&dir);
     let env = crate::cleanup::cache::env(dir);
-    let outcomes = crate::verify::run_all(dir, &cx.config.verify_steps, &env);
-    let failed = outcomes.iter().find(|o| !o.ok).cloned();
-    for o in &outcomes {
-        let text = if o.ok {
-            format!("passed {}: {}", o.name, o.command)
-        } else {
-            let exit = o
-                .code
-                .map_or_else(|| "stopped".to_owned(), |c| format!("exit {c}"));
-            format!("failed {}: {} ({exit})\n{}", o.name, o.command, o.output)
-        };
-        cx.log(&run.id, "verify", &text)?;
+    let slots = &cx.runner.check_slots;
+    let busy = || slots.busy(kernel::now_ms()).is_some();
+    let outcomes = crate::verify::run_all(dir, &cx.config.verify_steps, &env, &busy);
+    let again = crate::verify_clock::run_again(&outcomes, run.check_retried.as_deref(), &head);
+    let failed = crate::checked::report(cx, run, &outcomes, again)?;
+    let checks: Vec<Check> = outcomes.iter().map(crate::checked::check).collect();
+    if again {
+        return crate::checked::run_again(cx, run, checks, &head);
     }
-    if let Some(o) = &failed {
-        let entry = json!({ "type": "verify", "run": run.id, "step": o.name, "command": o.command,
-                            "exitCode": o.code, "ok": false, "output": o.output });
-        let _ = cx.op(
-            "task.append",
-            json!({ "project": run.project, "id": run.task, "kind": "evidence", "entry": entry }),
-        );
-    }
-    let checks: Vec<Check> = outcomes
-        .iter()
-        .map(|o| Check {
-            name: o.name.clone(),
-            command: o.command.clone(),
-            ok: o.ok,
-            output: if o.ok {
-                String::new()
-            } else {
-                o.output.clone()
-            },
-        })
-        .collect();
     let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);
     let security = failed.is_none() && crate::security::wants(&cx.config.security, run, &head);
     let browse = failed.is_none() && cx.config.preview.is_some();
     let (_, ()) = cx.runner.update(cx.kernel, &run.id, |r| {
         r.checks = checks;
         r.shots.clear();
-        r.reason = failed
-            .as_ref()
-            .map(|o| format!("check `{}` failed", o.name));
+        r.reason = failed.as_ref().map(crate::checked::reason);
         Ok(())
     })?;
     cx.step(

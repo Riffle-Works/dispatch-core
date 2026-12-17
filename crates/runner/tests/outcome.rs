@@ -33,6 +33,7 @@ fn run() -> Run {
         name: "check".into(),
         command: "just check".into(),
         ok: true,
+        timed_out: false,
         output: String::new(),
     }];
     r

@@ -220,6 +220,7 @@ fn new_run(
         pending: None,
         pr: None,
         checks: Vec::new(),
+        check_retried: None,
         review_asked: false,
         security: None,
         verdict: None,
