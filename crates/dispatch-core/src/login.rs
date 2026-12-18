@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use kernel::methods::{Ctx, MethodTable, Tier, method};
 use kernel::rpc::{ErrorKind, RpcError};
+use keys::invite::InviteSecret;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -91,14 +92,15 @@ pub struct LoginCode {
 }
 
 /// Ask `server` for a code to approve.
-fn ask(agent: &ureq::Agent, server: &str, client: &str) -> Result<LoginCode, RpcError> {
+fn ask(
+    agent: &ureq::Agent,
+    server: &str,
+    client: &str,
+    invite: Option<&str>,
+) -> Result<LoginCode, RpcError> {
     crate::links::server::token_name(server)?;
-    let code = post(
-        agent,
-        server,
-        "/api/device/code",
-        &json!({ "client": client }),
-    )?;
+    let body = code_request(client, invite, server)?;
+    let code = post(agent, server, "/api/device/code", &body)?;
     let text = |name: &str| code[name].as_str().unwrap_or_default().to_owned();
     let (user_code, uri, device_code) = (
         text("userCode"),
@@ -139,7 +141,7 @@ fn check(
 pub fn run(server: &str, client: &str, out: Output) -> Result<(), RpcError> {
     let server = server.trim_end_matches('/');
     let agent = agent();
-    let code = ask(&agent, server, client)?;
+    let code = ask(&agent, server, client, None)?;
     let instruction = format!(
         "To sign this core in, open {} and approve code {}.",
         code.url, code.user_code
@@ -195,6 +197,22 @@ fn person_only(ctx: &Ctx<'_>) -> Result<(), RpcError> {
     }
 }
 
+/// What a core sends for a code. With an invite link, the server learns
+/// only the invite's id, so its website can offer to join that team; the
+/// link's secret never leaves this core.
+fn code_request(client: &str, invite: Option<&str>, server: &str) -> Result<Value, RpcError> {
+    let Some(link) = invite else {
+        return Ok(json!({ "client": client }));
+    };
+    let (_, home, secret) = InviteSecret::parse(link).map_err(|e| RpcError::invalid_params(e.0))?;
+    if home.trim_end_matches('/') != server.trim_end_matches('/') {
+        return Err(RpcError::invalid_params(format!(
+            "the invite is for a team on {home}, not {server}"
+        )));
+    }
+    Ok(json!({ "client": client, "invite": secret.id() }))
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct StartParams {
@@ -202,6 +220,10 @@ struct StartParams {
     server: String,
     /// What the website shows the device as. Default `dispatch-app`.
     client: Option<String>,
+    /// A `dispatch-join:` invite link for a team on this server, when
+    /// signing in to join it: the website then offers that team. Only the
+    /// invite's id is sent.
+    invite: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -237,6 +259,7 @@ pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
                 &agent(),
                 server,
                 p.client.as_deref().unwrap_or("dispatch-app"),
+                p.invite.as_deref(),
             )
         },
     ));
@@ -272,6 +295,29 @@ pub fn register(table: &mut MethodTable, links: &Arc<Links>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_join_sign_in_sends_the_invite_id_never_its_secret() {
+        let secret = keys::invite::InviteSecret::generate();
+        let link = secret.link("tm-1", "https://team.dispatch.foo");
+        let body = code_request("dispatch-app", Some(&link), "https://team.dispatch.foo").unwrap();
+        assert_eq!(body["invite"], json!(secret.id()));
+        assert_eq!(body["client"], json!("dispatch-app"));
+        let secret_part = link.rsplit_once('#').unwrap().1;
+        assert!(
+            !body.to_string().contains(secret_part),
+            "the secret stays here"
+        );
+        assert!(
+            code_request("dispatch-app", Some(&link), "https://elsewhere.example").is_err(),
+            "an invite for another server is refused"
+        );
+        assert!(code_request("dispatch-app", Some("not a link"), "https://x").is_err());
+        assert_eq!(
+            code_request("c", None, "https://x").unwrap(),
+            json!({ "client": "c" })
+        );
+    }
 
     #[test]
     fn each_answer_of_the_token_endpoint_is_read() {

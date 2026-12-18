@@ -4807,13 +4807,14 @@ Calls `server.login.poll`. Add --json for the raw result.
 ## `dispatch-core server login start`
 
 ```text
-Usage: dispatch-core server login start --server <string> [--client <string>]
+Usage: dispatch-core server login start --server <string> [--client <string>] [--invite <string>]
 
 Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.
 
 Inputs:
   --server         required. The server's address, such as `https://dispatch.foo`.
   --client         optional. What the website shows the device as. Default `dispatch-app`.
+  --invite         optional. A `dispatch-join:` invite link for a team on this server, when signing in to join it: the website then offers that team. Only the invite's id is sent.
 
 Calls `server.login.start`. Add --json for the raw result.
 ```

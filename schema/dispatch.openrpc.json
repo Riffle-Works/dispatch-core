@@ -58697,6 +58697,17 @@
             ],
             "description": "What the website shows the device as. Default `dispatch-app`."
           }
+        },
+        {
+          "name": "invite",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A `dispatch-join:` invite link for a team on this server, when\nsigning in to join it: the website then offers that team. Only the\ninvite's id is sent."
+          }
         }
       ],
       "result": {
