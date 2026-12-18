@@ -325,6 +325,9 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
         current: String::new(),
         retried_at_reset: false,
         agent_pid: None,
+        agent_parent: None,
+        agent_spawned_ms: None,
+        agent_boot_s: None,
         restarted: false,
     };
     let claim = runner.op(

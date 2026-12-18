@@ -4566,7 +4566,7 @@ Calls `run.record`. Add --json for the raw result.
 ## `dispatch-core run report`
 
 ```text
-Usage: dispatch-core run report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--turns <integer>] [--tokens <integer>] [--agent-pid <integer>]
+Usage: dispatch-core run report [--entries <array>] [--agent-session <string>] [--cost-usd <number>] [--turns <integer>] [--tokens <integer>] [--agent-pid <integer>] [--host-pid <integer>]
 
 Report a run's log entries and what its agent has used.
 
@@ -4579,6 +4579,7 @@ Inputs:
   --turns          optional. 
   --tokens         optional. How large the agent's context is: its latest model call's input.
   --agent-pid      optional. The agent's process id, once it started: a core that starts again stops it before resuming the agent, so no two run.
+  --host-pid       optional. The host's own process id, sent with `agentPid`: the agent's parent while the host lives.
 
 Calls `run.report`. Add --json for the raw result.
 ```

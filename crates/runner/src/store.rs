@@ -66,6 +66,15 @@ pub struct Spec {
     /// starts again stops it before resuming its session, so no two run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_pid: Option<u32>,
+    /// The host that spawned the agent, as it reported `agent_pid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_parent: Option<u32>,
+    /// When the core recorded `agent_pid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_spawned_ms: Option<i64>,
+    /// When the machine had started, as the core recorded `agent_pid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_boot_s: Option<i64>,
     /// Set while the phase running now resumed the agent after a core
     /// restart and the agent has done nothing yet: if it fails then, its
     /// session could not be resumed, and the run is interrupted.

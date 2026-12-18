@@ -12,6 +12,9 @@ use kernel::rpc::RpcError;
 use kernel::{Kernel, Write};
 use terminals::store::State;
 
+use std::path::Path;
+
+use crate::left::{Left, Spawned, stop_left};
 use crate::model::{Action, Phase, Run, RunState};
 use crate::runtime::{RunEvent, Runner};
 use crate::store::{self, Spec};
@@ -90,16 +93,35 @@ pub fn pinned_pid(recorded: Option<u32>, reported: Option<u32>) -> Option<u32> {
     recorded.or(reported)
 }
 
-/// Stop the agent the last core's host started, if it still runs, so the
-/// resumed session is the only one. Answers the pid stopped.
-fn stop_left(spec: &Spec) -> Option<u32> {
-    let pid = spec.agent_pid?;
-    let command = terminals::platform::command_of(pid)?;
-    if !runs(&command, &spec.program) {
-        return None;
+/// The agent's spawn as `spec` recorded it, if it did.
+fn spawned(spec: &Spec) -> Option<Spawned> {
+    Some(Spawned {
+        pid: spec.agent_pid?,
+        parent: spec.agent_parent,
+        at_ms: spec.agent_spawned_ms,
+        boot_s: spec.agent_boot_s,
+    })
+}
+
+/// The phase is over: its agent's spawn is no longer recorded.
+fn forget_spawn(spec: &mut Spec) {
+    spec.agent_pid = None;
+    spec.agent_parent = None;
+    spec.agent_spawned_ms = None;
+    spec.agent_boot_s = None;
+}
+
+/// What becomes of the run when the process at its agent's recorded pid
+/// was `left`: one not proven its agent is left alone, and the run is
+/// interrupted rather than resumed beside what may be its agent.
+pub fn after_left(recovery: Recovery, pid: u32, program: &str, left: &Left) -> Recovery {
+    match left {
+        Left::Unsure(why) if recovery != Recovery::Leave => Recovery::Interrupt(format!(
+            "pid {pid} still runs {program} and could not be proven its agent ({why}), \
+             so it was left alone"
+        )),
+        _ => recovery,
     }
-    terminals::platform::kill_now(pid);
-    Some(pid)
 }
 
 /// Apply `recovery` to run `id` inside `w`. Whether it changed.
@@ -114,12 +136,20 @@ fn apply_in(
     }
     let mut run = store::find(w.conn(), id)?;
     let mut spec = store::spec(w.conn(), id)?;
-    let stopped = stop_left(&spec);
-    spec.agent_pid = None;
+    let mut stopped = None;
+    let mut recovery = recovery.clone();
+    if let Some(s) = spawned(&spec) {
+        let left = stop_left(&s, &spec.program, Path::new(&run.worktree.dir()));
+        if left == Left::Agent {
+            stopped = Some(s.pid);
+        }
+        recovery = after_left(recovery, s.pid, &spec.program, &left);
+    }
+    forget_spawn(&mut spec);
     run.phase = None;
     run.session = None;
     run.waiting_on.clear();
-    let (kind, text) = match recovery {
+    let (kind, text) = match &recovery {
         Recovery::Leave => return Ok(false),
         Recovery::Resume => {
             RESTARTED.clone_into(&mut spec.current);
@@ -208,21 +238,27 @@ pub fn orphans(runner: &Runner, kernel: &Kernel) -> Result<Vec<String>, RpcError
     Ok(changed)
 }
 
-/// What a run's host reported, inside `w`: its agent's process id, and
+/// What a run's host reported, inside `w`: its agent's spawn, and
 /// whether its agent did anything (`worked`), which proves a resumed
-/// session resumed.
+/// session resumed. Only the first spawn reported in a phase is recorded.
 pub(crate) fn reported_in(
     w: &mut Write<'_>,
     id: &str,
-    pid: Option<u32>,
+    spawn: Option<&Spawned>,
     worked: bool,
 ) -> Result<(), RpcError> {
-    if pid.is_none() && !worked {
+    if spawn.is_none() && !worked {
         return Ok(());
     }
     let mut spec = store::spec(w.conn(), id)?;
     let before = (spec.agent_pid, spec.restarted);
-    spec.agent_pid = pinned_pid(spec.agent_pid, pid);
+    let pid = pinned_pid(spec.agent_pid, spawn.map(|s| s.pid));
+    if let (None, Some(s)) = (spec.agent_pid, spawn) {
+        spec.agent_parent = s.parent;
+        spec.agent_spawned_ms = s.at_ms;
+        spec.agent_boot_s = s.boot_s;
+    }
+    spec.agent_pid = pid;
     if worked {
         spec.restarted = false;
     }
@@ -240,7 +276,7 @@ pub(crate) fn take_restarted(kernel: &Kernel, id: &str) -> Result<bool, RpcError
         let restarted = spec.restarted;
         if restarted || spec.agent_pid.is_some() {
             spec.restarted = false;
-            spec.agent_pid = None;
+            forget_spawn(&mut spec);
             store::save_spec(w.conn(), id, &spec)?;
         }
         Ok(restarted)

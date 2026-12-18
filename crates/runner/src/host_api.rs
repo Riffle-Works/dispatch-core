@@ -73,6 +73,9 @@ struct ReportParams {
     /// The agent's process id, once it started: a core that starts again
     /// stops it before resuming the agent, so no two run.
     agent_pid: Option<u32>,
+    /// The host's own process id, sent with `agentPid`: the agent's parent
+    /// while the host lives.
+    host_pid: Option<u32>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -159,13 +162,21 @@ fn hello(runner: &Runner, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
 
 fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
     let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
+    // Recorded as the core hears of the spawn: a core that starts again
+    // stops only a process proven to be this one.
+    let spawn = p.agent_pid.map(|pid| crate::left::Spawned {
+        pid,
+        parent: p.host_pid,
+        at_ms: Some(kernel::now_ms()),
+        boot_s: terminals::platform::boot_s(),
+    });
     let notices = ctx.kernel.write(|w| {
         for e in &p.entries {
             runner.log_in(w, &run.id, Some(&e.key), &e.kind, &e.text, Some(phase))?;
         }
         let worked = p.entries.iter().any(|e| e.kind != "system");
         if !phase.is_review() {
-            crate::recover::reported_in(w, &run.id, p.agent_pid, worked)?;
+            crate::recover::reported_in(w, &run.id, spawn.as_ref(), worked)?;
         }
         let mut run = store::find(w.conn(), &run.id)?;
         // The agent's pid alone says it was spawned, not that it started.

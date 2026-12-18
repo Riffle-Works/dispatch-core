@@ -301,7 +301,14 @@ When a holder is gone too (the machine restarted, or the holder was killed), a
 run goes on where it was instead of failing: its agent's own session resumes in
 the same worktree, told only "Dispatch restarted; continue where you were.", and
 the agent process the old host started, found by its pid, is stopped first so
-two never run. A run that was checking runs its checks again; one waiting on a
+two never run. A pid may since belong to anything, even the person's own
+session of the same program, so it is stopped only when the system shows all of
+this, twice, the second time just before: the same program, the machine not
+restarted since the spawn was recorded, started no later than that record, its
+working folder the run's worktree, and its parent the old host or, that host
+gone, the system. After a restart the pid is not the agent and is left alone.
+Anything less certain is left alone too, and the run is `interrupted` rather
+than resumed beside what may be its agent. A run that was checking runs its checks again; one waiting on a
 person keeps waiting on the same gate; one still starting starts again; an
 Overseer turn resumes the same way. A run whose agent cannot be resumed reads
 `interrupted`, keeping its worktree and task, and `run.retry` resumes it.

@@ -51459,6 +51459,19 @@
             "minimum": 0,
             "description": "The agent's process id, once it started: a core that starts again\nstops it before resuming the agent, so no two run."
           }
+        },
+        {
+          "name": "hostPid",
+          "required": false,
+          "schema": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0,
+            "description": "The host's own process id, sent with `agentPid`: the agent's parent\nwhile the host lives."
+          }
         }
       ],
       "result": {

@@ -73,6 +73,49 @@ pub fn command_of(raw: u32) -> Option<String> {
     (out.status.success() && !line.is_empty()).then_some(line)
 }
 
+/// What the system shows of process `raw` now, when it exists: its
+/// parent, start and command from `ps`, its working folder from `/proc`
+/// (Linux) or `lsof` (macOS).
+pub fn process(raw: u32) -> Option<crate::platform::Process> {
+    pid(raw)?;
+    let out = Command::new("ps")
+        .args(["-o", "ppid=,etime=,args=", "-p", &raw.to_string()])
+        .env("LC_ALL", "C")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let now_s = kernel::now_ms() / 1000;
+    let mut seen = super::parse_ps(&String::from_utf8_lossy(&out.stdout), now_s)?;
+    seen.cwd = std::fs::read_link(format!("/proc/{raw}/cwd"))
+        .ok()
+        .or_else(|| {
+            let out = Command::new("lsof")
+                .args(["-a", "-d", "cwd", "-Fn", "-p", &raw.to_string()])
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .ok()?;
+            super::parse_lsof_cwd(&String::from_utf8_lossy(&out.stdout))
+        });
+    Some(seen)
+}
+
+/// When the machine started, in seconds since the Unix epoch.
+pub fn boot_s() -> Option<i64> {
+    if let Ok(stat) = std::fs::read_to_string("/proc/stat") {
+        return super::parse_boot(&stat);
+    }
+    let out = Command::new("sysctl")
+        .args(["-n", "kern.boottime"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    super::parse_boot(&String::from_utf8_lossy(&out.stdout))
+}
+
 /// End one process at once (SIGKILL).
 pub fn kill_now(raw: u32) {
     if let Some(pid) = pid(raw) {

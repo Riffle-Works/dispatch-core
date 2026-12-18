@@ -348,6 +348,22 @@ pub fn command_of(pid: u32) -> Option<String> {
         .map(|name| name.trim().trim_matches('"').to_owned())
 }
 
+/// What the system shows of process `pid` now, when it exists: only its
+/// image name here, so nothing more about it is ever taken as known.
+pub fn process(pid: u32) -> Option<crate::platform::Process> {
+    Some(crate::platform::Process {
+        command: command_of(pid)?,
+        parent: None,
+        started_s: None,
+        cwd: None,
+    })
+}
+
+/// When the machine started: not read here, so never taken as unchanged.
+pub fn boot_s() -> Option<i64> {
+    None
+}
+
 /// End one process at once.
 pub fn kill_now(pid: u32) {
     taskkill(&["/F", "/PID", &pid.to_string()]);

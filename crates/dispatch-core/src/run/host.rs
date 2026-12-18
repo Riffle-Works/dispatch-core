@@ -120,7 +120,7 @@ impl Host {
     /// The Overseer's turns are not resumed by pid.
     pub fn spawned(&mut self, pid: u32) -> Result<(), RpcError> {
         if self.methods.report == RUN.report {
-            self.report(&json!({ "agentPid": pid }))?;
+            self.report(&json!({ "agentPid": pid, "hostPid": std::process::id() }))?;
         }
         Ok(())
     }
