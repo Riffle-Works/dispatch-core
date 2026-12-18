@@ -228,7 +228,7 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
             // Like a sign-in failure: one banner, not a line per turn, and
             // what its person said waits for the turn that works.
             let mut c = found;
-            end_turn(&mut c);
+            end_over(&mut c);
             c.out_of_usage = Some(out);
             c.retried_at_reset = false;
             undeliver_unheard(w.conn(), &c.id)?;
@@ -237,7 +237,7 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         }
         if error.is_some_and(signed_out) {
             let mut c = store::find(w.conn(), &c.id)?;
-            end_turn(&mut c);
+            end_over(&mut c);
             c.signed_out = true;
             undeliver_unheard(w.conn(), &c.id)?;
             save(w, &mut c)?;
@@ -250,8 +250,7 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
             }
         }
         let mut c = store::find(w.conn(), &c.id)?;
-        end_turn(&mut c);
-        c.turns += 1;
+        end_over(&mut c);
         if p.ok {
             c.signed_out = false;
             c.out_of_usage = None;
@@ -271,6 +270,15 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
         return live.start_turn(ctx.kernel, &c.id);
     }
     ctx.kernel.read(|conn| store::find(conn, &c.id))
+}
+
+/// End a turn its host said is over, failed or not, and count it. Each
+/// turn's terminal is named by this count, and the host that finished is
+/// still exiting when the next turn starts (`overseer.retry`, a person's
+/// line): counted, the next turn never takes that host's name.
+fn end_over(c: &mut store::Conversation) {
+    end_turn(c);
+    c.turns += 1;
 }
 
 /// What a failed turn adds to its conversation: why it failed, unless the

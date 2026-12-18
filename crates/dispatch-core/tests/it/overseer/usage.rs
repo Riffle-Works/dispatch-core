@@ -17,6 +17,10 @@ fn an_overseer_out_of_usage_waits_and_is_tried_again_in_its_session() {
     let c = &stopped["conversation"];
     assert!(c["outOfUsage"]["resetsAtMs"].is_i64(), "{stopped}");
     assert!(c["outOfUsage"].get("retryAtMs").is_none(), "off by default");
+    assert_eq!(
+        c["turns"], 1,
+        "the failed turn is counted, so the retry's terminal never takes its name: {stopped}"
+    );
     assert!(
         !text(&stopped).contains("[error]"),
         "one banner, not an error line: {}",
@@ -58,6 +62,31 @@ fn an_overseer_out_of_usage_waits_and_is_tried_again_in_its_session() {
     assert!(log.contains("[assistant] back"), "{log}");
     assert!(back["conversation"].get("outOfUsage").is_none(), "{back}");
     assert_eq!(back["conversation"]["agentSession"], session.as_str());
+    assert_eq!(back["conversation"]["turns"], 2, "{back}");
+}
+
+#[test]
+fn an_overseer_signed_out_is_tried_again_in_a_turn_of_its_own() {
+    let repo = Repo::new("");
+    let id = open(
+        &repo,
+        &json!({ "fail": "Not logged in · Please run /login", "work": [] }),
+    );
+    let stopped = say(&repo, &id, "who is stuck?");
+    let c = &stopped["conversation"];
+    assert_eq!(c["signedOut"], true, "{stopped}");
+    assert_eq!(
+        c["turns"], 1,
+        "the failed turn is counted, so the retry's terminal never takes its name: {stopped}"
+    );
+
+    let file = repo.session.home.path().join("overseer-script.json");
+    std::fs::write(file, json!({ "work": [{ "say": "back" }] }).to_string()).unwrap();
+    repo.call("overseer.retry", &json!({ "conversation": id }));
+    let back = wait_quiet(&repo, &id);
+    assert!(text(&back).contains("[assistant] back"), "{}", text(&back));
+    assert_eq!(back["conversation"]["signedOut"], false, "{back}");
+    assert_eq!(back["conversation"]["turns"], 2, "{back}");
 }
 
 #[test]
