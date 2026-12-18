@@ -2,18 +2,21 @@
 //! transaction, a handful of events whatever its size, a status that says
 //! how far it is, and a cancel that stops it. No test reaches Linear.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use integrate::linear::export::{Attachment, Comment, Export, Issue};
 use integrate::linear::plan;
 use integrate::tracker::Provider;
+use kernel::methods::{Caller, Ctx, Transport};
+use kernel::rpc::ErrorKind;
 use serde_json::json;
 
 use super::apply::{PAGE, saved};
 use super::have;
 use super::team::{Team, recorded};
 use super::tests::Core;
-use crate::methods::sync::importing::{Phase, Progress};
+use crate::methods::sync::importing::{Phase, Progress, readable};
 use crate::methods::sync::run::Remote;
 use crate::methods::sync::store::{self, Linked};
 use crate::methods::task::board::Board;
@@ -207,4 +210,60 @@ fn a_cancel_stops_the_import_between_pages_and_the_status_counted_it() {
         false,
         "nothing left to cancel"
     );
+}
+
+#[test]
+fn the_status_lists_only_the_imports_of_projects_the_caller_reads() {
+    let core = Core::new();
+    let other = tempfile::tempdir().unwrap();
+    core.call(
+        "project.add",
+        json!({ "path": other.path(), "name": "other" }),
+    );
+    let ctx = core.ctx();
+    let (dis, elsewhere) = (
+        Board::project(&ctx, "dis").unwrap(),
+        Board::project(&ctx, "other").unwrap(),
+    );
+    let imports = core.board().homes.imports().clone();
+    let _tickets = [
+        imports.start(&dis.id, 1).unwrap(),
+        imports.start(&elsewhere.id, 1).unwrap(),
+    ];
+    let projects = |caller: &Ctx<'_>, named: Option<&str>| {
+        readable(caller, &imports, named)
+            .map(|all| all.into_iter().map(|p| p.project).collect::<BTreeSet<_>>())
+    };
+    let both = BTreeSet::from([dis.id.clone(), elsewhere.id.clone()]);
+    assert_eq!(
+        projects(&ctx, None).unwrap(),
+        both,
+        "the operator reads both"
+    );
+    let joined = core.call(
+        "session.join",
+        json!({ "client": "claude-code", "key": "k-1", "cwd": dis.path }),
+    );
+    let n: i64 = core
+        .kernel
+        .read(|c| {
+            Ok(c.query_row(
+                "SELECT n FROM sessions WHERE id = ?1",
+                [joined["session"]["id"].as_str().unwrap()],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    let session = Ctx {
+        caller: Caller::session(Transport::InProcess, n),
+        kernel: &core.kernel,
+        stream: None,
+    };
+    assert_eq!(
+        projects(&session, None).unwrap(),
+        BTreeSet::from([dis.id.clone()]),
+        "a session sees its own project's import only"
+    );
+    let refused = projects(&session, Some("other")).unwrap_err();
+    assert_eq!(refused.kind, ErrorKind::Forbidden, "{}", refused.message);
 }

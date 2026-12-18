@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use kernel::Kernel;
 use kernel::methods::{Ctx, MethodTable, event, method};
-use kernel::rpc::RpcError;
+use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -145,6 +145,30 @@ struct Cancelled {
     import: Option<Progress>,
 }
 
+/// The imports the caller may see: `project`'s, refused unless the caller
+/// reads it; or, with none named, each import whose project the caller
+/// reads. A session sees its own project's; a project the caller may not
+/// reach, or that is gone, is left out.
+pub fn readable(
+    ctx: &Ctx<'_>,
+    imports: &Imports,
+    project: Option<&str>,
+) -> Result<Vec<Progress>, RpcError> {
+    if let Some(name) = project {
+        let id = Board::project_to_read(ctx, name)?.id;
+        return Ok(imports.status(Some(&id)));
+    }
+    let mut seen = Vec::new();
+    for import in imports.status(None) {
+        match Board::project_to_read(ctx, &import.project) {
+            Ok(_) => seen.push(import),
+            Err(e) if matches!(e.kind, ErrorKind::Forbidden | ErrorKind::NotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(seen)
+}
+
 pub fn register(table: &mut MethodTable, board: &Board) {
     table.add_event(event::<Progress>(
         "linear.import.progress",
@@ -158,13 +182,8 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         "Where each Linear import is: queued, reading, saving or pairing, done of total, \
              errors, and a wait after Linear's rate limit or a network failure.",
         move |ctx: &Ctx<'_>, p: StatusParams| {
-            let id = p
-                .project
-                .as_deref()
-                .map(|name| Board::project_to_read(ctx, name).map(|pr| pr.id))
-                .transpose()?;
             Ok(Statuses {
-                imports: b.homes.imports().status(id.as_deref()),
+                imports: readable(ctx, b.homes.imports(), p.project.as_deref())?,
             })
         },
     ));
