@@ -15,12 +15,14 @@ pub mod workspace;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use crate::http::{Http, Request};
 use crate::merge::Values;
 use crate::tracker::{Comment, ErrorKind, Issue, Provider, Result, State, Tracker, TrackerError};
+use crate::watch::Watch;
 
 const API: &str = "https://api.linear.app/graphql";
 const ISSUE_FIELDS: &str = "id identifier url updatedAt archivedAt title description priority estimate dueDate cycle { number } state { name } assignee { id } labels { nodes { name } } project { id } projectMilestone { id } parent { id } relations(first: 25) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } inverseRelations(first: 25) { nodes { type issue { id } } pageInfo { hasNextPage } }";
@@ -36,6 +38,10 @@ pub struct Linear<H: Http> {
     states: RefCell<Option<BTreeMap<String, String>>>,
     labels: RefCell<Option<BTreeMap<String, String>>>,
     cycles: RefCell<Option<BTreeMap<u64, String>>>,
+    /// Who follows this client's reads, if anyone: told each page, and
+    /// asked before a request that hit a rate limit or the network is
+    /// tried again. Without one such a request fails at once.
+    watch: RefCell<Option<Arc<dyn Watch>>>,
 }
 
 pub(crate) fn api(message: impl Into<String>) -> TrackerError {
@@ -107,6 +113,22 @@ impl<H: Http> Linear<H> {
             states: RefCell::new(None),
             labels: RefCell::new(None),
             cycles: RefCell::new(None),
+            watch: RefCell::new(None),
+        }
+    }
+
+    /// Follow this client's reads with `watch` (see [`Watch`]).
+    pub fn watch(&self, watch: Arc<dyn Watch>) {
+        *self.watch.borrow_mut() = Some(watch);
+    }
+
+    /// Tell the watcher `count` more of `what` came in. `Err` when it
+    /// says to stop.
+    pub(crate) fn tell(&self, what: &str, count: usize) -> Result<()> {
+        let watch = self.watch.borrow().clone();
+        match watch {
+            Some(w) if !w.read(what, count) => Err(crate::watch::stopped()),
+            _ => Ok(()),
         }
     }
 
@@ -115,8 +137,25 @@ impl<H: Http> Linear<H> {
         &self.team
     }
 
-    /// Run a query and return its `data`.
+    /// Run a query and return its `data`. A rate limit or a network
+    /// failure is tried again for as long as the watcher says to.
     pub(crate) fn query(&self, query: &str, variables: &Value) -> Result<Value> {
+        let mut attempt = 0;
+        loop {
+            match self.query_once(query, variables) {
+                Err(e) if crate::watch::passing(&e) => {
+                    attempt += 1;
+                    let watch = self.watch.borrow().clone();
+                    if !watch.is_some_and(|w| w.failed(&e, attempt)) {
+                        return Err(e);
+                    }
+                }
+                answered => return answered,
+            }
+        }
+    }
+
+    fn query_once(&self, query: &str, variables: &Value) -> Result<Value> {
         let body = json!({ "query": query, "variables": variables }).to_string();
         let answer = self.http.send(&Request {
             method: "POST",
@@ -219,6 +258,7 @@ impl<H: Http> Tracker for Linear<H> {
         let mut after = Value::Null;
         for _ in 0..MAX_PAGES {
             let data = self.query(&q, &json!({ "f": filter, "after": after }))?;
+            let before = out.len();
             out.extend(
                 data["issues"]["nodes"]
                     .as_array()
@@ -226,6 +266,7 @@ impl<H: Http> Tracker for Linear<H> {
                     .flatten()
                     .map(issue),
             );
+            self.tell("issues", out.len() - before)?;
             if data["issues"]["pageInfo"]["hasNextPage"] != true {
                 return Ok(out);
             }
@@ -366,3 +407,5 @@ impl<H: Http> Tracker for Linear<H> {
 mod tests;
 #[cfg(test)]
 mod tests_parity;
+#[cfg(test)]
+mod tests_watch;

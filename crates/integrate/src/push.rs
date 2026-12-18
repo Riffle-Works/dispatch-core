@@ -76,6 +76,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         only: Option<&[String]>,
     ) -> Result<(), Halt> {
         let tasks = self.tasks(s)?;
+        let mut board = tasks.clone();
         for task in &tasks {
             if seen.contains(&task.id) || only.is_some_and(|o| !o.contains(&task.id)) {
                 continue;
@@ -90,7 +91,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             }
             match self.tracker.get(std::slice::from_ref(&issue_id)) {
                 Ok(found) => match found.first() {
-                    Some(issue) => self.reconcile(task, issue, s, seen)?,
+                    Some(issue) => self.reconcile(&mut board, task, issue, s, seen)?,
                     None => s
                         .errors
                         .push(format!("{}: its issue {issue_id} is gone", task.id)),

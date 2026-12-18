@@ -16334,11 +16334,16 @@
                     "type": "string"
                   },
                   "description": "Each step that failed, and why. The rest still ran."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel` before every step ran."
                 }
               },
               "required": [
                 "done",
-                "errors"
+                "errors",
+                "cancelled"
               ],
               "description": "What applying a plan did."
             },
@@ -19353,11 +19358,16 @@
                         "type": "string"
                       },
                       "description": "Each step that failed, and why. The rest still ran."
+                    },
+                    "cancelled": {
+                      "type": "boolean",
+                      "description": "Stopped by `linear.import.cancel` before every step ran."
                     }
                   },
                   "required": [
                     "done",
-                    "errors"
+                    "errors",
+                    "cancelled"
                   ],
                   "description": "What applying a plan did."
                 },
@@ -19566,6 +19576,10 @@
                     "rateLimited"
                   ],
                   "description": "The sync's own import, which pairs each issue with its task."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
                 }
               },
               "required": [
@@ -19576,7 +19590,8 @@
                 "skipped",
                 "truncated",
                 "remaining",
-                "sync"
+                "sync",
+                "cancelled"
               ],
               "description": "What an import did, kind by kind against Linear."
             },
@@ -20102,7 +20117,7 @@
     {
       "name": "linear.import",
       "summary": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
-      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.",
+      "description": "Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.\n\nOne import runs at a time and keeps to half a core: it writes a page at a time, and Linear's rate limit or a network failure pauses it, then it tries again. `linear import status` (and the `linear.import.progress` event, at most twice a second) says how far it is; `linear import cancel` stops it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -20226,11 +20241,16 @@
                     "type": "string"
                   },
                   "description": "Each step that failed, and why. The rest still ran."
+                },
+                "cancelled": {
+                  "type": "boolean",
+                  "description": "Stopped by `linear.import.cancel` before every step ran."
                 }
               },
               "required": [
                 "done",
-                "errors"
+                "errors",
+                "cancelled"
               ],
               "description": "What applying a plan did."
             },
@@ -20439,6 +20459,10 @@
                 "rateLimited"
               ],
               "description": "The sync's own import, which pairs each issue with its task."
+            },
+            "cancelled": {
+              "type": "boolean",
+              "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
             }
           },
           "required": [
@@ -20449,10 +20473,349 @@
             "skipped",
             "truncated",
             "remaining",
-            "sync"
+            "sync",
+            "cancelled"
           ],
           "description": "What an import did, kind by kind against Linear.",
           "title": "Imported"
+        }
+      }
+    },
+    {
+      "name": "linear.import.cancel",
+      "summary": "Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.",
+      "description": "Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "cancelled": {
+              "type": "boolean",
+              "description": "An import was going and was asked to stop."
+            },
+            "import": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "phase": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "done"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "const": "queued",
+                      "description": "Waiting for another import to finish: one runs at a time."
+                    },
+                    {
+                      "type": "string",
+                      "const": "reading",
+                      "description": "Reading the team from Linear, page by page."
+                    },
+                    {
+                      "type": "string",
+                      "const": "saving",
+                      "description": "Writing what was read onto the board, one transaction per page."
+                    },
+                    {
+                      "type": "string",
+                      "const": "pairing",
+                      "description": "Pairing each issue with its task, so later syncs never copy one\nagain."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "Stopped by an error; `errors` says which."
+                    },
+                    {
+                      "type": "string",
+                      "const": "cancelled",
+                      "description": "Stopped by `linear.import.cancel`. What was saved stays."
+                    }
+                  ],
+                  "description": "Where an import is."
+                },
+                "done": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired."
+                },
+                "total": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0,
+                  "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read."
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again."
+                },
+                "errorCount": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "paused": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "type": "string",
+                      "description": "What failed, as observed: `Linear rate limit`, a network error."
+                    },
+                    "untilMs": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0,
+                      "description": "Which retry this is, from 1."
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "untilMs",
+                    "attempt"
+                  ],
+                  "description": "Set while waiting to try Linear again."
+                },
+                "cancelling": {
+                  "type": "boolean",
+                  "description": "A cancel was asked; the import stops at the end of its page."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "updatedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "finishedAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "project",
+                "phase",
+                "done",
+                "errors",
+                "errorCount",
+                "cancelling",
+                "startedAtMs",
+                "updatedAtMs"
+              ],
+              "description": "Its status as the cancel found it."
+            }
+          },
+          "required": [
+            "cancelled"
+          ],
+          "title": "Cancelled"
+        }
+      }
+    },
+    {
+      "name": "linear.import.status",
+      "summary": "Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.",
+      "description": "Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only this project's import. Left out, every import this core ran\nsince it started."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "imports": {
+              "type": "array",
+              "items": {
+                "description": "One project's import, as `linear.import.status` reports it.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "phase": {
+                    "description": "Where an import is.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "done"
+                        ]
+                      },
+                      {
+                        "description": "Waiting for another import to finish: one runs at a time.",
+                        "type": "string",
+                        "const": "queued"
+                      },
+                      {
+                        "description": "Reading the team from Linear, page by page.",
+                        "type": "string",
+                        "const": "reading"
+                      },
+                      {
+                        "description": "Writing what was read onto the board, one transaction per page.",
+                        "type": "string",
+                        "const": "saving"
+                      },
+                      {
+                        "description": "Pairing each issue with its task, so later syncs never copy one\nagain.",
+                        "type": "string",
+                        "const": "pairing"
+                      },
+                      {
+                        "description": "Stopped by an error; `errors` says which.",
+                        "type": "string",
+                        "const": "failed"
+                      },
+                      {
+                        "description": "Stopped by `linear.import.cancel`. What was saved stays.",
+                        "type": "string",
+                        "const": "cancelled"
+                      }
+                    ]
+                  },
+                  "done": {
+                    "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "errors": {
+                    "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "errorCount": {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  "paused": {
+                    "description": "Set while waiting to try Linear again.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "reason": {
+                        "description": "What failed, as observed: `Linear rate limit`, a network error.",
+                        "type": "string"
+                      },
+                      "untilMs": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "attempt": {
+                        "description": "Which retry this is, from 1.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "reason",
+                      "untilMs",
+                      "attempt"
+                    ]
+                  },
+                  "cancelling": {
+                    "description": "A cancel was asked; the import stops at the end of its page.",
+                    "type": "boolean"
+                  },
+                  "startedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "finishedAtMs": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "project",
+                  "phase",
+                  "done",
+                  "errors",
+                  "errorCount",
+                  "cancelling",
+                  "startedAtMs",
+                  "updatedAtMs"
+                ]
+              }
+            }
+          },
+          "required": [
+            "imports"
+          ],
+          "title": "Statuses"
         }
       }
     },
@@ -74475,6 +74838,147 @@
           "rev"
         ],
         "title": "LeadEvent"
+      }
+    },
+    {
+      "name": "linear.import.progress",
+      "summary": "How far a Linear import is: at most two a second while it runs, and its last state when it ends.",
+      "description": "How far a Linear import is: at most two a second while it runs, and its last state when it ends.",
+      "apply": "Replace what you show for `project`'s import with this.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "phase": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "queued",
+                "description": "Waiting for another import to finish: one runs at a time."
+              },
+              {
+                "type": "string",
+                "const": "reading",
+                "description": "Reading the team from Linear, page by page."
+              },
+              {
+                "type": "string",
+                "const": "saving",
+                "description": "Writing what was read onto the board, one transaction per page."
+              },
+              {
+                "type": "string",
+                "const": "pairing",
+                "description": "Pairing each issue with its task, so later syncs never copy one\nagain."
+              },
+              {
+                "type": "string",
+                "const": "failed",
+                "description": "Stopped by an error; `errors` says which."
+              },
+              {
+                "type": "string",
+                "const": "cancelled",
+                "description": "Stopped by `linear.import.cancel`. What was saved stays."
+              }
+            ],
+            "description": "Where an import is."
+          },
+          "done": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Reading: issues read so far. Saving: steps written (an issue, a\ncomment, a link, a label…). Pairing: issues paired."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0,
+            "description": "What `done` counts up to, once known: Linear does not say how many\nissues a team has until the last page is read."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first errors, in the order seen. A failed step is listed and\nthe rest still run; running the import again plans it again."
+          },
+          "errorCount": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "paused": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "What failed, as observed: `Linear rate limit`, a network error."
+              },
+              "untilMs": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "attempt": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0,
+                "description": "Which retry this is, from 1."
+              }
+            },
+            "required": [
+              "reason",
+              "untilMs",
+              "attempt"
+            ],
+            "description": "Set while waiting to try Linear again."
+          },
+          "cancelling": {
+            "type": "boolean",
+            "description": "A cancel was asked; the import stops at the end of its page."
+          },
+          "startedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finishedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "project",
+          "phase",
+          "done",
+          "errors",
+          "errorCount",
+          "cancelling",
+          "startedAtMs",
+          "updatedAtMs"
+        ],
+        "description": "One project's import, as `linear.import.status` reports it.",
+        "title": "Progress"
       }
     },
     {

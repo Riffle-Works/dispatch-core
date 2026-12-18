@@ -31,4 +31,5 @@ pub mod state;
 pub mod structure;
 pub mod teams;
 pub mod tracker;
+pub mod watch;
 pub mod workspace;

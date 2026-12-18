@@ -16,16 +16,18 @@
 mod apply;
 mod csv;
 mod have;
+mod import;
 #[cfg(test)]
 mod team;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_load;
 
 use std::collections::BTreeMap;
 
-use integrate::containers::Containers;
 use integrate::engine::Summary;
-use integrate::linear::plan::{self, Count, DocLine, Plan};
+use integrate::linear::plan::{self, Count, DocLine};
 use integrate::tracker::Provider;
 use integrate::workspace::Workspace;
 use kernel::methods::{Access, Ctx, MethodTable, method};
@@ -35,12 +37,11 @@ use serde::{Deserialize, Serialize};
 
 pub use apply::{Applied, apply};
 pub use have::have;
+pub use import::{dry_import, followed, import};
 
-use super::extras::import_with;
-use super::local::BoardLocal;
+use super::importing::Ticket;
 use super::run::Remote;
 use super::store::{self, Linked};
-use crate::homes::status_model;
 use crate::methods::project::{self, Project};
 use crate::methods::task::board::Board;
 
@@ -67,119 +68,9 @@ pub struct Imported {
     pub remaining: usize,
     /// The sync's own import, which pairs each issue with its task.
     pub sync: Summary,
-}
-
-/// The whole import over a connection: see the module doc.
-pub fn import(
-    board: &Board,
-    ctx: &Ctx<'_>,
-    project: &Project,
-    linked: &mut Linked,
-    remote: Remote<'_>,
-    ws: &dyn Workspace,
-) -> Result<Imported, RpcError> {
-    let mut out = Imported::default();
-    if linked.settings.mapping.containers {
-        containers(board, ctx, project, linked, ws);
-    }
-    match ws.export() {
-        Ok(export) => {
-            let elsewhere = have::elsewhere(board, ctx, linked);
-            let planned = plan::plan(&export, &have(board, ctx, project, elsewhere.clone())?);
-            remember_people(ctx, linked, &planned)?;
-            out.applied = apply(board, ctx, project, &planned);
-            out.counts = planned.counts;
-            out.skipped = planned.skipped;
-            out.documents = planned.documents;
-            out.truncated.clone_from(&export.truncated);
-            out.sync = import_with(board, ctx, project, linked, remote)?;
-            let again = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
-            out.remaining = again.steps.len();
-        }
-        Err(e) => {
-            out.applied
-                .errors
-                .push(format!("Linear export: {}", e.message));
-            out.sync = import_with(board, ctx, project, linked, remote)?;
-        }
-    }
-    Ok(out)
-}
-
-/// What an import would bring, reading Linear and changing nothing.
-pub fn dry_import(
-    board: &Board,
-    ctx: &Ctx<'_>,
-    project: &Project,
-    linked: &Linked,
-    ws: &dyn Workspace,
-) -> Result<Imported, RpcError> {
-    let export = ws.export().map_err(|e| super::tools::failed(&e))?;
-    let elsewhere = have::elsewhere(board, ctx, linked);
-    let planned = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
-    Ok(Imported {
-        dry_run: true,
-        remaining: planned.steps.len(),
-        counts: planned.counts,
-        documents: planned.documents,
-        skipped: planned.skipped,
-        truncated: export.truncated,
-        ..Imported::default()
-    })
-}
-
-/// Projects and milestones first, so issues find their place.
-fn containers(
-    board: &Board,
-    ctx: &Ctx<'_>,
-    project: &Project,
-    linked: &mut Linked,
-    ws: &dyn Workspace,
-) {
-    let Ok(model) = status_model(std::path::Path::new(&project.path)) else {
-        return;
-    };
-    let mut local = BoardLocal {
-        board,
-        ctx,
-        project,
-        model: &model,
-        elsewhere: super::local::links_elsewhere(board, ctx, linked),
-    };
-    let _ = Containers {
-        local: &mut local,
-        workspace: ws,
-        state: &mut linked.state,
-        now_ms: kernel::now_ms(),
-        people: &linked.settings.mapping.people,
-    }
-    .run(true);
-}
-
-/// The people the plan matched, in the connection's mapping, so the sync
-/// maps assignees both ways. A mapping already there is kept.
-fn remember_people(ctx: &Ctx<'_>, linked: &mut Linked, planned: &Plan) -> Result<(), RpcError> {
-    let before = linked.settings.mapping.people.len();
-    for (handle, user) in &planned.people {
-        linked
-            .settings
-            .mapping
-            .people
-            .entry(handle.clone())
-            .or_insert_with(|| user.clone());
-    }
-    if linked.settings.mapping.people.len() == before {
-        return Ok(());
-    }
-    ctx.kernel.write(|w| {
-        store::save(
-            w.conn(),
-            &linked.project,
-            linked.provider,
-            &linked.token,
-            &linked.settings,
-        )
-    })
+    /// Stopped by `linear.import.cancel`: what was saved stays, and
+    /// importing again carries on.
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -208,6 +99,26 @@ struct Cutover {
     held: Option<String>,
 }
 
+/// What a cutover would bring, reading Linear and changing nothing.
+fn dry_cutover(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    linked: &Linked,
+    ws: &dyn Workspace,
+) -> Result<Cutover, RpcError> {
+    let export = ws.export().map_err(|e| super::tools::failed(&e))?;
+    let elsewhere = have::elsewhere(board, ctx, linked);
+    let planned = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
+    Ok(Cutover {
+        dry_run: true,
+        imported: None,
+        counts: planned.counts,
+        frozen: false,
+        held: None,
+    })
+}
+
 fn cutover(
     board: &Board,
     ctx: &Ctx<'_>,
@@ -215,22 +126,12 @@ fn cutover(
     linked: &mut Linked,
     remote: Remote<'_>,
     ws: &dyn Workspace,
-    dry_run: bool,
+    ticket: Option<&Ticket>,
 ) -> Result<Cutover, RpcError> {
-    if dry_run {
-        let export = ws.export().map_err(|e| super::tools::failed(&e))?;
-        let elsewhere = have::elsewhere(board, ctx, linked);
-        let planned = plan::plan(&export, &have(board, ctx, project, elsewhere)?);
-        return Ok(Cutover {
-            dry_run,
-            imported: None,
-            counts: planned.counts,
-            frozen: false,
-            held: None,
-        });
-    }
-    let imported = import(board, ctx, project, linked, remote, ws)?;
-    let held = if !imported.applied.errors.is_empty() {
+    let imported = import(board, ctx, project, linked, remote, ws, ticket)?;
+    let held = if imported.cancelled {
+        Some("the import was cancelled; run it again".to_owned())
+    } else if !imported.applied.errors.is_empty() {
         Some(format!(
             "{} step(s) failed; run it again",
             imported.applied.errors.len()
@@ -249,7 +150,7 @@ fn cutover(
             .write(|w| store::remove(w.conn(), &project.id, Provider::Linear))?;
     }
     Ok(Cutover {
-        dry_run,
+        dry_run: false,
         imported: Some(imported),
         counts: BTreeMap::new(),
         frozen,
@@ -325,7 +226,16 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                     &p.project,
                     true,
                     |project, linked, remote, ws| {
-                        cutover(&b, ctx, project, linked, remote, ws, p.dry_run)
+                        if p.dry_run {
+                            return dry_cutover(&b, ctx, project, linked, ws);
+                        }
+                        let ticket = super::importing::start(&b, &project.id)?;
+                        ws.watch(std::sync::Arc::new(super::importing::ImportWatch {
+                            ticket: ticket.clone(),
+                        }));
+                        super::importing::said(ctx.kernel, &ticket, || {
+                            cutover(&b, ctx, project, linked, remote, ws, Some(&ticket))
+                        })
                     },
                 )
             },

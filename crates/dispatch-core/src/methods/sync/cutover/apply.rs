@@ -21,6 +21,8 @@ use serde_json::{Value, json};
 
 use crate::methods::collection;
 use crate::methods::project::Project;
+use crate::methods::sync::importing::Ticket;
+use crate::methods::sync::importing::progress::rest_after;
 use crate::methods::task::board::{Board, refused};
 
 /// What applying a plan did.
@@ -31,6 +33,8 @@ pub struct Applied {
     pub done: usize,
     /// Each step that failed, and why. The rest still ran.
     pub errors: Vec<String>,
+    /// Stopped by `linear.import.cancel` before every step ran.
+    pub cancelled: bool,
 }
 
 fn with_project(mut params: Value, project: &Project) -> Value {
@@ -150,14 +154,80 @@ fn what(step: &Step) -> String {
     }
 }
 
-/// Run every step in order. A step that fails is reported and the rest
-/// still run: a later import plans it again.
+/// Steps written per transaction: a page.
+pub const PAGE: usize = 100;
+
+/// Run every step in order, a page per transaction (see [`saved`]).
 pub fn apply(board: &Board, ctx: &Ctx<'_>, project: &Project, plan: &Plan) -> Applied {
+    saved(board, ctx, project, plan, None)
+}
+
+/// Run every step in order. A step that fails is reported and the rest
+/// still run: a later import plans it again. Each page of [`PAGE`] steps
+/// is one transaction in the core's store and one in the project's log.
+/// A plan of more than one page keeps the board's own events quiet and
+/// tells subscribers with one [`reset`] once it is over, instead of an
+/// event per change. After each page the import rests as long as the page
+/// took, and `ticket` hears how far it is and may cancel it between pages.
+///
+/// [`reset`]: crate::methods::sync::importing::reset
+pub fn saved(
+    board: &Board,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    plan: &Plan,
+    ticket: Option<&Ticket>,
+) -> Applied {
     let mut out = Applied::default();
-    for step in &plan.steps {
-        match one(board, ctx, project, step) {
-            Ok(()) => out.done += 1,
-            Err(e) => out.errors.push(format!("{}: {}", what(step), e.message)),
+    let quietly = plan.steps.len() > PAGE;
+    let pages = plan.steps.chunks(PAGE);
+    let last = pages.len();
+    for (n, page) in pages.enumerate() {
+        if ticket.is_some_and(Ticket::cancelled) {
+            out.cancelled = true;
+            break;
+        }
+        let started = std::time::Instant::now();
+        let errors_before = out.errors.len();
+        let quiet = |e: &kernel::events::Event| {
+            quietly && e.data.get("project").and_then(Value::as_str) == Some(project.id.as_str())
+        };
+        let written = ctx.kernel.batch(quiet, || {
+            let log = project.home.is_none();
+            if log {
+                board.homes.with(&project.id, |l| l.begin())?;
+            }
+            for step in page {
+                match one(board, ctx, project, step) {
+                    Ok(()) => out.done += 1,
+                    Err(e) => out.errors.push(format!("{}: {}", what(step), e.message)),
+                }
+            }
+            if log {
+                board.homes.with(&project.id, |l| l.commit())?;
+            }
+            Ok(())
+        });
+        if let Err(e) = written {
+            out.errors.push(format!("saving a page: {}", e.message));
+        }
+        if let Some(t) = ticket {
+            t.update(kernel::now_ms(), |p| {
+                p.done += page.len() as u64;
+                for e in &out.errors[errors_before..] {
+                    p.error(e.clone());
+                }
+            });
+        }
+        if n + 1 < last {
+            std::thread::sleep(rest_after(started.elapsed()));
+        }
+    }
+    if quietly && out.done > 0 {
+        let reset = crate::methods::sync::importing::reset(ctx.kernel, &project.id);
+        if let Err(e) = reset {
+            out.errors
+                .push(format!("telling subscribers: {}", e.message));
         }
     }
     out

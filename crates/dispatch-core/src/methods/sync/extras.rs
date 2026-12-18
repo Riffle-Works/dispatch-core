@@ -6,6 +6,8 @@
 use integrate::containers::{ContainerSummary, Containers};
 use integrate::engine::{Local, Pass, Summary};
 use integrate::export::{self, Capacity, Coverage, ExportPlan, Scope};
+use integrate::http::Network;
+use integrate::linear::Linear;
 use integrate::tracker::Provider;
 use integrate::workspace::Workspace;
 use kernel::methods::{Ctx, MethodTable, method};
@@ -239,13 +241,14 @@ pub fn coverage_of(
     ))
 }
 
-/// Run `f` with the project's Linear clients, as the network gives them.
+/// Run `f` with the project's Linear clients, as the network gives them:
+/// the connection's client is also the workspace.
 pub(super) fn over_network<T>(
     board: &Board,
     ctx: &Ctx<'_>,
     p: &str,
     write: bool,
-    f: impl FnOnce(&Project, &mut Linked, Remote<'_>, &dyn Workspace) -> Result<T, RpcError>,
+    f: impl FnOnce(&Project, &mut Linked, Remote<'_>, &Linear<Network>) -> Result<T, RpcError>,
 ) -> Result<T, RpcError> {
     let project = Board::project(ctx, p)?;
     if write {
@@ -296,7 +299,11 @@ pub fn register(table: &mut MethodTable, board: &Board) {
              its number, relations, sub-issues, links and comments, and the team's documents \
              as nested docs linked to their project's or initiative's task. Sends nothing; \
              running it again makes nothing new. --dry-run reads Linear, changes nothing, and \
-             lists what would come over.",
+             lists what would come over.\n\nOne import runs at a time and keeps to half a \
+             core: it writes a page at a time, and Linear's rate limit or a network failure \
+             pauses it, then it tries again. `linear import status` (and the \
+             `linear.import.progress` event, at most twice a second) says how far it is; \
+             `linear import cancel` stops it.",
             move |ctx: &Ctx<'_>, p: ImportParams| {
                 over_network(
                     &b,
@@ -307,7 +314,9 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                         if p.dry_run {
                             return super::cutover::dry_import(&b, ctx, project, linked, ws);
                         }
-                        super::cutover::import(&b, ctx, project, linked, remote, ws)
+                        super::cutover::followed(&b, ctx, project, linked, remote, ws, |w| {
+                            ws.watch(w);
+                        })
                     },
                 )
             },

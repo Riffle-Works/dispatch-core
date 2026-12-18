@@ -149,7 +149,9 @@ impl<H: Http> Linear<H> {
             for p in path {
                 at = &at[*p];
             }
+            let before = out.len();
             out.extend(nodes(at).cloned());
+            self.tell(path.last().unwrap_or(&""), out.len() - before)?;
             if at["pageInfo"]["hasNextPage"] != true {
                 return Ok(out);
             }

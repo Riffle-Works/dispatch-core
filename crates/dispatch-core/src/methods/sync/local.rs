@@ -116,6 +116,40 @@ fn comment(task: &str, record: &home::Record) -> LocalComment {
     }
 }
 
+/// A task as the sync reads it.
+fn local_task(state: &home::Board, id: &str, t: &home::Task) -> LocalTask {
+    let mut fields: Values = t
+        .fields
+        .iter()
+        .map(|(k, f)| (k.clone(), f.value.clone()))
+        .collect();
+    if fields.get("kind").and_then(Value::as_str) == Some("project") {
+        let c = home::containers::container(state, id);
+        fields.insert("containerStatus".into(), json!(c.status));
+        fields.insert("lead".into(), json!(c.lead));
+    }
+    LocalTask {
+        id: id.to_owned(),
+        updated: fields
+            .get("updated")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        fields,
+        authors: t
+            .fields
+            .iter()
+            .map(|(k, f)| (k.clone(), f.actor.clone()))
+            .collect(),
+        comments: t
+            .records
+            .iter()
+            .filter(|r| r.kind == "comment")
+            .map(|r| comment(id, r))
+            .collect(),
+    }
+}
+
 impl Local for BoardLocal<'_> {
     fn linked_elsewhere(&mut self, external: &str) -> Option<String> {
         self.elsewhere.get(external).cloned()
@@ -129,39 +163,21 @@ impl Local for BoardLocal<'_> {
                     .tasks
                     .iter()
                     .filter(|(_, t)| !t.removed)
-                    .map(|(id, t)| {
-                        let mut fields: Values = t
-                            .fields
-                            .iter()
-                            .map(|(k, f)| (k.clone(), f.value.clone()))
-                            .collect();
-                        if fields.get("kind").and_then(Value::as_str) == Some("project") {
-                            let c = home::containers::container(log.state(), id);
-                            fields.insert("containerStatus".into(), json!(c.status));
-                            fields.insert("lead".into(), json!(c.lead));
-                        }
-                        LocalTask {
-                            id: id.clone(),
-                            updated: fields
-                                .get("updated")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_owned(),
-                            fields,
-                            authors: t
-                                .fields
-                                .iter()
-                                .map(|(k, f)| (k.clone(), f.actor.clone()))
-                                .collect(),
-                            comments: t
-                                .records
-                                .iter()
-                                .filter(|r| r.kind == "comment")
-                                .map(|r| comment(id, r))
-                                .collect(),
-                        }
-                    })
+                    .map(|(id, t)| local_task(log.state(), id, t))
                     .collect())
+            })
+            .map_err(|e| e.message)
+    }
+
+    fn task(&mut self, id: &str) -> Result<Option<LocalTask>, String> {
+        self.board
+            .read_replica(self.project, |log| {
+                Ok(log
+                    .state()
+                    .tasks
+                    .get(id)
+                    .filter(|t| !t.removed)
+                    .map(|t| local_task(log.state(), id, t)))
             })
             .map_err(|e| e.message)
     }

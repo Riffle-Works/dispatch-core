@@ -56,6 +56,11 @@ pub struct Incoming {
 /// The board, as the sync changes it.
 pub trait Local {
     fn tasks(&mut self) -> Result<Vec<LocalTask>, String>;
+    /// One task, as [`Local::tasks`] has it. Override it: the default
+    /// reads them all.
+    fn task(&mut self, id: &str) -> Result<Option<LocalTask>, String> {
+        Ok(self.tasks()?.into_iter().find(|t| t.id == id))
+    }
     fn create(&mut self, fields: Values) -> Result<String, String>;
     fn set(&mut self, id: &str, fields: Values) -> Result<(), String>;
     /// Add a comment that came from the service. Its author and body stay
@@ -272,6 +277,13 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         Ok(())
     }
 
+    pub(crate) fn task(&mut self, id: &str, s: &mut Summary) -> Result<Option<LocalTask>, Halt> {
+        self.local.task(id).map_err(|e| {
+            s.errors.push(e);
+            Halt
+        })
+    }
+
     pub(crate) fn tasks(&mut self, s: &mut Summary) -> Result<Vec<LocalTask>, Halt> {
         self.local.tasks().map_err(|e| {
             s.errors.push(e);
@@ -294,12 +306,19 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             Ok(i) => i,
             Err(e) => return self.failed(s, "pull", &e),
         };
-        let mut tasks = self.tasks(s)?;
+        let tasks = self.tasks(s)?;
         let here = if import {
             BTreeSet::new()
         } else {
             self.archived_here(&tasks)
         };
+        // Each task by the issue it links, looked up once per issue.
+        let mut linked: BTreeMap<String, LocalTask> = BTreeMap::new();
+        for t in tasks {
+            if let Some(ext) = t.fields.get("external").and_then(Value::as_str) {
+                linked.entry(ext.to_owned()).or_insert(t);
+            }
+        }
         match self.unarchived(&here, &issues) {
             Ok(i) => issues.extend(i),
             Err(e) => return self.failed(s, "pull", &e),
@@ -319,10 +338,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 continue;
             }
             let ext = self.external(&issue.id);
-            let found = tasks
-                .iter()
-                .find(|t| t.fields.get("external").and_then(Value::as_str) == Some(&ext))
-                .cloned();
+            let found = linked.get(&ext).cloned();
             match found {
                 Some(task) => pairs.push((issue, task)),
                 None if !issue.archived => {
@@ -336,9 +352,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                         continue;
                     }
                     if let Some(id) = self.create_local(issue, s)? {
-                        tasks = self.tasks(s)?;
-                        if let Some(task) = tasks.iter().find(|t| t.id == id) {
-                            pairs.push((issue, task.clone()));
+                        if let Some(task) = self.task(&id, s)? {
+                            linked.insert(ext, task.clone());
+                            pairs.push((issue, task));
                         }
                         if !s.changed.contains(&issue.id) {
                             s.changed.push(issue.id.clone());
@@ -348,14 +364,16 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 None => {}
             }
         }
+        // The board read once for every pair; each keeps its own task fresh.
+        let mut board = if pairs.is_empty() {
+            Vec::new()
+        } else {
+            self.tasks(s)?
+        };
         for (issue, task) in pairs {
             let before = s.pulled;
-            let task = self
-                .tasks(s)?
-                .into_iter()
-                .find(|t| t.id == task.id)
-                .unwrap_or(task);
-            self.reconcile(&task, issue, s, done)?;
+            let task = self.task(&task.id, s)?.unwrap_or(task);
+            self.reconcile(&mut board, &task, issue, s, done)?;
             if s.pulled > before && !s.changed.contains(&issue.id) {
                 s.changed.push(issue.id.clone());
             }
@@ -409,7 +427,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             }
         };
         s.created_local += 1;
-        let task = self.tasks(s)?.into_iter().find(|t| t.id == id);
+        let task = self.task(&id, s)?;
         if let Some(task) = task {
             self.state.pushed.insert(task.id.clone(), task.updated);
         }

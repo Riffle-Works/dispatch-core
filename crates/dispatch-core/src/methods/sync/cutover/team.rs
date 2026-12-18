@@ -16,12 +16,35 @@ pub fn recorded() -> Export {
     .unwrap()
 }
 
-/// The fake for every call, but `export` answers the recorded team.
-pub struct Team(pub FakeTracker);
+/// The fake for every call, but `export` answers the recorded team, or
+/// the export given.
+pub struct Team(pub FakeTracker, pub Option<Export>);
 
 impl Team {
     pub fn new() -> Team {
-        Team(FakeTracker::new(Provider::Linear, kernel::now_ms()))
+        Team(FakeTracker::new(Provider::Linear, kernel::now_ms()), None)
+    }
+
+    /// A team of `export`, whose issues the tracker also lists for the
+    /// sync's pass.
+    pub fn of(export: Export) -> Team {
+        let fake = FakeTracker::new(Provider::Linear, kernel::now_ms());
+        for i in &export.issues {
+            let values: Values = [("title".to_owned(), i.title.clone().into())].into();
+            fake.issues.borrow_mut().insert(
+                i.id.clone(),
+                Issue {
+                    id: i.id.clone(),
+                    key: i.identifier.clone(),
+                    url: i.url.clone(),
+                    updated_at: i.created_at.clone(),
+                    values,
+                    archived: false,
+                    truncated: Vec::new(),
+                },
+            );
+        }
+        Team(fake, Some(export))
     }
 }
 
@@ -88,6 +111,6 @@ impl Workspace for Team {
         self.0.state_names()
     }
     fn export(&self) -> Result<Export> {
-        Ok(recorded())
+        Ok(self.1.clone().unwrap_or_else(recorded))
     }
 }

@@ -87,6 +87,7 @@ phases add rows, never a second mechanism.
 | `followup.changed` | `id`, `followup` | Replace the element of `followups` with this `id` by `followup`, or append it. |
 | `home.moved` | `project`, `home`, `rev` | Nothing to apply to tasks; the project is now sequenced by `home.machine`. |
 | `lead.changed` | `project`, `lead`, `rev` | Nothing to apply to tasks; `lead.core`'s Overseer now acts for everyone. |
+| `linear.import.progress` | `project`, `phase`, `done`, `total`, `errors`, `errorCount`, `paused`, `cancelling`, `startedAtMs`, `updatedAtMs`, `finishedAtMs` | Replace what you show for `project`'s import with this. |
 | `link.refused` | `project`, `task`, `cid`, `note` | Nothing to apply; tell the person. A board.reset follows. |
 | `machine.status` | `busy`, `why`, `waiting`, `watching`, `sinceMs`, `sample`, `pace` | Replace the machine's status with these fields. |
 | `memory.changed` | `project`, `entry` | Replace the entry with `entry.id` in `memory`, or add it. |

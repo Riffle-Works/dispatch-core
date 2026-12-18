@@ -1,12 +1,13 @@
 //! The projects this core is home to: one log per project, opened on first
-//! use and kept open until the project is removed.
+//! use and kept open until the project is removed, and the Linear imports
+//! running into them.
 //!
 //! Each project's database is `<state>/projects/<project id>.db`. Lock order
 //! is always the kernel's store, then this registry, never the reverse.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use home::HomeRules;
 use home::model::StatusModel;
@@ -26,6 +27,8 @@ pub struct Homes {
     /// This core's operator handle, once started: whose inbox a teammate's
     /// message to the person here lands in.
     operator: OnceLock<String>,
+    /// Linear imports: where each is, and whose turn it is.
+    imports: Arc<crate::methods::sync::Imports>,
 }
 
 impl Homes {
@@ -36,7 +39,13 @@ impl Homes {
             open: Mutex::new(HashMap::new()),
             device: OnceLock::new(),
             operator: OnceLock::new(),
+            imports: Arc::default(),
         }
+    }
+
+    /// This core's Linear imports.
+    pub fn imports(&self) -> &Arc<crate::methods::sync::Imports> {
+        &self.imports
     }
 
     /// Say which key device is this core's.

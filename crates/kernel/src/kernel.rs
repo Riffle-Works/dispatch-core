@@ -3,9 +3,10 @@
 use std::panic::Location;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use rusqlite::{Connection, Transaction};
+use rusqlite::{Connection, Savepoint};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -16,6 +17,8 @@ use crate::held::{Held, Holder, StoreLock};
 use crate::methods::{Caller, Ctx, MethodTable, method};
 use crate::rpc::{self, ErrorKind, RpcError};
 use crate::store::{Migration, Store};
+
+mod batch;
 
 /// What this core is, for `core.status` and the schema.
 #[derive(Debug, Clone, Serialize)]
@@ -38,12 +41,16 @@ pub struct Kernel {
     config: EventConfig,
     started_at_ms: i64,
     stop: watch::Sender<bool>,
+    /// Transactions committed: a batch counts once.
+    commits: AtomicU64,
 }
 
 /// A write in progress: the open transaction and the events it will emit.
 #[derive(Debug)]
 pub struct Write<'a> {
-    tx: Transaction<'a>,
+    /// A savepoint: on its own, the transaction; in a batch, one part of
+    /// the batch's, undone alone when the write fails.
+    tx: Savepoint<'a>,
     table: &'a MethodTable,
     events: Vec<Event>,
 }
@@ -123,6 +130,7 @@ impl Kernel {
             config,
             started_at_ms: crate::now_ms(),
             stop,
+            commits: AtomicU64::new(0),
         }
     }
 
@@ -177,14 +185,17 @@ impl Kernel {
 
     /// Change state and emit the events that describe the change, in one
     /// transaction. Events reach subscribers in `seq` order because they are
-    /// sent before the lock that numbered them is released.
+    /// sent before the lock that numbered them is released. Inside a
+    /// [`Kernel::batch`] on this thread, the write is part of the batch's
+    /// transaction and its events wait for the batch to commit.
     #[track_caller]
     pub fn write<T>(
         &self,
         f: impl FnOnce(&mut Write<'_>) -> Result<T, RpcError>,
     ) -> Result<T, RpcError> {
         let mut store = self.lock()?;
-        let tx = store.conn_mut().transaction()?;
+        let batched = store.lent();
+        let tx = store.conn_mut().savepoint()?;
         let mut write = Write {
             tx,
             table: &self.table,
@@ -193,7 +204,12 @@ impl Kernel {
         let out = f(&mut write)?;
         let Write { tx, events, .. } = write;
         tx.commit()?;
-        for event in events {
+        if batched {
+            batch::hold(self, events);
+            return Ok(out);
+        }
+        self.commits.fetch_add(1, Ordering::Relaxed);
+        for event in events.into_iter().filter(|e| !batch::hushed(self, e)) {
             // No receivers is fine: nobody is listening.
             let _ = self.bus.send(Arc::new(event));
         }

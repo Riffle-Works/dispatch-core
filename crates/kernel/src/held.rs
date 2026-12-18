@@ -4,11 +4,15 @@
 //! it waits on itself forever, and every later call waits behind it. So a
 //! second take on the same thread fails at once, naming both places, and
 //! the core can ask who has held the lock too long and log it.
+//!
+//! A batch ([`StoreLock::lend`]) keeps the store on one thread across many
+//! takes: that thread takes it again at once, and every other waits until
+//! the batch gives it back.
 
 use std::cell::RefCell;
 use std::panic::Location;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::rpc::RpcError;
@@ -17,6 +21,9 @@ use crate::store::Store;
 thread_local! {
     /// The locks this thread holds, by address.
     static HELD: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    /// The stores lent to a batch on this thread, by their lock's address:
+    /// `None` while a take on this thread has it out.
+    static LENT: RefCell<Vec<(usize, Option<Store>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Who holds the lock: where it was taken, on which thread, since when.
@@ -44,7 +51,10 @@ const SLOW_LOG_EVERY: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
 pub struct StoreLock {
-    store: Mutex<Store>,
+    /// The store, or `None` while it is out: taken, or lent to a batch.
+    store: Mutex<Option<Store>>,
+    /// Told each time the store comes back.
+    back: Condvar,
     holder: Mutex<Option<Holder>>,
     /// Holds at least this many ms are logged on release; 0 logs none.
     slow_ms: AtomicU64,
@@ -54,14 +64,23 @@ pub struct StoreLock {
 
 /// The store, held. Dropping it lets go.
 pub struct Held<'a> {
-    guard: MutexGuard<'a, Store>,
+    store: Option<Store>,
+    lock: &'a StoreLock,
+    /// Taken from this thread's batch, and given back to it.
+    lent: bool,
+}
+
+/// The store lent to this thread's batch. Dropping it gives it back, with
+/// any transaction still open rolled back.
+pub struct Lent<'a> {
     lock: &'a StoreLock,
 }
 
 impl StoreLock {
     pub fn new(store: Store) -> Self {
         StoreLock {
-            store: Mutex::new(store),
+            store: Mutex::new(Some(store)),
+            back: Condvar::new(),
             holder: Mutex::new(None),
             slow_ms: AtomicU64::new(0),
             slow_told: Mutex::new((None, 0)),
@@ -131,8 +150,41 @@ impl StoreLock {
             debug_assert!(false, "{message}");
             return Err(RpcError::internal(message));
         }
-        let guard = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(store) = LENT.with(|l| {
+            let mut l = l.borrow_mut();
+            l.iter_mut()
+                .find(|(k, _)| *k == key)
+                .and_then(|(_, s)| s.take())
+        }) {
+            HELD.with(|h| h.borrow_mut().push(key));
+            return Ok(Held {
+                store: Some(store),
+                lock: self,
+                lent: true,
+            });
+        }
+        let store = self.wait_out();
         HELD.with(|h| h.borrow_mut().push(key));
+        self.hold(at);
+        Ok(Held {
+            store: Some(store),
+            lock: self,
+            lent: false,
+        })
+    }
+
+    /// Wait for the store to be in, and take it out.
+    fn wait_out(&self) -> Store {
+        let mut slot = self.store.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Some(store) = slot.take() {
+                return store;
+            }
+            slot = self.back.wait(slot).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    fn hold(&self, at: &'static Location<'static>) {
         *self.holder_slot() = Some(Holder {
             at,
             thread: std::thread::current()
@@ -141,7 +193,40 @@ impl StoreLock {
                 .to_owned(),
             since: Instant::now(),
         });
-        Ok(Held { guard, lock: self })
+    }
+
+    /// Put the store back for the next taker, logging a slow hold.
+    fn put_back(&self, store: Store) {
+        // Cleared while the store is still out, so a holder named is
+        // always the one holding it.
+        let holder = self.holder_slot().take();
+        if let Some(line) = holder.and_then(|h| self.slow_line(&h)) {
+            eprintln!("{} {line}", crate::now_ms());
+        }
+        *self.store.lock().unwrap_or_else(PoisonError::into_inner) = Some(store);
+        self.back.notify_one();
+    }
+
+    /// Whether this thread has the store lent to a batch.
+    pub fn lent_here(&self) -> bool {
+        let key = self.key();
+        LENT.with(|l| l.borrow().iter().any(|(k, _)| *k == key))
+    }
+
+    /// Lend the store to this thread until the answer is dropped: takes on
+    /// this thread get it at once, every other thread waits. Refused when
+    /// this thread holds or has already lent it.
+    pub fn lend(&self, at: &'static Location<'static>) -> Result<Lent<'_>, RpcError> {
+        let key = self.key();
+        if self.lent_here() || HELD.with(|h| h.borrow().contains(&key)) {
+            return Err(RpcError::internal(format!(
+                "the store was lent at {at} on a thread that already has it"
+            )));
+        }
+        let store = self.wait_out();
+        self.hold(at);
+        LENT.with(|l| l.borrow_mut().push((key, Some(store))));
+        Ok(Lent { lock: self })
     }
 
     /// Who has held the lock for at least `long`, if anyone.
@@ -153,29 +238,69 @@ impl StoreLock {
     }
 }
 
+impl Held<'_> {
+    /// Whether this was taken inside a batch on this thread.
+    pub fn lent(&self) -> bool {
+        self.lent
+    }
+}
+
 impl std::ops::Deref for Held<'_> {
     type Target = Store;
     fn deref(&self) -> &Store {
-        &self.guard
+        self.store.as_ref().expect("held until dropped")
     }
 }
 
 impl std::ops::DerefMut for Held<'_> {
     fn deref_mut(&mut self) -> &mut Store {
-        &mut self.guard
+        self.store.as_mut().expect("held until dropped")
     }
 }
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
-        // Cleared while the store is still held, so a holder named is
-        // always the one holding it.
-        let holder = self.lock.holder_slot().take();
-        if let Some(line) = holder.and_then(|h| self.lock.slow_line(&h)) {
-            eprintln!("{} {line}", crate::now_ms());
-        }
         let key = self.lock.key();
         HELD.with(|h| h.borrow_mut().retain(|k| *k != key));
+        let Some(store) = self.store.take() else {
+            return;
+        };
+        let store = if self.lent {
+            // Back to the batch, unless it ended while this was out.
+            LENT.with(|l| {
+                let mut l = l.borrow_mut();
+                match l.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, slot)) => {
+                        *slot = Some(store);
+                        None
+                    }
+                    None => Some(store),
+                }
+            })
+        } else {
+            Some(store)
+        };
+        if let Some(store) = store {
+            self.lock.put_back(store);
+        }
+    }
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        let key = self.lock.key();
+        let store = LENT.with(|l| {
+            let mut l = l.borrow_mut();
+            let at = l.iter().position(|(k, _)| *k == key)?;
+            l.remove(at).1
+        });
+        if let Some(store) = store {
+            if !store.conn().is_autocommit() {
+                // A batch that never committed (it panicked) keeps nothing.
+                let _ = store.conn().execute_batch("ROLLBACK");
+            }
+            self.lock.put_back(store);
+        }
     }
 }
 
@@ -230,5 +355,40 @@ mod tests {
         drop(held);
         assert!(lock.held_longer_than(Duration::ZERO).is_none());
         let _again = lock.take(Location::caller()).unwrap();
+    }
+
+    #[test]
+    fn a_lent_store_is_taken_again_on_its_thread_while_others_wait() {
+        let lock = lock();
+        std::thread::scope(|s| {
+            let lent = lock.lend(Location::caller()).unwrap();
+            for _ in 0..3 {
+                let held = lock.take(Location::caller()).unwrap();
+                assert!(held.lent());
+            }
+            let other = s.spawn(|| lock.take(Location::caller()).map(|h| h.lent()));
+            std::thread::sleep(Duration::from_millis(30));
+            assert!(!other.is_finished(), "another thread waits for the batch");
+            assert!(lock.lend(Location::caller()).is_err(), "lent once");
+            drop(lent);
+            assert!(!other.join().unwrap().unwrap());
+        });
+        assert!(!lock.take(Location::caller()).unwrap().lent());
+    }
+
+    #[test]
+    fn a_batch_dropped_with_its_transaction_open_rolls_it_back() {
+        let lock = lock();
+        let lent = lock.lend(Location::caller()).unwrap();
+        {
+            let held = lock.take(Location::caller()).unwrap();
+            held.conn()
+                .execute_batch("BEGIN; CREATE TABLE t (x INTEGER);")
+                .unwrap();
+        }
+        drop(lent);
+        let held = lock.take(Location::caller()).unwrap();
+        assert!(held.conn().is_autocommit());
+        assert!(held.conn().execute("INSERT INTO t VALUES (1)", []).is_err());
     }
 }

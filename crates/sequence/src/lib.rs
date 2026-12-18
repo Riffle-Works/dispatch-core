@@ -402,6 +402,24 @@ impl<R: Rules> Sequencer<R> {
             .transpose()
     }
 
+    /// Hold the commands submitted from now until [`Sequencer::commit`] in
+    /// one transaction: a page of an import writes once, not per command.
+    /// Already holding, nothing changes.
+    pub fn begin(&self) -> Result<(), RpcError> {
+        if self.store.conn().is_autocommit() {
+            self.store.conn().execute_batch("BEGIN")?;
+        }
+        Ok(())
+    }
+
+    /// Write what [`Sequencer::begin`] held. Not holding, nothing changes.
+    pub fn commit(&self) -> Result<(), RpcError> {
+        if !self.store.conn().is_autocommit() {
+            self.store.conn().execute_batch("COMMIT")?;
+        }
+        Ok(())
+    }
+
     /// The number of the last entry in the log.
     pub fn last(&self) -> u64 {
         self.n
@@ -612,5 +630,22 @@ mod tests {
         drop(conn);
         let err = Sequencer::<Counter>::open(&path).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Incompatible);
+    }
+
+    #[test]
+    fn commands_held_by_begin_are_written_at_commit_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("log.db");
+        let mut log = Sequencer::<Counter>::open(&path).unwrap();
+        log.begin().unwrap();
+        for i in 0..5 {
+            log.submit(&format!("c{i}"), "a", i, &Add(1)).unwrap();
+        }
+        let unseen = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!(unseen.state().value, 0, "nothing written before commit");
+        log.commit().unwrap();
+        log.commit().unwrap();
+        let seen = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!(seen.state().value, 5);
     }
 }

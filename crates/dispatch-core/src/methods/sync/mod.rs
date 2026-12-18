@@ -11,7 +11,7 @@
 //! a connection may use instead of a token (`signed`), export,
 //! import, coverage and capacity (`linear.export` …), and the tools agents
 //! use (`linear.issue`, `linear.search`, `linear.state`, `linear.comment`,
-//! `linear.watch`).
+//! `linear.watch`). An import's progress and cancel: `importing`.
 
 mod browser;
 mod callback;
@@ -20,6 +20,7 @@ mod cutover;
 mod extras;
 mod forge;
 mod github_links;
+mod importing;
 mod local;
 mod person;
 mod role;
@@ -38,6 +39,7 @@ use kernel::methods::MethodTable;
 
 use crate::methods::task::board::Board;
 pub use forge::GithubForge;
+pub use importing::Imports;
 pub use role::RoleEvent;
 pub(crate) use run::linear_clients;
 pub use run::run_due;
@@ -54,5 +56,6 @@ pub fn register(table: &mut MethodTable, board: &Board) {
     signed::register(table, &board);
     extras::register(table, &board);
     cutover::register(table, &board);
+    importing::register(table, &board);
     tools::register(table, &board);
 }

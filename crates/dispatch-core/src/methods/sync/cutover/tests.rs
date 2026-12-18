@@ -18,8 +18,8 @@ use super::{apply, have};
 use crate::homes::Homes;
 use crate::methods::task::board::Board;
 
-struct Core {
-    kernel: Kernel,
+pub(super) struct Core {
+    pub(super) kernel: Kernel,
     homes: Arc<Homes>,
     _dir: tempfile::TempDir,
     folder: tempfile::TempDir,
@@ -27,7 +27,7 @@ struct Core {
 }
 
 impl Core {
-    fn new() -> Core {
+    pub(super) fn new() -> Core {
         let dir = tempfile::tempdir().unwrap();
         let homes = Arc::new(Homes::new(dir.path().join("projects")));
         let info = kernel::CoreInfo {
@@ -55,13 +55,13 @@ impl Core {
         core
     }
 
-    fn call(&self, method: &str, params: Value) -> Value {
+    pub(super) fn call(&self, method: &str, params: Value) -> Value {
         self.kernel
             .call(Caller::new(Transport::InProcess), method, params)
             .unwrap_or_else(|e| panic!("{method}: {}", e.message))
     }
 
-    fn ctx(&self) -> Ctx<'_> {
+    pub(super) fn ctx(&self) -> Ctx<'_> {
         Ctx {
             caller: Caller::new(Transport::InProcess),
             kernel: &self.kernel,
@@ -69,7 +69,7 @@ impl Core {
         }
     }
 
-    fn board(&self) -> Board {
+    pub(super) fn board(&self) -> Board {
         Board {
             homes: self.homes.clone(),
             links: crate::links::Links::new(self.keys.path()),
@@ -91,7 +91,7 @@ impl Core {
         apply(&board, &ctx, &project, planned)
     }
 
-    fn tasks(&self) -> Vec<Value> {
+    pub(super) fn tasks(&self) -> Vec<Value> {
         let list = self.call("task.list", json!({ "project": "dis", "all": true }));
         list["tasks"].as_array().unwrap().clone()
     }
@@ -190,16 +190,7 @@ fn a_cutover_imports_everything_then_stops_syncing() {
         person: None,
     };
 
-    let dry = super::cutover(
-        &board,
-        &ctx,
-        &project,
-        &mut linked().unwrap(),
-        remote,
-        &team,
-        true,
-    )
-    .unwrap();
+    let dry = super::dry_cutover(&board, &ctx, &project, &linked().unwrap(), &team).unwrap();
     assert_eq!(dry.counts["issues"].planned, 4, "{dry:?}");
     assert!(core.tasks().is_empty(), "a dry run changes nothing");
 
@@ -210,6 +201,7 @@ fn a_cutover_imports_everything_then_stops_syncing() {
         &mut linked().unwrap(),
         remote,
         &team,
+        None,
     )
     .unwrap();
     assert_eq!(first.applied.errors, Vec::<String>::new());
@@ -221,7 +213,7 @@ fn a_cutover_imports_everything_then_stops_syncing() {
         "assignees map both ways"
     );
 
-    let done = super::cutover(&board, &ctx, &project, &mut l, remote, &team, false).unwrap();
+    let done = super::cutover(&board, &ctx, &project, &mut l, remote, &team, None).unwrap();
     assert!(done.frozen, "{done:?}");
     let imported = done.imported.unwrap();
     assert_eq!(imported.applied.done, 0, "the second import makes nothing");

@@ -36,20 +36,24 @@ struct Plan {
 }
 
 impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
-    /// Merge one linked pair, field by field.
+    /// Merge one linked pair, field by field. `board` is every task as
+    /// the pass last read it: the pair's own task is kept fresh in it, so
+    /// a pass reads the whole board once, not once per issue.
     pub(crate) fn reconcile(
         &mut self,
+        board: &mut Vec<LocalTask>,
         task: &LocalTask,
         issue: &Issue,
         s: &mut Summary,
         done: &mut BTreeSet<String>,
     ) -> Result<(), Halt> {
         done.insert(task.id.clone());
+        fresh_in(board, task.clone());
         let provider = self.tracker.provider();
         let fields = self.fields();
-        let tasks = self.tasks(s)?;
-        let local = self.values_in(&tasks, task, s);
-        let remote = structure::known(&tasks, &issue.values);
+        let tasks: &[LocalTask] = board;
+        let local = self.values_in(tasks, task, s);
+        let remote = structure::known(tasks, &issue.values);
         let base = self
             .state
             .bases
@@ -74,7 +78,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     .collect(),
             ),
         });
-        let mut plan = self.plan(task, issue, &remote, &local, &decisions, s)?;
+        let mut plan = self.plan(tasks, task, issue, (&remote, &local), &decisions, s);
         plan.keep.extend(issue.truncated.iter().cloned());
         if !plan.patch.is_empty() {
             match self.local.set(&task.id, std::mem::take(&mut plan.patch)) {
@@ -89,8 +93,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         if !plan.push.is_empty() {
             match self.update_issue(task, &issue.id, &plan.push, s) {
                 Ok(updated) => {
-                    let tasks = self.tasks(s)?;
-                    remote_after = structure::known(&tasks, &updated.values);
+                    remote_after = structure::known(board, &updated.values);
                     s.pushed += 1;
                 }
                 Err(e) => {
@@ -100,10 +103,11 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 }
             }
         }
-        let now = self.tasks(s)?.into_iter().find(|t| t.id == task.id);
+        let now = self.task(&task.id, s)?;
         if let Some(now) = now {
+            fresh_in(board, now.clone());
             let mut quiet = Summary::default();
-            let local_after = self.remote_values(&now, &mut quiet)?;
+            let local_after = self.values_in(board, &now, &mut quiet);
             let next = next_base(
                 &fields,
                 &local_after,
@@ -123,13 +127,13 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// mapped.
     fn plan(
         &mut self,
+        tasks: &[LocalTask],
         task: &LocalTask,
         issue: &Issue,
-        remote: &Values,
-        local: &Values,
+        (remote, local): (&Values, &Values),
         decisions: &[Decision],
         s: &mut Summary,
-    ) -> Result<Plan, Halt> {
+    ) -> Plan {
         let provider = self.tracker.provider();
         let mut plan = Plan::default();
         for d in decisions {
@@ -137,8 +141,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 Action::Pull => {
                     let value = remote.get(&d.field).unwrap_or(&Value::Null);
                     let mapped = if d.field == "container" {
-                        let tasks = self.tasks(s)?;
-                        crate::containers::patch(&tasks, Some(task), value).map(|p| {
+                        crate::containers::patch(tasks, Some(task), value).map(|p| {
                             // A parent issue Linear gives wins over a place.
                             for (k, v) in p {
                                 plan.patch.entry(k).or_insert(v);
@@ -158,10 +161,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                         }
                         Ok(None)
                     } else if structure::FIELDS.contains(&d.field.as_str()) {
-                        let tasks = self.tasks(s)?;
-                        let home = crate::containers::home(&tasks, remote.get("container"));
+                        let home = crate::containers::home(tasks, remote.get("container"));
                         plan.patch.extend(structure::patch(
-                            &tasks,
+                            tasks,
                             Some(task),
                             &d.field,
                             value,
@@ -196,8 +198,7 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 }
                 Action::Push => {
                     if let Some(v) = local.get(&d.field).filter(|v| v.as_str() != Some(UNMAPPED)) {
-                        let tasks = self.tasks(s)?;
-                        let v = structure::outgoing(&tasks, &d.field, v, &issue.values);
+                        let v = structure::outgoing(tasks, &d.field, v, &issue.values);
                         plan.push.insert(d.field.clone(), v);
                     }
                 }
@@ -223,6 +224,14 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 self.state.record_conflict(conflict);
             }
         }
-        Ok(plan)
+        plan
+    }
+}
+
+/// Put `task` in `board` in place of the version read before.
+fn fresh_in(board: &mut Vec<LocalTask>, task: LocalTask) {
+    match board.iter_mut().find(|t| t.id == task.id) {
+        Some(old) => *old = task,
+        None => board.push(task),
     }
 }

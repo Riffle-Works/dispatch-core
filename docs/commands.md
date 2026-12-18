@@ -110,6 +110,8 @@ Commands:
   dispatch-core linear cutover              Move the project off Linear: import everything (people, labels, statuses, cycles, initiatives, every issue with its number, relations, links and comments), check nothing is left, then forget the connection so the board stops syncing. Tasks keep their links, so Linear keys and links still open them. --dry-run reads Linear and changes nothing.
   dispatch-core linear export               Send tasks that are not in Linear yet: the ones named, or every one that qualifies.
   dispatch-core linear import               Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.
+  dispatch-core linear import cancel        Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.
+  dispatch-core linear import status        Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.
   dispatch-core linear issue                Read a Linear issue by key: its fields, comments and the states it can move to.
   dispatch-core linear open                 The task a pasted Linear link or key (`DIS-123`) names, in the projects you can read. Null when none has it.
   dispatch-core linear search               Search the connected Linear team's issues by text (at most 25).
@@ -2070,11 +2072,39 @@ Usage: dispatch-core linear import [--project <string>] [--dry-run]
 
 Bring the connected Linear team onto the board: people (by email), labels and groups, statuses, cycles, projects, milestones, initiatives, every issue with its number, relations, sub-issues, links and comments, and the team's documents as nested docs linked to their project's or initiative's task. Sends nothing; running it again makes nothing new. --dry-run reads Linear, changes nothing, and lists what would come over.
 
+One import runs at a time and keeps to half a core: it writes a page at a time, and Linear's rate limit or a network failure pauses it, then it tries again. `linear import status` (and the `linear.import.progress` event, at most twice a second) says how far it is; `linear import cancel` stops it.
+
 Inputs:
   --project        optional. 
   --dry-run        optional. Read Linear and answer what would come over, changing nothing.
 
 Calls `linear.import`. Add --json for the raw result.
+```
+
+## `dispatch-core linear import cancel`
+
+```text
+Usage: dispatch-core linear import cancel [--project <string>]
+
+Stop a project's Linear import at the end of its page. What was saved stays; importing again carries on from there.
+
+Inputs:
+  --project        optional. 
+
+Calls `linear.import.cancel`. Add --json for the raw result.
+```
+
+## `dispatch-core linear import status`
+
+```text
+Usage: dispatch-core linear import status [--project <string>]
+
+Where each Linear import is: queued, reading, saving or pairing, done of total, errors, and a wait after Linear's rate limit or a network failure.
+
+Inputs:
+  --project        optional. Only this project's import. Left out, every import this core ran since it started.
+
+Calls `linear.import.status`. Add --json for the raw result.
 ```
 
 ## `dispatch-core linear issue`
