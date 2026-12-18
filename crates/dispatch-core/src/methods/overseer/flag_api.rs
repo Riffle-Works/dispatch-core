@@ -20,6 +20,7 @@ use serde::Serialize;
 use super::flag::{self, RunRef, Waiting, Who};
 use super::live::say_with;
 use super::names::Index;
+use super::route::{self, Route};
 use super::{store, usage, wake};
 use crate::methods::task::board::Board;
 
@@ -264,61 +265,102 @@ pub fn dismiss(conn: &Connection, item: &str) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// Look once: report what newly waits on the person, each once.
+/// Look once: report what newly waits on the person, each once, to the
+/// manager it waits on (`route`); and again to another manager when it
+/// moves (passed up, or its container closed). Only what is reported now,
+/// or was told to a conversation, is routed: routing reads the board.
 pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
     let now = kernel::now_ms();
     let names = Index::load(kernel, board);
+    let (items, before) = kernel.read(|conn| Ok((named(conn, &names)?, told(conn)?)))?;
+    let since = kernel.read(since_ms)?.unwrap_or(now);
+    let keys: BTreeSet<String> = before.keys().cloned().collect();
+    let first = flag::plan(&items, &keys, since);
+    let mut to_route: Vec<Waiting> = items
+        .iter()
+        .filter(|w| first.reports.contains(w) || matches!(before.get(&flag::key(w)), Some(Some(_))))
+        .cloned()
+        .collect();
+    let routes = route::fill(kernel, &mut to_route)?;
     kernel.write(|w| {
-        let items = named(w.conn(), &names)?;
-        let noticed = words(w.conn(), "SELECT key FROM overseer_flagged")?;
-        let since: Option<i64> = w
-            .conn()
-            .query_row(
-                "SELECT since_ms FROM overseer_flag WHERE only = 1",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let since = since.unwrap_or(now);
+        let noticed = told(w.conn())?;
+        let since = since_ms(w.conn())?.unwrap_or(now);
         w.conn().execute(
             "INSERT OR IGNORE INTO overseer_flag (only, since_ms) VALUES (1, ?1)",
             [since],
         )?;
-        let plan = flag::plan(&items, &noticed, since);
+        let keys: BTreeSet<String> = noticed.keys().cloned().collect();
+        let plan = flag::plan(&items, &keys, since);
         for key in &plan.forget {
             w.conn()
                 .execute("DELETE FROM overseer_flagged WHERE key = ?1", [key])?;
         }
+        route::forget(w.conn(), &items)?;
         for key in &plan.quiet {
             w.conn().execute(
                 "INSERT OR IGNORE INTO overseer_flagged (key) VALUES (?1)",
                 [key],
             )?;
         }
-        let open = store::latest_open(w.conn())?;
-        for item in &plan.reports {
+        let main = super::scope::of_scope(w.conn(), &super::scope::Scope::Main)?.map(|c| c.id);
+        let to = |r: &Route| match r {
+            Route::Manager(c) => Some(c.clone()),
+            Route::Person => main.clone(),
+        };
+        let mut reported = Vec::new();
+        for (item, r) in to_route.iter().zip(&routes) {
+            let key = flag::key(item);
+            // By key: the routed item carries its `level` and `via`.
+            let fresh = plan.reports.iter().any(|p| flag::key(p) == key);
+            let target = to(r);
+            // Told before, to a manager it no longer waits on: tell the new one.
+            let moved = matches!(noticed.get(&key), Some(Some(was)) if target.as_ref().is_some_and(|t| t != was));
+            if !fresh && !moved {
+                continue;
+            }
             w.conn().execute(
-                "INSERT OR IGNORE INTO overseer_flagged (key) VALUES (?1)",
-                [flag::key(item)],
+                "INSERT INTO overseer_flagged (key, conversation) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET conversation = excluded.conversation",
+                (&key, &target),
             )?;
-            if let Some(c) = &open {
-                let key = report_key(item);
+            if let Some(c) = &target {
                 let refs = flag::refs(item);
                 say_with(
                     w,
-                    &c.id,
-                    Some(&key),
+                    c,
+                    Some(&report_key(item)),
                     "report",
                     &item.todo,
                     false,
                     Some(&refs),
                 )?;
-                wake::pending(w.conn(), &c.id, now)?;
+                wake::pending(w.conn(), c, now)?;
             }
-            w.emit("overseer.flagged", &FlaggedEvent { item: item.clone() })?;
+            if fresh {
+                w.emit("overseer.flagged", &FlaggedEvent { item: item.clone() })?;
+                reported.push(item.clone());
+            }
         }
-        Ok(plan.reports)
+        Ok(reported)
     })
+}
+
+/// Since when waiting items are reported (none before the first look).
+fn since_ms(conn: &Connection) -> Result<Option<i64>, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT since_ms FROM overseer_flag WHERE only = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// What was reported, and to which conversation (none: kept quiet).
+fn told(conn: &Connection) -> Result<BTreeMap<String, Option<String>>, RpcError> {
+    let mut stmt = conn.prepare("SELECT key, conversation FROM overseer_flagged")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Leave out of the next turn every flag report the agent has not been

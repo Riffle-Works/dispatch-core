@@ -98,6 +98,8 @@ pub fn waiting(p: &Pending) -> Waiting {
         changed: None,
         head: None,
         automation: Some(Shown::of(p)),
+        level: String::new(),
+        via: Vec::new(),
         at_ms: p.at_ms,
         // Its person's to read: no Overseer turn wakes for it.
         announce: false,
@@ -134,6 +136,8 @@ pub fn more(c: &Capped) -> Waiting {
         changed: None,
         head: None,
         automation: None,
+        level: String::new(),
+        via: Vec::new(),
         at_ms: c.at_ms,
         announce: false,
     }

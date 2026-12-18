@@ -29646,6 +29646,17 @@
             "minimum": 0,
             "description": "With `wait`: hold at most this long (default 300000, most 600000)."
           }
+        },
+        {
+          "name": "item",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A waiting item you cannot decide (its `item`, as your report names\nit), passed up: it waits on the manager above you from now on, and\nnames you in its `via`. Only an item that waits on you, and only up."
+          }
         }
       ],
       "result": {
@@ -30133,6 +30144,17 @@
                       "fingerprint"
                     ]
                   },
+                  "level": {
+                    "description": "Where it waits now: `person`, or the level of the manager it waits\non (`main`, `workspace`, `initiative`, `board-project`,\n`milestone`). `overseer.attention` fills it in.",
+                    "type": "string"
+                  },
+                  "via": {
+                    "description": "The managers it came through on its way here, nearest first, as\nthey are named (`the milestone APP-3`): the last is the one it\ncomes from.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "atMs": {
                     "type": "integer",
                     "format": "int64"
@@ -30144,6 +30166,8 @@
                   "todo",
                   "choices",
                   "method",
+                  "level",
+                  "via",
                   "atMs"
                 ]
               },
@@ -76220,6 +76244,17 @@
                 ],
                 "description": "For an unapproved automation: the version that fired, whole, as\ndata; approving the item approves that version only. Report lines\nnever carry it."
               },
+              "level": {
+                "type": "string",
+                "description": "Where it waits now: `person`, or the level of the manager it waits\non (`main`, `workspace`, `initiative`, `board-project`,\n`milestone`). `overseer.attention` fills it in."
+              },
+              "via": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The managers it came through on its way here, nearest first, as\nthey are named (`the milestone APP-3`): the last is the one it\ncomes from."
+              },
               "atMs": {
                 "type": "integer",
                 "format": "int64"
@@ -76231,6 +76266,8 @@
               "todo",
               "choices",
               "method",
+              "level",
+              "via",
               "atMs"
             ],
             "description": "One thing waiting on the person."

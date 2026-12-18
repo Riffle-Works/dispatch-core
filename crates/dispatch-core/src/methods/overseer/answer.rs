@@ -394,6 +394,8 @@ mod tests {
             changed: None,
             head: None,
             automation: None,
+            level: String::new(),
+            via: Vec::new(),
             at_ms: 0,
             announce: true,
         }

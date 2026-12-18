@@ -47,6 +47,10 @@ struct AskParams {
     wait: Option<bool>,
     /// With `wait`: hold at most this long (default 300000, most 600000).
     timeout_ms: Option<u64>,
+    /// A waiting item you cannot decide (its `item`, as your report names
+    /// it), passed up: it waits on the manager above you from now on, and
+    /// names you in its `via`. Only an item that waits on you, and only up.
+    item: Option<String>,
 }
 
 /// What `overseer.ask` answers.
@@ -124,6 +128,40 @@ fn target(ctx: &Ctx<'_>, p: &AskParams) -> Result<Scope, RpcError> {
     super::scope::resolve(ctx.kernel, ctx.caller, &given)
 }
 
+/// Check that `item` waits on `asker` and that `to` is the manager above
+/// it. Answers the item's `via` once passed up.
+fn pass_up(
+    ctx: &Ctx<'_>,
+    asker: &Conversation,
+    to: &Scope,
+    item: &str,
+) -> Result<Vec<String>, RpcError> {
+    let up = super::scope::parent(ctx.kernel, &asker.scope)?;
+    if asker.scope == Scope::Main || up != *to {
+        return Err(RpcError::invalid_params(
+            "an item is passed only up, to the manager above you; Main's wait on its person",
+        ));
+    }
+    let mut items: Vec<_> = ctx
+        .kernel
+        .read(super::flag_api::waiting)?
+        .into_iter()
+        .filter(|w| w.item == item)
+        .collect();
+    let routes = super::route::fill(ctx.kernel, &mut items)?;
+    let mine = super::route::Route::Manager(asker.id.clone());
+    let Some(at) = routes.iter().position(|r| *r == mine) else {
+        return Err(RpcError::invalid_params(format!(
+            "`{}` does not wait on you",
+            super::words::one_line(item, 80)
+        ))
+        .hint("Pass up only an item reported to you that still waits."));
+    };
+    let mut via = items[at].via.clone();
+    via.push(super::scope::name(ctx.kernel, &asker.scope));
+    Ok(via)
+}
+
 /// Put `text` to the manager `p` names for the Overseer running `asker`'s
 /// turn: an `ask` line in both conversations, and the other's turn.
 fn put(
@@ -138,6 +176,10 @@ fn put(
     }
     let scope = target(ctx, p)?;
     super::scope::may_ask(ctx.kernel, &asker.scope, &scope)?;
+    let passed = match &p.item {
+        Some(item) => Some((item, pass_up(ctx, asker, &scope, item)?)),
+        None => None,
+    };
     // Each side's lines name the manager on the other (none for Main).
     let asker_name = super::scope::signed(ctx.kernel, &asker.scope);
     let target_name = super::scope::signed(ctx.kernel, &scope);
@@ -151,6 +193,9 @@ fn put(
     };
     let project = project_of(&scope);
     let (target, n) = ctx.kernel.write(|w| {
+        if let Some((item, via)) = &passed {
+            super::route::escalate(w.conn(), item, &scope, via)?;
+        }
         let target = super::scope::manager_for(w, &scope, Some(asker))?;
         // The person's own words in Main's turn carry over: the manager
         // asked acts on them as on its person's.

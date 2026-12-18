@@ -158,6 +158,8 @@ pub fn waiting(r: &Request) -> Waiting {
         changed: None,
         head: None,
         automation: None,
+        level: String::new(),
+        via: Vec::new(),
         at_ms: r.at_ms,
         announce: true,
     }

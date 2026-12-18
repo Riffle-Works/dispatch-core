@@ -86,6 +86,8 @@ pub fn waiting(h: &Held, key: Option<&str>) -> Waiting {
         changed: Some(Changed::of(h)),
         head: None,
         automation: None,
+        level: String::new(),
+        via: Vec::new(),
         at_ms: h.at_ms,
         announce: true,
     }

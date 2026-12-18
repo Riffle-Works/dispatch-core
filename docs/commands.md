@@ -3092,7 +3092,7 @@ Calls `overseer.answerRequest`. Add --json for the raw result.
 ## `dispatch-core overseer ask`
 
 ```text
-Usage: dispatch-core overseer ask [--project <string>] [--scope <object>] --text <string> [--wait] [--timeout-ms <integer>]
+Usage: dispatch-core overseer ask [--project <string>] [--scope <object>] --text <string> [--wait] [--timeout-ms <integer>] [--item <string>]
 
 Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
 
@@ -3102,6 +3102,7 @@ Inputs:
   --text           required. What to ask or tell it, in your own words.
   --wait           optional. Hold until it answers (the default), at most `timeoutMs`. Without it the answer comes to you later as a line of its own.
   --timeout-ms     optional. With `wait`: hold at most this long (default 300000, most 600000).
+  --item           optional. A waiting item you cannot decide (its `item`, as your report names it), passed up: it waits on the manager above you from now on, and names you in its `via`. Only an item that waits on you, and only up.
 
 Calls `overseer.ask`. Add --json for the raw result.
 ```

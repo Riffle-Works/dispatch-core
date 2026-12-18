@@ -163,6 +163,14 @@ pub struct Waiting {
     /// never carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation: Option<super::flag_automation::Shown>,
+    /// Where it waits now: `person`, or the level of the manager it waits
+    /// on (`main`, `workspace`, `initiative`, `board-project`,
+    /// `milestone`). `overseer.attention` fills it in.
+    pub level: String,
+    /// The managers it came through on its way here, nearest first, as
+    /// they are named (`the milestone APP-3`): the last is the one it
+    /// comes from.
+    pub via: Vec<String>,
     pub at_ms: i64,
     /// Whether it is reported in the conversation; a gate of a session
     /// that is not a run is care's to report.
@@ -226,6 +234,8 @@ pub(super) fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         changed: None,
         head: None,
         automation: None,
+        level: String::new(),
+        via: Vec::new(),
         at_ms,
         announce: true,
     }

@@ -231,6 +231,7 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
     }
     let names = super::names::Index::load(ctx.kernel, board);
     let mut items = ctx.kernel.read(|c| super::flag_api::named(c, &names))?;
+    super::route::fill(ctx.kernel, &mut items)?;
     // A project's Overseer sees what waits in its own project; Main and the
     // person see everything.
     let scope = ctx

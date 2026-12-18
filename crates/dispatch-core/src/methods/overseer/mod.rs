@@ -54,6 +54,8 @@ mod request;
 mod request_api;
 mod request_store;
 pub mod role;
+mod route;
+mod route_pick;
 pub(crate) mod scope;
 mod scope_role;
 pub(crate) mod skills;
@@ -388,6 +390,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     answer::register(table);
     policy_api::register(table, board);
     table.add_migrations(flag_api::MIGRATIONS);
+    table.add_migrations(route::MIGRATIONS);
     table.add_event(event::<flag_api::FlaggedEvent>(
         "overseer.flagged",
         "Something newly waits on this person: a gate or question, a run ready to merge or \

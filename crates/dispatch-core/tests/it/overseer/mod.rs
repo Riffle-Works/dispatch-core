@@ -15,6 +15,7 @@ mod quiet;
 mod reach;
 mod requests;
 mod restart;
+mod routing;
 mod scopes;
 mod survey;
 pub(crate) mod talk;
