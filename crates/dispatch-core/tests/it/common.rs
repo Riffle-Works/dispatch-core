@@ -13,6 +13,17 @@ use serde_json::Value;
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_dispatch-core");
 
+/// Every `DISPATCH_*` variable this test process inherited. Tests run
+/// inside a run of the real core carry its session (its token, its home):
+/// that must never reach a test core or a CLI a test runs, so each is
+/// removed before a test sets its own.
+pub fn inherited_dispatch_vars() -> Vec<std::ffi::OsString> {
+    std::env::vars_os()
+        .map(|(name, _)| name)
+        .filter(|name| name.to_string_lossy().starts_with("DISPATCH_"))
+        .collect()
+}
+
 /// An isolated session: its own home directory and session name.
 pub struct Session {
     pub home: tempfile::TempDir,
@@ -45,6 +56,9 @@ impl Session {
     /// The binary, with this session's environment.
     pub fn command(&self) -> Command {
         let mut cmd = Command::new(BIN);
+        for name in inherited_dispatch_vars() {
+            cmd.env_remove(name);
+        }
         cmd.env("DISPATCH_CORE_HOME", self.home.path())
             .env("DISPATCH_SESSION", &self.name)
             // Shells in terminals start without anyone's dotfiles.

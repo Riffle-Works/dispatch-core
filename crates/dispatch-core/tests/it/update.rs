@@ -100,8 +100,11 @@ impl Fixture {
 
     /// Run the copy with `args`, as `session`.
     fn run(&self, session: &Session, args: &[&str]) -> Output {
-        Command::new(&self.program)
-            .args(args)
+        let mut cmd = Command::new(&self.program);
+        for name in crate::common::inherited_dispatch_vars() {
+            cmd.env_remove(name);
+        }
+        cmd.args(args)
             .env("DISPATCH_UPDATE_URL", file_url(&self.list))
             .env("DISPATCH_CORE_HOME", session.home.path())
             .env("DISPATCH_SESSION", &session.name)
@@ -139,10 +142,11 @@ impl Fixture {
 }
 
 fn this_version() -> String {
-    let out = Command::new(BIN)
-        .args(["--version", "--json"])
-        .output()
-        .unwrap();
+    let mut cmd = Command::new(BIN);
+    for name in crate::common::inherited_dispatch_vars() {
+        cmd.env_remove(name);
+    }
+    let out = cmd.args(["--version", "--json"]).output().unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     v["version"].as_str().unwrap().to_owned()
 }

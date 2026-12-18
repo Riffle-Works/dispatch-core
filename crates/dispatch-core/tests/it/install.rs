@@ -30,6 +30,9 @@ fn install(archive: &Path, bin: &Path) -> Output {
         cmd.arg(script("install.sh"));
         cmd
     };
+    for name in crate::common::inherited_dispatch_vars() {
+        cmd.env_remove(name);
+    }
     cmd.env("DISPATCH_INSTALL_TARBALL", archive)
         .env("DISPATCH_INSTALL_BIN", bin)
         .output()
@@ -56,7 +59,11 @@ fn the_script_installs_a_checked_archive_and_says_how_to_reach_it() {
     );
     assert!(said.contains("Installed dispatch-core"), "{said}");
     assert!(said.contains("PATH"), "the folder is not on PATH: {said}");
-    let version = Command::new(&bin).arg("--version").output().unwrap();
+    let mut version = Command::new(&bin);
+    for name in crate::common::inherited_dispatch_vars() {
+        version.env_remove(name);
+    }
+    let version = version.arg("--version").output().unwrap();
     assert!(version.status.success());
 }
 

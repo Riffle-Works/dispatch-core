@@ -154,7 +154,11 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
         return;
     };
-    let mut child = tokio::process::Command::new(BIN)
+    let mut connect = tokio::process::Command::new(BIN);
+    for name in crate::common::inherited_dispatch_vars() {
+        connect.env_remove(name);
+    }
+    let mut child = connect
         .arg("connect")
         .env("DISPATCH_CORE_HOME", &host.0)
         .env("DISPATCH_SESSION", &host.1)

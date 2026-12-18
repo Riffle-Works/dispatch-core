@@ -97,13 +97,39 @@ pub fn run_step_in(
     env: &std::collections::BTreeMap<String, String>,
     busy: &dyn Fn() -> bool,
 ) -> Outcome {
+    let cmd = step_command(dir, step, env);
+    run_paced(cmd, &step.name, &step.command, timeout, busy)
+}
+
+/// What names a core or a session of it. A check never runs with them: a
+/// core started from inside a run would otherwise hand that run's identity
+/// to the project's own tests, which then speak to this core as it.
+pub const SESSION_VARS: [&str; 6] = [
+    "DISPATCH_SESSION_TOKEN",
+    "DISPATCH_SESSION",
+    "DISPATCH_CORE_HOME",
+    "DISPATCH_RUN",
+    "DISPATCH_IN_SESSION",
+    "DISPATCH_TERMINAL",
+];
+
+/// The command that runs `step` in `dir`, with `env` added and
+/// [`SESSION_VARS`] removed.
+fn step_command(
+    dir: &Path,
+    step: &VerifyStep,
+    env: &std::collections::BTreeMap<String, String>,
+) -> Command {
     // Both streams into one pipe, in the order they were written.
     let mut cmd = Command::new("/bin/sh");
     cmd.arg("-c")
         .arg(format!("exec 2>&1; {}", step.command))
-        .current_dir(dir)
-        .envs(env);
-    run_paced(cmd, &step.name, &step.command, timeout, busy)
+        .current_dir(dir);
+    for name in SESSION_VARS {
+        cmd.env_remove(name);
+    }
+    cmd.envs(env);
+    cmd
 }
 
 /// Run `cmd` (its stdin closed, its stdout read) as the step `name`, shown
@@ -251,6 +277,34 @@ mod tests {
         assert!(out[0].ok);
         assert_eq!((out[1].ok, out[1].code), (false, Some(3)));
         assert!(out[1].output.contains("bad"));
+    }
+
+    #[test]
+    fn a_step_never_runs_as_the_core_or_a_session_of_it() {
+        let env = [("SHARED".to_owned(), "yes".to_owned())].into();
+        let cmd = step_command(&std::env::temp_dir(), &step("true"), &env);
+        let envs: Vec<_> = cmd.get_envs().collect();
+        for name in SESSION_VARS {
+            assert!(
+                envs.contains(&(std::ffi::OsStr::new(name), None)),
+                "{name} is removed"
+            );
+        }
+        assert!(envs.contains(&(
+            std::ffi::OsStr::new("SHARED"),
+            Some(std::ffi::OsStr::new("yes"))
+        )));
+        assert_eq!(
+            SESSION_VARS,
+            [
+                "DISPATCH_SESSION_TOKEN",
+                "DISPATCH_SESSION",
+                "DISPATCH_CORE_HOME",
+                "DISPATCH_RUN",
+                "DISPATCH_IN_SESSION",
+                "DISPATCH_TERMINAL",
+            ]
+        );
     }
 
     #[test]
