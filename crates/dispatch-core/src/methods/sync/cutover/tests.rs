@@ -227,6 +227,60 @@ fn a_cutover_imports_everything_then_stops_syncing() {
 }
 
 #[test]
+fn an_import_brings_projects_and_milestones_even_when_the_sync_leaves_them() {
+    let core = Core::new();
+    core.call("sync.take", json!({ "project": "dis" }));
+    core.call(
+        "integrate.connect",
+        json!({
+            "project": "dis", "provider": "linear", "token": "test-token",
+            "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a", "containers": false,
+        }),
+    );
+    let (ctx, board) = (core.ctx(), core.board());
+    let project = Board::project(&ctx, "dis").unwrap();
+    let mut linked = core
+        .kernel
+        .read(|c| super::store::one(c, &project.id, Provider::Linear))
+        .unwrap()
+        .unwrap();
+    assert!(!linked.settings.mapping.containers);
+    let team = super::team::Team::new();
+    let launch =
+        team.0
+            .open_container(integrate::workspace::ContainerKind::Project, "Launch", None);
+    team.0.open_container(
+        integrate::workspace::ContainerKind::Milestone,
+        "Beta",
+        Some(&launch),
+    );
+    let remote = Remote {
+        tracker: &team,
+        workspace: Some(&team),
+        person: None,
+    };
+    let out = super::import(&board, &ctx, &project, &mut linked, remote, &team, None).unwrap();
+    assert_eq!(out.applied.errors, Vec::<String>::new());
+    assert_eq!(out.containers.as_ref().map(|c| c.created_local), Some(2));
+    let kinds: BTreeSet<(String, String)> = core
+        .tasks()
+        .iter()
+        .filter_map(|t| {
+            let kind = t["fields"]["kind"].as_str()?;
+            Some((kind.to_owned(), t["fields"]["title"].as_str()?.to_owned()))
+        })
+        .collect();
+    assert!(
+        kinds.contains(&("project".into(), "Launch".into())),
+        "{kinds:?}"
+    );
+    assert!(
+        kinds.contains(&("milestone".into(), "Beta".into())),
+        "{kinds:?}"
+    );
+}
+
+#[test]
 fn a_csv_comes_over_once_with_its_keys() {
     let core = Core::new();
     let file = core.folder.path().join("jira.csv");

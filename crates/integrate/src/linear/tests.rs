@@ -220,17 +220,17 @@ fn a_key_from_another_team_is_not_found() {
     );
 }
 
-/// A client for a canned team: its people, labels, states, a cycle, two
-/// initiatives, two pages of issues, then `documents` when given (left out,
+/// A client for a canned team: its people, labels, states, a cycle, its
+/// projects, three initiatives, two pages of issues, then `documents` when given (left out,
 /// reading them fails).
 fn canned_team(documents: Option<&str>) -> Linear<Canned> {
     let page = |field: &str, nodes: &str, next: bool| {
-        let path_open = if field == "members" {
-            r#"{"team":{"members":"#
-        } else {
-            ""
+        let path_open = match field {
+            "members" => r#"{"team":{"members":"#,
+            "projects" => r#"{"team":{"projects":"#,
+            _ => "",
         };
-        let path_close = if field == "members" { "}}" } else { "" };
+        let path_close = if path_open.is_empty() { "" } else { "}}" };
         let inner = format!(
             r#"{{"nodes":[{nodes}],"pageInfo":{{"hasNextPage":{next},"endCursor":"cur"}}}}"#
         );
@@ -282,11 +282,13 @@ fn canned_team(documents: Option<&str>) -> Linear<Canned> {
                 false,
             ),
         ),
+        // The team's projects: p-2 holds none of its issues yet.
+        (200, page("projects", r#"{"id":"p-1"},{"id":"p-2"}"#, false)),
         (
             200,
             page(
                 "initiatives",
-                r#"{"id":"in-1","name":"Go","projects":{"nodes":[{"id":"p-1"},{"id":"p-9"}]}},{"id":"in-2","name":"Theirs","projects":{"nodes":[{"id":"p-9"}]}}"#,
+                r#"{"id":"in-1","name":"Go","projects":{"nodes":[{"id":"p-1"},{"id":"p-9"}]}},{"id":"in-2","name":"Theirs","projects":{"nodes":[{"id":"p-9"}]}},{"id":"in-3","name":"Next","projects":{"nodes":[{"id":"p-2"}]}}"#,
                 false,
             ),
         ),
@@ -307,12 +309,14 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     assert_eq!(export.people[0].email, "ada@example.com");
     assert_eq!(export.states[0].name, "Todo", "states in Linear's order");
     assert_eq!(export.cycles[0].number, 3);
+    let names: Vec<&str> = export.initiatives.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(
-        export.initiatives.len(),
-        1,
-        "another team's initiative stays"
+        names,
+        ["Go", "Next"],
+        "another team's initiative stays; one on a project of the team's with no issues yet comes"
     );
     assert_eq!(export.initiatives[0].projects, ["p-1"], "and its projects");
+    assert_eq!(export.unread, Vec::<String>::new());
     assert_eq!(export.issues.len(), 2);
     let first = &export.issues[0];
     assert_eq!((first.number, first.priority), (1, 1));
@@ -320,7 +324,7 @@ fn an_export_reads_the_whole_team_and_pages_its_issues() {
     assert_eq!(first.comments[0].reactions, [("👍".to_owned(), 2)]);
     assert_eq!(export.truncated, ["DIS-1 comments", "DIS-2 comments"]);
     let sent = client.http.sent.borrow();
-    let second_page = sent[7].body.as_ref().unwrap();
+    let second_page = sent[8].body.as_ref().unwrap();
     assert!(second_page.contains(r#""after":"cur""#), "{second_page}");
     assert!(second_page.contains("includeArchived: true"));
     // GraphQL refuses a declared variable it does not use.

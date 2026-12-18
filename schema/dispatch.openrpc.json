@@ -19580,6 +19580,52 @@
                 "cancelled": {
                   "type": "boolean",
                   "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
+                },
+                "containers": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "baseline": {
+                      "type": "boolean"
+                    },
+                    "pulled": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "pushed": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdLocal": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "createdRemote": {
+                      "type": "integer",
+                      "format": "uint",
+                      "minimum": 0
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "baseline",
+                    "pulled",
+                    "pushed",
+                    "createdLocal",
+                    "createdRemote",
+                    "errors"
+                  ],
+                  "description": "Linear's projects and milestones as the import brought them."
                 }
               },
               "required": [
@@ -20463,6 +20509,52 @@
             "cancelled": {
               "type": "boolean",
               "description": "Stopped by `linear.import.cancel`: what was saved stays, and\nimporting again carries on."
+            },
+            "containers": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "baseline": {
+                  "type": "boolean"
+                },
+                "pulled": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "pushed": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdLocal": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "createdRemote": {
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 0
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "baseline",
+                "pulled",
+                "pushed",
+                "createdLocal",
+                "createdRemote",
+                "errors"
+              ],
+              "description": "Linear's projects and milestones as the import brought them."
             }
           },
           "required": [

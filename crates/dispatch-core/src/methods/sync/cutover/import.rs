@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use integrate::containers::Containers;
+use integrate::containers::{ContainerSummary, Containers};
 use integrate::linear::plan::{self, Plan};
 use integrate::watch::Watch;
 use integrate::workspace::Workspace;
@@ -77,9 +77,16 @@ pub fn import(
     }
     let cancelled = || ticket.is_some_and(Ticket::cancelled);
     enter(ticket, Phase::Reading, None);
-    if linked.settings.mapping.containers {
-        containers(board, ctx, project, linked, ws);
+    // Projects and milestones come over on every import, whatever the sync
+    // keeps in step afterwards; what went wrong is said, not dropped.
+    let made = containers(board, ctx, project, linked, ws);
+    if let Some(t) = ticket {
+        for e in &made.errors {
+            t.update(kernel::now_ms(), |p| p.error(e.clone()));
+        }
     }
+    out.applied.errors.extend(made.errors.iter().cloned());
+    out.containers = Some(made);
     let export = ws.export();
     if cancelled() {
         return Ok(stopped(ticket, out));
@@ -96,6 +103,13 @@ pub fn import(
             out.skipped = planned.skipped;
             out.documents = planned.documents;
             out.truncated.clone_from(&export.truncated);
+            for e in &export.unread {
+                let error = format!("Linear did not give {e}");
+                if let Some(t) = ticket {
+                    t.update(kernel::now_ms(), |p| p.error(error.clone()));
+                }
+                out.applied.errors.push(error);
+            }
             if out.applied.cancelled {
                 out.remaining = planned.steps.len() - out.applied.done;
                 return Ok(stopped(ticket, out));
@@ -190,9 +204,15 @@ fn containers(
     project: &Project,
     linked: &mut Linked,
     ws: &dyn Workspace,
-) {
-    let Ok(model) = status_model(std::path::Path::new(&project.path)) else {
-        return;
+) -> ContainerSummary {
+    let model = match status_model(std::path::Path::new(&project.path)) {
+        Ok(m) => m,
+        Err(e) => {
+            return ContainerSummary {
+                errors: vec![format!("projects and milestones: {}", e.message)],
+                ..ContainerSummary::default()
+            };
+        }
     };
     let mut local = BoardLocal {
         board,
@@ -201,7 +221,7 @@ fn containers(
         model: &model,
         elsewhere: crate::methods::sync::local::links_elsewhere(board, ctx, linked),
     };
-    let _ = Containers {
+    let mut made = Containers {
         local: &mut local,
         workspace: ws,
         state: &mut linked.state,
@@ -209,6 +229,12 @@ fn containers(
         people: &linked.settings.mapping.people,
     }
     .run(true);
+    for e in &mut made.errors {
+        if !e.starts_with("containers") {
+            *e = format!("projects and milestones: {e}");
+        }
+    }
+    made
 }
 
 /// The people the plan matched, in the connection's mapping, so the sync

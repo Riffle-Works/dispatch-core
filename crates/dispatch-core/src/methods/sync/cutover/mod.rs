@@ -71,6 +71,9 @@ pub struct Imported {
     /// Stopped by `linear.import.cancel`: what was saved stays, and
     /// importing again carries on.
     pub cancelled: bool,
+    /// Linear's projects and milestones as the import brought them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub containers: Option<integrate::containers::ContainerSummary>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

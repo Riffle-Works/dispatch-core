@@ -23,6 +23,14 @@ pub struct Export {
     /// A nested list (comments, relations) stopped at a page: what was
     /// read is imported and the report says so.
     pub truncated: Vec<String>,
+    /// The team's projects (Linear ids), so an initiative of one comes over
+    /// even when none of the team's issues sits in it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<String>,
+    /// Lists Linear would not give (initiatives on a plan without them, a
+    /// refused query): said in the import's errors, not silently empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<String>,
     /// Where it was read from when not Linear's API: `csv`. Such issues
     /// are linked as `csv:<id>`, so the Linear sync never pairs them, and
     /// their people carry no Linear id.

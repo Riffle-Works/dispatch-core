@@ -253,25 +253,36 @@ impl<H: Http> Linear<H> {
                 completed_at: opt(&c["completedAt"]),
             })
             .collect();
+        // The team's projects, so `scope_initiatives` keeps an initiative
+        // of one even when none of the team's issues is in it yet.
+        match self.every("", &["team", "projects"], "id", 100, &json!({})) {
+            Ok(projects) => out.projects = projects.iter().map(|p| text(&p["id"])).collect(),
+            Err(e) => out
+                .unread
+                .push(format!("the team's projects: {}", e.message)),
+        }
         // Initiatives are the workspace's (`scope_initiatives` keeps the
-        // team's); a plan without them answers an error, which leaves the
-        // list empty rather than failing the import.
-        if let Ok(initiatives) = self.every(
+        // team's). A plan without them answers an error: the import goes on
+        // without them and says why.
+        match self.every(
             "",
             &["initiatives"],
             "id name description projects { nodes { id } }",
             100,
             &json!({}),
         ) {
-            out.initiatives = initiatives
-                .iter()
-                .map(|i| Initiative {
-                    id: text(&i["id"]),
-                    name: text(&i["name"]),
-                    description: opt(&i["description"]),
-                    projects: nodes(&i["projects"]).map(|p| text(&p["id"])).collect(),
-                })
-                .collect();
+            Ok(initiatives) => {
+                out.initiatives = initiatives
+                    .iter()
+                    .map(|i| Initiative {
+                        id: text(&i["id"]),
+                        name: text(&i["name"]),
+                        description: opt(&i["description"]),
+                        projects: nodes(&i["projects"]).map(|p| text(&p["id"])).collect(),
+                    })
+                    .collect();
+            }
+            Err(e) => out.unread.push(format!("initiatives: {}", e.message)),
         }
         let issues = self.every("IssueFilter", &["issues"], ISSUE, ISSUE_PAGE, &team_filter)?;
         let mut truncated = Vec::new();
@@ -283,14 +294,15 @@ impl<H: Http> Linear<H> {
     }
 }
 
-/// Initiatives are the workspace's, not the team's: keep only those with a
-/// project the team's issues are in, and of each only those projects, so
-/// nothing of another team comes over.
+/// Initiatives are the workspace's, not the team's: keep only those with
+/// one of the team's projects (or a project the team's issues are in), and
+/// of each only those projects, so nothing of another team comes over.
 pub fn scope_initiatives(out: &mut Export) {
     let ours: std::collections::BTreeSet<&str> = out
         .issues
         .iter()
         .filter_map(|i| i.project.as_deref())
+        .chain(out.projects.iter().map(String::as_str))
         .collect();
     let mut kept = std::mem::take(&mut out.initiatives);
     for i in &mut kept {
