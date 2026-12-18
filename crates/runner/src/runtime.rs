@@ -54,6 +54,8 @@ pub struct Runner {
     pub(crate) seen_elsewhere: Mutex<crate::elsewhere::Seen>,
     /// How far from UTC a named time zone, or this machine's own, is.
     utc_offsets: OnceLock<crate::limit::UtcOffsets>,
+    /// Mail, to withdraw what a run that ended asked; none until set.
+    mail: OnceLock<Weak<messages::Mail>>,
 }
 
 /// A teammate's run's log, read from where their core sends it.
@@ -100,6 +102,7 @@ impl Runner {
             forge: OnceLock::new(),
             seen_elsewhere: Mutex::default(),
             utc_offsets: OnceLock::new(),
+            mail: OnceLock::new(),
         })
     }
 
@@ -117,6 +120,15 @@ impl Runner {
 
     pub(crate) fn remote(&self) -> Option<Arc<dyn RemoteLog>> {
         self.remote.get().cloned()
+    }
+
+    /// Withdraw the questions a run left open, when it ends, through `mail`.
+    pub fn set_mail(&self, mail: &Arc<messages::Mail>) {
+        let _ = self.mail.set(Arc::downgrade(mail));
+    }
+
+    pub(crate) fn mail(&self) -> Option<Arc<messages::Mail>> {
+        self.mail.get().and_then(Weak::upgrade)
     }
 
     /// Read how far from UTC a time zone is with `offsets`, to tell when
@@ -193,6 +205,7 @@ impl Runner {
     ) -> Result<(Run, T), RpcError> {
         kernel.write(|w| {
             let mut run = store::find(w.conn(), id)?;
+            let before = run.state;
             let out = f(&mut run)?;
             // No agent session runs: nothing waits on a person mid-turn.
             if run.phase.is_none() {
@@ -200,6 +213,7 @@ impl Runner {
             }
             run.updated_at_ms = kernel::now_ms();
             store::save(w.conn(), &run)?;
+            crate::over::ended(self, w, before, &run)?;
             w.emit("run.changed", &RunEvent { run: run.clone() })?;
             Ok((run, out))
         })
@@ -349,6 +363,7 @@ impl terminals::observe::Observer for Runner {
                 |r| store::text_of(&serde_json::to_value(r).unwrap_or_default())
             )
         );
+        let before = run.state;
         run.state = RunState::Failed;
         run.phase = None;
         run.reason = Some(reason.clone());
@@ -359,6 +374,7 @@ impl terminals::observe::Observer for Runner {
         });
         run.updated_at_ms = kernel::now_ms();
         store::save(w.conn(), &run)?;
+        crate::over::ended(self, w, before, &run)?;
         w.emit("run.changed", &RunEvent { run: run.clone() })?;
         self.log_in(w, &id, None, "error", &reason, Some(phase))?;
         self.poke();

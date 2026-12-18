@@ -247,11 +247,9 @@ impl Mail {
                 ));
             }
             if store::is_answered(w.conn(), &target.id)? {
-                return Err(RpcError::conflict(format!(
-                    "{} is already answered",
-                    target.id
-                )));
+                return Err(crate::withdraw::answered(w.conn(), &target)?);
             }
+            let withdrawal = crate::withdraw::is_withdrawal(sender, draft);
             match (&target.choices, &draft.choice) {
                 (Some(choices), Some(choice)) if !choices.contains(choice) => {
                     return Err(RpcError::invalid_params(format!(
@@ -259,7 +257,7 @@ impl Mail {
                         choices.join(", ")
                     )));
                 }
-                (Some(choices), None) => {
+                (Some(choices), None) if !withdrawal => {
                     return Err(RpcError::invalid_params(format!(
                         "choice: pick one of {}",
                         choices.join(", ")

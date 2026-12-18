@@ -26,6 +26,7 @@ pub mod wake;
 mod wake_api;
 mod wake_turn;
 mod who;
+pub mod withdraw;
 
 use std::sync::Arc;
 

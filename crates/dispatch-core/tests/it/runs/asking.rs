@@ -107,3 +107,50 @@ fn a_gate_the_agent_asked_holds_the_run_until_a_person_decides_it() {
     let log = repo.log_text(&id);
     assert!(log.contains("They answered `deny`:"), "{log}");
 }
+
+#[test]
+fn a_stopped_runs_open_question_is_withdrawn_and_a_late_reply_refused() {
+    let repo = Repo::new("");
+    let task = repo.task("Add offline mode", &["src/**"]);
+    let ask = json!({ "mcp": "msg_send", "arguments": { "to": [me()],
+        "body": "Which store should offline mode use?", "kind": "question", "blocking": true,
+        "choices": ["IndexedDB", "localStorage"] } });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script(&ask, "IndexedDB"),
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let run = repo.wait_state(&id, "waiting");
+    let question = run["asked"][0].as_str().unwrap().to_owned();
+    assert!(
+        flagged(&repo, &question).is_some(),
+        "the question is flagged"
+    );
+
+    repo.call("run.stop", &json!({ "run": id }));
+    assert!(
+        flagged(&repo, &question).is_none(),
+        "a stopped run's question no longer needs its person"
+    );
+    let thread = repo.call("message.thread", &json!({ "message": question }));
+    let answer = thread["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["replyTo"] == question.as_str())
+        .cloned()
+        .unwrap_or_else(|| panic!("the question is answered: {thread}"));
+    assert_eq!(answer["data"]["withdrawn"], "the run stopped", "{answer}");
+    assert!(
+        answer["body"].as_str().unwrap().contains("the run stopped"),
+        "{answer}"
+    );
+
+    let late = repo.refused(
+        "message.reply",
+        &json!({ "message": question, "body": "IndexedDB.", "choice": "IndexedDB" }),
+    );
+    assert!(late.contains("withdrawn"), "{late}");
+    assert!(late.contains("the run stopped"), "{late}");
+}

@@ -236,7 +236,7 @@ impl Modules {
     /// Overseer turns whose host is gone go on in a new turn (runs are the
     /// runner's, in `runner.start`), and the tool gates of every session
     /// gone with them are withdrawn, saying why: the resumed agent asks
-    /// again.
+    /// again. Questions left open by runs that ended are withdrawn too.
     fn recover(&self, kernel: &Kernel) {
         if let Err(err) = overseer::recover::orphans(kernel) {
             eprintln!(
@@ -251,6 +251,9 @@ impl Modules {
             && let Err(err) = kernel.write(|w| mail.withdraw_gone(w))
         {
             eprintln!("gates: withdraw those of sessions gone: {}", err.message);
+        }
+        if let Err(err) = kernel.write(|w| runner::over::withdraw_stale(&self.runner, w)) {
+            eprintln!("runs: withdraw what runs that ended asked: {}", err.message);
         }
     }
 }
@@ -289,6 +292,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     let mail = messages::register(&mut table, &modules.sessions, &modules.terminals);
     let _ = modules.mail.set(mail.clone());
     mail.set_kin(modules.runner.clone());
+    modules.runner.set_mail(&mail);
     mail.set_remote(Arc::new(crate::links::teammail::TeamPost {
         homes: modules.homes.clone(),
         links: modules.links.clone(),
