@@ -1,2 +1,5 @@
 /target
 .DS_Store
+
+# Run scratch (build logs, scripts); never committed
+/.dispatch-scratch/
