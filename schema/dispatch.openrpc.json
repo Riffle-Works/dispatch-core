@@ -58528,6 +58528,121 @@
       "x-phone": true
     },
     {
+      "name": "server.login.poll",
+      "summary": "Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.",
+      "description": "Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "server",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "deviceCode",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The `deviceCode` from `server.login.start`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "description": "`pending` until the person approves; `ok` once signed in."
+            },
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "device": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "description": "Where a sign-in stands. The token itself never leaves the core.",
+          "title": "Polled"
+        }
+      }
+    },
+    {
+      "name": "server.login.start",
+      "summary": "Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.",
+      "description": "Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "server",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The server's address, such as `https://dispatch.foo`."
+          }
+        },
+        {
+          "name": "client",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the website shows the device as. Default `dispatch-app`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "userCode": {
+              "type": "string",
+              "description": "The short code the person checks on the page."
+            },
+            "url": {
+              "type": "string",
+              "description": "The page to open, with the code already in it."
+            },
+            "deviceCode": {
+              "type": "string",
+              "description": "What `server.login.poll` asks with. Not a secret on its own: it only\nturns into a token once the person approves it while signed in."
+            },
+            "interval": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "Seconds to wait between polls."
+            }
+          },
+          "required": [
+            "userCode",
+            "url",
+            "deviceCode",
+            "interval"
+          ],
+          "description": "A code the person approves on the server's website.",
+          "title": "LoginCode"
+        }
+      }
+    },
+    {
       "name": "session.auth",
       "summary": "Act as a session from now on, on this connection.",
       "description": "Act as a session from now on, on this connection.\n\nPresent the token the core gave the session's program in `DISPATCH_SESSION_TOKEN`. Every later call on the connection is that session's: it may not act as the operator or on other sessions' things.",

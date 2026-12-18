@@ -284,6 +284,8 @@ Commands:
   dispatch-core sealed putSnapshot          Keep a sealed snapshot of a project at entry `n`.
   dispatch-core sealed submit               Line up one sealed change.
   dispatch-core search                      Search tasks, docs, projects and people in every project you can read, in one ranked list.
+  dispatch-core server login poll           Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.
+  dispatch-core server login start          Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.
   dispatch-core session auth                Act as a session from now on, on this connection.
   dispatch-core session get                 Show one session.
   dispatch-core session join                Join as an agent session; answers with its token.
@@ -4786,6 +4788,34 @@ Usage: dispatch-core server login <url> [--client <name>]
 Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
 
 Prints a code to approve on the server's website, then waits. The device token is kept in a private file in this core's state, never in the API; `machine add <name> --server <url>` then links to the server. `--client` names this device on the website.
+```
+
+## `dispatch-core server login poll`
+
+```text
+Usage: dispatch-core server login poll --server <string> --device-code <string>
+
+Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.
+
+Inputs:
+  --server         required. 
+  --device-code    required. The `deviceCode` from `server.login.start`.
+
+Calls `server.login.poll`. Add --json for the raw result.
+```
+
+## `dispatch-core server login start`
+
+```text
+Usage: dispatch-core server login start --server <string> [--client <string>]
+
+Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.
+
+Inputs:
+  --server         required. The server's address, such as `https://dispatch.foo`.
+  --client         optional. What the website shows the device as. Default `dispatch-app`.
+
+Calls `server.login.start`. Add --json for the raw result.
 ```
 
 ## `dispatch-core session auth`

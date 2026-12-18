@@ -298,6 +298,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         links: modules.links.clone(),
     }));
     machine::register(&mut table, &modules.links);
+    crate::login::register(&mut table, &modules.links);
     machine_status::register(&mut table, &modules.machine, &modules.links);
     remote::register(&mut table, &modules.links);
     crate::cloud::register(&mut table, &modules.cloud, &modules.links);
