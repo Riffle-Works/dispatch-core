@@ -51,9 +51,10 @@ const SLOW_LOG_EVERY: Duration = Duration::from_secs(10);
 
 #[derive(Debug)]
 pub struct StoreLock {
-    /// The store, or `None` while it is out: taken, or lent to a batch.
+    /// The store, held by whoever holds this mutex, as before batches; or
+    /// `None` while it is lent to a batch on one thread.
     store: Mutex<Option<Store>>,
-    /// Told each time the store comes back.
+    /// Told when a batch gives the store back.
     back: Condvar,
     holder: Mutex<Option<Holder>>,
     /// Holds at least this many ms are logged on release; 0 logs none.
@@ -64,10 +65,17 @@ pub struct StoreLock {
 
 /// The store, held. Dropping it lets go.
 pub struct Held<'a> {
-    store: Option<Store>,
+    how: How<'a>,
     lock: &'a StoreLock,
+}
+
+/// How a hold has the store.
+enum How<'a> {
+    /// The mutex is held, and the store is in it: an ordinary take, handed
+    /// straight to the next waiter on release.
+    Guard(MutexGuard<'a, Option<Store>>),
     /// Taken from this thread's batch, and given back to it.
-    lent: bool,
+    Lent(Option<Store>),
 }
 
 /// The store lent to this thread's batch. Dropping it gives it back, with
@@ -158,30 +166,27 @@ impl StoreLock {
         }) {
             HELD.with(|h| h.borrow_mut().push(key));
             return Ok(Held {
-                store: Some(store),
+                how: How::Lent(Some(store)),
                 lock: self,
-                lent: true,
             });
         }
-        let store = self.wait_out();
+        let guard = self.wait_in();
         HELD.with(|h| h.borrow_mut().push(key));
         self.hold(at);
         Ok(Held {
-            store: Some(store),
+            how: How::Guard(guard),
             lock: self,
-            lent: false,
         })
     }
 
-    /// Wait for the store to be in, and take it out.
-    fn wait_out(&self) -> Store {
+    /// The mutex, once the store is in it: at once unless a batch on
+    /// another thread has it lent.
+    fn wait_in(&self) -> MutexGuard<'_, Option<Store>> {
         let mut slot = self.store.lock().unwrap_or_else(PoisonError::into_inner);
-        loop {
-            if let Some(store) = slot.take() {
-                return store;
-            }
+        while slot.is_none() {
             slot = self.back.wait(slot).unwrap_or_else(PoisonError::into_inner);
         }
+        slot
     }
 
     fn hold(&self, at: &'static Location<'static>) {
@@ -195,16 +200,20 @@ impl StoreLock {
         });
     }
 
-    /// Put the store back for the next taker, logging a slow hold.
-    fn put_back(&self, store: Store) {
-        // Cleared while the store is still out, so a holder named is
-        // always the one holding it.
+    /// Forget the holder, logging a slow hold. Called while the store is
+    /// still held, so a holder named is always the one holding it.
+    fn let_go(&self) {
         let holder = self.holder_slot().take();
         if let Some(line) = holder.and_then(|h| self.slow_line(&h)) {
             eprintln!("{} {line}", crate::now_ms());
         }
+    }
+
+    /// Put a lent store back and wake everyone waiting for it.
+    fn give_back(&self, store: Store) {
+        self.let_go();
         *self.store.lock().unwrap_or_else(PoisonError::into_inner) = Some(store);
-        self.back.notify_one();
+        self.back.notify_all();
     }
 
     /// Whether this thread has the store lent to a batch.
@@ -223,7 +232,7 @@ impl StoreLock {
                 "the store was lent at {at} on a thread that already has it"
             )));
         }
-        let store = self.wait_out();
+        let store = self.wait_in().take().expect("in");
         self.hold(at);
         LENT.with(|l| l.borrow_mut().push((key, Some(store))));
         Ok(Lent { lock: self })
@@ -241,20 +250,28 @@ impl StoreLock {
 impl Held<'_> {
     /// Whether this was taken inside a batch on this thread.
     pub fn lent(&self) -> bool {
-        self.lent
+        matches!(self.how, How::Lent(_))
     }
 }
 
 impl std::ops::Deref for Held<'_> {
     type Target = Store;
     fn deref(&self) -> &Store {
-        self.store.as_ref().expect("held until dropped")
+        match &self.how {
+            How::Guard(g) => g.as_ref(),
+            How::Lent(s) => s.as_ref(),
+        }
+        .expect("held until dropped")
     }
 }
 
 impl std::ops::DerefMut for Held<'_> {
     fn deref_mut(&mut self) -> &mut Store {
-        self.store.as_mut().expect("held until dropped")
+        match &mut self.how {
+            How::Guard(g) => g.as_mut(),
+            How::Lent(s) => s.as_mut(),
+        }
+        .expect("held until dropped")
     }
 }
 
@@ -262,26 +279,27 @@ impl Drop for Held<'_> {
     fn drop(&mut self) {
         let key = self.lock.key();
         HELD.with(|h| h.borrow_mut().retain(|k| *k != key));
-        let Some(store) = self.store.take() else {
+        let How::Lent(store) = &mut self.how else {
+            // The guard drops after this, letting the next waiter in.
+            self.lock.let_go();
             return;
         };
-        let store = if self.lent {
-            // Back to the batch, unless it ended while this was out.
-            LENT.with(|l| {
-                let mut l = l.borrow_mut();
-                match l.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, slot)) => {
-                        *slot = Some(store);
-                        None
-                    }
-                    None => Some(store),
-                }
-            })
-        } else {
-            Some(store)
+        let Some(store) = store.take() else {
+            return;
         };
-        if let Some(store) = store {
-            self.lock.put_back(store);
+        // Back to the batch, unless it ended while this was out.
+        let left = LENT.with(|l| {
+            let mut l = l.borrow_mut();
+            match l.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, slot)) => {
+                    *slot = Some(store);
+                    None
+                }
+                None => Some(store),
+            }
+        });
+        if let Some(store) = left {
+            self.lock.give_back(store);
         }
     }
 }
@@ -299,7 +317,7 @@ impl Drop for Lent<'_> {
                 // A batch that never committed (it panicked) keeps nothing.
                 let _ = store.conn().execute_batch("ROLLBACK");
             }
-            self.lock.put_back(store);
+            self.lock.give_back(store);
         }
     }
 }
