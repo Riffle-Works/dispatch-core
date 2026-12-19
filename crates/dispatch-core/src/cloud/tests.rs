@@ -9,17 +9,24 @@ use super::signins::Secret;
 use super::{railway, ssh};
 
 /// Answers each program by the first rule whose words it starts with, and
-/// keeps every call.
+/// keeps every call. A rule with several answers gives them in turn, then
+/// repeats its last.
 #[derive(Debug, Default)]
 struct Fake {
-    rules: Vec<(Vec<String>, Out)>,
+    rules: Vec<(Vec<String>, Vec<Out>)>,
+    hits: Mutex<Vec<usize>>,
     calls: Mutex<Vec<Cmd>>,
 }
 
 impl Fake {
-    fn on(mut self, words: &[&str], out: Out) -> Fake {
+    fn on(self, words: &[&str], out: Out) -> Fake {
+        self.on_each(words, vec![out])
+    }
+
+    fn on_each(mut self, words: &[&str], outs: Vec<Out>) -> Fake {
         self.rules
-            .push((words.iter().map(|w| (*w).to_owned()).collect(), out));
+            .push((words.iter().map(|w| (*w).to_owned()).collect(), outs));
+        self.hits.lock().unwrap().push(0);
         self
     }
 
@@ -37,11 +44,18 @@ impl Shell for Fake {
     fn run(&self, cmd: &Cmd) -> Out {
         self.calls.lock().unwrap().push(cmd.clone());
         let joined = cmd.argv.join(" ");
-        let rule = self
+        let Some(i) = self
             .rules
             .iter()
-            .find(|(words, _)| joined.starts_with(&words.join(" ")));
-        rule.map_or_else(|| Out::failed("no rule"), |(_, out)| out.clone())
+            .position(|(words, _)| joined.starts_with(&words.join(" ")))
+        else {
+            return Out::failed("no rule");
+        };
+        let mut hits = self.hits.lock().unwrap();
+        let outs = &self.rules[i].1;
+        let out = outs[hits[i].min(outs.len() - 1)].clone();
+        hits[i] += 1;
+        out
     }
 }
 
@@ -162,14 +176,19 @@ fn a_failed_install_stops_before_any_sign_in_is_written() {
     assert_eq!(fake.calls().len(), 2, "{:?}", fake.lines());
 }
 
-const STATUS: &str = r#"{"id":"proj-1","name":"dispatch-cloud"}"#;
+const STATUS: &str = r#"{"id":"proj-1","name":"dispatch-cloud","services":{"edges":[{"node":{"id":"svc-1","name":"dispatch-core"}}]}}"#;
 
 #[test]
 fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
     let fake = Fake::default()
-        .on(
+        .on_each(
             &["railway", "status"],
-            Out::failed("No linked project found"),
+            vec![
+                Out::failed("No linked project found"),
+                Out::ok(
+                    r#"{"services":{"edges":[{"node":{"id":"svc-1","name":"dispatch-core"}}]}}"#,
+                ),
+            ],
         )
         .on(&["railway"], Out::ok("{}"));
     let dir = Path::new("/scratch/cloud/cloud");
@@ -190,17 +209,19 @@ fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
     assert!(lines[2].starts_with(
         "railway add --service dispatch-core --image ghcr.io/wsoule/dispatch-core-cloud:v1.2.3"
     ));
-    assert_eq!(
-        lines[3],
-        "railway volume --service dispatch-core add --mount-path /data --json"
-    );
+    // `railway volume` takes the service's id, read from the linked status.
+    assert_eq!(lines[3], "railway status --json");
     assert_eq!(
         lines[4],
+        "railway volume --service svc-1 add --mount-path /data --json"
+    );
+    assert_eq!(
+        lines[5],
         "railway variable set GH_TOKEN --stdin --service dispatch-core --skip-deploys"
     );
-    assert_eq!(lines[5], "railway redeploy --service dispatch-core --yes");
+    assert_eq!(lines[6], "railway redeploy --service dispatch-core --yes");
     let calls = fake.calls();
-    assert_eq!(calls[4].stdin.as_deref(), Some("ghp_secret"));
+    assert_eq!(calls[5].stdin.as_deref(), Some("ghp_secret"));
     assert!(lines.iter().all(|l| !l.contains("ghp_secret")));
     // Every call runs in this machine's own folder, linked to nothing else.
     assert!(calls.iter().all(|c| c.dir.as_deref() == Some(dir)));
@@ -213,6 +234,12 @@ fn railway_set_up_again_reuses_the_project_and_reaches_the_core_by_railway_ssh()
         .on(
             &["railway", "add"],
             Out::failed("Service dispatch-core already exists"),
+        )
+        .on(
+            &["railway", "volume"],
+            Out::failed(
+                "A volume is already mounted on service dispatch-core in environment production",
+            ),
         )
         .on(&["railway"], Out::ok("{}"));
     let setup = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[]).unwrap();

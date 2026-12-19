@@ -52,6 +52,19 @@ pub fn project_id(stdout: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The id of the service named `name` in `railway status --json`.
+/// `railway volume` takes only an id (5.71 panics on a name).
+pub fn service_id(stdout: &str, name: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(stdout).ok()?;
+    v["services"]["edges"]
+        .as_array()?
+        .iter()
+        .map(|e| &e["node"])
+        .find(|n| n["name"].as_str() == Some(name))?["id"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 /// The program that reaches the core in the service.
 pub fn reach(project: &str) -> Vec<String> {
     let mut argv = base_ssh(project).argv;
@@ -72,11 +85,12 @@ fn railway(dir: &Path, args: &[&str]) -> Cmd {
     cmd
 }
 
-/// Run `cmd`; a refusal that says the thing already exists counts as done,
-/// so setting up again picks up where it stopped.
+/// Run `cmd`; a refusal that says the thing is already there counts as
+/// done, so setting up again picks up where it stopped.
 fn step(shell: &dyn Shell, cmd: &Cmd, what: &str) -> Result<Out, RpcError> {
     let out = shell.run(cmd);
-    if out.ok || out.said().to_lowercase().contains("already exists") {
+    let said = out.said().to_lowercase();
+    if out.ok || said.contains("already exists") || said.contains("already mounted") {
         return Ok(out);
     }
     Err(RpcError::new(
@@ -117,10 +131,20 @@ pub fn setup(
     let add = ["add", "--service", SERVICE, "--image", &image, "--json"];
     step(shell, &railway(dir, &add), "adding the service")?;
     steps.push(Step::done("service", format!("{SERVICE} from {image}")));
+    let linked = shell.run(&railway(dir, &["status", "--json"]));
+    let service = service_id(&linked.stdout, SERVICE).ok_or_else(|| {
+        RpcError::new(
+            ErrorKind::Unavailable,
+            format!(
+                "Railway: could not find the {SERVICE} service: {}",
+                linked.said()
+            ),
+        )
+    })?;
     let volume = [
         "volume",
         "--service",
-        SERVICE,
+        &service,
         "add",
         "--mount-path",
         "/data",

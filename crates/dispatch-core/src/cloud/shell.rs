@@ -71,7 +71,18 @@ impl Out {
         } else {
             &self.stderr
         };
-        text.trim().lines().last().unwrap_or_default().to_owned()
+        // A Rust program that panicked ends on a backtrace hint; the line
+        // before it says what went wrong.
+        let last = text
+            .trim()
+            .lines()
+            .rfind(|l| !l.starts_with("note: run with `RUST_BACKTRACE") && !l.trim().is_empty())
+            .unwrap_or_default();
+        if text.contains("panicked at") {
+            format!("it crashed ({last})")
+        } else {
+            last.to_owned()
+        }
     }
 }
 
@@ -142,5 +153,18 @@ mod tests {
             stderr: "warning\nPermission denied (publickey).\n".into(),
         };
         assert_eq!(out.said(), "Permission denied (publickey).");
+    }
+
+    #[test]
+    fn said_names_a_crash_by_its_message_not_the_backtrace_hint() {
+        let out = Out {
+            ok: false,
+            stdout: String::new(),
+            stderr: "\nthread 'main' panicked at src/commands/volume.rs:836:10:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n".into(),
+        };
+        assert_eq!(
+            out.said(),
+            "it crashed (called `Option::unwrap()` on a `None` value)"
+        );
     }
 }
