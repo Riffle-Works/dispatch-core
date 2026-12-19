@@ -1,6 +1,6 @@
 //! Step 2: a worktree and branch per run.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use runner::worktree::{Worktrees, changed_files, check_budget, dir_size};
@@ -39,6 +39,7 @@ fn two_runs_in_one_repo_never_see_each_others_changes() {
     repo(&project);
     let trees = Worktrees {
         root: tmp.path().join("worktrees"),
+        elsewhere: Vec::new(),
     };
     let a = trees.create(&project, "t-1", "r-a", u64::MAX).unwrap();
     let b = trees.create(&project, "t-2", "r-b", u64::MAX).unwrap();
@@ -83,6 +84,7 @@ fn a_full_budget_refuses_a_new_worktree() {
     repo(&project);
     let trees = Worktrees {
         root: tmp.path().join("worktrees"),
+        elsewhere: Vec::new(),
     };
     trees.create(&project, "t-1", "r-a", u64::MAX).unwrap();
     let (used, truncated) = dir_size(&trees.root);
@@ -90,4 +92,32 @@ fn a_full_budget_refuses_a_new_worktree() {
     assert!(check_budget(used, used + 1).is_ok());
     let err = trees.create(&project, "t-2", "r-b", used).unwrap_err();
     assert!(err.message.contains("budget"), "{}", err.message);
+}
+
+#[test]
+fn worktrees_left_in_an_old_folder_still_count_toward_the_budget() {
+    let tmp = tempfile::Builder::new()
+        .prefix("rw-")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let project = tmp.path().join("project");
+    repo(&project);
+    let old = Worktrees {
+        root: tmp.path().join("old"),
+        elsewhere: Vec::new(),
+    };
+    let a = old.create(&project, "t-1", "r-a", u64::MAX).unwrap();
+    std::fs::write(Path::new(&a.path).join("big"), vec![0u8; 64 * 1024]).unwrap();
+    // The folder changed: the new one is empty, the old run is not.
+    let moved = Worktrees {
+        root: tmp.path().join("new"),
+        elsewhere: vec![PathBuf::from(&a.path)],
+    };
+    let err = moved.create(&project, "t-2", "r-b", 32 * 1024).unwrap_err();
+    assert!(err.message.contains("budget"), "{}", err.message);
+    let forgot = Worktrees {
+        elsewhere: Vec::new(),
+        ..moved
+    };
+    assert!(forgot.create(&project, "t-2", "r-b", 32 * 1024).is_ok());
 }
