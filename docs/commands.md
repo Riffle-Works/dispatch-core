@@ -415,8 +415,8 @@ Commands:
   dispatch-core webhook list                List a project's webhooks: never their secrets.
   dispatch-core webhook remove              Remove a webhook and its queued deliveries.
   dispatch-core worktrees clean             Clean up worktrees now: remove those whose work is done (merged, landed or cancelled, with nothing uncommitted or unpushed) and delete build output in idle ones, by `worktrees.settings`. Run with --dry-run first: it lists what would go and frees nothing; pass that list as `only` to clean just it. A session (the Overseer) may only dry-run it.
-  dispatch-core worktrees configure         Change the worktree cleanup settings; each one given replaces the stored one.
-  dispatch-core worktrees settings          When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
+  dispatch-core worktrees configure         Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after.
+  dispatch-core worktrees settings          Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
   dispatch-core worktrees usage             Disk use of every worktree of this machine's projects: each one's size and build output, and totals by kind (run, project, build).
 
 Also:
@@ -6819,15 +6819,16 @@ Calls `worktrees.clean`. Add --json for the raw result.
 ## `dispatch-core worktrees configure`
 
 ```text
-Usage: dispatch-core worktrees configure [--cleanup <string>] [--after-days <integer>] [--prune-build-output] [--projects]
+Usage: dispatch-core worktrees configure [--cleanup <string>] [--after-days <integer>] [--prune-build-output] [--projects] [--folder <string>]
 
-Change the worktree cleanup settings; each one given replaces the stored one.
+Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after.
 
 Inputs:
   --cleanup        optional. 
   --after-days     optional. 
   --prune-build-output optional. 
   --projects       optional. 
+  --folder         optional. An absolute folder (`~/` allowed); empty goes back to the default.
 
 Calls `worktrees.configure`. Add --json for the raw result.
 ```
@@ -6837,7 +6838,7 @@ Calls `worktrees.configure`. Add --json for the raw result.
 ```text
 Usage: dispatch-core worktrees settings
 
-When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
+Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.
 
 Calls `worktrees.settings`. Add --json for the raw result.
 ```

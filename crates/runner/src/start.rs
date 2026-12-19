@@ -300,9 +300,13 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
             .as_deref()
             .map(|m| crate::milestone::ensure_branch(repo, m, &config.remote))
             .transpose()?;
-        runner
-            .worktrees
-            .create_on(repo, &p.task, &id, config.worktree_budget, base.as_deref())
+        runner.run_worktrees(kernel).create_on(
+            repo,
+            &p.task,
+            &id,
+            config.worktree_budget,
+            base.as_deref(),
+        )
     })?;
     let run = new_run(
         &id,

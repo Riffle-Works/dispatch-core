@@ -90,7 +90,7 @@ impl Fixture {
     }
 
     fn targets(&self, runs: &BTreeMap<PathBuf, (String, RunNow)>) -> Vec<Target> {
-        classify(list(&self.repo, "p-1"), &self.root.join("runs"), runs)
+        classify(list(&self.repo, "p-1"), &[&self.root.join("runs")], runs)
     }
 
     fn clean(&self, s: &Settings, explicit: bool, dry: bool) -> Cleaned {
@@ -522,4 +522,82 @@ fn build_output_goes_from_an_over_run_now_and_an_idle_one_after_a_day() {
     std::fs::create_dir_all(made[1].join("target")).unwrap();
     let kept = f.clean_runs(&off, false, false, &runs);
     assert_eq!(item(&kept, &made[1]).action, "keep");
+}
+
+#[test]
+fn a_finished_runs_worktree_with_local_commits_goes_and_its_branch_keeps_them() {
+    let f = Fixture::new();
+    let mut runs = BTreeMap::new();
+    let mut made = Vec::new();
+    for (name, now) in [
+        ("r-ended", RunNow::Ended),
+        ("r-done", RunNow::TaskDone),
+        ("r-over", RunNow::Over),
+    ] {
+        let wt = f.worktree("runs", name);
+        commit(&wt, &format!("{name}.txt"));
+        age(&wt, 2);
+        runs.insert(wt.clone(), (name.to_owned(), now));
+        made.push(wt);
+    }
+    let done = f.clean_runs(&Settings::default(), false, false, &runs);
+    let got: Vec<_> = made
+        .iter()
+        .map(|wt| item(&done, wt).action.as_str())
+        .collect();
+    assert_eq!(got, ["remove", "remove", "keep"], "{done:#?}");
+    assert!(item(&done, &made[1]).why.contains("branch keeps"));
+    assert!(!made[0].exists() && !made[1].exists() && made[2].exists());
+    for name in ["r-ended", "r-done"] {
+        let files = git(&f.repo, &["show", "--name-only", "--format=", name]);
+        assert_eq!(files, format!("{name}.txt"), "the commit stays on {name}");
+    }
+}
+
+#[test]
+fn a_finished_runs_worktree_with_uncommitted_changes_loses_only_its_build_output() {
+    let f = Fixture::new();
+    let wt = f.worktree("runs", "r-dirty");
+    commit(&wt, "d.txt");
+    std::fs::write(wt.join("scratch.txt"), "not committed").unwrap();
+    std::fs::create_dir_all(wt.join("target")).unwrap();
+    std::fs::write(wt.join("target/x"), "x").unwrap();
+    let runs = BTreeMap::from([(wt.clone(), ("r-dirty".to_owned(), RunNow::TaskDone))]);
+    let done = f.clean_runs(&Settings::default(), false, false, &runs);
+    let it = item(&done, &wt);
+    assert_eq!(it.action, "prune", "{it:?}");
+    assert!(it.why.contains("uncommitted"), "{it:?}");
+    assert!(!wt.join("target").exists());
+    assert!(wt.join("scratch.txt").exists() && wt.join("d.txt").exists());
+
+    let again = f.clean_runs(&Settings::default(), false, false, &runs);
+    let it = item(&again, &wt);
+    assert_eq!(it.action, "keep");
+    assert!(it.flagged && it.why.contains("uncommitted"), "{it:?}");
+}
+
+#[test]
+fn a_run_in_a_set_folder_is_a_runs_worktree() {
+    let f = Fixture::new();
+    // Outside the default `runs` folder: where `worktrees.folder` put it.
+    let wt = f.worktree("elsewhere", "r-moved");
+    commit(&wt, "m.txt");
+    git(&wt, &["push", "-q", "origin", "r-moved"]);
+    age(&wt, 2);
+    let runs = BTreeMap::from([(wt.clone(), ("r-moved".to_owned(), RunNow::Ended))]);
+    let done = f.clean_runs(&Settings::default(), false, false, &runs);
+    let it = item(&done, &wt);
+    assert_eq!((it.origin, it.action.as_str()), (Origin::Run, "remove"));
+    assert!(!wt.exists());
+
+    // Under the set folder, a worktree no run knows is a run's too.
+    let stray = f.worktree("elsewhere", "r-stray");
+    let found = list(&f.repo, "p-1");
+    let roots = [f.root.join("runs"), f.root.join("elsewhere")];
+    let marked = classify(found, &[&roots[0], &roots[1]], &BTreeMap::new());
+    let t = marked
+        .iter()
+        .find(|t| t.found.path == stray)
+        .expect("listed");
+    assert_eq!(t.origin, Origin::Run);
 }

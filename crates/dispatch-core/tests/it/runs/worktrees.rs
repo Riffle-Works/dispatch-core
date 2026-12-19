@@ -132,7 +132,7 @@ fn set_done(repo: &Repo, task: &str) {
 }
 
 #[test]
-fn a_ready_run_whose_task_landed_and_branch_merged_is_cleaned_and_an_unmerged_one_kept() {
+fn a_done_tasks_runs_are_cleaned_and_an_unmerged_branch_keeps_its_commits() {
     let repo = Repo::new("");
     let (merged_task, merged) = ready(&repo, "a.txt");
     let (open_task, open) = ready(&repo, "b.txt");
@@ -163,10 +163,22 @@ fn a_ready_run_whose_task_landed_and_branch_merged_is_cleaned_and_an_unmerged_on
             .unwrap_or_else(|| panic!("{done}"))
     };
     assert_eq!(item(&merged_wt)["action"], "remove", "{done}");
-    assert_eq!(item(&open_wt)["action"], "keep", "{done}");
-    assert_eq!(item(&open_wt)["flagged"], true, "{done}");
+    assert_eq!(item(&open_wt)["action"], "remove", "{done}");
+    assert_eq!(item(&open_wt)["flagged"], false, "{done}");
     assert!(!Path::new(&merged_wt).exists());
-    assert!(Path::new(&open_wt).exists());
+    assert!(!Path::new(&open_wt).exists());
+    // The unmerged branch stays, with the run's commit on it.
+    let open_branch = repo.run(&open)["worktree"]["branch"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let files = git(
+        &repo.dir,
+        &["show", "--name-only", "--format=", &open_branch],
+    );
+    assert!(files.contains("src/b.txt"), "{files}");
+    let gone = git(&repo.dir, &["branch", "--list", &branch]);
+    assert_eq!(gone.trim(), "", "the merged branch goes");
 }
 
 #[test]
@@ -192,4 +204,45 @@ fn setting_a_task_done_stops_its_resting_run_but_not_a_working_one() {
         repo.log_text(&resting)
             .contains("run stopped: its task was set done")
     );
+}
+
+#[test]
+fn a_set_folder_takes_new_runs_worktrees_and_cleaning_finds_them() {
+    let repo = Repo::new("");
+    let shown = repo.call("worktrees.settings", &json!({}));
+    assert!(
+        shown["defaultFolder"]
+            .as_str()
+            .unwrap()
+            .ends_with("worktrees")
+    );
+    assert!(shown.get("folder").is_none(), "{shown}");
+    let elsewhere = tempfile::tempdir().unwrap();
+    let folder = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let set = repo.call(
+        "worktrees.configure",
+        &json!({ "folder": folder.to_string_lossy() }),
+    );
+    assert_eq!(set["folder"], folder.to_string_lossy().as_ref());
+    let (task, id) = ready(&repo, "c.txt");
+    let wt = worktree_of(&repo, &id);
+    assert!(Path::new(&wt).starts_with(&folder), "{wt}");
+    set_done(&repo, &task);
+    repo.wait_state(&id, "stopped");
+    let done = repo.call("worktrees.clean", &json!({}));
+    let it = done["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["path"] == wt.as_str())
+        .cloned()
+        .unwrap_or_else(|| panic!("{done}"));
+    assert_eq!(
+        (it["origin"].as_str(), it["action"].as_str()),
+        (Some("run"), Some("remove")),
+        "{done}"
+    );
+    assert!(!Path::new(&wt).exists());
+    let reset = repo.call("worktrees.configure", &json!({ "folder": "" }));
+    assert!(reset.get("folder").is_none(), "{reset}");
 }
