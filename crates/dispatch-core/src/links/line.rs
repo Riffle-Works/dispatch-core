@@ -196,6 +196,14 @@ async fn act(
                 for d in &asked {
                     notice(w, d)?;
                 }
+                // A device signed out is connected no more.
+                for device in &devices {
+                    w.conn().execute(
+                        "INSERT OR REPLACE INTO team_presence (team, device, state, since_ms)
+                         VALUES (?1, ?2, 'silent', ?3)",
+                        (&team, device, entry.at_ms),
+                    )?;
+                }
                 advance(w, machine, entry.n)
             })
         }

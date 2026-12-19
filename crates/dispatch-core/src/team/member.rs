@@ -367,6 +367,20 @@ struct RemoveParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LeaveParams {
+    team: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Left {
+    /// Whether the team's server signed this device out. When false (a
+    /// core host), a teammate still has to remove it from the list.
+    signed_out: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RecoverParams {
     team: String,
     /// The machine that hosts the team.
@@ -414,7 +428,7 @@ fn found(member: &Member, ctx: &Ctx<'_>, p: &FoundParams) -> Result<Founded, Rpc
     let me = member.secrets.device()?;
     let team = format!("tm-{}", keys::b64(&keys::random::<6>()));
     let (phrase, recovery_keys) = recovery::new_phrase();
-    let name = p.name.clone().unwrap_or_else(|| "this device".into());
+    let name = p.name.clone().unwrap_or_else(crate::platform::machine_name);
     let body = Body::Found {
         team: team.clone(),
         founder: me.public(&name),
@@ -523,7 +537,7 @@ fn join(member: &Member, ctx: &Ctx<'_>, p: &JoinParams) -> Result<DeviceList, Rp
     }
     let me = member.secrets.device()?;
     let list = member.roster(&machine, &team)?;
-    let name = p.name.clone().unwrap_or_else(|| "new device".into());
+    let name = p.name.clone().unwrap_or_else(crate::platform::machine_name);
     let body = Body::Admit {
         device: me.public(&name),
         credential: Some(payload.credential.clone()),
@@ -581,6 +595,42 @@ pub fn remove_device(
     Ok(true)
 }
 
+/// This device leaves `team`. A server signs it out and names it on its
+/// line, so the teammates start a new epoch without it; a core host has no
+/// sign-ins to end, so there a teammate removes it from the list. Either
+/// way this core then forgets the team: its keys, and what it kept of its
+/// devices.
+fn leave(member: &Member, ctx: &Ctx<'_>, p: &LeaveParams) -> Result<Left, RpcError> {
+    let machine = Member::machine_of(ctx, &p.team)?;
+    let signed_out = match member.links.call(&machine, "device.leave", json!({})) {
+        Ok(_) => true,
+        Err(e) if e.kind == kernel::rpc::ErrorKind::MethodNotFound => false,
+        Err(e) => return Err(e),
+    };
+    forget_team(member, ctx, &p.team)?;
+    Ok(Left { signed_out })
+}
+
+/// Drop every trace of `team` this core keeps, and its keys.
+fn forget_team(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<(), RpcError> {
+    ctx.kernel.write(|w| {
+        for table in [
+            "teams",
+            "team_presence",
+            "team_device_names",
+            "team_members",
+            "team_seen",
+            "team_departures",
+        ] {
+            let column = if table == "teams" { "id" } else { "team" };
+            w.conn()
+                .execute(&format!("DELETE FROM {table} WHERE {column} = ?1"), [team])?;
+        }
+        Ok(())
+    })?;
+    member.secrets.forget_team(team)
+}
+
 fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceList, RpcError> {
     let recovery_keys =
         recovery::from_phrase(&p.phrase).map_err(|e| RpcError::invalid_params(e.0))?;
@@ -592,7 +642,7 @@ fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceLi
     }
     member.collect_keys(&p.machine, &list, &recovery_keys)?;
     let me = member.secrets.device()?;
-    let name = p.name.clone().unwrap_or_else(|| "recovered device".into());
+    let name = p.name.clone().unwrap_or_else(crate::platform::machine_name);
     member.append(
         &p.machine,
         &p.team,
@@ -714,6 +764,12 @@ pub fn register(table: &mut MethodTable, member: &Member) {
         "team.remove",
         "Remove a device. A new key is made for the rest; the removed device keeps what it had.",
         move |ctx, p: RemoveParams| remove(&m, ctx, &p),
+    ));
+    let m = member.clone();
+    table.add(method(
+        "team.leave",
+        "Leave a team: sign this device out of it and forget its keys here.",
+        move |ctx, p: LeaveParams| leave(&m, ctx, &p),
     ));
     let m = member.clone();
     table.add(method(

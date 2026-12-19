@@ -591,11 +591,15 @@ fn a_server_saying_a_member_left_changes_the_list_only_when_the_operator_approve
         "a device is never asked about itself"
     );
     std::thread::sleep(Duration::from_secs(2));
-    assert!(
-        listed(&f.alice, &f.team, &bob_key).is_some(),
-        "still listed"
-    );
+    let still = listed(&f.alice, &f.team, &bob_key).expect("still listed");
+    assert_eq!(still["presence"]["state"], "silent", "signed out: {still}");
     assert_eq!(epoch(), before, "no new epoch without the operator");
+    // Coming in names the device, not an id.
+    let waiting = f.alice.run(&["call", "overseer.attention"]);
+    assert!(
+        waiting.to_string().contains("\"title\":\"bob\""),
+        "{waiting}"
+    );
 
     // Approved, the removal runs, and a failed try is tried again.
     server.with(|s| {

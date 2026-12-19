@@ -121,6 +121,16 @@ impl Secrets {
         platform::write_private_file(&path, text.as_bytes()).map_err(|e| io(&path, &e))
     }
 
+    /// Forget every key this device holds for `team`.
+    pub fn forget_team(&self, team: &str) -> Result<(), RpcError> {
+        let path = self.team_path(team)?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io(&path, &e)),
+        }
+    }
+
     /// A private file of this core's by plain name (`linear-person.json`),
     /// if it is there. For secrets that are not keys: a person's Linear
     /// sign-in, say.

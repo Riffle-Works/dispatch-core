@@ -67396,6 +67396,38 @@
       }
     },
     {
+      "name": "team.leave",
+      "summary": "Leave a team: sign this device out of it and forget its keys here.",
+      "description": "Leave a team: sign this device out of it and forget its keys here.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "signedOut": {
+              "type": "boolean",
+              "description": "Whether the team's server signed this device out. When false (a\ncore host), a teammate still has to remove it from the list."
+            }
+          },
+          "required": [
+            "signedOut"
+          ],
+          "title": "Left"
+        }
+      }
+    },
+    {
       "name": "team.members",
       "summary": "The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.",
       "description": "The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.\n\nAnswered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).",

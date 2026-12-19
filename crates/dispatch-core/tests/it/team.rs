@@ -306,3 +306,24 @@ fn devices_share_a_sealed_project_and_a_removed_device_cannot_read_on() {
         dave.titles() == alice.titles()
     });
 }
+
+#[test]
+fn a_device_that_leaves_forgets_the_team() {
+    let s = found_and_share();
+    let (bob, _) = join_bob(&s);
+    // A core host has no sign-ins, so a teammate still takes Bob off the list.
+    let left = bob.run(&["team", "leave", "--team", &s.team]);
+    assert_eq!(left["signedOut"], false, "{left}");
+    let teams = bob.run(&["team", "members"]);
+    assert_eq!(teams["teams"], serde_json::json!([]), "{teams}");
+    let again = bob.try_run(&["team", "leave", "--team", &s.team]);
+    assert!(!again.status.success(), "a team left is gone here");
+    // Alice's team carries on.
+    assert_eq!(
+        s.alice.run(&["team", "members"])["teams"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

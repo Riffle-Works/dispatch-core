@@ -132,7 +132,13 @@ pub fn waiting(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
 pub fn named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let mut items = waiting_named(conn, names)?;
     for w in &mut items {
-        w.names = Some(names.names(w));
+        // A flag that came named (a departed device) keeps its name.
+        let own = w.names.take().and_then(|n| n.title);
+        let mut found = names.names(w);
+        if found.title.is_none() {
+            found.title = own;
+        }
+        w.names = Some(found);
     }
     Ok(items)
 }
@@ -206,14 +212,15 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         out.extend(flag::run(&refs[&r.id], &view));
     }
     let mut stmt = conn.prepare(
-        "SELECT team, device, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",
+        "SELECT team, device, name, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",
     )?;
     let departures = stmt.query_map([], |r| {
         Ok(flag::departure(
             &r.get::<_, String>(0)?,
             &r.get::<_, String>(1)?,
             &r.get::<_, String>(2)?,
-            r.get(3)?,
+            &r.get::<_, String>(3)?,
+            r.get(4)?,
         ))
     })?;
     for d in departures {

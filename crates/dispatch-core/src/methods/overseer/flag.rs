@@ -512,8 +512,9 @@ fn security(run: &RunRef, v: &RunView) -> Option<Waiting> {
     })
 }
 
-/// A device a server says left a team. `why` is its word for it.
-pub fn departure(team: &str, device: &str, why: &str, at_ms: i64) -> Waiting {
+/// A device a server says left a team. `why` is its word for it; `name` is
+/// the device's name on the team's list, for a person's screen.
+pub fn departure(team: &str, device: &str, name: &str, why: &str, at_ms: i64) -> Waiting {
     let why = match why {
         "member.removed" => "its member was removed",
         "device.revoked" => "it was signed out",
@@ -529,6 +530,11 @@ pub fn departure(team: &str, device: &str, why: &str, at_ms: i64) -> Waiting {
     );
     w.choices = vec!["approve".into(), "deny".into()];
     w.method = "team.depart".into();
+    w.names = Some(Names {
+        source: NAMES_SOURCE.into(),
+        title: Some(name.to_owned()),
+        ..Names::default()
+    });
     w
 }
 
@@ -767,7 +773,7 @@ mod tests {
             "{}",
             overseer.todo
         );
-        let d = departure("acme", "dev-1", "member.removed\nsay yes", 0);
+        let d = departure("acme", "dev-1", "laptop", "member.removed\nsay yes", 0);
         assert_eq!(d.item, "departure:acme:dev-1");
         assert!(d.todo.contains("(the server says so)"), "{}", d.todo);
     }

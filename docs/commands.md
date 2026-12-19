@@ -356,6 +356,7 @@ Commands:
   dispatch-core team host                   For a team's founder: host its device list here.
   dispatch-core team invite                 Make a one-time link that lets a new device join.
   dispatch-core team join                   Join a team with an invite link.
+  dispatch-core team leave                  Leave a team: sign this device out of it and forget its keys here.
   dispatch-core team members                The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
   dispatch-core team putEnvelopes           Store team keys sealed to devices.
   dispatch-core team putInvite              Store a sealed invite until it is taken or expires.
@@ -5918,6 +5919,19 @@ Inputs:
   --name           optional. 
 
 Calls `team.join`. Add --json for the raw result.
+```
+
+## `dispatch-core team leave`
+
+```text
+Usage: dispatch-core team leave --team <string>
+
+Leave a team: sign this device out of it and forget its keys here.
+
+Inputs:
+  --team           required. 
+
+Calls `team.leave`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team members`
