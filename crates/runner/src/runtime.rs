@@ -92,7 +92,10 @@ impl Runner {
             kernel: OnceLock::new(),
             sessions,
             terminals,
-            worktrees: Worktrees { root: worktrees },
+            worktrees: Worktrees {
+                root: worktrees,
+                elsewhere: Vec::new(),
+            },
             check_slots,
             exe,
             wake: Mutex::new(false),
@@ -107,14 +110,23 @@ impl Runner {
     }
 
     /// Where a new run's worktree goes: `worktrees.folder` when set, else
-    /// the core's own folder (which keeps landing scratch and assets).
+    /// the core's own folder (which keeps landing scratch and assets). Runs'
+    /// worktrees left outside it still count toward the size budget.
     pub fn run_worktrees(&self, kernel: &Kernel) -> Worktrees {
         let set = kernel
             .read(crate::cleanup::settings::read)
             .unwrap_or_default();
-        Worktrees {
-            root: crate::cleanup::settings::run_root(&set, &self.worktrees.root),
-        }
+        let root = crate::cleanup::settings::run_root(&set, &self.worktrees.root);
+        let mut elsewhere: Vec<PathBuf> = kernel
+            .read(store::list)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| PathBuf::from(r.worktree.path))
+            .filter(|p| !p.as_os_str().is_empty() && !p.starts_with(&root) && p.exists())
+            .collect();
+        elsewhere.sort();
+        elsewhere.dedup();
+        Worktrees { root, elsewhere }
     }
 
     pub fn kernel(&self) -> Result<Arc<Kernel>, RpcError> {

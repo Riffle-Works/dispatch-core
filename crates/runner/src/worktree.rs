@@ -149,6 +149,9 @@ pub fn check_budget(used: u64, budget: u64) -> Result<(), RpcError> {
 #[derive(Debug, Clone)]
 pub struct Worktrees {
     pub root: PathBuf,
+    /// Runs' worktrees outside `root` (made before the folder changed):
+    /// they count toward the budget too.
+    pub elsewhere: Vec<PathBuf>,
 }
 
 impl Worktrees {
@@ -176,7 +179,9 @@ impl Worktrees {
     ) -> Result<Worktree, RpcError> {
         std::fs::create_dir_all(&self.root)
             .map_err(|err| RpcError::internal(format!("create {}: {err}", self.root.display())))?;
-        check_budget(dir_size(&self.root).0, budget)?;
+        let used =
+            dir_size(&self.root).0 + self.elsewhere.iter().map(|p| dir_size(p).0).sum::<u64>();
+        check_budget(used, budget)?;
         let (base, base_sha, upstream) = if let Some(b) = base {
             (b.to_owned(), git(repo, &["rev-parse", b])?, None)
         } else {
