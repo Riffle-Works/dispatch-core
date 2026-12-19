@@ -279,6 +279,48 @@ fn each_device_proves_its_key_on_the_server_after_founding_joining_or_recovering
 }
 
 #[test]
+fn a_device_that_knows_only_the_server_finds_its_team_and_recovers_it() {
+    let server = FakeServer::start("tok-good");
+    let f = found_and_share(&server);
+    let carol = linked("carol", &server);
+    let hosted = || {
+        carol
+            .session
+            .command()
+            .args(["team", "hosted", "--machine", "team", "--json"])
+            .output()
+            .unwrap()
+    };
+    assert!(!hosted().status.success(), "an empty line names no team");
+
+    // Facts from before the founding name no team; later ones do.
+    line_fact(
+        &server,
+        1,
+        &serde_json::json!({ "kind": "device.connected", "team": null }),
+    );
+    line_fact(
+        &server,
+        2,
+        &serde_json::json!({ "kind": "device.connected", "team": f.team }),
+    );
+    let found = carol.run(&["team", "hosted", "--machine", "team"]);
+    assert_eq!(found["team"], f.team.as_str());
+
+    carol.run(&[
+        "team",
+        "recover",
+        "--team",
+        &f.team,
+        "--machine",
+        "team",
+        "--phrase",
+        &f.phrase,
+    ]);
+    assert!(listed(&carol, &f.team, &carol.me(&f.team)).is_some());
+}
+
+#[test]
 fn a_server_claiming_another_machines_id_is_never_routed_to() {
     let server = FakeServer::start("tok-good");
     let device = linked("alice", &server);

@@ -392,6 +392,20 @@ struct RecoverParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct HostedParams {
+    /// The machine, such as a Dispatch server, that hosts the team.
+    machine: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct Hosted {
+    /// The id `team.recover` takes.
+    team: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct ShareParams {
     project: String,
     team: String,
@@ -657,6 +671,36 @@ fn recover(member: &Member, ctx: &Ctx<'_>, p: &RecoverParams) -> Result<DeviceLi
     devices(member, ctx, &p.team)
 }
 
+/// The key team a server hosts, so a device that lost every other one can
+/// recover it knowing only the server. A server writes the team's id on each
+/// fact of its clear line (`line.hello`), this device's own connection
+/// included; facts from before the team was founded name none.
+fn hosted(member: &Member, p: &HostedParams) -> Result<Hosted, RpcError> {
+    let mut after = 0;
+    loop {
+        let answer = member
+            .links
+            .call(&p.machine, "line.hello", json!({ "after": after }))
+            .map_err(|e| match e.kind {
+                kernel::rpc::ErrorKind::MethodNotFound => {
+                    RpcError::not_found("this machine does not say which team it hosts")
+                }
+                _ => e,
+            })?;
+        let entries = answer["entries"].as_array().cloned().unwrap_or_default();
+        if let Some(team) = entries.iter().find_map(|e| e["command"]["team"].as_str()) {
+            return Ok(Hosted {
+                team: team.to_owned(),
+            });
+        }
+        let last = entries.iter().filter_map(|e| e["n"].as_u64()).max();
+        match last {
+            Some(n) if n > after => after = n,
+            _ => return Err(RpcError::not_found("no team is hosted there yet")),
+        }
+    }
+}
+
 /// Move a project this core is home to into a team: its board becomes a
 /// sealed snapshot at the team's home, and this core links to it there.
 fn share(member: &Member, ctx: &Ctx<'_>, p: &ShareParams) -> Result<project::Project, RpcError> {
@@ -776,6 +820,12 @@ pub fn register(table: &mut MethodTable, member: &Member) {
         "team.recover",
         "Add this device to a team with its recovery phrase.",
         move |ctx, p: RecoverParams| recover(&m, ctx, &p),
+    ));
+    let m = member.clone();
+    table.add(method(
+        "team.hosted",
+        "The team a server hosts, for `team.recover` when only the server is known.",
+        move |_, p: HostedParams| hosted(&m, &p),
     ));
     let m = member.clone();
     table.add(

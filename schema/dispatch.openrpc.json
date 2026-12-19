@@ -67242,6 +67242,39 @@
       }
     },
     {
+      "name": "team.hosted",
+      "summary": "The team a server hosts, for `team.recover` when only the server is known.",
+      "description": "The team a server hosts, for `team.recover` when only the server is known.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "machine",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine, such as a Dispatch server, that hosts the team."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string",
+              "description": "The id `team.recover` takes."
+            }
+          },
+          "required": [
+            "team"
+          ],
+          "title": "Hosted"
+        }
+      }
+    },
+    {
       "name": "team.invite",
       "summary": "Make a one-time link that lets a new device join.",
       "description": "Make a one-time link that lets a new device join.",

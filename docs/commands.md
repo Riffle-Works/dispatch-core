@@ -354,6 +354,7 @@ Commands:
   dispatch-core team envelopes              The sealed team keys for one device.
   dispatch-core team found                  Found a team hosted on one of your machines, which never gets its key.
   dispatch-core team host                   For a team's founder: host its device list here.
+  dispatch-core team hosted                 The team a server hosts, for `team.recover` when only the server is known.
   dispatch-core team invite                 Make a one-time link that lets a new device join.
   dispatch-core team join                   Join a team with an invite link.
   dispatch-core team leave                  Leave a team: sign this device out of it and forget its keys here.
@@ -5890,6 +5891,19 @@ Inputs:
   --founding       required. The device list's founding entry.
 
 Calls `team.host`. Add --json for the raw result.
+```
+
+## `dispatch-core team hosted`
+
+```text
+Usage: dispatch-core team hosted --machine <string>
+
+The team a server hosts, for `team.recover` when only the server is known.
+
+Inputs:
+  --machine        required. The machine, such as a Dispatch server, that hosts the team.
+
+Calls `team.hosted`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team invite`
