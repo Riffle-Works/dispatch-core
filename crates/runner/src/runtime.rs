@@ -106,6 +106,17 @@ impl Runner {
         })
     }
 
+    /// Where a new run's worktree goes: `worktrees.folder` when set, else
+    /// the core's own folder (which keeps landing scratch and assets).
+    pub fn run_worktrees(&self, kernel: &Kernel) -> Worktrees {
+        let set = kernel
+            .read(crate::cleanup::settings::read)
+            .unwrap_or_default();
+        Worktrees {
+            root: crate::cleanup::settings::run_root(&set, &self.worktrees.root),
+        }
+    }
+
     pub fn kernel(&self) -> Result<Arc<Kernel>, RpcError> {
         self.kernel
             .get()

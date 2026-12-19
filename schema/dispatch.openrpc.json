@@ -74023,8 +74023,8 @@
     },
     {
       "name": "worktrees.configure",
-      "summary": "Change the worktree cleanup settings; each one given replaces the stored one.",
-      "description": "Change the worktree cleanup settings; each one given replaces the stored one.",
+      "summary": "Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after.",
+      "description": "Change the worktree settings; each one given replaces the stored one. `folder` takes an absolute path (`~/` allowed), or empty for the default; it applies to runs started after.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -74090,6 +74090,17 @@
               "null"
             ]
           }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An absolute folder (`~/` allowed); empty goes back to the default."
+          }
         }
       ],
       "result": {
@@ -74130,23 +74141,34 @@
             "projects": {
               "type": "boolean",
               "description": "Also clean the registered projects' own worktrees (`git worktree\nlist`), not only the ones runs made."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder new runs' worktrees go in, absolute; none is the core's\nown `worktrees` folder."
+            },
+            "defaultFolder": {
+              "type": "string"
             }
           },
           "required": [
             "cleanup",
             "afterDays",
             "pruneBuildOutput",
-            "projects"
+            "projects",
+            "defaultFolder"
           ],
-          "description": "Every `worktrees.*` setting.",
-          "title": "Settings"
+          "description": "The settings as shown, with the folder runs use when none is set.",
+          "title": "Shown"
         }
       }
     },
     {
       "name": "worktrees.settings",
-      "summary": "When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
-      "description": "When worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
+      "summary": "Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
+      "description": "Where runs put their worktrees (`folder`; `defaultFolder` when unset) and when worktrees are cleaned up: `cleanup` (on-land, after-days, never), `afterDays`, `pruneBuildOutput` and `projects`.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [],
@@ -74188,16 +74210,27 @@
             "projects": {
               "type": "boolean",
               "description": "Also clean the registered projects' own worktrees (`git worktree\nlist`), not only the ones runs made."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder new runs' worktrees go in, absolute; none is the core's\nown `worktrees` folder."
+            },
+            "defaultFolder": {
+              "type": "string"
             }
           },
           "required": [
             "cleanup",
             "afterDays",
             "pruneBuildOutput",
-            "projects"
+            "projects",
+            "defaultFolder"
           ],
-          "description": "Every `worktrees.*` setting.",
-          "title": "Settings"
+          "description": "The settings as shown, with the folder runs use when none is set.",
+          "title": "Shown"
         }
       }
     },

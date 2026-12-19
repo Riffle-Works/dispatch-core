@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::apply::{Cleaned, clean, parallel};
 use super::rules::Origin;
 use super::scan::{look, size};
-use super::settings::{self, Change, Settings};
+use super::settings::{self, Change, Shown};
 use super::targets::{Target, gather};
 use crate::runtime::Runner;
 use crate::start::terminals_blocking;
@@ -127,23 +127,37 @@ fn usage(runner: &Runner, kernel: &kernel::Kernel) -> Result<Usage, RpcError> {
 
 pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add_migrations(settings::MIGRATIONS);
+    let default = runner.worktrees.root.to_string_lossy().into_owned();
+    let d = default.clone();
     table.add(
         method(
             "worktrees.settings",
-            "When worktrees are cleaned up: `cleanup` (on-land, after-days, never), \
+            "Where runs put their worktrees (`folder`; `defaultFolder` when unset) and \
+             when worktrees are cleaned up: `cleanup` (on-land, after-days, never), \
              `afterDays`, `pruneBuildOutput` and `projects`.",
-            |ctx, _: Nothing| ctx.kernel.read(settings::read),
+            move |ctx, _: Nothing| -> Result<Shown, RpcError> {
+                Ok(Shown {
+                    settings: ctx.kernel.read(settings::read)?,
+                    default_folder: d.clone(),
+                })
+            },
         )
         .access(Access::Overseer),
     );
     table.add(method(
         "worktrees.configure",
-        "Change the worktree cleanup settings; each one given replaces the stored one.",
-        |ctx, change: Change| -> Result<Settings, RpcError> {
-            ctx.kernel.write(|w| {
+        "Change the worktree settings; each one given replaces the stored one. \
+         `folder` takes an absolute path (`~/` allowed), or empty for the default; \
+         it applies to runs started after.",
+        move |ctx, change: Change| -> Result<Shown, RpcError> {
+            let next = ctx.kernel.write(|w| {
                 let next = settings::read(w.conn())?.with(&change)?;
                 settings::write(w.conn(), &next)?;
                 Ok(next)
+            })?;
+            Ok(Shown {
+                settings: next,
+                default_folder: default.clone(),
             })
         },
     ));

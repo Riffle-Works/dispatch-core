@@ -1,6 +1,9 @@
-//! `worktrees.*` settings: when worktrees are removed, whether build output
-//! in idle ones is deleted, and whether the projects' own worktrees count.
+//! `worktrees.*` settings: where runs put their worktrees, when worktrees
+//! are removed, whether build output in idle ones is deleted, and whether
+//! the projects' own worktrees count.
 //! Kept in the core's database, one row, so every surface sees the same.
+
+use std::path::{Path, PathBuf};
 
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
@@ -33,6 +36,10 @@ pub struct Settings {
     /// Also clean the registered projects' own worktrees (`git worktree
     /// list`), not only the ones runs made.
     pub projects: bool,
+    /// The folder new runs' worktrees go in, absolute; none is the core's
+    /// own `worktrees` folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 impl Default for Settings {
@@ -42,6 +49,7 @@ impl Default for Settings {
             after_days: 7,
             prune_build_output: true,
             projects: false,
+            folder: None,
         }
     }
 }
@@ -54,6 +62,47 @@ pub struct Change {
     pub after_days: Option<u32>,
     pub prune_build_output: Option<bool>,
     pub projects: Option<bool>,
+    /// An absolute folder (`~/` allowed); empty goes back to the default.
+    pub folder: Option<String>,
+}
+
+/// The settings as shown, with the folder runs use when none is set.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown {
+    #[serde(flatten)]
+    pub settings: Settings,
+    pub default_folder: String,
+}
+
+/// `raw` as an absolute folder: `~/` is the home folder; refuses a relative
+/// path or a file.
+pub fn folder(raw: &str, home: Option<&Path>) -> Result<PathBuf, RpcError> {
+    let raw = raw.trim();
+    let path = match (raw.strip_prefix("~/"), home) {
+        (Some(rest), Some(h)) => h.join(rest),
+        (_, Some(h)) if raw == "~" => h.to_path_buf(),
+        _ => PathBuf::from(raw),
+    };
+    if !path.is_absolute() {
+        return Err(RpcError::invalid_params(format!(
+            "`folder` must be absolute, not `{raw}`"
+        )));
+    }
+    if path.exists() && !path.is_dir() {
+        return Err(RpcError::invalid_params(format!(
+            "`{}` is a file, not a folder",
+            path.display()
+        )));
+    }
+    Ok(path)
+}
+
+/// Where new runs' worktrees go: the set folder, or `default`.
+pub fn run_root(s: &Settings, default: &Path) -> PathBuf {
+    s.folder
+        .as_deref()
+        .map_or_else(|| default.to_path_buf(), PathBuf::from)
 }
 
 impl Settings {
@@ -73,6 +122,14 @@ impl Settings {
         }
         if let Some(p) = change.projects {
             self.projects = p;
+        }
+        if let Some(f) = &change.folder {
+            self.folder = if f.trim().is_empty() {
+                None
+            } else {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                Some(folder(f, home.as_deref())?.to_string_lossy().into_owned())
+            };
         }
         Ok(self)
     }
@@ -131,5 +188,38 @@ mod tests {
             ..Change::default()
         };
         assert!(Settings::default().with(&zero).is_err());
+    }
+
+    #[test]
+    fn a_folder_is_absolute_with_home_expanded_and_empty_resets_it() {
+        let home = Path::new("/Users/me");
+        assert_eq!(
+            folder("~/wt", Some(home)).unwrap(),
+            PathBuf::from("/Users/me/wt")
+        );
+        assert_eq!(folder(" /x/wt ", None).unwrap(), PathBuf::from("/x/wt"));
+        assert!(folder("wt", Some(home)).is_err());
+        let set = Settings::default()
+            .with(&Change {
+                folder: Some("/x/wt".into()),
+                ..Change::default()
+            })
+            .unwrap();
+        assert_eq!(run_root(&set, Path::new("/d")), PathBuf::from("/x/wt"));
+        let reset = set
+            .with(&Change {
+                folder: Some(String::new()),
+                ..Change::default()
+            })
+            .unwrap();
+        assert_eq!(reset.folder, None);
+        assert_eq!(run_root(&reset, Path::new("/d")), PathBuf::from("/d"));
+    }
+
+    #[test]
+    fn settings_stored_before_the_folder_read_as_the_default_folder() {
+        let old = r#"{"cleanup":"never","afterDays":3,"pruneBuildOutput":false,"projects":true}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!((s.cleanup, s.folder), (Cleanup::Never, None));
     }
 }

@@ -1,6 +1,7 @@
 //! Which worktrees a clean looks at: every linked worktree of every project
-//! on this machine, each marked as a run's (inside the core's worktree
-//! folder) or the project's, and for a run's, where its run stands.
+//! on this machine, each marked as a run's (a run knows it, or it is in the
+//! core's worktree folder or the set one) or the project's, and for a
+//! run's, where its run stands.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,27 +32,24 @@ fn real(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-/// Mark each found worktree: under `runs_root` it is a run's, and `runs`
-/// (by real path) says which and where it stands.
+/// Mark each found worktree: one a run knows (`runs`, by real path) or
+/// under one of `runs_roots` is a run's; any other is the project's.
 pub fn classify(
     found: Vec<Found>,
-    runs_root: &Path,
+    runs_roots: &[&Path],
     runs: &BTreeMap<PathBuf, (String, RunNow)>,
 ) -> Vec<Target> {
-    let root = real(runs_root);
+    let roots: Vec<PathBuf> = runs_roots.iter().map(|r| real(r)).collect();
     found
         .into_iter()
         .map(|f| {
             let path = real(&f.path);
-            if path.starts_with(&root) {
-                let run = runs
-                    .get(&path)
-                    .cloned()
-                    .unwrap_or((String::new(), RunNow::Unknown));
+            let known = runs.get(&path).cloned();
+            if known.is_some() || roots.iter().any(|r| path.starts_with(r)) {
                 Target {
                     found: f,
                     origin: Origin::Run,
-                    run: Some(run),
+                    run: Some(known.unwrap_or((String::new(), RunNow::Unknown))),
                 }
             } else {
                 Target {
@@ -111,7 +109,9 @@ pub fn gather(runner: &Runner, kernel: &Kernel) -> Result<Vec<Target>, RpcError>
     for (id, path) in &projects {
         found.extend(list(Path::new(path), id));
     }
-    Ok(classify(found, &runner.worktrees.root, &runs))
+    let set = runner.run_worktrees(kernel).root;
+    let roots = [runner.worktrees.root.as_path(), set.as_path()];
+    Ok(classify(found, &roots, &runs))
 }
 
 /// Whether a run's task is done or cancelled, by its project's statuses.

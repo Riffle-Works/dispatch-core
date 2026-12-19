@@ -128,6 +128,12 @@ fn prunable(s: &Settings, f: &Facts) -> Option<String> {
     (f.idle_ms >= PRUNE_IDLE_MS).then(|| format!("idle {} hours", f.idle_ms / (60 * 60 * 1000)))
 }
 
+/// A run's worktree whose run landed or closed, or failed or stopped with
+/// its task done or cancelled: nothing will commit to it again.
+fn finished_run(f: &Facts) -> bool {
+    f.origin == Origin::Run && matches!(f.run, Some(RunNow::Ended | RunNow::TaskDone))
+}
+
 /// Decide one worktree. `explicit` is a person's "Clean up now": it removes
 /// what the rules allow even when `cleanup` is `never`.
 pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
@@ -152,10 +158,20 @@ pub fn decide(s: &Settings, f: &Facts, explicit: bool) -> Verdict {
     let removing = s.cleanup != Cleanup::Never || explicit;
     if removing && let Some(why) = due(s, f) {
         if f.dirty {
+            // Its work is over, so its build output is only disk.
+            if s.prune_build_output && f.has_build {
+                return Verdict::Prune(format!(
+                    "{why}, but it has uncommitted changes: only its build output goes"
+                ));
+            }
             return Verdict::Keep {
                 why: format!("{why}, but it has uncommitted changes"),
                 flag: true,
             };
+        }
+        // A finished run's local commits stay on its branch, which is kept.
+        if f.commits == Commits::Unpushed && finished_run(f) {
+            return Verdict::Remove(format!("{why}; its branch keeps its commits"));
         }
         if f.commits == Commits::Unpushed {
             return Verdict::Keep {
