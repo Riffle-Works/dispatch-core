@@ -19,7 +19,7 @@ use windows_sys::Win32::Security::Authorization::{
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
     DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetSecurityDescriptorDacl,
-    PROTECTED_DACL_SECURITY_INFORMATION,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID,
 };
 
 use super::acl::{self, Ace};
@@ -100,6 +100,36 @@ pub fn make_private(path: &Path) -> io::Result<()> {
 pub fn make_readable_by_all(path: &Path) -> io::Result<()> {
     let me = sid_string(&this_user()?)?;
     set_dacl(path, &format!("D:P(A;;GA;;;{me})(A;;GR;;;WD)"))
+}
+
+/// Who owns `path`, as bytes to compare: its owner SID.
+pub fn owner(path: &Path) -> io::Result<Vec<u8>> {
+    let name = wide(path);
+    let mut sid: PSID = std::ptr::null_mut();
+    let mut descriptor = std::ptr::null_mut();
+    // SAFETY: `name` is a NUL-terminated path; `sid` and `descriptor`
+    // receive pointers into one LocalAlloc'd buffer freed by `Local`.
+    let status = unsafe {
+        GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &raw mut sid,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut descriptor,
+        )
+    };
+    if status != 0 {
+        return Err(win32(status));
+    }
+    let descriptor = Local(descriptor);
+    // SAFETY: `sid` is null or points into `descriptor`, alive until the
+    // end of this function; `copy_sid` refuses a null or invalid one.
+    let owner = unsafe { copy_sid(sid) };
+    drop(descriptor);
+    owner
 }
 
 /// Whether only this user and SYSTEM may reach `path`, by its own DACL.

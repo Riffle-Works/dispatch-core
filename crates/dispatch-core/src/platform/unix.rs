@@ -324,6 +324,15 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .open(path)
 }
 
+/// Ask process `pid` to end (`SIGTERM`). Whether it was asked.
+pub fn terminate(pid: i32) -> bool {
+    nix::sys::signal::kill(
+        nix::unistd::Pid::from_raw(pid),
+        nix::sys::signal::Signal::SIGTERM,
+    )
+    .is_ok()
+}
+
 /// Make a FIFO at `path`.
 #[cfg(test)]
 pub fn make_fifo(path: &Path) -> io::Result<()> {

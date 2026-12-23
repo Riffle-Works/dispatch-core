@@ -120,7 +120,6 @@ fn transcript_place(path: &str) -> Option<PathBuf> {
 /// owned by whoever owns the transcript. Anything else a transcript names is
 /// refused, so a forged transcript cannot point the core at another file.
 fn output_place(file: &str, id: &str, transcript: &Path) -> Option<PathBuf> {
-    use std::os::unix::fs::MetadataExt;
     let real = Path::new(file).canonicalize().ok()?;
     let temps: Vec<PathBuf> = [std::env::temp_dir(), PathBuf::from("/tmp")]
         .iter()
@@ -134,7 +133,8 @@ fn output_place(file: &str, id: &str, transcript: &Path) -> Option<PathBuf> {
         .is_some_and(|c| c.as_os_str().to_string_lossy().starts_with("claude-"))
         && real.file_name()? == std::ffi::OsStr::new(&format!("{id}.output"))
         && real.parent()?.file_name()? == "tasks"
-        && real.metadata().ok()?.uid() == transcript.metadata().ok()?.uid();
+        && terminals::platform::owner(&real).ok()?
+            == terminals::platform::owner(transcript).ok()?;
     ok.then_some(real)
 }
 
@@ -293,10 +293,7 @@ fn stop(ctx: &Ctx<'_>, p: &TaskParams) -> Result<Stopped, RpcError> {
     };
     let pids = writers(Path::new(&file));
     for pid in &pids {
-        let _ = nix::sys::signal::kill(
-            nix::unistd::Pid::from_raw(*pid),
-            nix::sys::signal::Signal::SIGTERM,
-        );
+        crate::platform::terminate(*pid);
     }
     Ok(Stopped {
         signalled: pids.len(),
@@ -412,7 +409,7 @@ mod output_tests {
         let other = std::env::temp_dir().join(format!("bgtest-{}.output", std::process::id()));
         std::fs::write(&other, "secret").unwrap();
         let link = tasks.join("b2.output");
-        let _ = std::os::unix::fs::symlink(&other, &link);
+        let _ = crate::platform::symlink(&other, &link);
 
         let o = out.to_str().unwrap();
         assert!(output_place(o, "b1", &transcript).is_some());
