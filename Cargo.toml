@@ -22,7 +22,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/wsoule/dispatch-core"
+repository = "https://github.com/Riffle-Works/dispatch-core"
 publish = false
 rust-version = "1.99"
 
