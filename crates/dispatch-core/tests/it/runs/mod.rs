@@ -211,6 +211,10 @@ impl Repo {
                         }
                     }
                 }
+                let sh = |c: &str| String::from_utf8_lossy(&std::process::Command::new("/bin/sh").arg("-c").arg(c).output().map(|o| [o.stdout, o.stderr].concat()).unwrap_or_default()).into_owned();
+                outs.push_str(&format!("\n=== ps\n{}", sh("ps -axo pid,ppid,stat,etime,command | grep -E 'http.server|python|env -i|holder' | grep -v grep")));
+                outs.push_str(&format!("\n=== listen\n{}", sh("lsof -nP -iTCP -sTCP:LISTEN | grep -iE 'python|Python' ")));
+                outs.push_str(&format!("\n=== sample\n{}", sh("for p in $(pgrep -f http.server); do echo PID $p; sample $p 1 2>/dev/null | head -40; done")));
                 panic!("timed out; the run is {run:#}\nRUNLOG {:#?}\nCORELOG\n{}\nOUTPUTS{outs}", self.log(id), self.session.log());
             }
             std::thread::sleep(Duration::from_millis(100));
