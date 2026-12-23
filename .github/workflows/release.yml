@@ -84,28 +84,37 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE: ghcr.io/riffle-works/dispatch-core-cloud
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build and push
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          docker build -f deploy/Dockerfile.cloud --build-arg "DISPATCH_VERSION=$TAG" \
+            --label "org.opencontainers.image.source=https://github.com/Riffle-Works/dispatch-core" \
+            -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
+      - name: Check it holds no secret
+        env:
+          TAG: ${{ github.ref_name }}
+        run: deploy/check-image.sh "$IMAGE:$TAG"
+      - name: Push
         env:
           TAG: ${{ github.ref_name }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          image="ghcr.io/riffle-works/dispatch-core-cloud"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          docker build -f deploy/Dockerfile.cloud --build-arg "DISPATCH_VERSION=$TAG" \
-            --label "org.opencontainers.image.source=https://github.com/Riffle-Works/dispatch-core" \
-            -t "$image:$TAG" -t "$image:latest" .
-          docker push "$image:$TAG"
-          docker push "$image:latest"
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
       # Railway pulls it with no sign-in, and a new package starts out private.
       - name: Check that anyone can download it
         env:
           TAG: ${{ github.ref_name }}
         run: |
           docker logout ghcr.io
-          docker manifest inspect "ghcr.io/riffle-works/dispatch-core-cloud:$TAG" > /dev/null || {
+          docker manifest inspect "$IMAGE:$TAG" > /dev/null || {
             echo "::error::The image is private. Set the dispatch-core-cloud package to public, then re-run this job."
             exit 1
           }
