@@ -2,7 +2,6 @@
 //! side against a second test core: no real host, `~/.ssh` or agent. PATH
 //! holds only the fakes and the system's tools, so no real CLI answers.
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use serde_json::Value;
@@ -11,7 +10,7 @@ use crate::common::{BIN, Session};
 
 fn script(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    terminals::platform::make_executable(path).unwrap();
 }
 
 /// A machine with an SSH config naming `box`, and a "box" whose home holds a
@@ -98,13 +97,9 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
     // Left loose from before: tightened, not trusted.
     let dir = s.remote_home.path().join(".config/dispatch");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    terminals::platform::make_readable_by_all(&dir).unwrap();
     std::fs::write(dir.join("cloud.env"), "old").unwrap();
-    std::fs::set_permissions(
-        dir.join("cloud.env"),
-        std::fs::Permissions::from_mode(0o644),
-    )
-    .unwrap();
+    terminals::platform::make_readable_by_all(&dir.join("cloud.env")).unwrap();
     let added: Value = s
         .here
         .run_json(&["cloud", "add", "ssh", "box", "--sign-ins", "github"]);
@@ -132,10 +127,8 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
             .unwrap()
             .contains("GH_TOKEN='ghp_fake_token'")
     );
-    let mode = std::fs::metadata(&env).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
-    let dir_mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
-    assert_eq!(dir_mode, 0o700);
+    assert!(terminals::platform::is_private(&env).unwrap());
+    assert!(terminals::platform::is_private(&dir).unwrap());
     let left: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .flatten()

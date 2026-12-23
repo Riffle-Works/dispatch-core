@@ -2,7 +2,7 @@
 # into %LOCALAPPDATA%\Programs\dispatch-core, and add that folder to your
 # user PATH. No administrator rights needed:
 #
-#   irm https://raw.githubusercontent.com/wsoule/dispatch-core/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Riffle-Works/dispatch-core/main/install.ps1 | iex
 #
 # The archive's SHA-256 is checked against the release's checksum file before
 # anything is installed. Afterwards `dispatch-core update` keeps it current.
@@ -15,7 +15,7 @@
 #                             its checksum file must sit beside it as <zip>.sha256
 
 $ErrorActionPreference = 'Stop'
-$Repo = 'wsoule/dispatch-core'
+$Repo = 'Riffle-Works/dispatch-core'
 
 # Errors are thrown, never `exit`: run through `iex`, exit would close the
 # person's own PowerShell window.

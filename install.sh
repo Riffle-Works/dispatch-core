@@ -2,7 +2,7 @@
 # Install dispatch-core from its GitHub release, on macOS or Linux (x86_64 or
 # arm64), into ~/.local/bin without sudo:
 #
-#   curl -fsSL https://raw.githubusercontent.com/wsoule/dispatch-core/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Riffle-Works/dispatch-core/main/install.sh | sh
 #
 # The archive's SHA-256 is checked against the release's checksum file before
 # anything is installed. Afterwards `dispatch-core update` keeps it current.
@@ -15,7 +15,7 @@
 
 set -eu
 
-REPO="wsoule/dispatch-core"
+REPO="Riffle-Works/dispatch-core"
 
 say() { printf '%s\n' "$*"; }
 fail() {

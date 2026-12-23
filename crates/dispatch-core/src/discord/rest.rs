@@ -36,7 +36,7 @@ impl<H: Http> Rest<H> {
             (
                 "User-Agent".to_owned(),
                 format!(
-                    "DiscordBot (https://github.com/wsoule/dispatch-core, {})",
+                    "DiscordBot (https://github.com/Riffle-Works/dispatch-core, {})",
                     env!("CARGO_PKG_VERSION")
                 ),
             ),

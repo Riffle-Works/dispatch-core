@@ -318,6 +318,18 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .open(path)
 }
 
+/// Ask process `pid` to end, as `taskkill` without `/F` does. Whether it
+/// was asked.
+pub fn terminate(pid: i32) -> bool {
+    std::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string()])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 /// Windows has no FIFOs on disk.
 #[cfg(test)]
 pub fn make_fifo(_path: &Path) -> io::Result<()> {

@@ -133,13 +133,23 @@ fn held_to(kernel: &Kernel, what: &Happened) -> Option<String> {
     }
 }
 
+/// Start reading events from now, on this core's first start: what
+/// happened before is history. Called as the worker starts, before the core
+/// answers anyone, so nothing done in the first tick's wait is passed over
+/// (a run can open and merge its pull request in that time).
+pub fn begin(kernel: &Kernel) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        if store::cursor(w.conn())?.is_none() {
+            let last = store::last_seq(w.conn())?;
+            store::set_cursor(w.conn(), last)?;
+        }
+        Ok(())
+    })
+}
+
 fn events(kernel: &Kernel, board: &Board, live: &Live) -> Result<(), RpcError> {
     let Some(cursor) = kernel.read(store::cursor)? else {
-        // The first look starts from now: what happened before is history.
-        return kernel.write(|w| {
-            let last = store::last_seq(w.conn())?;
-            store::set_cursor(w.conn(), last)
-        });
+        return begin(kernel);
     };
     let (projects, batch) = kernel.read(|conn| {
         Ok((

@@ -56,7 +56,7 @@ use types::{
     Entry, EntryList, FiringList, GetParams, Got, HistoryParams, ListParams, RemoveParams,
     RunParams, SetParams, TemplateList,
 };
-pub use watch::tick;
+pub use watch::{begin, tick};
 
 /// The automation `key` (its id or name, ignoring case) in `project`.
 fn found(
