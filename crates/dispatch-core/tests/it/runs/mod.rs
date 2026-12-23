@@ -196,7 +196,23 @@ impl Repo {
             if ready(&run) {
                 return run;
             }
-            assert!(Instant::now() < deadline, "timed out; the run is {run:#}");
+            if Instant::now() >= deadline {
+                let mut outs = String::new();
+                let mut stack = vec![self.session.dir()];
+                while let Some(d) = stack.pop() {
+                    for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                        let p = e.path();
+                        if p.is_dir() { stack.push(p); continue; }
+                        let n = p.file_name().unwrap().to_string_lossy().into_owned();
+                        if n == "output" || n == "holder.log" {
+                            let t = std::fs::read(&p).unwrap_or_default();
+                            let t = String::from_utf8_lossy(&t[t.len().saturating_sub(3000)..]).into_owned();
+                            outs.push_str(&format!("\n=== {}\n{t}", p.display()));
+                        }
+                    }
+                }
+                panic!("timed out; the run is {run:#}\nRUNLOG {:#?}\nCORELOG\n{}\nOUTPUTS{outs}", self.log(id), self.session.log());
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
     }
