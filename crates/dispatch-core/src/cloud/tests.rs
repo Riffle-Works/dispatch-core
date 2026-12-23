@@ -207,7 +207,7 @@ fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
         "railway init --name dispatch-cloud --workspace w1 --json"
     );
     assert!(lines[2].starts_with(
-        "railway add --service dispatch-core --image ghcr.io/wsoule/dispatch-core-cloud:v1.2.3"
+        "railway add --service dispatch-core --image ghcr.io/riffle-works/dispatch-core-cloud:v1.2.3"
     ));
     // `railway volume` takes the service's id, read from the linked status.
     assert_eq!(lines[3], "railway status --json");

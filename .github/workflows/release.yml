@@ -92,10 +92,20 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          image="ghcr.io/wsoule/dispatch-core-cloud"
+          image="ghcr.io/riffle-works/dispatch-core-cloud"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker build -f deploy/Dockerfile.cloud --build-arg "DISPATCH_VERSION=$TAG" \
-            --label "org.opencontainers.image.source=https://github.com/wsoule/dispatch-core" \
+            --label "org.opencontainers.image.source=https://github.com/Riffle-Works/dispatch-core" \
             -t "$image:$TAG" -t "$image:latest" .
           docker push "$image:$TAG"
           docker push "$image:latest"
+      # Railway pulls it with no sign-in, and a new package starts out private.
+      - name: Check that anyone can download it
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          docker logout ghcr.io
+          docker manifest inspect "ghcr.io/riffle-works/dispatch-core-cloud:$TAG" > /dev/null || {
+            echo "::error::The image is private. Set the dispatch-core-cloud package to public, then re-run this job."
+            exit 1
+          }

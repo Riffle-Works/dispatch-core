@@ -6,6 +6,7 @@ pub mod check;
 pub mod cli;
 pub mod consent;
 pub mod detect;
+pub mod image;
 mod join_api;
 pub mod place;
 pub mod railway;
@@ -263,6 +264,7 @@ fn add(
                 .hint("`cloud add ssh <host>`; `cloud check` lists your SSH config's hosts."));
         }
         ("railway", _) => {
+            image::ready(version)?;
             // The workspace the person was shown, resolved before asking.
             let ws = workspace.unwrap_or_default().to_owned();
             let dir = cloud.dir.join(&name);

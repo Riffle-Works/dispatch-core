@@ -17,11 +17,6 @@ pub const SERVICE: &str = "dispatch-core";
 /// Railway's first environment in a new project.
 const ENVIRONMENT: &str = "production";
 
-/// The image a release publishes for cloud machines.
-pub fn image(version: &str) -> String {
-    format!("ghcr.io/wsoule/dispatch-core-cloud:v{version}")
-}
-
 /// The workspace to make the project in: the one named, or the only one.
 pub fn workspace(all: &[Workspace], named: Option<&str>) -> Result<String, RpcError> {
     match (named, all) {
@@ -127,7 +122,7 @@ pub fn setup(
         step(shell, &railway(dir, &init), "making the project")?;
         steps.push(Step::done("project", format!("made {project}")));
     }
-    let image = image(version);
+    let image = super::image::name(version);
     let add = ["add", "--service", SERVICE, "--image", &image, "--json"];
     step(shell, &railway(dir, &add), "adding the service")?;
     steps.push(Step::done("service", format!("{SERVICE} from {image}")));
