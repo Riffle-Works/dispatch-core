@@ -366,8 +366,9 @@ fn register_lanes(table: &mut MethodTable, board: &task::board::Board) {
 
 /// What a paired phone may call: what its person does from a pocket. Read
 /// runs, tasks, docs, milestones, what needs them and the Overseer; answer
-/// gates and questions; start, stop, review, merge and send back runs;
-/// create tasks and move them across the board; talk to the Overseer. Never terminals, files, keys, tokens, teams,
+/// gates and questions; say something to a run's agent; start, stop, review,
+/// merge and send back runs; create tasks and move them across the board;
+/// talk to the Overseer. Never terminals, files, keys, tokens, teams,
 /// machines, pairing or stopping the core: a lost phone must not be a shell
 /// on this machine. Inside these a phone is its person (`caller::principal`).
 fn open_to_phones(table: &mut MethodTable) {
@@ -403,6 +404,10 @@ fn open_to_phones(table: &mut MethodTable) {
         "run.sendBack",
         "run.review",
         "run.stop",
+        // A word to a run's agent, as `run.sendBack` and answering its
+        // question already are, but while it works too. Never an approval:
+        // a gate waits for its own answer.
+        "run.message",
         "milestone.stop",
         "task.create",
         // Talking to the Overseer.
@@ -482,6 +487,16 @@ pub fn openrpc() -> serde_json::Value {
 
 #[cfg(test)]
 mod api_tests {
+    #[test]
+    fn a_phone_may_talk_to_a_runs_agent_but_never_reach_this_machine() {
+        let table = super::api_table();
+        let phone = |name: &str| table.get(name).expect(name).phone;
+        assert!(phone("run.message"));
+        for name in ["run.heard", "terminal.open", "task.attach", "phone.pair"] {
+            assert!(!table.get(name).is_some_and(|d| d.phone), "{name}");
+        }
+    }
+
     #[test]
     fn the_api_is_built_once_and_shared() {
         // The MCP server's tools each read it; one build serves them all.
