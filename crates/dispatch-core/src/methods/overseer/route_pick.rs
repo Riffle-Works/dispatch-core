@@ -37,7 +37,9 @@ pub fn decider(kind: &str, gate_type: Option<&str>) -> Decider {
             Some("tool-approval" | "scope") => Decider::Policy(Kind::Permission),
             _ => Decider::Person,
         },
-        "proposal" | "departure" | "milestone-task" | "automation" => Decider::Person,
+        "proposal" | "departure" | "milestone-task" | "automation" | "connection" => {
+            Decider::Person
+        }
         "usage-limit" => Decider::Policy(Kind::Stuck),
         "review" | "pr" => Decider::Policy(Kind::Merge),
         "checks-failed" | "failed" | "closed" | "security" | "pr-moved" | "pr-feedback" => {
