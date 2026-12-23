@@ -308,6 +308,35 @@ fn devices_share_a_sealed_project_and_a_removed_device_cannot_read_on() {
 }
 
 #[test]
+fn a_teammate_finds_a_shared_project_by_name_and_the_host_cannot_read_it() {
+    let s = found_and_share();
+    let (bob, _) = join_bob(&s);
+    let carol = Device::new("carol", &s.host);
+    let link = s.alice.run(&["team", "invite", &s.team])["link"].clone();
+    carol.run(&["team", "join", link.as_str().unwrap(), "--name", "carol"]);
+
+    let list = carol.run(&["team", "projects", &s.team]);
+    let found = &list["projects"][0];
+    assert_eq!(found["project"], s.sealed.as_str(), "{list}");
+    assert_eq!(found["name"], "work", "{list}");
+    assert_eq!(found["by"], "alice", "{list}");
+    assert_eq!(found.get("here"), None, "not added yet: {list}");
+    let here = &bob.run(&["team", "projects", &s.team])["projects"][0];
+    assert!(here["here"].is_string(), "{here}");
+    assert_eq!(here["waiting"], 0);
+
+    // The host keeps the description, not what it says.
+    let raw = json_out(s.host.command().args([
+        "call",
+        "sealed.list",
+        &serde_json::json!({ "team": s.team }).to_string(),
+    ]));
+    let about = &raw["entries"][0]["about"];
+    assert!(about.is_object(), "{raw}");
+    assert!(!about.to_string().contains("work"), "{about}");
+}
+
+#[test]
 fn a_device_that_leaves_forgets_the_team() {
     let s = found_and_share();
     let (bob, _) = join_bob(&s);
@@ -316,6 +345,11 @@ fn a_device_that_leaves_forgets_the_team() {
     assert_eq!(left["signedOut"], false, "{left}");
     let teams = bob.run(&["team", "members"]);
     assert_eq!(teams["teams"], serde_json::json!([]), "{teams}");
+    // Bob's copy of the board is his own now, and takes changes.
+    let kept = bob.run(&["project", "list"])["projects"][0].clone();
+    assert_eq!(kept.get("home"), None, "{kept}");
+    bob.run(&["task", "create", "Bob's own"]);
+    assert_eq!(bob.titles(), ["Bob's own", "Secret launch plan Zephyr"]);
     let again = bob.try_run(&["team", "leave", "--team", &s.team]);
     assert!(!again.status.success(), "a team left is gone here");
     // Alice's team carries on.

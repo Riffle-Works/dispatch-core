@@ -21,8 +21,9 @@ use sequence::{Outcome, Rules, Sequencer, Stamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "team/0001-hosted",
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "team/0001-hosted",
     sql: "CREATE TABLE hosted_teams (id TEXT PRIMARY KEY, created_ms INTEGER NOT NULL);
           CREATE TABLE hosted_roster (team TEXT NOT NULL, n INTEGER NOT NULL, stored TEXT NOT NULL,
                                       PRIMARY KEY (team, n));
@@ -33,7 +34,14 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
           CREATE TABLE hosted_projects (id TEXT PRIMARY KEY, team TEXT NOT NULL, created_ms INTEGER NOT NULL);
           CREATE TABLE hosted_snapshots (project TEXT PRIMARY KEY, n INTEGER NOT NULL, sealed TEXT NOT NULL,
                                          at_ms INTEGER NOT NULL);",
-}];
+    },
+    // What each sealed project is (its name and repo), sealed like the rest.
+    Migration {
+        id: "team/0005-hosted-about",
+        sql: "CREATE TABLE hosted_about (project TEXT PRIMARY KEY, sealed TEXT NOT NULL,
+                                         at_ms INTEGER NOT NULL);",
+    },
+];
 
 /// The rules of a log the home cannot read: it keeps order and nothing else.
 #[derive(Debug)]
@@ -217,6 +225,13 @@ struct SubmitParams {
 struct SnapshotParams {
     project: String,
     n: u64,
+    sealed: Value,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AboutParams {
+    project: String,
     sealed: Value,
 }
 
@@ -420,6 +435,58 @@ fn submit(ctx: &Ctx<'_>, logs: &BlindLogs, p: &SubmitParams) -> Result<Reply, Rp
     })
 }
 
+/// A team's sealed projects, oldest first, each with its sealed `about` and
+/// when that was stored (none until a member leaves one).
+fn list(ctx: &Ctx<'_>, p: &TeamParams) -> Result<Reply, RpcError> {
+    ctx.kernel.read(|conn| {
+        hosted(conn, &p.team)?;
+        let mut stmt = conn.prepare(
+            "SELECT p.id, p.created_ms, a.sealed, a.at_ms FROM hosted_projects p
+             LEFT JOIN hosted_about a ON a.project = p.id
+             WHERE p.team = ?1 ORDER BY p.created_ms, p.id",
+        )?;
+        let rows = stmt.query_map([&p.team], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        let mut entries = Vec::new();
+        for row in rows {
+            let (project, created_ms, sealed, at_ms) = row?;
+            let about = sealed.as_deref().map(parse::<Value>).transpose()?;
+            entries.push(
+                serde_json::json!({ "project": project, "createdMs": created_ms,
+                                             "about": about, "aboutMs": at_ms }),
+            );
+        }
+        Ok(Reply::entries(entries))
+    })
+}
+
+fn put_about(ctx: &Ctx<'_>, p: &AboutParams) -> Result<Reply, RpcError> {
+    let sealed: Sealed = serde_json::from_value(p.sealed.clone())
+        .map_err(|e| RpcError::invalid_params(e.to_string()))?;
+    ctx.kernel.write(|w| {
+        let team = project_team(w.conn(), &p.project)?;
+        if team != sealed.header.team
+            || sealed.header.project != p.project
+            || sealed.header.outer != super::shared::OUTER
+        {
+            return Err(RpcError::invalid_params(
+                "this describes another team or project",
+            ));
+        }
+        w.conn().execute(
+            "INSERT OR REPLACE INTO hosted_about (project, sealed, at_ms) VALUES (?1, ?2, ?3)",
+            (&p.project, json(&p.sealed)?, kernel::now_ms()),
+        )?;
+        Ok(Reply::n(1))
+    })
+}
+
 /// Register the blind home's methods: what member devices call.
 pub fn register(table: &mut MethodTable, logs: &Arc<BlindLogs>) {
     table.add_migrations(MIGRATIONS);
@@ -497,6 +564,16 @@ fn register_sealed(table: &mut MethodTable, logs: &Arc<BlindLogs>) {
                 Ok(Reply::value(Value::from(id.clone())))
             })
         },
+    ));
+    table.add(method(
+        "sealed.list",
+        "A hosted team's sealed projects, each with what it is, sealed.",
+        |ctx, p: TeamParams| list(ctx, &p),
+    ));
+    table.add(method(
+        "sealed.putAbout",
+        "Keep what a sealed project is (its name and repo), sealed.",
+        |ctx, p: AboutParams| put_about(ctx, &p),
     ));
     let l = logs.clone();
     table.add(method(

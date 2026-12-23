@@ -322,6 +322,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
         homes: modules.homes.clone(),
     };
     crate::team::member::register(&mut table, &member);
+    crate::team::shared::register(&mut table, &member);
     crate::team::departure::register(&mut table, &member);
     crate::team::members::register(&mut table, modules.links.secrets());
     doc::register(&mut table, &board);

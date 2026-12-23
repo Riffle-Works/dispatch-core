@@ -281,6 +281,8 @@ Commands:
   dispatch-core run stop                    Stop a run: end its agent and free its task. Its worktree stays.
   dispatch-core sealed create               Make a sealed project for a hosted team.
   dispatch-core sealed hello                A sealed project's entries after `after`, and its snapshot when behind it.
+  dispatch-core sealed list                 A hosted team's sealed projects, each with what it is, sealed.
+  dispatch-core sealed putAbout             Keep what a sealed project is (its name and repo), sealed.
   dispatch-core sealed putSnapshot          Keep a sealed snapshot of a project at entry `n`.
   dispatch-core sealed submit               Line up one sealed change.
   dispatch-core search                      Search tasks, docs, projects and people in every project you can read, in one ranked list.
@@ -359,6 +361,7 @@ Commands:
   dispatch-core team join                   Join a team with an invite link.
   dispatch-core team leave                  Leave a team: sign this device out of it and forget its keys here.
   dispatch-core team members                The teams this device belongs to and the devices on each, with their names, which one is this device, and its presence: what the hosting server last saw of it, or else `online` when it synced or sent a change in the last five minutes.
+  dispatch-core team projects               The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`.
   dispatch-core team putEnvelopes           Store team keys sealed to devices.
   dispatch-core team putInvite              Store a sealed invite until it is taken or expires.
   dispatch-core team recover                Add this device to a team with its recovery phrase.
@@ -4738,6 +4741,33 @@ Inputs:
 Calls `sealed.hello`. Add --json for the raw result.
 ```
 
+## `dispatch-core sealed list`
+
+```text
+Usage: dispatch-core sealed list --team <string>
+
+A hosted team's sealed projects, each with what it is, sealed.
+
+Inputs:
+  --team           required. 
+
+Calls `sealed.list`. Add --json for the raw result.
+```
+
+## `dispatch-core sealed putAbout`
+
+```text
+Usage: dispatch-core sealed putAbout --project <string> --sealed <json>
+
+Keep what a sealed project is (its name and repo), sealed.
+
+Inputs:
+  --project        required. 
+  --sealed         required. 
+
+Calls `sealed.putAbout`. Add --json for the raw result.
+```
+
 ## `dispatch-core sealed putSnapshot`
 
 ```text
@@ -5958,6 +5988,19 @@ The teams this device belongs to and the devices on each, with their names, whic
 Answered without reaching the server: it reflects the last device list this core verified (on every sync of a shared project, and on `team.devices`).
 
 Calls `team.members`. Add --json for the raw result.
+```
+
+## `dispatch-core team projects`
+
+```text
+Usage: dispatch-core team projects <team>
+
+The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`.
+
+Inputs:
+  <team>           required. 
+
+Calls `team.projects`. Add --json for the raw result.
 ```
 
 ## `dispatch-core team putEnvelopes`

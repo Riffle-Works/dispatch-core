@@ -58406,6 +58406,95 @@
       }
     },
     {
+      "name": "sealed.list",
+      "summary": "A hosted team's sealed projects, each with what it is, sealed.",
+      "description": "A hosted team's sealed projects, each with what it is, sealed.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.putAbout",
+      "summary": "Keep what a sealed project is (its name and repo), sealed.",
+      "description": "Keep what a sealed project is (its name and repo), sealed.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sealed",
+          "required": true,
+          "schema": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
+            "value": true,
+            "n": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "description": "A generic answer for the home's plumbing methods.",
+          "title": "Reply"
+        }
+      }
+    },
+    {
       "name": "sealed.putSnapshot",
       "summary": "Keep a sealed snapshot of a project at entry `n`.",
       "description": "Keep a sealed snapshot of a project at entry `n`.",
@@ -67541,6 +67630,101 @@
             "teams"
           ],
           "title": "Members"
+        }
+      }
+    },
+    {
+      "name": "team.projects",
+      "summary": "The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`.",
+      "description": "The projects shared with a team: which are here, and which a teammate shared that you can add with `project.link`.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "team",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "team": {
+              "type": "string"
+            },
+            "machine": {
+              "type": "string",
+              "description": "The machine that hosts the team."
+            },
+            "unreachable": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the host could not be asked; the list is then only what is here."
+            },
+            "projects": {
+              "type": "array",
+              "items": {
+                "description": "A project shared with a team.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "description": "What `project.link` takes as `project`, with `machine` and `team`.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Its name; none when nothing says it yet (shared by an older core).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "origin": {
+                    "description": "Where its repo is cloned from, when it has an `origin`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "by": {
+                    "description": "The device that shared it, by name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "here": {
+                    "description": "The project here that is this one; none until it is added.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waiting": {
+                    "description": "Changes made here that have not reached the team yet.",
+                    "type": "integer",
+                    "format": "uint",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "project",
+                  "waiting"
+                ]
+              }
+            }
+          },
+          "required": [
+            "team",
+            "machine",
+            "projects"
+          ],
+          "title": "SharedList"
         }
       }
     },

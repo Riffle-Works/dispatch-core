@@ -79,13 +79,15 @@ pub fn remember_names(
 /// A device's chosen name as it is shown: ASCII letters, digits, spaces and
 /// `. - _ '` only (so no look-alike letters, invisible or direction marks,
 /// and no `(…)` to fake the tag a shared name gets), spaces folded, at most
-/// 40 characters.
+/// 40 characters. Curly apostrophes, as in macOS's default names, become `'`.
 pub fn clean_name(raw: &str) -> String {
     let kept: String = raw
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '\'') {
                 c
+            } else if matches!(c, '\u{2018}' | '\u{2019}') {
+                '\''
             } else {
                 ' '
             }
@@ -154,16 +156,16 @@ pub struct Member {
     pub homes: Arc<Homes>,
 }
 
-fn key_err(e: &keys::KeyError) -> RpcError {
+pub(super) fn key_err(e: &keys::KeyError) -> RpcError {
     RpcError::conflict(e.0.clone())
 }
 
-fn to_value<T: Serialize>(v: &T) -> Result<Value, RpcError> {
+pub(super) fn to_value<T: Serialize>(v: &T) -> Result<Value, RpcError> {
     serde_json::to_value(v).map_err(|e| RpcError::internal(e.to_string()))
 }
 
 impl Member {
-    fn machine_of(ctx: &Ctx<'_>, team: &str) -> Result<String, RpcError> {
+    pub(super) fn machine_of(ctx: &Ctx<'_>, team: &str) -> Result<String, RpcError> {
         let machine: Option<String> = ctx.kernel.read(|conn| {
             Ok(conn
                 .query_row("SELECT machine FROM teams WHERE id = ?1", [team], |r| {
@@ -174,7 +176,7 @@ impl Member {
         machine.ok_or_else(|| RpcError::not_found(format!("this device is not in team `{team}`")))
     }
 
-    fn roster(&self, machine: &str, team: &str) -> Result<Roster, RpcError> {
+    pub(super) fn roster(&self, machine: &str, team: &str) -> Result<Roster, RpcError> {
         let answer = self
             .links
             .call(machine, "team.roster", json!({ "team": team }))?;
@@ -613,7 +615,7 @@ pub fn remove_device(
 /// line, so the teammates start a new epoch without it; a core host has no
 /// sign-ins to end, so there a teammate removes it from the list. Either
 /// way this core then forgets the team: its keys, and what it kept of its
-/// devices.
+/// devices. Its copies of the team's projects stay, as projects of its own.
 fn leave(member: &Member, ctx: &Ctx<'_>, p: &LeaveParams) -> Result<Left, RpcError> {
     let machine = Member::machine_of(ctx, &p.team)?;
     let signed_out = match member.links.call(&machine, "device.leave", json!({})) {
@@ -621,6 +623,7 @@ fn leave(member: &Member, ctx: &Ctx<'_>, p: &LeaveParams) -> Result<Left, RpcErr
         Err(e) if e.kind == kernel::rpc::ErrorKind::MethodNotFound => false,
         Err(e) => return Err(e),
     };
+    super::shared::keep_copies(member, ctx, &p.team)?;
     forget_team(member, ctx, &p.team)?;
     Ok(Left { signed_out })
 }
@@ -745,6 +748,7 @@ fn share(member: &Member, ctx: &Ctx<'_>, p: &ShareParams) -> Result<project::Pro
         "sealed.putSnapshot",
         json!({ "project": remote, "n": 0, "sealed": to_value(&sealed)? }),
     )?;
+    super::shared::describe(member, &machine, &list, &remote, &found)?;
     member.homes.with(&found.id, |log| log.restore(&snapshot))?;
     ctx.kernel.write(|w| {
         w.conn().execute(
@@ -870,6 +874,10 @@ mod name_tests {
         assert_eq!(clean_name("a\u{200b}da"), "a da");
         assert_eq!(clean_name("\u{0430}da"), "da", "no look-alike letters");
         assert_eq!(clean_name("bob (1234)"), "bob 1234", "no faked tag");
+        assert_eq!(
+            clean_name("Wyat\u{2019}s MacBook Pro"),
+            "Wyat's MacBook Pro"
+        );
         assert_eq!(super::name_skeleton("A.da"), super::name_skeleton("ada"));
         assert_eq!(super::name_skeleton("4da"), super::name_skeleton("ada"));
         assert_eq!(super::name_skeleton("Kim"), super::name_skeleton("Kirn"));
