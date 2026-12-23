@@ -24,7 +24,7 @@ only the sign-ins you name with `--sign-ins`.
      `~/.local/bin`. The checksum is checked, and the step is skipped when that
      version is already there.
    - On Railway: a project `dispatch-<name>`, a service `dispatch-core` from
-     `ghcr.io/wsoule/dispatch-core-cloud:<tag>`, and a volume at `/data`.
+     `ghcr.io/riffle-works/dispatch-core-cloud:<tag>`, and a volume at `/data`.
 3. **Copies sign-ins, with your OK:**
    - Claude: a token from `claude setup-token`. It is pasted at the prompt, or
      taken from `CLAUDE_CODE_OAUTH_TOKEN`.

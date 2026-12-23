@@ -92,10 +92,10 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          image="ghcr.io/wsoule/dispatch-core-cloud"
+          image="ghcr.io/riffle-works/dispatch-core-cloud"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker build -f deploy/Dockerfile.cloud --build-arg "DISPATCH_VERSION=$TAG" \
-            --label "org.opencontainers.image.source=https://github.com/wsoule/dispatch-core" \
+            --label "org.opencontainers.image.source=https://github.com/Riffle-Works/dispatch-core" \
             -t "$image:$TAG" -t "$image:latest" .
           docker push "$image:$TAG"
           docker push "$image:latest"

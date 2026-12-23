@@ -19,7 +19,7 @@ const ENVIRONMENT: &str = "production";
 
 /// The image a release publishes for cloud machines.
 pub fn image(version: &str) -> String {
-    format!("ghcr.io/wsoule/dispatch-core-cloud:v{version}")
+    format!("ghcr.io/riffle-works/dispatch-core-cloud:v{version}")
 }
 
 /// The workspace to make the project in: the one named, or the only one.

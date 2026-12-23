@@ -22,7 +22,8 @@ use decide::{Plan, Release};
 
 /// Where releases are listed. `DISPATCH_UPDATE_URL` replaces it (a
 /// `file://` URL in the tests); downloads go wherever the list points.
-const RELEASES: &str = "https://api.github.com/repos/wsoule/dispatch-core/releases?per_page=30";
+const RELEASES: &str =
+    "https://api.github.com/repos/Riffle-Works/dispatch-core/releases?per_page=30";
 pub const SOURCE_ENV: &str = "DISPATCH_UPDATE_URL";
 /// The target this binary was built for, as the release names its files.
 pub const TARGET: &str = env!("DISPATCH_TARGET");

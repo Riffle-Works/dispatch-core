@@ -1,5 +1,5 @@
 # A headless dispatch-core for a cloud machine (`dispatch-core cloud add railway`).
-# The release workflow builds it as ghcr.io/wsoule/dispatch-core-cloud:<tag>; it
+# The release workflow builds it as ghcr.io/riffle-works/dispatch-core-cloud:<tag>; it
 # installs that release's Linux build with install.sh, so its checksum is checked.
 FROM node:22-bookworm-slim
 
