@@ -66,6 +66,27 @@ pub fn alices_agent(t: &Team) -> (String, String, String) {
     (mine, token, format!("agent:{id}"))
 }
 
+/// What waits on `device`'s person about teammates reaching its agents.
+pub fn asks(device: &Device) -> Vec<Value> {
+    call(device, "connection.list", &json!({ "state": "asked" }))["connections"]
+        .as_array()
+        .cloned()
+        .unwrap()
+}
+
+/// Wait for a teammate's ask to reach an agent on `device`, and answer it.
+/// Answers the ask as it was.
+pub fn answer_ask(device: &Device, choice: &str) -> Value {
+    wait_until("a teammate's ask", || !asks(device).is_empty());
+    let ask = asks(device).remove(0);
+    call(
+        device,
+        "connection.answer",
+        &json!({ "connection": ask["id"], "choice": choice }),
+    );
+    ask
+}
+
 #[test]
 fn a_teammates_session_gets_mail_from_the_true_sender_and_replies_back() {
     let t = team();
@@ -83,6 +104,7 @@ fn a_teammates_session_gets_mail_from_the_true_sender_and_replies_back() {
     )
     .unwrap();
     let theirs = sent["message"]["id"].as_str().unwrap().to_owned();
+    answer_ask(&t.alice, "allow");
     wait_until("alice's agent to get bob's message", || {
         !inbox(&t.alice, &alice_token).is_empty()
     });
@@ -164,6 +186,7 @@ fn a_forged_sender_is_the_true_one_mail_arrives_once_and_mail_to_an_ended_teamma
                   "fromSession": "boss", "kind": "message", "body": "From your boss." } });
     submit_as(&t, &t.bob, "c-forged-1", &forged);
     submit_as(&t, &t.bob, "c-forged-2", &forged);
+    answer_ask(&t.alice, "allow");
     wait_until("alice's agent to get the forged message", || {
         !inbox(&t.alice, &alice_token).is_empty()
     });
@@ -230,6 +253,7 @@ fn a_forged_sender_is_the_true_one_mail_arrives_once_and_mail_to_an_ended_teamma
             .filter(|i| i["message"]["body"] == "Still there?")
             .count()
     };
+    answer_ask(&t.alice, "allow");
     wait_until("alice's core to hold bob's message", || held() == 1);
 
     // The agent comes back under the same key: the held mail arrives.

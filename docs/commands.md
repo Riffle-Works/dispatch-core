@@ -31,6 +31,10 @@ Commands:
   dispatch-core comment edit                Change your comment's text. The log keeps what it said before.
   dispatch-core comment list                A task's comments as threads: roots oldest first, each with its replies.
   dispatch-core comment resolve             Resolve a thread at its root comment, or reopen it with `resolved: false`.
+  dispatch-core connection answer           Answer a teammate's ask to reach an agent here: `allow` or `deny`.
+  dispatch-core connection end              End a conversation you allowed: the next message asks again.
+  dispatch-core connection list             Who on your teams connected to agents on this machine, newest first: what was decided, by whom (you, the Overseer, the setting or a limit) and why. Kept 90 days.
+  dispatch-core connection policy           Choose what happens when a teammate, or their agent, connects to an agent on this machine, or read the choice for each team.
   dispatch-core connector list              Every MCP server an agent on the project could get, and whether its runs and its Overseer do.
   dispatch-core connector set               Turn an MCP server on or off for the project's runs, its Overseer, or both.
   dispatch-core container get               A project's or initiative's status, lead, members, update schedule and health.
@@ -812,6 +816,67 @@ Usage: dispatch-core connect [--no-start]
 Carry the API over stdin and stdout, starting the core if needed.
 
 One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running.
+```
+
+## `dispatch-core connection answer`
+
+```text
+Usage: dispatch-core connection answer <connection> <choice>
+
+Answer a teammate's ask to reach an agent here: `allow` or `deny`.
+
+`allow` delivers what waits and lets those two agents go on talking until it is quiet for a day; `connection.end` ends it sooner. `deny` refuses it, and more from the same agent for an hour.
+
+Inputs:
+  <connection>     required. The connection's id.
+  <choice>         required. `allow`: deliver what waits, and let these two agents go on talking until it is quiet for a day. `deny`: refuse it, and more like it for an hour.
+
+Calls `connection.answer`. Add --json for the raw result.
+```
+
+## `dispatch-core connection end`
+
+```text
+Usage: dispatch-core connection end <connection>
+
+End a conversation you allowed: the next message asks again.
+
+Inputs:
+  <connection>     required. The connection's id.
+
+Calls `connection.end`. Add --json for the raw result.
+```
+
+## `dispatch-core connection list`
+
+```text
+Usage: dispatch-core connection list [--team <string>] [--state <string>] [--limit <integer>]
+
+Who on your teams connected to agents on this machine, newest first: what was decided, by whom (you, the Overseer, the setting or a limit) and why. Kept 90 days.
+
+Inputs:
+  --team           optional. 
+  --state          optional. Only those in this state.
+  --limit          optional. At most this many, newest first (default 50, most 500).
+
+Calls `connection.list`. Add --json for the raw result.
+```
+
+## `dispatch-core connection policy`
+
+```text
+Usage: dispatch-core connection policy [--team <string>] [--mode <string>] [--rules <string>]
+
+Choose what happens when a teammate, or their agent, connects to an agent on this machine, or read the choice for each team.
+
+`deny` refuses, `ask` (what a team starts with) asks you for each new conversation, and `overseer` has the Overseer grade each message: it allows what is plainly fine and passes you the rest, as it does whenever it cannot run. The choice is this machine's and is checked here, whatever the sender's app does. An answer to a conversation your own agent started always comes back, and messages to you in person always reach you. Setting `deny` also ends what was allowed.
+
+Inputs:
+  --team           optional. The team to set. Leave out to read every team's setting.
+  --mode           optional. `deny`: nobody on the team reaches this machine's agents. `ask`: you are asked for each new conversation. `overseer`: the Overseer grades each ask, allows what is plainly fine and passes you the rest.
+  --rules          optional. What the Overseer goes by when it grades, in your words, such as "Bob may ask about the API". Empty clears it.
+
+Calls `connection.policy`. Add --json for the raw result.
 ```
 
 ## `dispatch-core connector list`

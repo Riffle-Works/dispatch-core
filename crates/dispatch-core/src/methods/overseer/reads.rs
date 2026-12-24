@@ -232,6 +232,13 @@ pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcEr
     let names = super::names::Index::load(ctx.kernel, board);
     let mut items = ctx.kernel.read(|c| super::flag_api::named(c, &names))?;
     super::route::fill(ctx.kernel, &mut items)?;
+    // A teammate's words wait on the person: no agent reads them here, the
+    // Overseer included.
+    if ctx.caller.session_row().is_some() {
+        for item in &mut items {
+            item.connection = None;
+        }
+    }
     // A project's Overseer sees what waits in its own project; Main and the
     // person see everything.
     let scope = ctx

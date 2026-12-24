@@ -140,9 +140,6 @@ fn call_core(config: &Value, method: &str, params: &Value) {
     say(&format!("{method} said: {}", out.trim()));
 }
 
-/// Answer each message on stdin in turn, as one Claude Code process does
-/// until its input closes: one session, its cost a running total. The
-/// script is read again for each, so a test can change it between turns.
 /// Each config `--mcp-config` names, up to the next flag: JSON in the
 /// argument, or a file holding it, as Claude Code reads them.
 fn mcp_configs(args: &[String]) -> Vec<Value> {
@@ -160,7 +157,60 @@ fn mcp_configs(args: &[String]) -> Vec<Value> {
         .collect()
 }
 
+/// Grade a teammate's ask, as Claude Code answers once with
+/// `--output-format json`: the first `grades` entry whose `contains` is in
+/// the prompt, with the prompt's own mark put in, or its `raw` text as it
+/// is. Records what it was started with, and what it was asked.
+fn grade(args: &[String], script: &Value) {
+    let mut prompt = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt);
+    let leaked: Vec<String> = std::env::vars()
+        .map(|(name, _)| name)
+        .filter(|n| n.starts_with("DISPATCH_") && n != "DISPATCH_FAKE_SCRIPT")
+        .collect();
+    super::record(
+        script,
+        &json!({ "argv": args, "prompt": prompt, "leaked": leaked }),
+    );
+    let mark = prompt
+        .strip_prefix("Mark: ")
+        .and_then(|rest| rest.lines().next())
+        .unwrap_or_default();
+    let Some(case) = script["grades"].as_array().into_iter().flatten().find(|c| {
+        c["contains"]
+            .as_str()
+            .is_some_and(|text| prompt.contains(text))
+    }) else {
+        emit(&json!({ "type": "result", "is_error": true, "result": "no grade scripted" }));
+        return;
+    };
+    if let Some(ms) = case["waitMs"].as_u64() {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    let said = case["raw"].as_str().map_or_else(
+        || {
+            let mut form = case["grade"].clone();
+            form["mark"] = Value::from(mark);
+            form.to_string()
+        },
+        str::to_owned,
+    );
+    emit(
+        &json!({ "type": "result", "is_error": false, "result": said,
+                  "total_cost_usd": 0.002 }),
+    );
+}
+
+/// Answer each message on stdin in turn, as one Claude Code process does
+/// until its input closes: one session, its cost a running total. The
+/// script is read again for each, so a test can change it between turns.
 pub fn run(args: &[String], script: fn() -> Value) {
+    if args
+        .windows(2)
+        .any(|w| w[0] == "--output-format" && w[1] == "json")
+    {
+        return grade(args, &script());
+    }
     let mut spent = 0.0;
     let mut line = String::new();
     while std::io::stdin().lock().read_line(&mut line).unwrap_or(0) > 0 {

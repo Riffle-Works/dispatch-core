@@ -128,7 +128,9 @@ fn propose_a_merge(repo: &Repo) -> (String, Value) {
     );
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
     repo.wait_state(&run, "ready");
-    let proposed = wait_action(repo, |a| a["kind"] == "merge" && a["queued"] == true);
+    let proposed = wait_action(repo, |a| {
+        a["kind"] == "merge" && a["queued"] == true && a["gate"].is_string()
+    });
     (run, proposed)
 }
 
@@ -192,7 +194,10 @@ fn a_yes_to_a_merge_lapses_when_the_run_moved_and_it_asks_again() {
         "nothing merged on a stale yes"
     );
     let again = wait_action(&repo, |a| {
-        a["kind"] == "merge" && a["queued"] == true && a["id"] != proposed["id"]
+        a["kind"] == "merge"
+            && a["queued"] == true
+            && a["gate"].is_string()
+            && a["id"] != proposed["id"]
     });
     assert!(
         again["summary"].as_str().unwrap().contains(&moved[..12]),
@@ -337,7 +342,9 @@ fn a_grant_lifts_propose_but_not_ask() {
         &own_act(&json!({ "kind": "requeue", "project": "p", "task": other })),
     );
     fail_a_run(&repo, "Elsewhere again");
-    let asked = wait_action(&repo, |a| a["kind"] == "requeue" && a["queued"] == true);
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "requeue" && a["queued"] == true && a["gate"].is_string()
+    });
     assert!(asked["gate"].is_string(), "{asked}");
 }
 
