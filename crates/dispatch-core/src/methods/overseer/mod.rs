@@ -336,6 +336,9 @@ fn register_grants(table: &mut MethodTable) {
 /// down what newly waits on the person, and wakes the Overseer to tell
 /// them when that is due.
 pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) {
+    if let Err(err) = crate::methods::automation::begin(kernel) {
+        crate::server::log(&format!("automations: {}", err.message));
+    }
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
         loop {
