@@ -281,6 +281,57 @@ impl Drop for Foreground {
 }
 
 /// Poll `ready` until it holds, failing the test after ten seconds.
+/// Where a test under [`within`] has got to, for its message on a hang.
+#[derive(Clone, Default)]
+pub struct Stage(std::sync::Arc<std::sync::Mutex<&'static str>>);
+
+impl Stage {
+    pub fn at(&self, what: &'static str) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = what;
+    }
+
+    fn now(&self) -> &'static str {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Run `body` and fail if it has not finished within `limit`, naming the
+/// last [`Stage`] it reached: a test that reads a socket with no deadline
+/// then fails fast instead of holding the whole run until CI's own time
+/// limit. The body's thread is left behind; the test process ends with the
+/// run.
+pub fn within(limit: std::time::Duration, body: impl FnOnce(&Stage) + Send + 'static) {
+    let stage = Stage::default();
+    let (done, finished) = std::sync::mpsc::channel();
+    let at = stage.clone();
+    let worker = std::thread::spawn(move || {
+        body(&at);
+        let _ = done.send(());
+    });
+    match finished.recv_timeout(limit) {
+        Ok(()) => worker.join().unwrap(),
+        // The body panicked: its own message says why.
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            if let Err(panic) = worker.join() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            panic!(
+                "did not finish within {}s; stuck at: {}",
+                limit.as_secs(),
+                stage.now()
+            );
+        }
+    }
+}
+
 pub fn wait_for(mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !ready() {
