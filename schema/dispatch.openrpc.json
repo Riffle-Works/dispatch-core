@@ -62203,7 +62203,13 @@
                     "string",
                     "null"
                   ],
-                  "description": "`approved`, `changes_requested` or `review_required`, when GitHub says."
+                  "enum": [
+                    "approved",
+                    "changes_requested",
+                    "review_required",
+                    null
+                  ],
+                  "description": "What its reviewers decided, when GitHub says."
                 },
                 "autoMerge": {
                   "type": "boolean",
@@ -62295,6 +62301,14 @@
           }
         },
         {
+          "name": "head",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The commit they saw, as `session.pull` gave it. Turning it on is\nrefused when the branch has moved since."
+          }
+        },
+        {
           "name": "on",
           "required": true,
           "schema": {
@@ -62348,7 +62362,13 @@
                     "string",
                     "null"
                   ],
-                  "description": "`approved`, `changes_requested` or `review_required`, when GitHub says."
+                  "enum": [
+                    "approved",
+                    "changes_requested",
+                    "review_required",
+                    null
+                  ],
+                  "description": "What its reviewers decided, when GitHub says."
                 },
                 "autoMerge": {
                   "type": "boolean",

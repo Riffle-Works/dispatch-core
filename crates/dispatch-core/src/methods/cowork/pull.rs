@@ -28,6 +28,9 @@ struct AutoMergeParams {
     session: String,
     /// The pull request the person saw.
     number: u64,
+    /// The commit they saw, as `session.pull` gave it. Turning it on is
+    /// refused when the branch has moved since.
+    head: String,
     /// `false` takes it back.
     on: bool,
 }
@@ -151,12 +154,22 @@ fn now(cwd: &str) -> Result<PullNow, RpcError> {
     })
 }
 
-fn auto_merge(cwd: &str, p: &AutoMergeParams) -> Result<PullNow, RpcError> {
-    let seen = now(cwd)?;
-    let pull = seen
-        .pull
+/// Whether `pull` is what the person agreed to. A commit pushed since they
+/// looked is not; taking a merge back needs no such check.
+fn agreed(pull: Option<Pull>, p: &AutoMergeParams) -> Result<Pull, RpcError> {
+    let pull = pull
         .filter(|x| x.number == p.number && x.state == "open")
         .ok_or_else(|| RpcError::conflict("that is no longer this branch's open pull request"))?;
+    if p.on && (pull.head.is_empty() || pull.head != p.head) {
+        return Err(RpcError::conflict(
+            "the pull request has new commits since you looked",
+        ));
+    }
+    Ok(pull)
+}
+
+fn auto_merge(cwd: &str, p: &AutoMergeParams) -> Result<PullNow, RpcError> {
+    let pull = agreed(now(cwd)?.pull, p)?;
     let number = pull.number.to_string();
     let done = if p.on {
         let repo = gh(cwd, &["repo", "view", "--json", "viewerDefaultMergeMethod"])?
@@ -167,7 +180,7 @@ fn auto_merge(cwd: &str, p: &AutoMergeParams) -> Result<PullNow, RpcError> {
                 .as_str()
                 .unwrap_or_default(),
         );
-        // Only the commit the person saw: a later push is not theirs to have agreed to.
+        // GitHub checks the commit again, for a push since `agreed` read it.
         gh(
             cwd,
             &[
@@ -177,7 +190,7 @@ fn auto_merge(cwd: &str, p: &AutoMergeParams) -> Result<PullNow, RpcError> {
                 "--auto",
                 how,
                 "--match-head-commit",
-                &pull.head,
+                &p.head,
             ],
         )?
     } else {
@@ -211,4 +224,40 @@ pub(super) fn register(table: &mut MethodTable) {
             kernel::blocking(|| auto_merge(&cwd, &p))
         },
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_the_commit_the_person_saw_is_agreed_to() {
+        let now = || {
+            pull(
+                &json!({ "number": 5, "state": "OPEN", "headRefOid": "new", "url": "https://x/5" }),
+            )
+        };
+        let asks = |number, head: &str, on| AutoMergeParams {
+            session: "s".into(),
+            number,
+            head: head.into(),
+            on,
+        };
+        assert!(agreed(now(), &asks(5, "new", true)).is_ok());
+        assert!(
+            agreed(now(), &asks(5, "old", false)).is_ok(),
+            "taking it back"
+        );
+        for bad in [
+            asks(5, "old", true),
+            asks(5, "", true),
+            asks(6, "new", true),
+        ] {
+            let e = agreed(now(), &bad).unwrap_err();
+            assert_eq!(e.kind, ErrorKind::Conflict, "{bad:?}");
+        }
+        assert!(agreed(None, &asks(5, "new", true)).is_err());
+    }
 }

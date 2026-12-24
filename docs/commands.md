@@ -5147,13 +5147,14 @@ Calls `session.pull`. Add --json for the raw result.
 ## `dispatch-core session pullAutoMerge`
 
 ```text
-Usage: dispatch-core session pullAutoMerge --session <string> --number <integer> --on
+Usage: dispatch-core session pullAutoMerge --session <string> --number <integer> --head <string> --on
 
 Ask GitHub to merge a session's pull request once its checks pass, or take that back.
 
 Inputs:
   --session        required. 
   --number         required. The pull request the person saw.
+  --head           required. The commit they saw, as `session.pull` gave it. Turning it on is refused when the branch has moved since.
   --on             required. `false` takes it back.
 
 Calls `session.pullAutoMerge`. Add --json for the raw result.

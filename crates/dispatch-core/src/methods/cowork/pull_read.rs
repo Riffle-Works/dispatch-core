@@ -1,7 +1,7 @@
 //! `gh pr view --json …`'s answer, read. Pure.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The fields asked of `gh pr view`.
@@ -26,6 +26,16 @@ pub struct Check {
     pub url: Option<String>,
 }
 
+/// What its reviewers decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Review {
+    Approved,
+    ChangesRequested,
+    #[serde(rename = "review_required")]
+    Required,
+}
+
 /// A branch's pull request on GitHub.
 #[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -38,9 +48,9 @@ pub struct Pull {
     pub draft: bool,
     /// Whether it conflicts with its base branch.
     pub conflicts: bool,
-    /// `approved`, `changes_requested` or `review_required`, when GitHub says.
+    /// What its reviewers decided, when GitHub says.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub review: Option<String>,
+    pub review: Option<Review>,
     /// Whether GitHub will merge it by itself once its checks pass.
     pub auto_merge: bool,
     /// The commit its checks ran on.
@@ -81,7 +91,7 @@ pub fn pull(v: &Value) -> Option<Pull> {
         state: word(&v["state"])?,
         draft: v["isDraft"] == Value::Bool(true),
         conflicts: v["mergeable"] == "CONFLICTING",
-        review: word(&v["reviewDecision"]),
+        review: word(&v["reviewDecision"]).and_then(|w| serde_json::from_value(w.into()).ok()),
         auto_merge: v["autoMergeRequest"].is_object(),
         head: v["headRefOid"].as_str().unwrap_or_default().to_owned(),
         checks: v["statusCheckRollup"]
@@ -142,6 +152,12 @@ mod tests {
         );
         assert_eq!(p.checks[3].url.as_deref(), Some("https://x/2"));
         assert_eq!(pull(&json!({})), None);
+        let review = |said: &str| {
+            let v = json!({ "number": 1, "state": "OPEN", "url": "u", "reviewDecision": said });
+            pull(&v).unwrap().review
+        };
+        assert_eq!(review("CHANGES_REQUESTED"), Some(Review::ChangesRequested));
+        assert_eq!(review("SOMETHING_NEW"), None);
     }
 
     #[test]
