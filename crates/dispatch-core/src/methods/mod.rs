@@ -213,6 +213,11 @@ impl Modules {
             sessions: self.sessions.clone(),
         };
         overseer::start(kernel, board, self.overseer.clone());
+        crate::team::connection::start(
+            kernel,
+            self.sessions.reader.operator.clone(),
+            paths.dir.join("overseer").join("grader"),
+        );
         watch::start_worker(kernel, self.runner.clone());
         let shared = Arc::new(crate::links::team::Shared {
             kernel: Arc::downgrade(kernel),
@@ -325,6 +330,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     crate::team::shared::register(&mut table, &member);
     crate::team::departure::register(&mut table, &member);
     crate::team::members::register(&mut table, modules.links.secrets());
+    crate::team::connection::register(&mut table, &modules.sessions.reader.operator);
     doc::register(&mut table, &board);
     memory::register(&mut table, &board);
     sync::register(&mut table, &board);
@@ -399,6 +405,7 @@ fn open_to_phones(table: &mut MethodTable) {
         "overseer.answer",
         "gate.answer",
         "team.depart",
+        "connection.answer",
         "run.merge",
         "run.sendBack",
         "run.review",

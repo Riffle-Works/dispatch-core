@@ -477,6 +477,29 @@ the needs-you list. The person's words make the Overseer create and dispatch
 what they asked without a gate; that consent never extends to answering for
 them.
 
+**A teammate's agent reaching yours.** A teammate cannot start, steer or stop
+an agent on your machine; what they, or their agent, can do is write to one,
+which can wake it. Each person sets, per team and for their own machine only,
+what happens then (`connection.policy`):
+
+- `deny`: it is refused, and the sender is told so in fixed words.
+- `ask`, where nothing was set: the person sees who asks, for which agent and
+  every message, and allows or denies it. A yes covers those two agents'
+  conversation until it is quiet for a day or ended; a no stands for an hour.
+- `overseer`: each message is graded against the project and the person's own
+  rules. What is plainly fine goes through, and the rest is asked as above.
+
+The check runs in the core that receives the message, before the message
+reaches any agent. Grading is not the Overseer's conversation: it is one short
+run of its agent program with no tools, no project files and no memory, that
+reads the message as data and fills in a form; the core, not the agent, decides
+from the form. Anything else (the Overseer is off or not Claude Code, the grade
+is slow or unreadable, the message is long, hides characters or carries data)
+is asked. No session, the Overseer's included, can change the setting, answer
+an ask or read one. An answer in a thread this machine's agent started, and
+mail to the person rather than an agent, are never held. What was decided, by
+whom and why is kept for 90 days (`connection.list`).
+
 **Cost.** Team-wide thinking is spent on the lead's operator's tokens. A team
 that wants that shared runs an always-on core with a team key for the model and
 puts it first. An operator can turn their agent off or decline to lead; the

@@ -246,6 +246,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         out.push(super::flag_milestone::waiting(&h, key.as_deref()));
     }
     out.extend(super::flag_automation::all(conn)?);
+    out.extend(super::flag_connection::all(conn)?);
     out.extend(super::request_store::waiting(conn)?);
     Ok(out)
 }

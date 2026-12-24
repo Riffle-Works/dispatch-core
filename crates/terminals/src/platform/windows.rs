@@ -369,6 +369,11 @@ pub fn kill_now(pid: u32) {
     taskkill(&["/F", "/PID", &pid.to_string()]);
 }
 
+/// Nothing to do: Windows runs a file by its extension.
+pub fn make_executable(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 /// Make a symbolic link at `link` to `target`. Windows links know whether
 /// they lead to a folder; one to nothing is made as a file link.
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {

@@ -29,8 +29,10 @@ mod files;
 mod flag;
 mod flag_api;
 mod flag_automation;
+mod flag_connection;
 mod flag_milestone;
 mod flag_usage;
+pub(crate) mod grader;
 mod grants;
 mod host_api;
 mod leads;
@@ -336,6 +338,9 @@ fn register_grants(table: &mut MethodTable) {
 /// down what newly waits on the person, and wakes the Overseer to tell
 /// them when that is due.
 pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) {
+    if let Err(err) = crate::methods::automation::begin(kernel) {
+        crate::server::log(&format!("automations: {}", err.message));
+    }
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
         loop {

@@ -120,7 +120,8 @@ pub struct Waiting {
     /// the Overseer for a task),
     /// `milestone-task` (a task changed since its dispatch was approved),
     /// `automation` (an automation fired that this machine has not approved
-    /// as it stands), or `proposal` (the Overseer proposes an action and
+    /// as it stands), `connection` (a teammate, or their agent, asks to
+    /// reach an agent here), or `proposal` (the Overseer proposes an action and
     /// waits for a yes).
     pub kind: String,
     pub project: Option<String>,
@@ -163,6 +164,11 @@ pub struct Waiting {
     /// never carry it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation: Option<super::flag_automation::Shown>,
+    /// For a teammate asking to reach an agent here: who, for whom and
+    /// what they say, as data. Only the person's own screens get it: no
+    /// session reads it, and report lines never carry it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connection: Option<super::flag_connection::Shown>,
     /// Where it waits now: `person`, or the level of the manager it waits
     /// on (`main`, `workspace`, `initiative`, `board-project`,
     /// `milestone`). `overseer.attention` fills it in.
@@ -234,6 +240,7 @@ pub(super) fn blank(item: &str, kind: &str, at_ms: i64) -> Waiting {
         changed: None,
         head: None,
         automation: None,
+        connection: None,
         level: String::new(),
         via: Vec::new(),
         at_ms,

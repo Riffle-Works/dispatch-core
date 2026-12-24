@@ -143,8 +143,21 @@ pub fn make_private(path: &Path) -> io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
-/// Let everyone read `path` (`0644`): for tests that a private write never
-/// reuses such a file.
+/// Let everyone read `path` (`0644`, or `0755` for a folder): for tests
+/// that a private write never reuses such a file.
 pub fn make_readable_by_all(path: &Path) -> io::Result<()> {
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
+    let mode = if path.is_dir() { 0o755 } else { 0o644 };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+}
+
+/// Let anyone run `path`, as `chmod +x` does.
+pub fn make_executable(path: &Path) -> io::Result<()> {
+    let mode = std::fs::metadata(path)?.permissions().mode();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o111))
+}
+
+/// Who owns `path`, as bytes to compare: its user id.
+pub fn owner(path: &Path) -> io::Result<Vec<u8>> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(std::fs::metadata(path)?.uid().to_le_bytes().to_vec())
 }
