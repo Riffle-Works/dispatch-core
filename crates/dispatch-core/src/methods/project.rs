@@ -199,9 +199,18 @@ pub fn register(table: &mut MethodTable, homes: std::sync::Arc<crate::homes::Hom
     );
 }
 
+/// `raw` with a leading `~` read as `home`, as a shell would.
+fn from_home(raw: &str, home: Option<PathBuf>) -> PathBuf {
+    match (raw.strip_prefix('~'), home) {
+        (Some(""), Some(home)) => home,
+        (Some(rest), Some(home)) if rest.starts_with('/') => home.join(&rest[1..]),
+        _ => PathBuf::from(raw),
+    }
+}
+
 /// Resolve `raw` to an absolute folder that exists.
 pub fn canonical_dir(raw: &str) -> Result<PathBuf, RpcError> {
-    let path = Path::new(raw);
+    let path = from_home(raw, std::env::home_dir());
     if !path.is_absolute() {
         return Err(
             RpcError::invalid_params(format!("`{raw}` is not an absolute path"))
@@ -448,6 +457,9 @@ fn render_list(v: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::from_home;
     use kernel::events::EventConfig;
     use kernel::methods::{Caller, Transport};
     use kernel::rpc::ErrorKind;
@@ -469,6 +481,16 @@ mod tests {
 
     fn folder() -> tempfile::TempDir {
         tempfile::Builder::new().prefix("proj-").tempdir().unwrap()
+    }
+
+    #[test]
+    fn a_folder_may_start_from_home() {
+        let home = || Some(PathBuf::from("/h"));
+        assert_eq!(from_home("~/a/b", home()), Path::new("/h/a/b"));
+        assert_eq!(from_home("~", home()), Path::new("/h"));
+        assert_eq!(from_home("~bob/a", home()), Path::new("~bob/a"));
+        assert_eq!(from_home("/x", home()), Path::new("/x"));
+        assert_eq!(from_home("~/a", None), Path::new("~/a"));
     }
 
     #[test]

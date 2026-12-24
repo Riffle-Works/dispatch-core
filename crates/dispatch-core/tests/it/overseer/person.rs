@@ -351,3 +351,49 @@ fn the_overseer_sends_a_run_back_on_its_persons_word_and_asks_on_its_own() {
             .contains("sent back: src/a.txt is missing")
     );
 }
+
+#[test]
+fn the_overseer_adds_a_project_on_words_and_asks_on_its_own() {
+    let repo = repo();
+    let (asked_for, own_idea) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let id = open(
+        &repo,
+        &script(
+            "overseer_add_project",
+            "add loggit",
+            &json!({ "folder": asked_for.path(), "name": "loggit" }),
+            &json!({ "folder": own_idea.path(), "name": "extra" }),
+        ),
+    );
+    let names = || {
+        let listed = repo.call("project.list", &json!({}));
+        let all = listed["projects"].as_array().unwrap();
+        all.iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    // The person's own words: added at once, and nothing written there.
+    let log = text(&say(&repo, &id, "add loggit"));
+    assert!(log.contains("loggit is a project now"), "{log}");
+    assert!(names().contains(&"loggit".to_owned()));
+    assert_eq!(std::fs::read_dir(asked_for.path()).unwrap().count(), 0);
+
+    // On its own: it asks, showing the whole folder.
+    fail_a_run(&repo, "Elsewhere");
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "add-project" && a["queued"] == true && a["gate"].is_string()
+    });
+    let path = own_idea.path().canonicalize().unwrap();
+    let body = asked["summary"].as_str().unwrap();
+    assert!(body.contains(path.to_str().unwrap()), "{body}");
+    assert!(!names().contains(&"extra".to_owned()));
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    wait_action(&repo, |a| {
+        a["kind"] == "add-project" && a["summary"] == body && a["done"] == true
+    });
+    assert!(names().contains(&"extra".to_owned()));
+}

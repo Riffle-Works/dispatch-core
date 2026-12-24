@@ -45,6 +45,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__worktrees_usage",
     "mcp__dispatch__worktrees_clean",
     "mcp__dispatch__overseer_clean_worktrees",
+    "mcp__dispatch__overseer_add_project",
     "mcp__dispatch__overseer_reports",
     "mcp__dispatch__overseer_actions",
     "mcp__dispatch__overseer_act",

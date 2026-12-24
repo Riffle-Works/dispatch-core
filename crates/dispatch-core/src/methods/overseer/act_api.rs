@@ -322,12 +322,14 @@ pub fn ask_run_watch(
 
 /// Pin the project now: the action stored, shown and later carried out
 /// names it by id, so a rename between asking and approving changes
-/// nothing. A change to the policy everywhere names none.
+/// nothing. A change to the policy everywhere names none, nor does adding a
+/// project.
 fn pin_project(
     ctx: &Ctx<'_>,
     asked: &ActParams,
 ) -> Result<Option<crate::methods::project::Project>, RpcError> {
-    if asked.project.is_empty() && asked.kind == super::policy_api::SET_POLICY {
+    let none = [super::policy_api::SET_POLICY, super::add_api::KIND];
+    if asked.project.is_empty() && none.contains(&asked.kind.as_str()) {
         return Ok(None);
     }
     let found = ctx

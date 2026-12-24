@@ -121,7 +121,8 @@ pub fn instructions() -> String {
         "Your projects are listed below; `overseer_projects` lists them as they are now. \
          Every tool's `project` takes a project's name or id, never a folder you guess. When \
          your person names no project and there is one, use it; when there are several, ask \
-         them which.",
+         them which. `overseer_add_project` adds one, by its folder's path or only its \
+         name: do it yourself when they ask, never tell them how.",
         OWN_TOOLS,
         "Your `overseer_*` tools read every project this machine can see: who is stuck, \
          what collides, what needs your person, the grants in force, what you have spent. \
@@ -449,7 +450,9 @@ mod tests {
         assert!(job.contains("`waiting: the machine is busy`") && job.contains("`machine_status`"));
         assert!(job.contains("never rely on earlier lines"), "{job}");
         assert!(
-            job.contains("`overseer_projects`") && job.contains("ask them which"),
+            job.contains("`overseer_projects`")
+                && job.contains("ask them which")
+                && job.contains("`overseer_add_project` adds one"),
             "{job}"
         );
         assert!(

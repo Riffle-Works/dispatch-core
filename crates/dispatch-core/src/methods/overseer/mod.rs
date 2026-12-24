@@ -11,6 +11,7 @@ pub(crate) mod act;
 pub(crate) mod act_api;
 mod act_consent;
 mod act_gate;
+mod add_api;
 mod answer;
 mod attach;
 pub(crate) mod automate;
@@ -117,6 +118,7 @@ pub const ACTIONS: &[&str] = &[
     "send-as-person",
     "send-back",
     "clean-worktrees",
+    add_api::KIND,
     "merge",
     "land",
 ];
@@ -392,6 +394,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     request_api::register(table, board);
     edit_api::register(table, board);
     clean_api::register(table, board);
+    add_api::register(table, board);
     answer::register(table);
     policy_api::register(table, board);
     table.add_migrations(flag_api::MIGRATIONS);

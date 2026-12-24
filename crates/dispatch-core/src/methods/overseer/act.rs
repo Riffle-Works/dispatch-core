@@ -35,6 +35,7 @@ pub struct ActParams {
     /// wave), `create-task`, `create-plan`, `edit-task`, `message-run`,
     /// `send-as-person`, `send-back` (resume a run's agent to fix what
     /// `why` says), `clean-worktrees` (clean the worktrees `paths` names),
+    /// `add-project` (register `folder` as a project; `project` is empty),
     /// `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
     pub kind: String,
     /// The project: its id or name.
@@ -77,6 +78,12 @@ pub struct ActParams {
     /// `worktrees.clean` dry run listed them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paths: Option<Vec<String>>,
+    /// For `add-project`: its folder, as an absolute path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For `add-project`: what to call it; its folder's name when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// For `watch`: the watch to start, as `watch.start` made it. Its
     /// person sees the whole command before it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +145,8 @@ impl ActParams {
             body: None,
             why: None,
             paths: None,
+            folder: None,
+            name: None,
             watch: None,
             security: None,
             on: None,
@@ -197,6 +206,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
     if p.kind == "clean-worktrees" {
         return clean_paths(p);
+    }
+    if p.kind == super::add_api::KIND {
+        return super::add_api::check(p);
     }
     if super::policy_act::covers(&p.kind) {
         return super::policy_act::check(p);
@@ -387,6 +399,7 @@ pub fn summary_what(p: &ActParams) -> String {
                 shown.join(", ")
             )
         }
+        super::add_api::KIND => super::add_api::what(p),
         k if super::policy_act::covers(k) => super::policy_act::what(p),
         _ => make::what(p),
     }

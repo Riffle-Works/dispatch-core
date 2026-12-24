@@ -282,6 +282,7 @@ pub fn carry_out(
             return speak::carry_out(kernel, &board.sessions.reader.operator, p, taken);
         }
         "clean-worktrees" => return clean_worktrees(kernel, p),
+        super::add_api::KIND => return super::add_api::carry_out(kernel, p),
         k if super::policy_act::covers(k) => return super::policy_act::carry_out(kernel, p),
         "watch" => return start_watch(kernel, p, taken.action),
         "send-back" => {
