@@ -40,6 +40,8 @@ mod sync;
 mod task_fields;
 mod tasks;
 mod team;
+mod team_connection;
+mod team_connection_grade;
 mod team_mail;
 mod team_mail_fence;
 mod team_mail_guards;

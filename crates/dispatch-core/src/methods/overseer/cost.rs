@@ -41,8 +41,11 @@ struct Spent {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Cost {
-    /// What the Overseer has spent, over every conversation, in dollars.
+    /// What the Overseer has spent, over every conversation and grade, in
+    /// dollars.
     spent_usd: f64,
+    /// Of that, what grading teammates' asks cost (`connection.policy`).
+    grading_usd: f64,
     /// Its cap, when its person set one: a warning, never a stop.
     cap_usd: Option<f64>,
     conversations: Vec<Spent>,
@@ -58,12 +61,14 @@ pub fn cap(conn: &Connection) -> Result<Option<f64>, RpcError> {
         .flatten())
 }
 
-/// What every conversation has spent.
+/// What the Overseer has spent: every conversation, and the teammates'
+/// asks it graded.
 pub fn spent_all(conn: &Connection) -> Result<f64, RpcError> {
-    Ok(store::list(conn)?
+    let talks: f64 = store::list(conn)?
         .iter()
         .map(store::Conversation::cost_usd)
-        .sum())
+        .sum();
+    Ok(talks + crate::team::connection::store::spent(conn)?)
 }
 
 /// The notice for `spent` past `cap`, under a key naming the cap so each
@@ -95,7 +100,8 @@ fn cost(ctx: &Ctx<'_>) -> Result<Cost, RpcError> {
             })
             .collect();
         Ok(Cost {
-            spent_usd: conversations.iter().map(|c| c.cost_usd).sum(),
+            spent_usd: spent_all(conn)?,
+            grading_usd: crate::team::connection::store::spent(conn)?,
             cap_usd: cap(conn)?,
             conversations,
         })

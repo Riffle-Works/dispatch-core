@@ -176,7 +176,9 @@ fn a_message_from_the_overseer_reaches_the_runs_agent_labelled() {
 
     // On its own it asks; under a grant it goes.
     fail_a_run(&repo, "Elsewhere");
-    let asked = wait_action(&repo, |a| a["kind"] == "message-run" && a["queued"] == true);
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "message-run" && a["queued"] == true && a["gate"].is_string()
+    });
     assert!(
         asked["summary"]
             .as_str()
@@ -269,7 +271,7 @@ fn mail_sent_as_the_person_carries_the_overseers_label_and_its_consent() {
     // Speaking for the person on its own initiative asks first.
     fail_a_run(&repo, "Elsewhere");
     wait_action(&repo, |a| {
-        a["kind"] == "send-as-person" && a["queued"] == true
+        a["kind"] == "send-as-person" && a["queued"] == true && a["gate"].is_string()
     });
     wait_quiet(&repo, &id);
     assert_eq!(inbox(&repo, &address).len(), 1, "nothing unasked went out");
@@ -326,7 +328,9 @@ fn the_overseer_sends_a_run_back_on_its_persons_word_and_asks_on_its_own() {
     repo.wait_state(&run, "checks-failed");
 
     // Woken by the flag, on its own: it asks, and nothing is resumed.
-    let asked = wait_action(&repo, |a| a["kind"] == "send-back" && a["queued"] == true);
+    let asked = wait_action(&repo, |a| {
+        a["kind"] == "send-back" && a["queued"] == true && a["gate"].is_string()
+    });
     assert!(
         asked["summary"].as_str().unwrap().contains(&format!(
             "send the run on {} Add b back to its agent",
