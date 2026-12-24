@@ -77,6 +77,7 @@ phases add rows, never a second mechanism.
 | Event | Fields | Apply to the snapshot |
 | --- | --- | --- |
 | `board.reset` | `project` | Drop every task and claim of `project`, then subscribe again for a fresh snapshot. |
+| `browser.asked` | `ask`, `session` | Nothing in the snapshot changes. |
 | `channel.changed` | `channel` | Replace the channel whose `name` matches with `channel`, or append it. |
 | `claim.granted` | `project`, `claim`, `overlaps` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
@@ -113,6 +114,8 @@ phases add rows, never a second mechanism.
 | `run.security` | `run`, `project`, `task`, `security` | Replace `security` on the run whose `id` is `run`. |
 | `run.started` | `run` | Append `run` to `runs`. |
 | `session.changed` | `session` | Replace the session whose `id` matches with `session`. |
+| `session.fileShared` | `session`, `file` | Nothing in the snapshot changes; `session.files` has it. |
+| `session.planChanged` | `session`, `steps`, `updatedAtMs` | Nothing in the snapshot changes; this is the whole list, as `session.plan` has it. |
 | `session.removed` | `id` | Remove the session whose `id` matches from `sessions`. |
 | `session.started` | `session` | Append `session` to `sessions`. |
 | `session.teammate` | `id`, `session` | Replace the session whose `id` matches with `session`, or append `session` when none does. Without `session`, remove the session whose `id` matches from `sessions`. |
