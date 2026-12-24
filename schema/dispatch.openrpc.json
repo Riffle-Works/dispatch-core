@@ -33419,6 +33419,13 @@
                         "path"
                       ]
                     }
+                  },
+                  "replies": {
+                    "description": "For an `assistant` line that asks something: answers its person could\nsend as they are (`overseer.say`), the recommended one first.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -78661,6 +78668,13 @@
                   ]
                 },
                 "description": "The files its person attached to it (`overseer.say` `files`)."
+              },
+              "replies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "For an `assistant` line that asks something: answers its person could\nsend as they are (`overseer.say`), the recommended one first."
               }
             },
             "required": [

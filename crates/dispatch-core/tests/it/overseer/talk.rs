@@ -88,6 +88,17 @@ fn a_conversation_resumes_its_agent_session_each_turn() {
 }
 
 #[test]
+fn a_question_keeps_the_answers_it_suggests_off_its_words() {
+    let repo = Repo::new("");
+    let asks = "Two are ready. Start them?\n\n<replies>\nStart both\nOnly LOG-1\n</replies>";
+    let id = open(&repo, &json!({ "work": [{ "say": asks }] }));
+    let said = say(&repo, &id, "what is ready?");
+    let line = said["lines"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(line["text"], "Two are ready. Start them?", "{line}");
+    assert_eq!(line["replies"], json!(["Start both", "Only LOG-1"]));
+}
+
+#[test]
 fn a_long_conversation_continues_from_a_recap_and_old_grants_end() {
     let repo = Repo::new("");
     let id = open(

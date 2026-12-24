@@ -46,6 +46,10 @@ pub const MIGRATIONS: &[Migration] = &[
         id: "overseer/0014-line-files",
         sql: "ALTER TABLE overseer_lines ADD COLUMN files TEXT;",
     },
+    Migration {
+        id: "overseer/0017-line-replies",
+        sql: "ALTER TABLE overseer_lines ADD COLUMN replies TEXT;",
+    },
 ];
 
 /// Where a conversation is.
@@ -221,6 +225,10 @@ pub struct Line {
     /// The files its person attached to it (`overseer.say` `files`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Attachment>,
+    /// For an `assistant` line that asks something: answers its person could
+    /// send as they are (`overseer.say`), the recommended one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<String>,
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -341,6 +349,7 @@ pub fn add_line_with(
         refs: refs.cloned(),
         dismissed: false,
         attachments: Vec::new(),
+        replies: Vec::new(),
     };
     conn.execute(
         "INSERT INTO overseer_lines (conversation, n, key, role, text, delivered, at_ms, refs)
@@ -373,10 +382,25 @@ pub fn set_files(
     Ok(())
 }
 
+/// Record the answers line `n` suggests.
+pub fn set_replies(
+    conn: &Connection,
+    conversation: &str,
+    n: u64,
+    replies: &[String],
+) -> Result<(), RpcError> {
+    conn.execute(
+        "UPDATE overseer_lines SET replies = ?3 WHERE conversation = ?1 AND n = ?2",
+        (conversation, i64::try_from(n).unwrap_or(-1), json(&replies)),
+    )?;
+    Ok(())
+}
+
 /// A conversation's lines, oldest first.
 pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcError> {
     let mut stmt = conn.prepare(
-        "SELECT n, role, text, delivered, at_ms, refs, dismissed, files FROM overseer_lines
+        "SELECT n, role, text, delivered, at_ms, refs, dismissed, files, replies
+         FROM overseer_lines
          WHERE conversation = ?1 ORDER BY n",
     )?;
     let rows = stmt.query_map([conversation], |r| {
@@ -392,6 +416,10 @@ pub fn lines(conn: &Connection, conversation: &str) -> Result<Vec<Line>, RpcErro
             dismissed: r.get(6)?,
             attachments: r
                 .get::<_, Option<String>>(7)?
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default(),
+            replies: r
+                .get::<_, Option<String>>(8)?
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default(),
         })

@@ -11,7 +11,7 @@ use runner::model::{Adapter, Caps, Mode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::live::{Live, TypingEvent, end_turn, save, say, warn_past_cap};
+use super::live::{Live, TypingEvent, end_turn, save, say, say_reply, warn_past_cap};
 use super::store::{self, Conversation};
 use super::{cost, role};
 
@@ -178,7 +178,7 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
                 "overseer.typing",
                 &TypingEvent {
                     conversation: c.id.clone(),
-                    text,
+                    text: super::replies::typed(&text).to_owned(),
                 },
             )
         })?;
@@ -195,7 +195,10 @@ fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
             // The host names its own entries; keep them out of the keys the
             // core gives its own lines, such as a flag's report.
             let key = format!("host:{}", e.key);
-            say(w, &c.id, Some(&key), role_of(&e.kind), &e.text, true)?;
+            match role_of(&e.kind) {
+                "assistant" => say_reply(w, &c.id, &key, &e.text)?,
+                role => say(w, &c.id, Some(&key), role, &e.text, true)?,
+            }
         }
         let mut c = store::find(w.conn(), &c.id)?;
         if let Some(id) = p.agent_session {
@@ -381,6 +384,7 @@ mod tests {
             refs: None,
             dismissed: false,
             attachments: Vec::new(),
+            replies: Vec::new(),
         }
     }
 
