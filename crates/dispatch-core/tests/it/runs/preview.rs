@@ -2,8 +2,8 @@
 //! run's worktree, the agent writes a step list, the core runs it with its
 //! own browser runner, and the screenshots reach the pull request. Here
 //! `node` is a stand-in that acts the runner's plan out without a browser
-//! (and records the environment it was given), and Python's HTTP server is
-//! the preview. Never a real browser, never a real GitHub.
+//! (and records the environment it was given), and `serve`, a small Python
+//! file server beside it, is the preview. Never a real browser, never a real GitHub.
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use super::{Repo, git};
 
 const CONFIG: &str = "verifySteps:\n  - name: has-a\n    command: test -f src/a.txt\n\
-                      preview:\n  command: exec python3 -m http.server {port} --bind {host}\n  \
+                      preview:\n  command: exec serve {port} {host}\n  \
                       url: http://127.0.0.1:{port}/\n\
                       landing:\n  pollSeconds: 1\n";
 
@@ -21,7 +21,7 @@ const CONFIG: &str = "verifySteps:\n  - name: has-a\n    command: test -f src/a.
 fn config(bind: &str, dump: &Path) -> String {
     format!(
         "verifySteps:\n  - name: has-a\n    command: test -f src/a.txt\n\
-         preview:\n  command: env > '{}'; exec python3 -m http.server {{port}} --bind {bind}\n  \
+         preview:\n  command: env > '{}'; exec serve {{port}} {bind}\n  \
          url: http://127.0.0.1:{{port}}/\n\
          landing:\n  pollSeconds: 1\n",
         dump.display()
@@ -68,8 +68,21 @@ for i, s in enumerate(plan["steps"], 1):
 print(json.dumps({"done": True}))
 "##;
 
-/// A folder with the stand-in `node` and a secret beside it; the `PATH` to
-/// give the core.
+/// The preview: a static file server on `serve <port> <host>`. Not
+/// `python3 -m http.server`: its server looks its own address up
+/// (`socket.getfqdn`) between binding and listening, and on macOS runners
+/// that lookup can outlast the tests' wait, so the preview never answers.
+const SERVE: &str = r#"#!/usr/bin/env python3
+import http.server, socketserver, sys
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+Server((sys.argv[2], int(sys.argv[1])), http.server.SimpleHTTPRequestHandler).serve_forever()
+"#;
+
+/// A folder with the stand-in `node`, the `serve` preview and a secret
+/// beside them; the `PATH` to give the core.
 fn fake_node(dir: &Path) -> String {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -80,10 +93,14 @@ fn fake_node(dir: &Path) -> String {
         "-----BEGIN OPENSSH PRIVATE KEY-----\n",
     )
     .unwrap();
-    std::process::Command::new("chmod")
-        .args(["+x", node.to_str().unwrap()])
-        .status()
-        .unwrap();
+    let serve = bin.join("serve");
+    std::fs::write(&serve, SERVE).unwrap();
+    for program in [&node, &serve] {
+        std::process::Command::new("chmod")
+            .args(["+x", program.to_str().unwrap()])
+            .status()
+            .unwrap();
+    }
     format!(
         "{}:{}",
         bin.display(),
