@@ -164,7 +164,7 @@ fn enabled_plugins_skills_are_listed_and_the_projects_settings_win_for_runs() {
     assert_eq!(seen(&found), [row("kit:go", Source::Plugin, true, true)]);
     assert_eq!(found[0].plugin.as_deref(), Some("kit@market"));
     assert!(
-        found[0].path.ends_with("kit/skills/go"),
+        Path::new(&found[0].path).ends_with(Path::new("kit").join("skills").join("go")),
         "{}",
         found[0].path
     );

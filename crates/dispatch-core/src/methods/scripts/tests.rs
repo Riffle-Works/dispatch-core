@@ -56,11 +56,27 @@ fn scripts(root: &Path) -> Vec<Value> {
 }
 
 /// Each entry as `source file: command (cwd relative to root)`.
+/// `word` as this system's shell takes it.
+fn quoted(word: &str) -> String {
+    super::parse::shell_word(word, crate::platform::SHELL).unwrap()
+}
+
+/// The program at `file` as this system's shell runs it from the project.
+fn local(file: &str) -> String {
+    super::parse::local_program(file, crate::platform::SHELL).unwrap()
+}
+
 fn lines(root: &Path, got: &[Value]) -> Vec<String> {
     got.iter()
         .map(|s| {
             let cwd = Path::new(s["cwd"].as_str().unwrap());
-            let cwd = cwd.strip_prefix(root).unwrap().to_string_lossy();
+            // Shown with `/` on every system; the entry itself keeps the
+            // system's own path.
+            let cwd = cwd
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             format!(
                 "{} {}: {} ({cwd})",
                 s["source"].as_str().unwrap(),
@@ -114,7 +130,10 @@ fn without_a_lockfile_the_package_manager_field_or_npm_runs_scripts() {
     let (_dir, root) = folder(&[("package.json", r#"{"scripts": {"my script": "x"}}"#)]);
     assert_eq!(
         lines(&root, &scripts(&root)),
-        ["package package.json: npm run 'my script' ()"]
+        [format!(
+            "package package.json: npm run {} ()",
+            quoted("my script")
+        )]
     );
 }
 
@@ -157,13 +176,12 @@ fn mise_tasks_come_from_its_config_and_its_task_folder() {
     ]);
     crate::platform::make_executable(&root.join("mise-tasks/release")).unwrap();
     let got = scripts(&root);
-    assert_eq!(
-        lines(&root, &got),
-        [
-            "mise mise.toml: mise run build ()",
-            "mise mise-tasks/release: mise run release ()"
-        ]
-    );
+    // A task file is one this system runs: on Windows, by its extension.
+    let mut want = vec!["mise mise.toml: mise run build ()"];
+    if crate::platform::is_executable(&root.join("mise-tasks/release")) {
+        want.push("mise mise-tasks/release: mise run release ()");
+    }
+    assert_eq!(lines(&root, &got), want);
     assert_eq!(got[0]["body"], "cargo build");
 }
 
@@ -190,8 +208,11 @@ fn executable_files_in_scripts_and_bin_run_by_their_path() {
     assert_eq!(
         lines(&root, &got),
         [
-            "file scripts/deploy.cmd: ./scripts/deploy.cmd ()",
-            "file bin/serve.cmd: ./bin/serve.cmd ()"
+            format!(
+                "file scripts/deploy.cmd: {} ()",
+                local("scripts/deploy.cmd")
+            ),
+            format!("file bin/serve.cmd: {} ()", local("bin/serve.cmd")),
         ]
     );
     assert_eq!(got[0]["name"], "deploy.cmd");
@@ -355,7 +376,10 @@ fn symlinked_manifests_and_entries_are_not_followed() {
     }
     assert_eq!(
         lines(&root, &scripts(&root)),
-        ["file scripts/real.cmd: ./scripts/real.cmd ()"]
+        [format!(
+            "file scripts/real.cmd: {} ()",
+            local("scripts/real.cmd")
+        )]
     );
     // Read in place, the same files list every entry: the links are what
     // leave them out.
