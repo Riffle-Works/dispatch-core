@@ -1,7 +1,9 @@
 //! Teammates' messages arriving here: what the shared line carried for
 //! this core's device, delivered once into its own mail from the device the
 //! line verified, a reply joining only a thread it may, held when its
-//! session has ended. A device that sends too fast is cut off twice over.
+//! session has ended. What is for an agent here first goes by its person's
+//! setting for the team (`team::connection`): denied, asked, or graded.
+//! A device that sends too fast is cut off twice over.
 //! Each line refuses what one device sends it past the limit, and the
 //! sender's core marks that failed. This core also counts what a device
 //! sends it across every project they share, and drops what is over: a
@@ -20,6 +22,7 @@ use messages::store::{Kind, word};
 use rusqlite::{Connection, OptionalExtension};
 
 use super::teammates::name_of;
+use crate::team::connection::{self, store::Ends};
 
 /// A teammate's message the line carried, as this core applies it: the
 /// project and its board after the entry, this core's device and operator,
@@ -69,23 +72,6 @@ impl Arrival<'_> {
         Ok(Some((s.address, ended)))
     }
 
-    /// The message here a reply joins: one that crossed between the same
-    /// two devices and went to or came from `recipient`; otherwise none.
-    fn reply_to(&self, conn: &Connection, recipient: &str) -> Result<Option<String>, RpcError> {
-        let Some(id) = &self.mail.reply_to else {
-            return Ok(None);
-        };
-        Ok(conn
-            .query_row(
-                "SELECT local FROM team_mail WHERE device = ?1 AND here = ?3 AND
-                   ((inbound = 0 AND local = ?2) OR (inbound = 1 AND remote = ?2 AND local != ''))
-                 ORDER BY inbound LIMIT 1",
-                [self.from, id, recipient],
-                |r| r.get(0),
-            )
-            .optional()?)
-    }
-
     /// Deliver it, when it is for this core's device and from another, on
     /// a sealed line. Each arrives once, however often the line is read,
     /// and a device sending this core too fast across its lines has the
@@ -96,7 +82,7 @@ impl Arrival<'_> {
         if mail.to_device != self.me || from == self.me || home::mail::malformed(mail).is_some() {
             return Ok(());
         }
-        let sealed: Option<String> = w
+        let team: Option<String> = w
             .conn()
             .query_row(
                 "SELECT team FROM projects WHERE id = ?1",
@@ -105,16 +91,13 @@ impl Arrival<'_> {
             )
             .optional()?
             .flatten();
-        if sealed.is_none() {
+        let Some(team) = team else {
             return Ok(()); // mail travels only on sealed lines
-        }
+        };
         let Some((recipient, held)) = self.recipient(w.conn())? else {
             return Ok(());
         };
-        let peer = match &mail.from_session {
-            Some(session) => format!("agent:{from}/{session}"),
-            None => format!("human:{from}"),
-        };
+        let peer = peer_of(from, mail);
         let seen_before = w
             .conn()
             .query_row(
@@ -140,37 +123,96 @@ impl Arrival<'_> {
         if mail.expires_at_ms.is_some_and(|at| at <= kernel::now_ms()) {
             return Ok(());
         }
-        let Ok(kind) = word::<Kind>(&mail.kind) else {
-            return Ok(());
-        };
-        let incoming = Incoming {
-            from: peer,
-            who: name_of(w.conn(), self.project, Some(from)),
-            recipient: recipient.clone(),
-            held,
-            kind,
-            body: mail.body.clone(),
-            data: mail.data.clone(),
-            urgent: mail.urgent,
-            blocking: mail.blocking,
-            choices: mail.choices.clone(),
-            choice: mail.choice.clone(),
-            reply_to: self.reply_to(w.conn(), &recipient)?,
-            expires_at_ms: mail.expires_at_ms,
-        };
-        match messages::receive(w, incoming) {
-            Ok(sent) => {
-                w.conn().execute(
-                    "UPDATE team_mail SET local = ?1
-                     WHERE inbound = 1 AND device = ?2 AND remote = ?3 AND here = ?4",
-                    (&sent.message.id, from, &mail.id, &recipient),
-                )?;
-                Ok(())
+        // Who may reach an agent here is this core's person's to say, and is
+        // decided before the message is anywhere an agent could read it.
+        if mail.to_session.is_some() {
+            let replies_to = reply_to(w.conn(), from, mail, &recipient)?;
+            let ends = Ends {
+                team: &team,
+                project: self.project,
+                device: from,
+                peer: &peer,
+                here: &recipient,
+            };
+            if !connection::arrive::admit(w, ends, mail, replies_to.as_deref())? {
+                return Ok(());
             }
-            // A message this core's own checks refuse is dropped, not retried.
-            Err(e) if e.kind == kernel::rpc::ErrorKind::InvalidParams => Ok(()),
-            Err(e) => Err(e),
         }
+        hand_over(w, self.project, from, mail, &recipient, held)
+    }
+}
+
+/// The message here a reply joins: one that crossed between the same two
+/// devices and went to or came from `recipient`; otherwise none.
+fn reply_to(
+    conn: &Connection,
+    from: &str,
+    mail: &TeamMail,
+    recipient: &str,
+) -> Result<Option<String>, RpcError> {
+    let Some(id) = &mail.reply_to else {
+        return Ok(None);
+    };
+    Ok(conn
+        .query_row(
+            "SELECT local FROM team_mail WHERE device = ?1 AND here = ?3 AND
+               ((inbound = 0 AND local = ?2) OR (inbound = 1 AND remote = ?2 AND local != ''))
+             ORDER BY inbound LIMIT 1",
+            [from, id, recipient],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+/// Put a message the line verified came from device `from` in the inbox of
+/// `recipient` here (`held` when its session has ended), and note which it
+/// became.
+pub(crate) fn hand_over(
+    w: &mut Write<'_>,
+    project: &str,
+    from: &str,
+    mail: &TeamMail,
+    recipient: &str,
+    held: bool,
+) -> Result<(), RpcError> {
+    let Ok(kind) = word::<Kind>(&mail.kind) else {
+        return Ok(());
+    };
+    let incoming = Incoming {
+        from: peer_of(from, mail),
+        who: name_of(w.conn(), project, Some(from)),
+        recipient: recipient.to_owned(),
+        held,
+        kind,
+        body: mail.body.clone(),
+        data: mail.data.clone(),
+        urgent: mail.urgent,
+        blocking: mail.blocking,
+        choices: mail.choices.clone(),
+        choice: mail.choice.clone(),
+        reply_to: reply_to(w.conn(), from, mail, recipient)?,
+        expires_at_ms: mail.expires_at_ms,
+    };
+    match messages::receive(w, incoming) {
+        Ok(sent) => {
+            w.conn().execute(
+                "UPDATE team_mail SET local = ?1
+                 WHERE inbound = 1 AND device = ?2 AND remote = ?3 AND here = ?4",
+                (&sent.message.id, from, &mail.id, recipient),
+            )?;
+            Ok(())
+        }
+        // A message this core's own checks refuse is dropped, not retried.
+        Err(e) if e.kind == kernel::rpc::ErrorKind::InvalidParams => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// The sender's address: built from the device the line verified.
+fn peer_of(from: &str, mail: &TeamMail) -> String {
+    match &mail.from_session {
+        Some(session) => format!("agent:{from}/{session}"),
+        None => format!("human:{from}"),
     }
 }
 

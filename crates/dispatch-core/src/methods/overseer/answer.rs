@@ -57,7 +57,7 @@ struct Answered {
     consent: String,
 }
 
-fn operator() -> Caller {
+pub(super) fn operator() -> Caller {
     Caller::new(Transport::InProcess)
 }
 
@@ -170,6 +170,7 @@ fn pass_on(kernel: &Kernel, w: &Waiting, p: &AnswerParams) -> Result<String, Rpc
         }
         (super::flag_milestone::KIND, _) => super::flag_milestone::answer(kernel, w, choice),
         (super::flag_automation::KIND, _) => super::flag_automation::answer(kernel, w, choice),
+        (super::flag_connection::KIND, _) => super::flag_connection::answer(kernel, w, choice),
         ("request", _) => Err(RpcError::invalid_params(format!(
             "{} is a task request, the Overseer's to answer",
             w.item
@@ -237,8 +238,8 @@ fn pick(items: Vec<Waiting>, p: &AnswerParams) -> Result<Waiting, RpcError> {
 }
 
 /// What an Overseer passing on its person's words may answer: never a gate
-/// (an agent's tool approval, a scope or action gate) or a teammate's
-/// departure, which the person answers themselves; and only what was
+/// (an agent's tool approval, a scope or action gate), a teammate's ask
+/// to reach an agent here or a teammate's departure, which the person answers themselves; and only what was
 /// reported in the conversation before the line it acts on, so nothing
 /// flagged after the person spoke rides on their words.
 fn relayable(
@@ -260,7 +261,7 @@ fn relayable(
         .filter(|w| {
             !matches!(
                 w.kind.as_str(),
-                "gate" | "proposal" | "departure" | "milestone-task" | "automation"
+                "gate" | "proposal" | "departure" | "milestone-task" | "automation" | "connection"
             )
         })
         .filter(|w| reported.contains(&super::flag_api::report_key(w)))
@@ -313,8 +314,10 @@ fn answer(ctx: &Ctx<'_>, p: &AnswerParams) -> Result<Answered, RpcError> {
             .as_ref()
             .and_then(|i| items.iter().find(|w| w.item == *i))
             .map(|w| w.kind.clone());
-        if let Some(kind @ ("gate" | "proposal" | "departure" | "milestone-task" | "automation")) =
-            named.as_deref()
+        if let Some(
+            kind @ ("gate" | "proposal" | "departure" | "milestone-task" | "automation"
+            | "connection"),
+        ) = named.as_deref()
         {
             return Err(RpcError::new(
                 ErrorKind::Forbidden,
@@ -394,6 +397,7 @@ mod tests {
             changed: None,
             head: None,
             automation: None,
+            connection: None,
             level: String::new(),
             via: Vec::new(),
             at_ms: 0,
