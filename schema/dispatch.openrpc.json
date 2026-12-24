@@ -52422,7 +52422,8 @@
           "description": "A person's message to a run's agent.",
           "title": "PersonMessage"
         }
-      }
+      },
+      "x-phone": true
     },
     {
       "name": "run.outcome",
