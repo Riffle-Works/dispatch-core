@@ -375,20 +375,14 @@ mod place_tests {
 
     #[test]
     fn a_transcript_must_be_a_jsonl_under_the_projects_folder() {
-        let root = Path::new("/Users/me/.claude/projects");
-        assert!(allowed(
-            Path::new("/Users/me/.claude/projects/-Users-me-x/abc.jsonl"),
-            root
-        ));
-        assert!(!allowed(
-            Path::new("/Users/me/.claude/projects/../../.ssh/id.jsonl"),
-            root
-        ));
-        assert!(!allowed(Path::new("/etc/passwd"), root));
-        assert!(!allowed(
-            Path::new("/Users/me/.claude/projects/x/abc.json"),
-            root
-        ));
+        // An absolute path on this system: `/Users/me` is not one on Windows.
+        let home = std::env::temp_dir().join("me");
+        let root = home.join(".claude/projects");
+        let root = root.as_path();
+        assert!(allowed(&root.join("-Users-me-x/abc.jsonl"), root));
+        assert!(!allowed(&root.join("../../.ssh/id.jsonl"), root));
+        assert!(!allowed(&std::env::temp_dir().join("etc/passwd"), root));
+        assert!(!allowed(&root.join("x/abc.json"), root));
         assert!(!allowed(Path::new("relative/abc.jsonl"), root));
     }
 }
