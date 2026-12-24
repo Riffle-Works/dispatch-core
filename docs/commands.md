@@ -176,6 +176,7 @@ Commands:
   dispatch-core notification unread         Mark a notification unread.
   dispatch-core overseer act                Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
   dispatch-core overseer actions            The actions the Overseer asked for, and what came of each.
+  dispatch-core overseer addProject         Add a folder on this machine as a project.
   dispatch-core overseer answer             Answer something waiting on the person: a gate, a question, a run's pull request or failed checks, a run that failed, a teammate's departure.
   dispatch-core overseer answerRequest      Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
   dispatch-core overseer ask                Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
@@ -3105,14 +3106,14 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--watch <object>] [--security] [--on <string>] [--milestone <string>] [--policy <object>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--folder <string>] [--name <string>] [--watch <object>] [--security] [--on <string>] [--milestone <string>] [--policy <object>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -3129,6 +3130,8 @@ Inputs:
   --body           optional. For `message-run` and `send-as-person`: the message.
   --why            optional. Why, for the person deciding; for `send-back`, what to fix, which its agent is given.
   --paths          optional. For `clean-worktrees`: the worktree folders to clean, as a `worktrees.clean` dry run listed them.
+  --folder         optional. For `add-project`: its folder, as an absolute path.
+  --name           optional. For `add-project`: what to call it; its folder's name when left out.
   --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
   --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
   --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here.
@@ -3146,6 +3149,23 @@ Usage: dispatch-core overseer actions
 The actions the Overseer asked for, and what came of each.
 
 Calls `overseer.actions`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer addProject`
+
+```text
+Usage: dispatch-core overseer addProject <folder> [--name <string>] [--why <string>]
+
+Add a folder on this machine as a project.
+
+`folder` is its path, or only its name when it sits beside your other projects. Nothing in the folder is changed. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `add-project`; otherwise it waits on them through a gate: `queued`, not done.
+
+Inputs:
+  <folder>         required. Its folder: an absolute path, one from `~/`, or only its name (`loggit`), looked for beside your other projects.
+  --name           optional. What to call it. Its folder's name when left out.
+  --why            optional. Why, for the person deciding when it asks them.
+
+Calls `overseer.addProject`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer answer`

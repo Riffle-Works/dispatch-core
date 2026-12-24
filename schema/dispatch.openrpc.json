@@ -29358,7 +29358,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says), `clean-worktrees` (clean the worktrees `paths` names),\n`merge` (a run), `land` (a milestone) or `set-policy` (`policy`)."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says), `clean-worktrees` (clean the worktrees `paths` names),\n`add-project` (register `folder` as a project; `project` is empty),\n`merge` (a run), `land` (a milestone) or `set-policy` (`policy`)."
           }
         },
         {
@@ -29827,6 +29827,28 @@
           }
         },
         {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `add-project`: its folder, as an absolute path."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `add-project`: what to call it; its folder's name when left out."
+          }
+        },
+        {
           "name": "watch",
           "required": false,
           "schema": {
@@ -30285,6 +30307,121 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "overseer.addProject",
+      "summary": "Add a folder on this machine as a project.",
+      "description": "Add a folder on this machine as a project.\n\n`folder` is its path, or only its name when it sits beside your other projects. Nothing in the folder is changed. Taken at once when its person is the one asking, asked for it in their own words this turn, or granted `add-project`; otherwise it waits on them through a gate: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "folder",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Its folder: an absolute path, one from `~/`, or only its name\n(`loggit`), looked for beside your other projects."
+          }
+        },
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call it. Its folder's name when left out."
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
     },
     {
       "name": "overseer.answer",
