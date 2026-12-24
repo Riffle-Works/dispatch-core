@@ -62222,6 +62222,10 @@
                   "type": "boolean",
                   "description": "Whether GitHub will merge it by itself once its checks pass."
                 },
+                "held": {
+                  "type": "boolean",
+                  "description": "Whether GitHub is holding it back now, so merging it later means\nanything. When it is not, a check still running or failed would not\nstop a merge."
+                },
                 "head": {
                   "type": "string",
                   "description": "The commit its checks ran on."
@@ -62245,7 +62249,7 @@
                             ]
                           },
                           {
-                            "description": "Skipped, neutral or cancelled: neither a pass nor a failure.",
+                            "description": "Skipped or neutral: neither a pass nor a failure.",
                             "type": "string",
                             "const": "other"
                           }
@@ -62273,6 +62277,7 @@
                 "draft",
                 "conflicts",
                 "autoMerge",
+                "held",
                 "head",
                 "checks"
               ],
@@ -62285,8 +62290,8 @@
     },
     {
       "name": "session.pullAutoMerge",
-      "summary": "Ask GitHub to merge a session's pull request once its checks pass, or take that back.",
-      "description": "Ask GitHub to merge a session's pull request once its checks pass, or take that back.",
+      "summary": "Ask GitHub to merge a session's pull request once its checks pass, or take that back. Refused where GitHub waits for no check, and never merges by itself.",
+      "description": "Ask GitHub to merge a session's pull request once its checks pass, or take that back. Refused where GitHub waits for no check, and never merges by itself.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -62381,6 +62386,10 @@
                   "type": "boolean",
                   "description": "Whether GitHub will merge it by itself once its checks pass."
                 },
+                "held": {
+                  "type": "boolean",
+                  "description": "Whether GitHub is holding it back now, so merging it later means\nanything. When it is not, a check still running or failed would not\nstop a merge."
+                },
                 "head": {
                   "type": "string",
                   "description": "The commit its checks ran on."
@@ -62404,7 +62413,7 @@
                             ]
                           },
                           {
-                            "description": "Skipped, neutral or cancelled: neither a pass nor a failure.",
+                            "description": "Skipped or neutral: neither a pass nor a failure.",
                             "type": "string",
                             "const": "other"
                           }
@@ -62432,6 +62441,7 @@
                 "draft",
                 "conflicts",
                 "autoMerge",
+                "held",
                 "head",
                 "checks"
               ],

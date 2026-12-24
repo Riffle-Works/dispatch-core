@@ -307,7 +307,7 @@ Commands:
   dispatch-core session list                List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
   dispatch-core session plan                A session's task list, as its agent last set it.
   dispatch-core session pull                The pull request of a session's branch, with its checks, read with your `gh`.
-  dispatch-core session pullAutoMerge       Ask GitHub to merge a session's pull request once its checks pass, or take that back.
+  dispatch-core session pullAutoMerge       Ask GitHub to merge a session's pull request once its checks pass, or take that back. Refused where GitHub waits for no check, and never merges by itself.
   dispatch-core session purpose             Say what a session is for.
   dispatch-core session remove              Remove a session and its record: an ended or stalled one at once.
   dispatch-core session setPlan             Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list.
@@ -5149,7 +5149,7 @@ Calls `session.pull`. Add --json for the raw result.
 ```text
 Usage: dispatch-core session pullAutoMerge --session <string> --number <integer> --head <string> --on
 
-Ask GitHub to merge a session's pull request once its checks pass, or take that back.
+Ask GitHub to merge a session's pull request once its checks pass, or take that back. Refused where GitHub waits for no check, and never merges by itself.
 
 Inputs:
   --session        required. 

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 /// The fields asked of `gh pr view`.
 pub const FIELDS: &str = "number,title,url,state,isDraft,mergeable,reviewDecision,\
-                          autoMergeRequest,headRefOid,statusCheckRollup";
+                          autoMergeRequest,headRefOid,mergeStateStatus,statusCheckRollup";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -14,7 +14,7 @@ pub enum CheckState {
     Running,
     Passed,
     Failed,
-    /// Skipped, neutral or cancelled: neither a pass nor a failure.
+    /// Skipped or neutral: neither a pass nor a failure.
     Other,
 }
 
@@ -53,6 +53,10 @@ pub struct Pull {
     pub review: Option<Review>,
     /// Whether GitHub will merge it by itself once its checks pass.
     pub auto_merge: bool,
+    /// Whether GitHub is holding it back now, so merging it later means
+    /// anything. When it is not, a check still running or failed would not
+    /// stop a merge.
+    pub held: bool,
     /// The commit its checks ran on.
     pub head: String,
     pub checks: Vec<Check>,
@@ -68,9 +72,11 @@ fn check(v: &Value) -> Check {
     let ended = word(&v["conclusion"]).or_else(|| word(&v["state"]));
     let state = match ended.as_deref() {
         Some("success") => CheckState::Passed,
-        Some("failure" | "error" | "timed_out" | "startup_failure" | "action_required") => {
-            CheckState::Failed
-        }
+        // One that was stopped before it finished has not passed either.
+        Some(
+            "failure" | "error" | "timed_out" | "startup_failure" | "action_required" | "cancelled"
+            | "stale",
+        ) => CheckState::Failed,
         Some("pending" | "expected") | None => CheckState::Running,
         Some(_) => CheckState::Other,
     };
@@ -93,6 +99,7 @@ pub fn pull(v: &Value) -> Option<Pull> {
         conflicts: v["mergeable"] == "CONFLICTING",
         review: word(&v["reviewDecision"]).and_then(|w| serde_json::from_value(w.into()).ok()),
         auto_merge: v["autoMergeRequest"].is_object(),
+        held: matches!(v["mergeStateStatus"].as_str(), Some("BLOCKED" | "BEHIND")),
         head: v["headRefOid"].as_str().unwrap_or_default().to_owned(),
         checks: v["statusCheckRollup"]
             .as_array()
@@ -103,13 +110,19 @@ pub fn pull(v: &Value) -> Option<Pull> {
     })
 }
 
-/// The flag of `gh pr merge` for the way the repository merges by default.
-pub fn merge_flag(default_method: &str) -> &'static str {
+/// GitHub's word for the way the repository merges by default.
+pub fn merge_method(default_method: &str) -> &'static str {
     match default_method {
-        "SQUASH" => "--squash",
-        "REBASE" => "--rebase",
-        _ => "--merge",
+        "SQUASH" => "SQUASH",
+        "REBASE" => "REBASE",
+        _ => "MERGE",
     }
+}
+
+/// The GitHub server a pull request's address is on.
+pub fn host(url: &str) -> Option<&str> {
+    let host = url.strip_prefix("https://")?.split('/').next()?;
+    (!host.is_empty()).then_some(host)
 }
 
 #[cfg(test)]
@@ -135,7 +148,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!((p.number, p.state.as_str()), (51, "open"));
-        assert!(p.conflicts && !p.auto_merge && p.review.is_none());
+        assert!(p.conflicts && !p.auto_merge && !p.held && p.review.is_none());
         let got: Vec<(&str, CheckState)> = p
             .checks
             .iter()
@@ -144,7 +157,7 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("mac", CheckState::Other),
+                ("mac", CheckState::Failed),
                 ("test", CheckState::Running),
                 ("lint", CheckState::Failed),
                 ("deploy", CheckState::Passed),
@@ -162,8 +175,23 @@ mod tests {
 
     #[test]
     fn a_merge_goes_the_way_the_repository_does() {
-        assert_eq!(merge_flag("SQUASH"), "--squash");
-        assert_eq!(merge_flag("REBASE"), "--rebase");
-        assert_eq!(merge_flag("MERGE"), "--merge");
+        assert_eq!(merge_method("SQUASH"), "SQUASH");
+        assert_eq!(merge_method("REBASE"), "REBASE");
+        assert_eq!(merge_method("MERGE"), "MERGE");
+        assert_eq!(host("https://github.com/o/r/pull/5"), Some("github.com"));
+        assert_eq!(host("o/r"), None);
+    }
+
+    #[test]
+    fn only_a_pull_request_github_holds_back_is_held() {
+        let held = |status: &str| {
+            let v = json!({ "number": 1, "state": "OPEN", "url": "u", "mergeStateStatus": status });
+            pull(&v).unwrap().held
+        };
+        assert!(held("BLOCKED") && held("BEHIND"));
+        // `UNSTABLE` is mergeable now, with checks running or failed.
+        for now in ["UNSTABLE", "CLEAN", "HAS_HOOKS", "DIRTY", "UNKNOWN", ""] {
+            assert!(!held(now), "{now}");
+        }
     }
 }
