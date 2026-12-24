@@ -6,7 +6,7 @@ use terminals::platform::Stream;
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use crate::common::Session;
+use crate::common::{Session, Stage, within};
 
 /// One raw connection to the core.
 struct Conn {
@@ -74,12 +74,18 @@ fn decode(message: &Value) -> String {
 
 #[test]
 fn a_stalled_viewer_gets_a_fresh_repaint_and_other_viewers_are_not_held_up() {
+    within(std::time::Duration::from_secs(120), stalled_viewer);
+}
+
+fn stalled_viewer(stage: &Stage) {
+    stage.at("starting the core and a shell");
     let session = Session::new();
     let _core = session.start_foreground();
     let shell = session.run_json(&["call", "terminal.run", r#"{"argv":["/bin/sh"]}"#]);
     let id = shell["id"].as_str().unwrap().to_owned();
 
     // A stops giving credit after 4 KiB; B has no window at all.
+    stage.at("attaching A and B");
     let mut slow = Conn::open(&session);
     let (a, _) = slow.call(
         "terminal.attach",
@@ -91,6 +97,7 @@ fn a_stalled_viewer_gets_a_fresh_repaint_and_other_viewers_are_not_held_up() {
     assert_eq!(first["method"], "terminal.output");
     assert_eq!(first["params"]["attach"], b["attach"]);
 
+    stage.at("B reading the output up to done-2");
     session.run_json(&[
         "terminal",
         "send",
@@ -107,31 +114,49 @@ fn a_stalled_viewer_gets_a_fresh_repaint_and_other_viewers_are_not_held_up() {
     }
     assert!(seen.contains("line-2999"), "B got every line as it came");
 
-    // A gets credit back: what it missed comes as one repaint of the screen.
+    // A gets credit back. What it missed comes as a repaint of the screen,
+    // never as the whole backlog. The repaint can already be on its way: A's
+    // queue overflows as soon as 8 KiB wait for it, and a repaint goes out
+    // whenever A has any credit left, so a slow stream task can send it
+    // before A runs out. A's view, the last repaint and what followed it,
+    // then ends at what B saw.
+    stage.at("A reading its repaint up to done-2");
     let (_, mut early) = slow.call(
         "terminal.credit",
         &json!({ "attach": a["attach"], "bytes": 1_000_000 }),
     );
-    let repaint = loop {
+    let (mut view, mut repaints, mut sent) = (String::new(), 0, 0);
+    while !view.contains("done-2") {
         let message = if early.is_empty() {
             slow.read()
         } else {
             early.remove(0)
         };
-        if message["params"]["repaint"] == true {
-            break message;
+        if message["method"] != "terminal.output" {
+            continue;
         }
-        assert!(
-            !decode(&message).contains("line-2999"),
-            "A was not sent the whole backlog"
-        );
-    };
-    assert!(decode(&repaint).contains("done-2"), "the repaint shows now");
+        let text = decode(&message);
+        sent += text.len();
+        if message["params"]["repaint"] == true {
+            repaints += 1;
+            view = text;
+        } else {
+            view.push_str(&text);
+        }
+    }
+    assert!(repaints > 0, "A was sent a repaint");
+    assert!(
+        sent < seen.len(),
+        "A was not sent the whole backlog: {sent} of {} bytes",
+        seen.len()
+    );
 
+    stage.at("A detaching");
     let closed = slow.closed_by("terminal.detach", &json!({ "attach": a["attach"] }));
     assert_eq!(closed["params"]["reason"], "detached");
 
     // Typing through an attachment reaches the program; its end closes B.
+    stage.at("B waiting for the shell to end");
     let closed = fast.closed_by(
         "terminal.input",
         &json!({ "attach": b["attach"], "text": "exit 7\r" }),
