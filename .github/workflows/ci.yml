@@ -53,7 +53,7 @@ jobs:
             while IFS= read -r f; do
               case "$f" in
                 '') ;;
-                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.gitattributes|.github/*)
+                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.gitattributes|.github/*|*/platform/*)
                   run=true ;;
                 *.rs)
                   if [ ! -f "$f" ] || grep -qE 'target_os|target_family|target_vendor|cfg!?\(.*\b(unix|windows)\b|env::consts' "$f"; then
