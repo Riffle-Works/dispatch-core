@@ -235,6 +235,7 @@ fn projects(member: &Member, ctx: &Ctx<'_>, p: &ProjectsParams) -> Result<Shared
 /// Make this core the home of its copies of `team`'s projects, with the
 /// changes it had not sent yet, so leaving a team loses no board.
 pub(super) fn keep_copies(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<(), RpcError> {
+    let me = member.secrets.device()?.id();
     ctx.kernel.write(|w| {
         for (project, ..) in copies(w.conn(), team)? {
             let queued = outbox::pending(w.conn(), &project.id)?;
@@ -258,6 +259,15 @@ pub(super) fn keep_copies(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<
                     project: project.id.clone(),
                 },
             )?;
+            // Teammates' sessions go with the team; tell whoever shows them.
+            let sessions = member
+                .homes
+                .with(&project.id, |log| Ok(log.state().sessions.clone()))?;
+            for (key, seen) in sessions {
+                if seen.device.as_ref().is_some_and(|d| *d != me) {
+                    crate::links::teammates::emit(w, &project.id, &key, None, Some(&me))?;
+                }
+            }
         }
         Ok(())
     })

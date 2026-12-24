@@ -3,6 +3,8 @@
 //! subscribers as `session.teammate` whenever a shared board changes one.
 //! A record this core published itself is never a teammate's.
 
+use std::collections::BTreeSet;
+
 use home::session::{KEEP_ENDED_MS, Seen};
 use kernel::Write;
 use kernel::rpc::RpcError;
@@ -35,10 +37,17 @@ impl sessions::Teammates for Shared {
         let me = machine_id(conn)?;
         let my_device = self.links.secrets().device()?.id();
         let now = kernel::now_ms();
+        // A copy kept from a team this device left still holds the sessions
+        // teammates published on it: they are nobody here any more.
+        let shared: BTreeSet<String> = conn
+            .prepare("SELECT id FROM projects WHERE team IS NOT NULL")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
         Ok(self
             .published(conn)?
             .into_iter()
             .filter(|(_, (seen, _))| !mine(seen, &me, Some(&my_device)) && kept(seen, now))
+            .filter(|(_, (seen, project))| seen.device.is_none() || shared.contains(project))
             .map(|(key, (seen, project))| {
                 let who = name_of(conn, &project, seen.device.as_deref());
                 teammate(key, seen, who)

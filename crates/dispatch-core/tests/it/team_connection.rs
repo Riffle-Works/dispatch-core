@@ -345,3 +345,18 @@ fn one_machine_cannot_flood_her_with_asks_by_naming_new_agents() {
     assert!(over.iter().all(|c| c["by"] == "limit"), "{over:?}");
     assert_eq!(bodies(&t.alice, &alice).len(), 0);
 }
+
+#[test]
+fn a_question_between_agents_never_waits_on_either_person() {
+    let t = team();
+    let (_, alice, address) = alices_agent(&t);
+    let (_, bob) = join(&t.bob, "bob-agent");
+    send(&t.bob, &bob, &address, "Which port?", "question");
+    answer_ask(&t.alice, "allow");
+    assert_eq!(bodies(&t.alice, &alice), ["Which port?"]);
+    for device in [&t.alice, &t.bob] {
+        let waits = call(device, "overseer.attention", &json!({}));
+        assert_eq!(waits["items"], json!([]), "{waits}");
+        assert_eq!(waits["gates"], json!([]), "{waits}");
+    }
+}

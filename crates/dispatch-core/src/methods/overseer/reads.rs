@@ -204,7 +204,7 @@ fn collide(sides: &[Side]) -> Vec<Item> {
 pub(super) fn attention(board: &Board, ctx: &Ctx<'_>) -> Result<Attention, RpcError> {
     let gates = ctx
         .kernel
-        .read(messages::store::open_questions)?
+        .read(messages::store::open_questions_for_people)?
         .into_iter()
         .map(|m| json!({ "id": m.id, "from": m.from, "body": m.body, "atMs": m.created_at_ms }))
         .collect();

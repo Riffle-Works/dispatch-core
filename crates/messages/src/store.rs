@@ -323,6 +323,14 @@ pub fn open_questions(conn: &Connection) -> Result<Vec<Message>, RpcError> {
     Ok(rows)
 }
 
+/// [`open_questions`] a person may answer: one addressed only to agents
+/// waits on them, not on their people.
+pub fn open_questions_for_people(conn: &Connection) -> Result<Vec<Message>, RpcError> {
+    let mut open = open_questions(conn)?;
+    open.retain(|m| m.to.is_empty() || !m.to.iter().all(|to| to.starts_with("agent:")));
+    Ok(open)
+}
+
 /// The blocking questions `from` asked that no one has answered yet, oldest
 /// first.
 pub fn open_questions_from(conn: &Connection, from: &str) -> Result<Vec<Message>, RpcError> {

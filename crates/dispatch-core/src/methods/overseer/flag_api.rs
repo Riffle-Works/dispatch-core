@@ -79,7 +79,7 @@ fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Wa
     let run_of = pairs(conn, "SELECT session, run FROM run_sessions")?;
     let overseers = words(conn, "SELECT session FROM overseer_sessions")?;
     let mut out = Vec::new();
-    for m in messages::store::open_questions(conn)? {
+    for m in messages::store::open_questions_for_people(conn)? {
         let session = m.from.rsplit_once('/').map(|(_, s)| s.to_owned());
         let run = session
             .as_ref()
