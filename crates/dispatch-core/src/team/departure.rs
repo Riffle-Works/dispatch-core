@@ -8,6 +8,7 @@ use kernel::Write;
 use kernel::methods::{Access, Ctx, MethodTable, event, method};
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
+use rusqlite::OptionalExtension as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +43,8 @@ pub struct Departure {
     /// What the server said: `member.removed` or `device.revoked`.
     pub why: String,
     pub at_ms: i64,
-    /// `asked`, `removed`, `kept` (denied) or `failed`.
+    /// `asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came
+    /// back before anyone decided).
     pub state: String,
 }
 
@@ -59,6 +61,34 @@ pub fn notice(w: &mut Write<'_>, d: &Departure) -> Result<(), RpcError> {
     )?;
     if changed > 0 {
         w.emit("team.departure", d)?;
+    }
+    Ok(())
+}
+
+/// Drop the question about a device that came back or is already off the
+/// list, so a late yes never removes a member. Emits `team.departure`.
+pub fn settle(w: &mut Write<'_>, team: &str, device: &str, state: &str) -> Result<(), RpcError> {
+    let asked = w
+        .conn()
+        .query_row(
+            "UPDATE team_departures SET state = ?3
+             WHERE team = ?1 AND device = ?2 AND state IN ('asked', 'failed')
+             RETURNING name, why, at_ms",
+            (team, device, state),
+            |r| {
+                Ok(Departure {
+                    team: team.to_owned(),
+                    device: device.to_owned(),
+                    name: r.get(0)?,
+                    why: r.get(1)?,
+                    at_ms: r.get(2)?,
+                    state: state.to_owned(),
+                })
+            },
+        )
+        .optional()?;
+    if let Some(d) = asked {
+        w.emit("team.departure", &d)?;
     }
     Ok(())
 }
@@ -167,8 +197,9 @@ pub fn register(table: &mut MethodTable, member: &Member) {
     table.add_migrations(MIGRATIONS);
     table.add_event(event::<Departure>(
         "team.departure",
-        "A server says a device left a team. Nothing changes until the operator decides.",
-        "Ask the person: approve with `team depart --choice approve` to remove it from the \
+        "A server says a device left a team (`state` is `asked`; nothing changes until the \
+         operator decides), or that question was settled without them.",
+        "When `asked`, ask the person: approve with `team depart --choice approve` to remove it from the \
          team's key, or deny to keep it.",
     ));
     table.add(method(

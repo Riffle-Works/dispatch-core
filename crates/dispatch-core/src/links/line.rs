@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::pipe::Pipe;
 use super::sealed;
-use crate::team::departure::{Departure, notice};
+use crate::team::departure::{Departure, notice, settle};
 use crate::team::store::Secrets;
 
 /// What one fact asks of this core.
@@ -164,6 +164,9 @@ async fn act(
                      VALUES (?1, ?2, ?3, ?4)",
                     (&team, device, state, entry.at_ms),
                 )?;
+                if state == "connected" {
+                    settle(w, &team, device, "returned")?;
+                }
             }
             advance(w, machine, entry.n)
         }),

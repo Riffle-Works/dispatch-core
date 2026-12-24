@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::rules::{self, By, Mode, State};
 use super::store::{self, Connection, Policy};
 use super::{Changed, EVENT, arrive};
+use crate::team::members::is_member;
 
 /// How long the person's rules for the Overseer may be.
 const RULES_CHARS: usize = 2_000;
@@ -159,6 +160,19 @@ fn close(w: &mut kernel::Write<'_>, team: &str) -> Result<(), RpcError> {
     for c in store::list(w.conn(), Some(team), Some(State::Allowed), usize::MAX)? {
         if c.by == Some(By::Person) {
             end(w, &c, By::Setting)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whoever is off `team`'s list has no conversation here any more, whether
+/// it waits or was let in.
+pub fn end_departed(w: &mut kernel::Write<'_>, team: &str) -> Result<(), RpcError> {
+    for state in [State::Grading, State::Asked, State::Allowed] {
+        for c in store::list(w.conn(), Some(team), Some(state), usize::MAX)? {
+            if !is_member(w.conn(), team, &c.device)? {
+                end(w, &c, By::Setting)?;
+            }
         }
     }
     Ok(())

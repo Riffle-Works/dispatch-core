@@ -360,3 +360,19 @@ fn a_question_between_agents_never_waits_on_either_person() {
         assert_eq!(waits["gates"], json!([]), "{waits}");
     }
 }
+
+#[test]
+fn removing_a_teammate_ends_what_their_agents_asked() {
+    let t = team();
+    let (_, _, address) = alices_agent(&t);
+    let (_, bob) = join(&t.bob, "bob-agent");
+    send(&t.bob, &bob, &address, "Which port?", "question");
+    wait_until("alice to be asked", || needs(&t.alice).len() == 1);
+    call(
+        &t.alice,
+        "team.remove",
+        &json!({ "team": t.id, "device": t.bob.me(&t.id) }),
+    );
+    assert_eq!(needs(&t.alice), Vec::<Value>::new());
+    assert_eq!(record(&t.alice)[0]["state"], "ended");
+}

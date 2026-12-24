@@ -430,8 +430,7 @@ pub async fn sync(
     let list = roster(pipe, &project.team).await?;
     let me = secrets.device()?.id();
     kernel.write(|w| {
-        crate::team::member::remember_names(w.conn(), &list)?;
-        crate::team::members::remember_members(w.conn(), &list)?;
+        crate::team::members::remember(w, &list)?;
         Ok(crate::team::members::saw(
             w.conn(),
             &list.team,

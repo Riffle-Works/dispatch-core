@@ -211,21 +211,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         };
         out.extend(flag::run(&refs[&r.id], &view));
     }
-    let mut stmt = conn.prepare(
-        "SELECT team, device, name, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",
-    )?;
-    let departures = stmt.query_map([], |r| {
-        Ok(flag::departure(
-            &r.get::<_, String>(0)?,
-            &r.get::<_, String>(1)?,
-            &r.get::<_, String>(2)?,
-            &r.get::<_, String>(3)?,
-            r.get(4)?,
-        ))
-    })?;
-    for d in departures {
-        out.push(d?);
-    }
+    out.extend(departed(conn)?);
     for c in store::list(conn)? {
         if let Some(o) = c.out_of_usage
             && c.state != store::TalkState::Ended
@@ -249,6 +235,29 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
     out.extend(super::flag_connection::all(conn)?);
     out.extend(super::request_store::waiting(conn)?);
     Ok(out)
+}
+
+/// The people a server says left a team, each waiting on a decision.
+fn departed(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT team, device, name, why, at_ms FROM team_departures WHERE state = 'asked' ORDER BY at_ms",
+    )?;
+    let asked = stmt.query_map([], |r| {
+        let (team, device): (String, String) = (r.get(0)?, r.get(1)?);
+        // Two devices with one name are told apart, as on the team's page.
+        let name = match crate::team::members::name_on(conn, &team, &device) {
+            Some(name) => name,
+            None => r.get(2)?,
+        };
+        Ok(flag::departure(
+            &team,
+            &device,
+            &name,
+            &r.get::<_, String>(3)?,
+            r.get(4)?,
+        ))
+    })?;
+    Ok(asked.collect::<rusqlite::Result<_>>()?)
 }
 
 fn usage_failed(r: &runner::model::Run) -> bool {

@@ -67975,7 +67975,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+              "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided)."
             }
           },
           "required": [
@@ -68041,7 +68041,7 @@
                     "format": "int64"
                   },
                   "state": {
-                    "description": "`asked`, `removed`, `kept` (denied) or `failed`.",
+                    "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided).",
                     "type": "string"
                   }
                 },
@@ -82784,9 +82784,9 @@
     },
     {
       "name": "team.departure",
-      "summary": "A server says a device left a team. Nothing changes until the operator decides.",
-      "description": "A server says a device left a team. Nothing changes until the operator decides.",
-      "apply": "Ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it.",
+      "summary": "A server says a device left a team (`state` is `asked`; nothing changes until the operator decides), or that question was settled without them.",
+      "description": "A server says a device left a team (`state` is `asked`; nothing changes until the operator decides), or that question was settled without them.",
+      "apply": "When `asked`, ask the person: approve with `team depart --choice approve` to remove it from the team's key, or deny to keep it.",
       "schema": {
         "type": "object",
         "properties": {
@@ -82811,7 +82811,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`asked`, `removed`, `kept` (denied) or `failed`."
+            "description": "`asked`, `removed`, `kept` (denied), `failed`, or `returned` (it came\nback before anyone decided)."
           }
         },
         "required": [

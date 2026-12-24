@@ -643,6 +643,22 @@ fn a_server_saying_a_member_left_changes_the_list_only_when_the_operator_approve
         "{waiting}"
     );
 
+    // Bob comes back: nothing is asked, until he leaves again.
+    let bobs = |kind: &str, at_ms: i64| {
+        line_fact(
+            &server,
+            at_ms,
+            &serde_json::json!({ "kind": kind, "team": f.team, "devices": [bob_key] }),
+        );
+    };
+    let state = || departures(&f.alice, &f.team)[0]["state"].clone();
+    bobs("device.connected", 3_000);
+    wait_until("the question to go", || state() == "returned");
+    let waiting = f.alice.run(&["call", "overseer.attention"]);
+    assert_eq!(waiting["items"], serde_json::json!([]), "{waiting}");
+    bobs("device.revoked", 4_000);
+    wait_until("alice to be asked again", || state() == "asked");
+
     // Approved, the removal runs, and a failed try is tried again.
     server.with(|s| {
         s.refuse_once

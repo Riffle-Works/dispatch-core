@@ -416,10 +416,7 @@ struct ShareParams {
 fn devices(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<DeviceList, RpcError> {
     let machine = Member::machine_of(ctx, team)?;
     let list = member.roster(&machine, team)?;
-    ctx.kernel.write(|w| {
-        remember_names(w.conn(), &list)?;
-        Ok(super::members::remember_members(w.conn(), &list)?)
-    })?;
+    ctx.kernel.write(|w| super::members::remember(w, &list))?;
     let me = member.secrets.device()?.id();
     let mut seen = presence(ctx, team)?;
     let devices = list
@@ -578,6 +575,8 @@ fn remove(member: &Member, ctx: &Ctx<'_>, p: &RemoveParams) -> Result<DeviceList
             p.device, p.team
         )));
     }
+    ctx.kernel
+        .write(|w| super::departure::settle(w, &p.team, &p.device, "removed"))?;
     devices(member, ctx, &p.team)
 }
 
@@ -643,7 +642,7 @@ fn forget_team(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<(), RpcErro
             w.conn()
                 .execute(&format!("DELETE FROM {table} WHERE {column} = ?1"), [team])?;
         }
-        Ok(())
+        super::connection::end_departed(w, team)
     })?;
     member.secrets.forget_team(team)
 }

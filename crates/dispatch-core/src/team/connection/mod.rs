@@ -16,7 +16,7 @@ mod judge;
 pub mod rules;
 pub mod store;
 
-pub use api::register;
+pub use api::{end_departed, register};
 pub use grade::start;
 
 use schemars::JsonSchema;

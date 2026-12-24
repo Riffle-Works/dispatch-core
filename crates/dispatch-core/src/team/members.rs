@@ -73,9 +73,17 @@ fn presence_of(
     })
 }
 
+/// Keep a list this core just verified: its names, who is on it now, and no
+/// conversation with anyone who is not.
+pub fn remember(w: &mut kernel::Write<'_>, list: &Roster) -> Result<(), RpcError> {
+    super::member::remember_names(w.conn(), list)?;
+    remember_members(w.conn(), list)?;
+    super::connection::end_departed(w, &list.team)
+}
+
 /// Keep who is on `list` now, the recovery key aside, in place of what was
 /// kept before.
-pub fn remember_members(conn: &Connection, list: &Roster) -> rusqlite::Result<()> {
+fn remember_members(conn: &Connection, list: &Roster) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM team_members WHERE team = ?1", [&list.team])?;
     let mut stmt = conn.prepare("INSERT INTO team_members (team, device) VALUES (?1, ?2)")?;
     for d in list.devices.values().filter(|d| d.id != list.recovery) {
