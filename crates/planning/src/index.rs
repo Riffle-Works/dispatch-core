@@ -180,7 +180,7 @@ impl Plan {
         list.sort_by(|a, b| {
             undated_last(a.due.as_deref(), b.due.as_deref())
                 .then_with(|| by_sort_order(a, b))
-                .then_with(|| a.created.cmp(&b.created))
+                .then_with(|| by_created(a, b))
                 .then_with(|| a.id.cmp(&b.id))
         });
         list
@@ -287,6 +287,14 @@ pub fn by_sort_order(a: &Item, b: &Item) -> Ordering {
         (None, Some(_)) => Ordering::Greater,
         (None, None) => Ordering::Equal,
     }
+}
+
+/// Oldest first, by the time itself: as text, a time written without its
+/// trailing zeros (`.12Z`) sorts after a later one (`.123Z`).
+pub fn by_created(a: &Item, b: &Item) -> Ordering {
+    dates::instant_ms(&a.created)
+        .cmp(&dates::instant_ms(&b.created))
+        .then_with(|| a.created.cmp(&b.created))
 }
 
 /// Priority as a rank: urgent first, none last.

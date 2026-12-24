@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::dates::{self, DAY_MS};
-use crate::index::{Item, Plan, by_sort_order, priority_rank, undated_last};
+use crate::index::{Item, Plan, by_created, by_sort_order, priority_rank, undated_last};
 use crate::progress::{Progress, progress_of};
 use crate::rubric::{Rubric, rubric};
 
@@ -215,7 +215,7 @@ pub fn compare_milestones<'p>(
 pub fn compare_tasks(a: &Item, b: &Item) -> Ordering {
     priority_rank(&a.priority)
         .cmp(&priority_rank(&b.priority))
-        .then_with(|| a.created.cmp(&b.created))
+        .then_with(|| by_created(a, b))
         .then_with(|| a.id.cmp(&b.id))
 }
 
@@ -230,6 +230,28 @@ mod tests {
         let mut all = project_and_milestone(days);
         all.extend_from_slice(tasks);
         plan(&all)
+    }
+
+    /// A time ending in a zero is written without it, and as text `.12Z`
+    /// sorts after `.123Z`.
+    #[test]
+    fn tasks_made_milliseconds_apart_stay_oldest_first() {
+        let made = |id: &str, at: &str| json!({ "id": id, "created": at });
+        let plan = with_tasks(
+            5,
+            &[
+                made("b", "2026-10-01T09:00:00.12Z"),
+                made("c", "2026-10-01T09:00:00.123Z"),
+                made("a", "2026-10-01T09:00:00Z"),
+            ],
+        );
+        let mut tasks: Vec<&Item> = ["c", "b", "a"]
+            .iter()
+            .filter_map(|id| plan.get(id))
+            .collect();
+        tasks.sort_by(|a, b| compare_tasks(a, b));
+        let order: Vec<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(order, ["a", "b", "c"]);
     }
 
     /// The design doc's example: 3/7 done with 2 days left is behind pace.
