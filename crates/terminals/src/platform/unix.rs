@@ -123,6 +123,15 @@ pub fn kill_now(raw: u32) {
     }
 }
 
+/// The POSIX shell that runs a command line written for `sh -c`.
+pub const POSIX_SH: &str = "/bin/sh";
+
+/// Remove the symbolic link at `link`, whether it leads to a file or a
+/// folder.
+pub fn remove_link(link: &Path) -> io::Result<()> {
+    std::fs::remove_file(link)
+}
+
 /// Make a symbolic link at `link` to `target`, a file or a folder.
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
     std::os::unix::fs::symlink(target, link)

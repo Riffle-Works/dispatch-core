@@ -344,7 +344,7 @@ mod tests {
         std::fs::remove_dir_all(wt.join(".dispatch")).unwrap();
         terminals::platform::symlink(&elsewhere, wt.join(".dispatch")).unwrap();
         assert!(read_steps(&wt).is_err());
-        std::fs::remove_file(wt.join(".dispatch")).unwrap();
+        terminals::platform::remove_link(&wt.join(".dispatch")).unwrap();
         std::fs::create_dir_all(wt.join(".dispatch")).unwrap();
         std::fs::write(wt.join(SPEC), r#"[{"goto":"/a"},{"shot":"a"}]"#).unwrap();
         assert_eq!(read_steps(&wt).unwrap().len(), 2);
@@ -377,8 +377,8 @@ mod tests {
         assert_eq!(get("HOME"), Some("/scratch/home"));
         assert_eq!(get("TMPDIR"), Some("/scratch/home"));
         assert_eq!(
-            get("PLAYWRIGHT_BROWSERS_PATH"),
-            Some("/Users/me/Library/Caches/ms-playwright")
+            get("PLAYWRIGHT_BROWSERS_PATH").map(Path::new),
+            Some(Path::new("/Users/me/Library/Caches/ms-playwright"))
         );
         for gone in [
             "DISPATCH_SESSION_TOKEN",

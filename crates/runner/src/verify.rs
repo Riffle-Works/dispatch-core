@@ -121,7 +121,7 @@ fn step_command(
     env: &std::collections::BTreeMap<String, String>,
 ) -> Command {
     // Both streams into one pipe, in the order they were written.
-    let mut cmd = Command::new("/bin/sh");
+    let mut cmd = Command::new(terminals::platform::POSIX_SH);
     cmd.arg("-c")
         .arg(format!("exec 2>&1; {}", step.command))
         .current_dir(dir);
