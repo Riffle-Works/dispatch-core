@@ -130,6 +130,38 @@ pub fn say_with(
     Ok(())
 }
 
+/// The Overseer's own words, with the answers they suggest kept on the line.
+pub fn say_reply(
+    w: &mut Write<'_>,
+    conversation: &str,
+    key: &str,
+    text: &str,
+) -> Result<(), RpcError> {
+    let (text, replies) = super::replies::split(text);
+    let added = store::add_line_with(
+        w.conn(),
+        conversation,
+        Some(key),
+        "assistant",
+        &text,
+        true,
+        None,
+    )?;
+    let Some(mut line) = added else { return Ok(()) };
+    if !replies.is_empty() {
+        store::set_replies(w.conn(), conversation, line.n, &replies)?;
+        line.replies = replies;
+    }
+    w.emit(
+        "overseer.line",
+        &LineEvent {
+            conversation: conversation.to_owned(),
+            line,
+        },
+    )?;
+    Ok(())
+}
+
 /// A person's line with the files they attached, and say so.
 pub fn say_files(
     w: &mut Write<'_>,

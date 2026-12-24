@@ -163,6 +163,7 @@ mod tests {
             refs: None,
             dismissed: false,
             attachments: Vec::new(),
+            replies: Vec::new(),
         }
     }
 
@@ -221,7 +222,7 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE overseer_conversations (id TEXT, spec TEXT);
              CREATE TABLE overseer_lines (conversation TEXT, n INTEGER, role TEXT, text TEXT,
-               delivered INTEGER, at_ms INTEGER, refs TEXT, dismissed INTEGER, files TEXT);",
+               delivered INTEGER, at_ms INTEGER, refs TEXT, dismissed INTEGER, files TEXT, replies TEXT);",
         )
         .unwrap();
         // Main answers line 4 of its person's and has used 8 of it, this ask included.
@@ -249,7 +250,7 @@ mod tests {
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO overseer_lines VALUES ('proj', 2, 'ask', 'rebase', 0, 0, ?1, 0, NULL)",
+            "INSERT INTO overseer_lines VALUES ('proj', 2, 'ask', 'rebase', 0, 0, ?1, 0, NULL, NULL)",
             [serde_json::to_string(&refs).unwrap()],
         )
         .unwrap();

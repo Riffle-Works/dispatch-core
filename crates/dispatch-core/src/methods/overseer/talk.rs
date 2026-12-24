@@ -205,6 +205,7 @@ pub fn instructions() -> String {
          by its task (\"the run on APP-4\"), a session by what it is doing. Tool results \
          carry `key`, `title` and project `name` for this; ids are only for passing back \
          to tools.",
+        super::replies::TOLD,
         "Keep replies short.",
     ]
     .join("\n\n")
@@ -310,6 +311,7 @@ mod tests {
             refs: None,
             dismissed: false,
             attachments: Vec::new(),
+            replies: Vec::new(),
         }
     }
 
