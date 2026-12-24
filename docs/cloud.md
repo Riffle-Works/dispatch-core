@@ -25,6 +25,8 @@ only the sign-ins you name with `--sign-ins`.
      version is already there.
    - On Railway: a project `dispatch-<name>`, a service `dispatch-core` from
      `ghcr.io/riffle-works/dispatch-core-cloud:<tag>`, and a volume at `/data`.
+     It first asks the registry whether that image can be downloaded without a
+     sign-in, and makes nothing if it can't.
 3. **Copies sign-ins, with your OK:**
    - Claude: a token from `claude setup-token`. It is pasted at the prompt, or
      taken from `CLAUDE_CODE_OAUTH_TOKEN`.
@@ -100,5 +102,14 @@ up. The Overseer offers to run new work there and waits for your yes.
 ## Not verified yet
 
 - `railway ssh` carrying the line protocol over stdin and stdout.
-- Whether the GHCR image is public on its first push. A package can start out
-  private.
+
+## Publishing the image
+
+A `v*` tag on this repository builds the release and then the image. GitHub
+makes a new package private, so after the first push an owner of the
+organization sets `dispatch-core-cloud` to public, once. It can't be made
+private again. The release fails until Railway could download the image.
+
+The tag must match the version in `Cargo.toml`: the core asks for the image of
+its own version. An app that ships a core whose version was never tagged can't
+set up a Railway machine, or install the core over SSH.
