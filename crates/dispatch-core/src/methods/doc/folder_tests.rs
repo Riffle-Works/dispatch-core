@@ -298,7 +298,7 @@ fn symlinks_in_the_folder_are_neither_read_nor_written_through() {
     assert_eq!(skipped, ["elsewhere", "secret.md"]);
     assert_eq!(list(&core).len(), 2, "neither link became a doc");
 
-    let root = repo.join("docs").canonicalize().unwrap();
+    let root = crate::platform::canonical(&repo.join("docs")).unwrap();
     let err = super::folder::write_file(&root, "elsewhere/x.md", "x").unwrap_err();
     assert!(
         err.message.contains("not a folder Dispatch writes into"),

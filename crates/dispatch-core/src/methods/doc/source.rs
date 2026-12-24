@@ -144,7 +144,7 @@ pub fn locate(conn: &Connection, s: &Stored) -> Result<Folder, RpcError> {
 }
 
 fn canonical(path: &Path) -> Result<PathBuf, RpcError> {
-    path.canonicalize()
+    crate::platform::canonical(path)
         .map_err(|e| RpcError::not_found(format!("{}: {e}", path.display())))
 }
 
@@ -152,7 +152,7 @@ fn canonical(path: &Path) -> Result<PathBuf, RpcError> {
 pub fn inside(repo: &Path, folder: &str) -> Result<PathBuf, RpcError> {
     docs::folder::check_folder(folder).map_err(RpcError::invalid_params)?;
     let joined = repo.join(folder.trim_end_matches('/'));
-    let root = joined.canonicalize().map_err(|e| {
+    let root = crate::platform::canonical(&joined).map_err(|e| {
         RpcError::not_found(format!("the docs folder `{folder}` is not there: {e}"))
     })?;
     if !root.starts_with(repo) {

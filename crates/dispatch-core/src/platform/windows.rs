@@ -318,6 +318,26 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .open(path)
 }
 
+/// `path` canonicalized, in the form other programs take. Windows
+/// canonicalizes to a verbatim `\\?\` path, which git reads as no file at
+/// all; a drive or share path means the same and every program opens it.
+pub fn canonical(path: &Path) -> io::Result<std::path::PathBuf> {
+    Ok(plain(path.canonicalize()?))
+}
+
+/// A verbatim path as a plain one, when it has one: `\\?\C:\x` is
+/// `C:\x` and `\\?\UNC\host\share` is `\\host\share`.
+fn plain(path: std::path::PathBuf) -> std::path::PathBuf {
+    let text = path.to_string_lossy().into_owned();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return std::path::PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => std::path::PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 /// Ask process `pid` to end, as `taskkill` without `/F` does. Whether it
 /// was asked.
 pub fn terminate(pid: i32) -> bool {

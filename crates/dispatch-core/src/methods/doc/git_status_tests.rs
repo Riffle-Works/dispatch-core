@@ -23,7 +23,7 @@ fn plain(dir: &Path, args: &[&str]) {
 /// A repo with `docs/a.md` and `docs/b.md` committed.
 fn repo() -> (tempfile::TempDir, Folder) {
     let dir = tempfile::tempdir().unwrap();
-    let top = dir.path().canonicalize().unwrap();
+    let top = crate::platform::canonical(dir.path()).unwrap();
     std::fs::create_dir(top.join("docs")).unwrap();
     std::fs::write(top.join("docs/a.md"), "# A\n").unwrap();
     std::fs::write(top.join("docs/b.md"), "# B\n").unwrap();
@@ -46,7 +46,10 @@ fn marker_hook(folder: &Folder, name: &str) -> PathBuf {
     let hook = folder.repo.join(format!("{name}.sh"));
     std::fs::write(
         &hook,
-        format!("#!/bin/sh\ntouch '{}'\ncat\n", marker.display()),
+        format!(
+            "#!/bin/sh\ntouch '{}'\ncat\n",
+            marker.display().to_string().replace('\\', "/")
+        ),
     )
     .unwrap();
     crate::platform::make_executable(&hook).unwrap();
@@ -89,7 +92,12 @@ fn a_configured_clean_filter_does_not_run() {
         &[
             "config",
             "filter.mark.clean",
-            &folder.repo.join("clean-ran.sh").display().to_string(),
+            &folder
+                .repo
+                .join("clean-ran.sh")
+                .display()
+                .to_string()
+                .replace('\\', "/"),
         ],
     );
     std::fs::write(
@@ -122,7 +130,12 @@ fn a_configured_fsmonitor_command_does_not_run() {
         &[
             "config",
             "core.fsmonitor",
-            &folder.repo.join("fsmonitor-ran.sh").display().to_string(),
+            &folder
+                .repo
+                .join("fsmonitor-ran.sh")
+                .display()
+                .to_string()
+                .replace('\\', "/"),
         ],
     );
     std::fs::write(folder.root.join("a.md"), "# A, changed\n").unwrap();
@@ -139,7 +152,7 @@ fn a_configured_fsmonitor_command_does_not_run() {
 #[test]
 fn a_repo_with_no_commit_has_nothing_committed() {
     let dir = tempfile::tempdir().unwrap();
-    let top = dir.path().canonicalize().unwrap();
+    let top = crate::platform::canonical(dir.path()).unwrap();
     std::fs::create_dir(top.join("docs")).unwrap();
     std::fs::write(top.join("docs/a.md"), "# A\n").unwrap();
     plain(&top, &["init", "-q"]);

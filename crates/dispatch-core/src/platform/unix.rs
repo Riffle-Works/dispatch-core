@@ -324,6 +324,11 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .open(path)
 }
 
+/// `path` canonicalized, in the form other programs take: as is here.
+pub fn canonical(path: &Path) -> io::Result<std::path::PathBuf> {
+    path.canonicalize()
+}
+
 /// Ask process `pid` to end (`SIGTERM`). Whether it was asked.
 pub fn terminate(pid: i32) -> bool {
     nix::sys::signal::kill(
