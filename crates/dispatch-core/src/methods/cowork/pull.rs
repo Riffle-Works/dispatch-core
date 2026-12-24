@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::pull_read::{FIELDS, Pull, host, merge_method, pull};
+use super::pull_read::{FIELDS, Gate, Pull, host, merge_method, pull};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -194,7 +194,7 @@ fn nothing_to_wait_for() -> RpcError {
 /// wait for one.
 fn turn_on(gh: Gh<'_>, pull: &Pull) -> Result<(), RpcError> {
     let number = pull.number.to_string();
-    if !pull.held {
+    if pull.gate != Gate::Held {
         return Err(nothing_to_wait_for());
     }
     // A review can hold it back too, and then no check has to pass.

@@ -36,6 +36,26 @@ pub enum Review {
     Required,
 }
 
+/// What GitHub would do if asked to merge now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Gate {
+    /// Hold it back: a check or a review it requires is missing.
+    Held,
+    /// Merge it, even with checks still running or failed.
+    Ready,
+    /// It conflicts, or GitHub has not worked it out yet.
+    Unknown,
+}
+
+fn gate(status: &Value) -> Gate {
+    match status.as_str() {
+        Some("BLOCKED" | "BEHIND") => Gate::Held,
+        Some("CLEAN" | "HAS_HOOKS" | "UNSTABLE") => Gate::Ready,
+        _ => Gate::Unknown,
+    }
+}
+
 /// A branch's pull request on GitHub.
 #[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -53,10 +73,8 @@ pub struct Pull {
     pub review: Option<Review>,
     /// Whether GitHub will merge it by itself once its checks pass.
     pub auto_merge: bool,
-    /// Whether GitHub is holding it back now, so merging it later means
-    /// anything. When it is not, a check still running or failed would not
-    /// stop a merge.
-    pub held: bool,
+    /// What GitHub would do if asked to merge now.
+    pub gate: Gate,
     /// The commit its checks ran on.
     pub head: String,
     pub checks: Vec<Check>,
@@ -99,7 +117,7 @@ pub fn pull(v: &Value) -> Option<Pull> {
         conflicts: v["mergeable"] == "CONFLICTING",
         review: word(&v["reviewDecision"]).and_then(|w| serde_json::from_value(w.into()).ok()),
         auto_merge: v["autoMergeRequest"].is_object(),
-        held: matches!(v["mergeStateStatus"].as_str(), Some("BLOCKED" | "BEHIND")),
+        gate: gate(&v["mergeStateStatus"]),
         head: v["headRefOid"].as_str().unwrap_or_default().to_owned(),
         checks: v["statusCheckRollup"]
             .as_array()
@@ -148,7 +166,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!((p.number, p.state.as_str()), (51, "open"));
-        assert!(p.conflicts && !p.auto_merge && !p.held && p.review.is_none());
+        assert!(p.conflicts && !p.auto_merge && p.review.is_none());
         let got: Vec<(&str, CheckState)> = p
             .checks
             .iter()
@@ -184,14 +202,19 @@ mod tests {
 
     #[test]
     fn only_a_pull_request_github_holds_back_is_held() {
-        let held = |status: &str| {
-            let v = json!({ "number": 1, "state": "OPEN", "url": "u", "mergeStateStatus": status });
-            pull(&v).unwrap().held
-        };
-        assert!(held("BLOCKED") && held("BEHIND"));
         // `UNSTABLE` is mergeable now, with checks running or failed.
-        for now in ["UNSTABLE", "CLEAN", "HAS_HOOKS", "DIRTY", "UNKNOWN", ""] {
-            assert!(!held(now), "{now}");
+        for (status, is) in [
+            ("BLOCKED", Gate::Held),
+            ("BEHIND", Gate::Held),
+            ("UNSTABLE", Gate::Ready),
+            ("CLEAN", Gate::Ready),
+            ("HAS_HOOKS", Gate::Ready),
+            ("DIRTY", Gate::Unknown),
+            ("UNKNOWN", Gate::Unknown),
+            ("", Gate::Unknown),
+        ] {
+            let v = json!({ "number": 1, "state": "OPEN", "url": "u", "mergeStateStatus": status });
+            assert_eq!(pull(&v).unwrap().gate, is, "{status}");
         }
     }
 }

@@ -62222,9 +62222,25 @@
                   "type": "boolean",
                   "description": "Whether GitHub will merge it by itself once its checks pass."
                 },
-                "held": {
-                  "type": "boolean",
-                  "description": "Whether GitHub is holding it back now, so merging it later means\nanything. When it is not, a check still running or failed would not\nstop a merge."
+                "gate": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "held",
+                      "description": "Hold it back: a check or a review it requires is missing."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ready",
+                      "description": "Merge it, even with checks still running or failed."
+                    },
+                    {
+                      "type": "string",
+                      "const": "unknown",
+                      "description": "It conflicts, or GitHub has not worked it out yet."
+                    }
+                  ],
+                  "description": "What GitHub would do if asked to merge now."
                 },
                 "head": {
                   "type": "string",
@@ -62277,7 +62293,7 @@
                 "draft",
                 "conflicts",
                 "autoMerge",
-                "held",
+                "gate",
                 "head",
                 "checks"
               ],
@@ -62386,9 +62402,25 @@
                   "type": "boolean",
                   "description": "Whether GitHub will merge it by itself once its checks pass."
                 },
-                "held": {
-                  "type": "boolean",
-                  "description": "Whether GitHub is holding it back now, so merging it later means\nanything. When it is not, a check still running or failed would not\nstop a merge."
+                "gate": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "held",
+                      "description": "Hold it back: a check or a review it requires is missing."
+                    },
+                    {
+                      "type": "string",
+                      "const": "ready",
+                      "description": "Merge it, even with checks still running or failed."
+                    },
+                    {
+                      "type": "string",
+                      "const": "unknown",
+                      "description": "It conflicts, or GitHub has not worked it out yet."
+                    }
+                  ],
+                  "description": "What GitHub would do if asked to merge now."
                 },
                 "head": {
                   "type": "string",
@@ -62441,7 +62473,7 @@
                 "draft",
                 "conflicts",
                 "autoMerge",
-                "held",
+                "gate",
                 "head",
                 "checks"
               ],
