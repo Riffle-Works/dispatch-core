@@ -47,6 +47,22 @@ impl Conn {
             before.push(message);
         }
     }
+
+    /// Call, and wait for the attachment to close: its notice can come
+    /// before the call's answer as well as after it.
+    fn closed_by(&mut self, method: &str, params: &Value) -> Value {
+        let (_, before) = self.call(method, params);
+        let is_closed = |m: &Value| m["method"] == "terminal.closed";
+        if let Some(closed) = before.into_iter().find(is_closed) {
+            return closed;
+        }
+        loop {
+            let message = self.read();
+            if is_closed(&message) {
+                return message;
+            }
+        }
+    }
 }
 
 fn decode(message: &Value) -> String {
@@ -112,26 +128,14 @@ fn a_stalled_viewer_gets_a_fresh_repaint_and_other_viewers_are_not_held_up() {
     };
     assert!(decode(&repaint).contains("done-2"), "the repaint shows now");
 
-    slow.call("terminal.detach", &json!({ "attach": a["attach"] }));
-    let closed = loop {
-        let message = slow.read();
-        if message["method"] == "terminal.closed" {
-            break message;
-        }
-    };
+    let closed = slow.closed_by("terminal.detach", &json!({ "attach": a["attach"] }));
     assert_eq!(closed["params"]["reason"], "detached");
 
     // Typing through an attachment reaches the program; its end closes B.
-    fast.call(
+    let closed = fast.closed_by(
         "terminal.input",
         &json!({ "attach": b["attach"], "text": "exit 7\r" }),
     );
-    let closed = loop {
-        let message = fast.read();
-        if message["method"] == "terminal.closed" {
-            break message;
-        }
-    };
     assert_eq!(closed["params"]["reason"], "ended");
     assert_eq!(closed["params"]["exitCode"], 7);
 }
