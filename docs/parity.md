@@ -86,7 +86,7 @@ Abbreviations for the new system: `core` = `dispatch-core` repository,
 | File hotspots across runs | `orchestrator/hotspots.ts` | **dropped on purpose** † | No plan |
 | Live preview of a run's app | `preview.ts`, `previewGateway.ts`, Preview tab | **changed** | `preview` in `.dispatch/config.yml`: after the checks the core serves the run's worktree (`run.preview.url`), the agent writes browser steps, a failed step fails the checks, and the screenshots (before/after) go on the run and in its pull request (`docs/plans/2026-12-11-preview-and-browser-checks.md`) |
 | Share a run as a self-contained HTML page | `commands/share.ts`, `sharePage.ts` | **dropped on purpose** † | No plan |
-| Driven browser and Design mode (`dispatch browser`) | `packages/server/src/browser/`, `components/browser/` | **dropped on purpose** † | No plan; agents bring their own browser tools |
+| Driven browser and Design mode (`dispatch browser`) | `packages/server/src/browser/`, `components/browser/` | **changed** | An agent drives the Browser pane its person sees (`browser.act`, held while the app does it). No Design mode |
 
 ## 3. Review, verify and landing
 

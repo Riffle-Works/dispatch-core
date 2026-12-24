@@ -6,6 +6,7 @@ pub(crate) mod automation;
 mod bgtasks;
 pub(crate) mod caller;
 pub(crate) mod collection;
+mod cowork;
 mod doc;
 pub(crate) mod followup;
 mod import;
@@ -340,6 +341,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     collection::register(&mut table, &board);
     followup::register(&mut table);
     bgtasks::register(&mut table);
+    cowork::register(&mut table);
     sim::register(&mut table);
     skill::register(&mut table);
     watch::register(&mut table, &board);

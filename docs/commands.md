@@ -17,9 +17,14 @@ Commands:
   dispatch-core automation run              Fire an automation now, enabled or not, once this machine approved it as it stands (with `fingerprint`: only the version you were shown). With `dryRun`, its turn's actions are recorded as planned and none is taken; the call then holds until the turn is over (`wait`) and answers with what it planned.
   dispatch-core automation set              Make an automation, or change one named by `id` (its id or name).
   dispatch-core automation templates        The built-in automations (Autopilot) that `automation.set` takes as `template`.
+  dispatch-core browser act                 Use the browser your person sees in your session's Browser pane: open a page, read it, click, type, scroll, take a screenshot, or see its console.
+  dispatch-core browser answer              For the app: the page after a taken ask, or why it did not work.
+  dispatch-core browser take                For the app: take what an agent asked of its browser. Only the first to ask gets it.
   dispatch-core channel join                Join a channel, creating it if it is new.
   dispatch-core channel leave               Leave a channel.
   dispatch-core channel list                List channels and their members.
+  dispatch-core chat read                   What was said in a past Claude Code chat: its last messages, without tool calls.
+  dispatch-core chat search                 Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones.
   dispatch-core cloud add                   Set up a machine for runs: your own box over SSH, or a service in your Railway account.
   dispatch-core cloud check                 What this machine has for setting up a cloud machine: the hosts in your SSH config, whether the Railway CLI is signed in, and which agent sign-ins could be copied.
   dispatch-core cloud clone                 Clone a repo once into this core's clones folder, for a shared project's copy; `GH_TOKEN` signs in to GitHub when set.
@@ -294,13 +299,19 @@ Commands:
   dispatch-core server login poll           Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.
   dispatch-core server login start          Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.
   dispatch-core session auth                Act as a session from now on, on this connection.
+  dispatch-core session files               The files a session's agent handed its person.
   dispatch-core session get                 Show one session.
   dispatch-core session join                Join as an agent session; answers with its token.
   dispatch-core session label               Say what a session is working on.
   dispatch-core session leave               End the calling session: the agent is done.
   dispatch-core session list                List the sessions on this machine and where each one is, then teammates' sessions in the projects this core shares (each with its `machine`; only its own core can act on it).
+  dispatch-core session plan                A session's task list, as its agent last set it.
+  dispatch-core session pull                The pull request of a session's branch, with its checks, read with your `gh`.
+  dispatch-core session pullAutoMerge       Ask GitHub to merge a session's pull request once its checks pass, or take that back.
   dispatch-core session purpose             Say what a session is for.
   dispatch-core session remove              Remove a session and its record: an ended or stalled one at once.
+  dispatch-core session setPlan             Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list.
+  dispatch-core session shareFile           Hand your person a file you made (a report, a screenshot, a build): it shows on your session's page, where they can open it. Share what they asked for, not working files.
   dispatch-core session taskOutput          The end of a background command's output.
   dispatch-core session taskStop            Stop a session's background command: signals the processes writing its output.
   dispatch-core session tasks               A session's background shell commands and subagents, with their state, from its transcript. `known` is false until its MCP names the transcript.
@@ -598,6 +609,54 @@ The built-in automations (Autopilot) that `automation.set` takes as `template`.
 Calls `automation.templates`. Add --json for the raw result.
 ```
 
+## `dispatch-core browser act`
+
+```text
+Usage: dispatch-core browser act --action <string> [--url <string>] [--ref <string>] [--text <string>] [--submit] [--dy <integer>]
+
+Use the browser your person sees in your session's Browser pane: open a page, read it, click, type, scroll, take a screenshot, or see its console.
+
+`read` lists the page's controls, each with a `ref` that `click` and `type` take. Read again after the page changes. It needs the Dispatch app open.
+
+Inputs:
+  --action         required. 
+  --url            optional. For `open`: an http or https address.
+  --ref            optional. For `click` and `type`: a control's ref from the last `read`.
+  --text           optional. For `type`.
+  --submit         optional. For `type`: press Return after it.
+  --dy             optional. For `scroll` (default 600).
+
+Calls `browser.act`. Add --json for the raw result.
+```
+
+## `dispatch-core browser answer`
+
+```text
+Usage: dispatch-core browser answer --ask <string> [--page <object>] [--error <string>]
+
+For the app: the page after a taken ask, or why it did not work.
+
+Inputs:
+  --ask            required. 
+  --page           optional. The page, when it worked.
+  --error          optional. Why not, when it did not.
+
+Calls `browser.answer`. Add --json for the raw result.
+```
+
+## `dispatch-core browser take`
+
+```text
+Usage: dispatch-core browser take --ask <string>
+
+For the app: take what an agent asked of its browser. Only the first to ask gets it.
+
+Inputs:
+  --ask            required. 
+
+Calls `browser.take`. Add --json for the raw result.
+```
+
 ## `dispatch-core call`
 
 ```text
@@ -642,6 +701,34 @@ Usage: dispatch-core channel list
 List channels and their members.
 
 Calls `channel.list`. Add --json for the raw result.
+```
+
+## `dispatch-core chat read`
+
+```text
+Usage: dispatch-core chat read <chat> [--limit <integer>]
+
+What was said in a past Claude Code chat: its last messages, without tool calls.
+
+Inputs:
+  <chat>           required. The chat's id, from `chat.search`.
+  --limit          optional. The last this many messages (default 40, at most 400).
+
+Calls `chat.read`. Add --json for the raw result.
+```
+
+## `dispatch-core chat search`
+
+```text
+Usage: dispatch-core chat search [<query>] [--limit <integer>]
+
+Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones.
+
+Inputs:
+  <query>          optional. Words one message must all hold. Left out: the latest chats.
+  --limit          optional. At most this many (default 20, at most 100).
+
+Calls `chat.search`. Add --json for the raw result.
 ```
 
 ## `dispatch-core cloud add`
@@ -4951,6 +5038,19 @@ Inputs:
 Calls `session.auth`. Add --json for the raw result.
 ```
 
+## `dispatch-core session files`
+
+```text
+Usage: dispatch-core session files <session>
+
+The files a session's agent handed its person.
+
+Inputs:
+  <session>        required. 
+
+Calls `session.files`. Add --json for the raw result.
+```
+
 ## `dispatch-core session get`
 
 ```text
@@ -5018,6 +5118,48 @@ Inputs:
 Calls `session.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core session plan`
+
+```text
+Usage: dispatch-core session plan <session>
+
+A session's task list, as its agent last set it.
+
+Inputs:
+  <session>        required. 
+
+Calls `session.plan`. Add --json for the raw result.
+```
+
+## `dispatch-core session pull`
+
+```text
+Usage: dispatch-core session pull <session>
+
+The pull request of a session's branch, with its checks, read with your `gh`.
+
+Inputs:
+  <session>        required. 
+
+Calls `session.pull`. Add --json for the raw result.
+```
+
+## `dispatch-core session pullAutoMerge`
+
+```text
+Usage: dispatch-core session pullAutoMerge --session <string> --number <integer> --head <string> --on
+
+Ask GitHub to merge a session's pull request once its checks pass, or take that back.
+
+Inputs:
+  --session        required. 
+  --number         required. The pull request the person saw.
+  --head           required. The commit they saw, as `session.pull` gave it. Turning it on is refused when the branch has moved since.
+  --on             required. `false` takes it back.
+
+Calls `session.pullAutoMerge`. Add --json for the raw result.
+```
+
 ## `dispatch-core session purpose`
 
 ```text
@@ -5049,6 +5191,33 @@ Inputs:
   --force          optional. Stop it first when it is still live: working, idle, blocked, or a stalled one whose program still runs. Without it a live session is refused.
 
 Calls `session.remove`. Add --json for the raw result.
+```
+
+## `dispatch-core session setPlan`
+
+```text
+Usage: dispatch-core session setPlan --steps <array>
+
+Show your person your task list: the steps you will take and where each stands. Set it when work takes more than a couple of steps, and again as each step finishes, with one step `active`. It replaces the whole list.
+
+Inputs:
+  --steps          required. The whole list, in order; it replaces the last one. Empty clears it.
+
+Calls `session.setPlan`. Add --json for the raw result.
+```
+
+## `dispatch-core session shareFile`
+
+```text
+Usage: dispatch-core session shareFile --path <string> [--note <string>]
+
+Hand your person a file you made (a report, a screenshot, a build): it shows on your session's page, where they can open it. Share what they asked for, not working files.
+
+Inputs:
+  --path           required. The file's absolute path on this machine.
+  --note           optional. One line on what it is.
+
+Calls `session.shareFile`. Add --json for the raw result.
 ```
 
 ## `dispatch-core session taskOutput`

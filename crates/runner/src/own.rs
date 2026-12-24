@@ -24,7 +24,9 @@ use crate::policy::{Call, Decision, Stage, decide};
 /// asking the Overseer for a task (only a request: the Overseer decides),
 /// its own follow-ups (a session reaches only the ones it filed), and its
 /// own watches (the core decides a watch's command as it would its Bash).
-/// Moving or commenting on a Linear issue asks.
+/// Its task list and the files it hands its person are its own too.
+/// Moving or commenting on a Linear issue asks, and so do its person's
+/// browser and past chats.
 pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__whoami",
     "mcp__dispatch__session_label",
@@ -59,6 +61,8 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
     "mcp__dispatch__followup_done",
+    "mcp__dispatch__plan_set",
+    "mcp__dispatch__file_share",
     "mcp__dispatch__sim_list",
     "mcp__dispatch__sim_screenshot",
     "mcp__dispatch__watch_start",

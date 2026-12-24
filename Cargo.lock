@@ -404,6 +404,7 @@ dependencies = [
  "notify",
  "planning",
  "qrcode",
+ "regex",
  "runner",
  "rusqlite",
  "rustix",

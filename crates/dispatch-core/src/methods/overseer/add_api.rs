@@ -223,14 +223,20 @@ mod tests {
             name: name.map(str::to_owned),
             ..ActParams::of(KIND, "")
         };
-        assert!(check(&add(Some("/code/app"), None)).is_ok());
+        // Windows calls a path whole only with its drive.
+        let app = if cfg!(windows) {
+            "C:/code/app"
+        } else {
+            "/code/app"
+        };
+        assert!(check(&add(Some(app), None)).is_ok());
         assert!(check(&add(None, None)).is_err());
         assert!(check(&add(Some("app"), None)).is_err());
-        assert!(check(&add(Some("/code\n/app"), None)).is_err());
-        assert!(check(&add(Some("/code/app"), Some(" "))).is_err());
+        assert!(check(&add(Some(&app.replace("/app", "\n/app")), None)).is_err());
+        assert!(check(&add(Some(app), Some(" "))).is_err());
         assert_eq!(
-            what(&add(Some("/code/app"), Some("shop"))),
-            "add /code/app as project \"shop\""
+            what(&add(Some(app), Some("shop"))),
+            format!("add {app} as project \"shop\"")
         );
     }
 }

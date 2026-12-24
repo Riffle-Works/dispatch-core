@@ -92,6 +92,9 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__channel_list",
     "mcp__dispatch__inbox_read",
     "mcp__dispatch__sim_list",
+    // Its own task list, and a file handed to the person it works for.
+    "mcp__dispatch__plan_set",
+    "mcp__dispatch__file_share",
     "mcp__dispatch__followup_add",
     "mcp__dispatch__followup_list",
     "mcp__dispatch__followup_set",
@@ -415,6 +418,10 @@ mod tests {
         "doc_save",
         "doc_link",
         "memory_save",
+        // The person's signed-in browser, and what they said elsewhere.
+        "browser",
+        "chat_search",
+        "chat_read",
         "sim_boot",
         "sim_build",
         "sim_install",

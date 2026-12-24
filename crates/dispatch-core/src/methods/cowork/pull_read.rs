@@ -1,0 +1,169 @@
+//! `gh pr view --json …`'s answer, read. Pure.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The fields asked of `gh pr view`.
+pub const FIELDS: &str = "number,title,url,state,isDraft,mergeable,reviewDecision,\
+                          autoMergeRequest,headRefOid,statusCheckRollup";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    Running,
+    Passed,
+    Failed,
+    /// Skipped, neutral or cancelled: neither a pass nor a failure.
+    Other,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct Check {
+    pub name: String,
+    pub state: CheckState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// What its reviewers decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Review {
+    Approved,
+    ChangesRequested,
+    #[serde(rename = "review_required")]
+    Required,
+}
+
+/// A branch's pull request on GitHub.
+#[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Pull {
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    /// `open`, `merged` or `closed`.
+    pub state: String,
+    pub draft: bool,
+    /// Whether it conflicts with its base branch.
+    pub conflicts: bool,
+    /// What its reviewers decided, when GitHub says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+    /// Whether GitHub will merge it by itself once its checks pass.
+    pub auto_merge: bool,
+    /// The commit its checks ran on.
+    pub head: String,
+    pub checks: Vec<Check>,
+}
+
+fn word(v: &Value) -> Option<String> {
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_lowercase)
+}
+
+/// One entry of the rollup: an Actions check run, or an older commit status.
+fn check(v: &Value) -> Check {
+    let text = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let ended = word(&v["conclusion"]).or_else(|| word(&v["state"]));
+    let state = match ended.as_deref() {
+        Some("success") => CheckState::Passed,
+        Some("failure" | "error" | "timed_out" | "startup_failure" | "action_required") => {
+            CheckState::Failed
+        }
+        Some("pending" | "expected") | None => CheckState::Running,
+        Some(_) => CheckState::Other,
+    };
+    Check {
+        name: text("name")
+            .or_else(|| text("context"))
+            .unwrap_or_else(|| "check".into()),
+        state,
+        url: text("detailsUrl").or_else(|| text("targetUrl")),
+    }
+}
+
+pub fn pull(v: &Value) -> Option<Pull> {
+    Some(Pull {
+        number: v["number"].as_u64()?,
+        title: v["title"].as_str().unwrap_or_default().to_owned(),
+        url: v["url"].as_str()?.to_owned(),
+        state: word(&v["state"])?,
+        draft: v["isDraft"] == Value::Bool(true),
+        conflicts: v["mergeable"] == "CONFLICTING",
+        review: word(&v["reviewDecision"]).and_then(|w| serde_json::from_value(w.into()).ok()),
+        auto_merge: v["autoMergeRequest"].is_object(),
+        head: v["headRefOid"].as_str().unwrap_or_default().to_owned(),
+        checks: v["statusCheckRollup"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(check)
+            .collect(),
+    })
+}
+
+/// The flag of `gh pr merge` for the way the repository merges by default.
+pub fn merge_flag(default_method: &str) -> &'static str {
+    match default_method {
+        "SQUASH" => "--squash",
+        "REBASE" => "--rebase",
+        _ => "--merge",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_pull_request_is_read_with_its_checks() {
+        let p = pull(&json!({
+            "autoMergeRequest": null, "isDraft": false, "mergeable": "CONFLICTING",
+            "number": 51, "reviewDecision": "", "state": "OPEN", "headRefOid": "abc",
+            "title": "T", "url": "https://github.com/o/r/pull/51",
+            "statusCheckRollup": [
+                { "__typename": "CheckRun", "name": "mac", "status": "COMPLETED",
+                  "conclusion": "CANCELLED", "detailsUrl": "https://x/1" },
+                { "__typename": "CheckRun", "name": "test", "status": "IN_PROGRESS", "conclusion": "" },
+                { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE" },
+                { "__typename": "StatusContext", "context": "deploy", "state": "SUCCESS",
+                  "targetUrl": "https://x/2" },
+            ],
+        }))
+        .unwrap();
+        assert_eq!((p.number, p.state.as_str()), (51, "open"));
+        assert!(p.conflicts && !p.auto_merge && p.review.is_none());
+        let got: Vec<(&str, CheckState)> = p
+            .checks
+            .iter()
+            .map(|c| (c.name.as_str(), c.state))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("mac", CheckState::Other),
+                ("test", CheckState::Running),
+                ("lint", CheckState::Failed),
+                ("deploy", CheckState::Passed),
+            ]
+        );
+        assert_eq!(p.checks[3].url.as_deref(), Some("https://x/2"));
+        assert_eq!(pull(&json!({})), None);
+        let review = |said: &str| {
+            let v = json!({ "number": 1, "state": "OPEN", "url": "u", "reviewDecision": said });
+            pull(&v).unwrap().review
+        };
+        assert_eq!(review("CHANGES_REQUESTED"), Some(Review::ChangesRequested));
+        assert_eq!(review("SOMETHING_NEW"), None);
+    }
+
+    #[test]
+    fn a_merge_goes_the_way_the_repository_does() {
+        assert_eq!(merge_flag("SQUASH"), "--squash");
+        assert_eq!(merge_flag("REBASE"), "--rebase");
+        assert_eq!(merge_flag("MERGE"), "--merge");
+    }
+}
