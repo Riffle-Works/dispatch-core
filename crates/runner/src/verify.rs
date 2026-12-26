@@ -361,7 +361,9 @@ mod tests {
         let o = run_step_in(
             &std::env::temp_dir(),
             &step("sleep 1; echo done"),
-            Duration::from_millis(300),
+            // Under the step's second, with room below the ceiling
+            // (`CEILING_LIMITS` of it) for a slow start of `sh`.
+            Duration::from_millis(900),
             &std::collections::BTreeMap::new(),
             &|| true,
         );
