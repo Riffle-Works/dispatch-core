@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::config::RunnerConfig;
 use crate::merge;
-use crate::model::{Action, Check, Phase, Run, RunState, Step, advance};
+use crate::model::{Action, Check, Phase, Run, RunState, Step, take};
 use crate::review;
 use crate::runtime::Runner;
 use crate::start::{project, task, text};
@@ -70,7 +70,7 @@ pub fn work(runner: &Weak<Runner>) {
 /// The oldest run with something pending, of those not `waiting`.
 fn next(kernel: &Kernel, waiting: &std::collections::BTreeSet<String>) -> Option<Run> {
     kernel
-        .read(store::list)
+        .read(store::unfinished)
         .ok()?
         .into_iter()
         .find(|r| r.pending.is_some() && !waiting.contains(&r.id))
@@ -108,9 +108,7 @@ impl<'a> Ctx<'a> {
     /// Apply a step's outcome: the new state, and the next pending action.
     pub(crate) fn step(&self, id: &str, step: &Step) -> Result<Run, RpcError> {
         let (run, ()) = self.runner.update(self.kernel, id, |r| {
-            let (state, action) = advance(r, step);
-            r.state = state;
-            r.pending = (action != Action::Nothing).then_some(action);
+            take(r, step);
             Ok(())
         })?;
         self.show(&run);

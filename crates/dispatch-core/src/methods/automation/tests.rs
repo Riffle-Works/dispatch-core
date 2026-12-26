@@ -272,25 +272,11 @@ fn a_firing_a_task_set_off_takes_its_grants_on_that_task_only() {
     assert!(held.allows("edit-task", "t-1", true));
     let scheduled = FiringOf { task: None, ..held };
     assert!(scheduled.allows("edit-task", "t-2", false));
-}
-
-#[test]
-fn a_firing_no_task_set_off_asks_before_writing_to_a_task_from_outside() {
-    let scheduled = FiringOf {
-        grants: vec!["edit-task".into(), "create-task".into()],
-        dry: false,
-        task: None,
+    // Set off by no task, it asks before writing to one from outside.
+    assert!(!scheduled.allows("edit-task", "t-3", true));
+    let creates = FiringOf {
+        grants: vec!["create-task".into()],
+        ..scheduled
     };
-    assert!(
-        scheduled.allows("edit-task", "t-2", false),
-        "its person's own task"
-    );
-    assert!(
-        !scheduled.allows("edit-task", "t-3", true),
-        "a Slack-made task's text could have steered it: it asks"
-    );
-    assert!(
-        scheduled.allows("create-task", "", false),
-        "an action on no task is as granted"
-    );
+    assert!(creates.allows("create-task", "", false));
 }

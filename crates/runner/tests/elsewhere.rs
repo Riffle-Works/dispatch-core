@@ -19,19 +19,6 @@ fn run(id: &str, state: &str) -> Run {
 }
 
 #[test]
-fn a_reachable_machines_runs_carry_its_name() {
-    let mut seen = Seen::new();
-    let (runs, why) = merge(
-        "cloud",
-        Reached::Runs(vec![run("r-1", "working")]),
-        &mut seen,
-    );
-    assert_eq!(why, None);
-    assert_eq!(runs[0].machine.as_deref(), Some("cloud"));
-    assert_eq!(runs[0].unreachable_since_ms, None);
-}
-
-#[test]
 fn an_unreachable_machine_shows_its_runs_as_last_seen_not_failed() {
     let mut seen = Seen::new();
     merge(

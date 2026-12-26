@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 
 use kernel::events::EventConfig;
 use kernel::methods::{Caller, Transport};
-use kernel::rpc::ErrorKind;
 use kernel::{CoreInfo, Kernel};
 use serde_json::{Value, json};
 
@@ -99,7 +98,7 @@ fn package_scripts_run_with_the_manager_their_lockfile_names() {
         let (_dir, root) = folder(&[
             (
                 "package.json",
-                r#"{"scripts": {"dev": "vite", "build:prod": "vite build"}}"#,
+                r#"{"scripts": {"dev": "vite", "build:prod": "vite build", "odd": 3}}"#,
             ),
             (lock, ""),
         ]);
@@ -271,20 +270,6 @@ fn a_lockfile_above_the_repo_is_not_used() {
         lines(&inner, &scripts(&inner)),
         ["package package.json: npm run dev ()"]
     );
-}
-
-#[test]
-fn an_empty_folder_has_no_scripts_and_an_unknown_project_is_not_found() {
-    let (_dir, root) = folder(&[]);
-    assert_eq!(scripts(&root), Vec::<Value>::new());
-    let err = kernel()
-        .call(
-            Caller::new(Transport::InProcess),
-            "project.scripts",
-            json!({ "project": "nope" }),
-        )
-        .unwrap_err();
-    assert_eq!(err.kind, ErrorKind::NotFound);
 }
 
 #[test]

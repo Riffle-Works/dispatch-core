@@ -299,26 +299,6 @@ mod tests {
         assert_eq!(address("discord", "hadi"), "ext:discord/hadi");
     }
 
-    #[test]
-    fn mail_for_a_name_goes_to_the_session_that_holds_its_gateway() {
-        let conn = tables();
-        conn.execute_batch(
-            "INSERT INTO gateways VALUES ('discord', 'gateway-1', 0);
-             INSERT INTO gateway_names VALUES ('discord', 'hadi', 'Hadi');",
-        )
-        .unwrap();
-        assert_eq!(
-            holder(&conn, "discord", "hadi").unwrap().as_deref(),
-            Some("gateway-1")
-        );
-        assert_eq!(holder(&conn, "discord", "nobody").unwrap(), None);
-        assert_eq!(holder(&conn, "slack", "hadi").unwrap(), None);
-        let all = list(&conn).unwrap();
-        assert_eq!(all[0].names[0].address, "ext:discord/hadi");
-        remove(&conn, "discord").unwrap();
-        assert_eq!(holder(&conn, "discord", "hadi").unwrap(), None);
-    }
-
     fn tables() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(crate::wake::MIGRATIONS[0].sql).unwrap();
@@ -341,6 +321,8 @@ mod tests {
             holder(&conn, "discord", "hadi").unwrap().as_deref(),
             Some("s1")
         );
+        assert_eq!(holder(&conn, "discord", "nobody").unwrap(), None);
+        assert_eq!(holder(&conn, "slack", "hadi").unwrap(), None);
         let why = set_names(&conn, "discord", "s2", &[]).unwrap_err();
         assert!(why.message.contains("held by another session"), "{why:?}");
 

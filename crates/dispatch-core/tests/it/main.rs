@@ -31,6 +31,7 @@ mod parents;
 mod phone;
 mod planning;
 mod projects;
+mod roster_poll;
 mod runs;
 mod server;
 mod sessions;

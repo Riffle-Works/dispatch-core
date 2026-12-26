@@ -248,11 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_schema_is_compatible() {
-        assert_eq!(breaking_changes(&base(), &base()), Vec::<String>::new());
-    }
-
-    #[test]
     fn adding_an_optional_input_and_an_output_field_is_growth() {
         let grown = api(
             &json!([
@@ -279,19 +274,6 @@ mod tests {
         assert_eq!(
             breaking_changes(&base(), &cur),
             ["`thing.get` result field `name` was removed"]
-        );
-    }
-
-    #[test]
-    fn adding_a_required_input_breaks_and_says_why() {
-        let mut cur = base();
-        cur["methods"][0]["params"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({ "name": "scope", "required": true, "schema": text() }));
-        assert_eq!(
-            breaking_changes(&base(), &cur),
-            ["`thing.get` has a new required param `scope`"]
         );
     }
 

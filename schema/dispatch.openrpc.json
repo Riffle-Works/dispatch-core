@@ -70224,6 +70224,18 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "have",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hash of the last entry of the list the caller has. When the list\nstill ends there, the answer is that hash as `value`, and no entries.",
+            "default": null
+          }
         }
       ],
       "result": {

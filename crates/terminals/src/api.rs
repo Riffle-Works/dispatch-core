@@ -85,14 +85,11 @@ pub fn register(table: &mut MethodTable, rt: &Arc<Terminals>) {
                     outlive: p.outlive,
                 };
                 let t = run.run(ctx.kernel, &new, Vec::new())?;
-                match run.get_live(&t.id) {
-                    Some(live) if p.wait => {
-                        let timeout = Duration::from_millis(p.timeout_ms.unwrap_or(180_000));
-                        run.wait(&live, timeout);
-                        ctx.kernel.read(|c| store::find(c, &t.id))
-                    }
-                    _ => Ok(t),
+                if !p.wait {
+                    return Ok(t);
                 }
+                let timeout = Duration::from_millis(p.timeout_ms.unwrap_or(180_000));
+                run.wait_ended(ctx.kernel, &t.id, timeout)
             },
         )
         .positional(&["command"])

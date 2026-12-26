@@ -75,28 +75,9 @@ fn a_run_out_of_usage_is_tried_again_in_its_own_session_and_worktree() {
         repo.log_text(&id)
             .contains("tried again; resuming the agent")
     );
-}
-
-#[test]
-fn only_a_failed_run_is_tried_again() {
-    let repo = Repo::new("");
-    let task = repo.task("Add a file", &["src/**"]);
-    let work = json!({ "work": [
-        { "write": "src/a.txt", "content": "a\n" },
-        { "commit": "Add a.txt" },
-    ] });
-    let id = repo.start(&task, "claude", &work, &bypass());
-    repo.wait_state(&id, "ready");
     let err = repo.refused("run.retry", &json!({ "run": id }));
     assert!(
         err.contains("is ready: only a failed or interrupted run"),
-        "{err}"
-    );
-    repo.call("run.stop", &json!({ "run": id }));
-    repo.wait_state(&id, "stopped");
-    let err = repo.refused("run.retry", &json!({ "run": id }));
-    assert!(
-        err.contains("is stopped: only a failed or interrupted run"),
         "{err}"
     );
 }

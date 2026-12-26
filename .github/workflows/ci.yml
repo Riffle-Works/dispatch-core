@@ -32,6 +32,12 @@ jobs:
     timeout-minutes: 30
     outputs:
       macos: ${{ steps.macos.outputs.run }}
+    env:
+      # Most integration tests wait on processes, not on the CPU, so more of
+      # them than the runner's 4 cores run at once. 24 starved some.
+      RUST_TEST_THREADS: '16'
+      # Enough for a backtrace, and quicker to build and link.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Anything this cannot tell (a new branch, a force push, a diff too

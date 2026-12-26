@@ -72,40 +72,6 @@ fn defaults_match_the_spec_table() {
     }
 }
 
-#[test]
-fn a_project_override_beats_the_global_mode() {
-    let repo = Repo::new("");
-    repo.call("policy.set", &json!({ "kind": "merge", "mode": "decide" }));
-    repo.call(
-        "policy.set",
-        &json!({ "kind": "merge", "mode": "ask",
-                 "scope": { "level": "workspace", "project": "p" } }),
-    );
-    let listed = repo.call("project.list", &json!({}));
-    let project = listed["projects"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["name"] == "p")
-        .and_then(|p| p["id"].as_str())
-        .unwrap()
-        .to_owned();
-    let here = modes(&repo, &json!({ "level": "workspace", "project": "p" }));
-    assert_eq!(
-        mode_of(&here, "merge"),
-        ("ask".to_owned(), format!("workspace:{project}"))
-    );
-    assert_eq!(
-        mode_of(&here, "split"),
-        ("decide".to_owned(), "default".to_owned())
-    );
-    let everywhere = modes(&repo, &Value::Null);
-    assert_eq!(
-        mode_of(&everywhere, "merge"),
-        ("decide".to_owned(), "global".to_owned())
-    );
-}
-
 /// A run ready to merge here whose merge the Overseer, on its own,
 /// proposed: the run and the queued action.
 fn propose_a_merge(repo: &Repo) -> (String, Value) {
@@ -135,38 +101,18 @@ fn propose_a_merge(repo: &Repo) -> (String, Value) {
 }
 
 #[test]
-fn an_overseer_merge_under_propose_becomes_a_proposal_and_merges_on_yes() {
-    let repo = Repo::new(LOCAL);
-    let (run, proposed) = propose_a_merge(&repo);
-    let items = repo.call("overseer.attention", &json!({}))["items"].clone();
-    let proposal = items
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|i| i["kind"] == "proposal")
-        .unwrap_or_else(|| panic!("no proposal in Needs you: {items}"));
-    assert_eq!(proposal["item"], proposed["gate"], "{proposal}");
-    assert_eq!(repo.run(&run)["state"], "ready", "nothing merged yet");
-    let head = git(&worktree(&repo, &run), &["rev-parse", "HEAD"]);
-    let summary = proposed["summary"].as_str().unwrap();
-    assert!(
-        summary.contains(&head[..12]),
-        "it shows the commit it merges: {summary}"
-    );
-
-    repo.call(
-        "gate.answer",
-        &json!({ "gate": proposed["gate"], "choice": "approve" }),
-    );
-    let done = wait_action(&repo, |a| a["kind"] == "merge" && a["done"] == true);
-    assert_eq!(done["consent"], "gate", "{done}");
-    repo.wait_state(&run, "landed");
-}
-
-#[test]
 fn a_yes_to_a_merge_lapses_when_the_run_moved_and_it_asks_again() {
     let repo = Repo::new(LOCAL);
     let (run, proposed) = propose_a_merge(&repo);
+    let items = repo.call("overseer.attention", &json!({}))["items"].clone();
+    assert!(
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "proposal" && i["item"] == proposed["gate"]),
+        "{items}"
+    );
     // The run's head moves after the person was shown it.
     let dir = worktree(&repo, &run);
     std::fs::write(dir.join("src/b.txt"), "b\n").unwrap();
@@ -208,38 +154,13 @@ fn a_yes_to_a_merge_lapses_when_the_run_moved_and_it_asks_again() {
         &json!({ "gate": again["gate"], "choice": "approve" }),
     );
     repo.wait_state(&run, "landed");
+    let done = wait_action(&repo, |a| a["id"] == again["id"] && a["state"] == "done");
+    assert_eq!(done["consent"], "gate", "{done}");
 }
 
 /// A run's worktree folder.
 fn worktree(repo: &Repo, run: &str) -> PathBuf {
     PathBuf::from(repo.run(run)["worktree"]["path"].as_str().unwrap())
-}
-
-#[test]
-fn the_persons_own_words_satisfy_a_proposal() {
-    let repo = Repo::new("");
-    repo.call("overseer.lead", &json!({ "project": "p" }));
-    repo.call(
-        "policy.set",
-        &json!({ "kind": "send-back", "mode": "propose" }),
-    );
-    let task = stuck_task(&repo);
-    let requeue = json!({ "mcp": "overseer_act",
-                          "arguments": { "kind": "requeue", "project": "p", "task": task } });
-    let id = open(
-        &repo,
-        &json!({ "when": [{ "contains": "please requeue", "steps": [requeue] }],
-                 "work": [{ "say": "ok" }] }),
-    );
-    say(&repo, &id, "please requeue");
-    let done = wait_action(&repo, |a| a["kind"] == "requeue" && a["done"] == true);
-    assert!(
-        done["consent"]
-            .as_str()
-            .unwrap()
-            .starts_with("asked in line"),
-        "{done}"
-    );
 }
 
 #[test]

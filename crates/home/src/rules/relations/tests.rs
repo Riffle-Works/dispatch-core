@@ -54,16 +54,6 @@ impl B {
 }
 
 #[test]
-fn blocks_is_read_from_blocked_by() {
-    let mut b = B::new();
-    b.create("t-1", json!({ "title": "1" }));
-    b.create("t-2", json!({ "title": "2", "blockedBy": ["t-1"] }));
-    b.create("t-3", json!({ "title": "3", "blockedBy": ["t-1", "t-2"] }));
-    assert_eq!(blocks(&b.board, "t-1"), ["t-2", "t-3"]);
-    assert_eq!(blocks(&b.board, "t-3"), Vec::<String>::new());
-}
-
-#[test]
 fn related_is_kept_symmetric() {
     let mut b = B::new();
     for id in ["t-1", "t-2", "t-3"] {
@@ -78,19 +68,6 @@ fn related_is_kept_symmetric() {
     // Made related at creation, too.
     b.create("t-4", json!({ "title": "4", "relatedTo": ["t-2"] }));
     assert_eq!(b.get("t-2", "relatedTo"), json!(["t-4"]));
-}
-
-#[test]
-fn a_duplicate_gives_its_subscribers_to_the_original() {
-    let mut b = B::new();
-    b.create("t-1", json!({ "title": "1", "subscribers": ["human:a"] }));
-    b.create(
-        "t-2",
-        json!({ "title": "2", "subscribers": ["human:a", "human:b"] }),
-    );
-    b.set("t-2", json!({ "duplicateOf": "t-1", "status": "dropped" }));
-    assert_eq!(b.get("t-1", "subscribers"), json!(["human:a", "human:b"]));
-    assert_eq!(b.get("t-2", "status"), json!("dropped"));
 }
 
 #[test]

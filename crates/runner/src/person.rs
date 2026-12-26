@@ -332,7 +332,7 @@ pub fn heard(
 /// Resume every run between turns that has messages waiting: ones sent
 /// while its agent was busy and whose turn has since ended.
 pub(crate) fn resume_spoken(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
-    let runs: Vec<Run> = kernel.read(store::list)?;
+    let runs: Vec<Run> = kernel.read(store::unfinished)?;
     for run in runs.iter().filter(|r| between_turns(r)) {
         if !kernel.read(|c| queued(c, &run.id))?.is_empty() {
             resume(runner, kernel, run)?;

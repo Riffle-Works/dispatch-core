@@ -88,22 +88,50 @@ pub fn done(conn: &Connection, seq: i64) -> Result<(), RpcError> {
     Ok(())
 }
 
+/// Drop a change whose entry the home's log now brings.
+pub fn arrived(conn: &Connection, project: &str, cid: &str) -> Result<(), RpcError> {
+    conn.execute(
+        "DELETE FROM outbox WHERE project = ?1 AND cid = ?2",
+        (project, cid),
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_change_under_a_clear_id_is_never_queued() {
+    fn board() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(MIGRATIONS[0].sql).unwrap();
-        let change = |cid: &str| Queued {
+        conn
+    }
+
+    fn change(cid: &str) -> Queued {
+        Queued {
             cid: cid.into(),
             actor: "human:alice".into(),
             at_ms: 1,
             command: home::Command::Remove { id: "t-1".into() },
-        };
+        }
+    }
+
+    #[test]
+    fn a_change_under_a_clear_id_is_never_queued() {
+        let conn = board();
         assert!(queue(&conn, "p", &change("clear:3")).is_err());
         queue(&conn, "p", &change("c-1")).unwrap();
         assert_eq!(queued(&conn, "p").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_change_stays_queued_until_its_own_entry_arrives() {
+        let conn = board();
+        queue(&conn, "p", &change("c-1")).unwrap();
+        arrived(&conn, "q", "c-1").unwrap();
+        arrived(&conn, "p", "c-2").unwrap();
+        assert_eq!(queued(&conn, "p").unwrap().len(), 1);
+        arrived(&conn, "p", "c-1").unwrap();
+        assert_eq!(queued(&conn, "p").unwrap().len(), 0);
     }
 }

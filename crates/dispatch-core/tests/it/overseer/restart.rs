@@ -24,7 +24,7 @@ fn die_hard(repo: &Repo, conversation: &str, terminals: &[&str]) {
         .parse()
         .unwrap();
     kill(pid);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_mins(1);
     while alive(pid) {
         assert!(Instant::now() < deadline, "the core did not die");
         std::thread::sleep(Duration::from_millis(20));

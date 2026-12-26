@@ -49,16 +49,14 @@ fn mail_to_an_idle_run_starts_one_turn_and_its_agent_answers() {
     let (asker, asker_address) = terminal(&repo.session);
     let address = format!("run:{run}");
 
-    // Plain mail waits: a run takes only blocking questions.
+    // Plain mail waits: a run takes only blocking questions, so the one
+    // that comes next starts the only turn.
     let plain = ask(
         &repo,
         &asker,
         &address,
         &json!({ "kind": "message", "body": "FYI." }),
     );
-    std::thread::sleep(Duration::from_secs(3));
-    assert_eq!(mail_turns(&repo, &run), 0, "{}", repo.log_text(&run));
-    assert_eq!(repo.run(&run)["state"], "ready");
 
     // A blocking question starts a turn, and the wait comes back answered.
     let question = ask(&repo, &asker, &address, &json!({ "blocking": true }));

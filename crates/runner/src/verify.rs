@@ -276,6 +276,7 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(out[0].ok);
         assert_eq!((out[1].ok, out[1].code), (false, Some(3)));
+        assert!(!out[1].timed_out);
         assert!(out[1].output.contains("bad"));
     }
 
@@ -342,16 +343,6 @@ mod tests {
         );
         assert!(!o.ok && o.code.is_none() && o.timed_out, "{o:?}");
         assert!(o.output.contains("timed out"), "{}", o.output);
-    }
-
-    #[test]
-    fn a_step_that_fails_did_not_time_out() {
-        let o = run_step(
-            &std::env::temp_dir(),
-            &step("exit 1"),
-            Duration::from_secs(5),
-        );
-        assert!(!o.ok && !o.timed_out, "{o:?}");
     }
 
     /// A fake slow step: longer than its limit, but the machine is busy the
