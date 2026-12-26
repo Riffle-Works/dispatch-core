@@ -200,7 +200,12 @@ pub fn task_prompt(input: &PromptInput) -> String {
              project's checks, full test suites, release builds) through `{slot}`, as in \
              `{slot} just check` or `{slot} cargo test`: it waits for a free \
              check slot, and while this machine is busy, saying so, then runs the command as \
-             given, so two runs never build at once. Quick commands need no slot."
+             given, so two runs never build at once. Quick commands need no slot. The wait \
+             counts against your tool's time limit, so run it in the background and wait to \
+             be told it ended, not with a sleep loop. If you cannot, put `--wait 60` before \
+             the `--`: exit code 75 then means no slot was free and nothing ran, so try again \
+             later. Save a long check's full output to a file and search that; do not run the \
+             check again to see a different part of its output."
         ));
     }
     sections.push(
