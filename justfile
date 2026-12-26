@@ -17,5 +17,8 @@ test:
 check: fmt-check lint test
 
 # Rewrite the generated schema and command reference after an API change.
+# The tests that write them live in the binary; `--bin` skips building every
+# other test target, `--workspace` keeps the features (and so the cache) that
+# `just check` builds with.
 generate:
-    UPDATE_GENERATED=1 cargo test --workspace --locked generated
+    UPDATE_GENERATED=1 cargo test --workspace --bin dispatch-core --locked generated
