@@ -62,7 +62,16 @@ function Install-DispatchCore {
         }
 
         $expected = ($sum.Trim() -split '\s+')[0].ToLower()
-        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLower()
+        # Through .NET: Windows PowerShell started from PowerShell 7 inherits
+        # its module path, and then has no Get-FileHash.
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead((Resolve-Path -LiteralPath $archive).ProviderPath)
+        try {
+            $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLower()
+        } finally {
+            $stream.Dispose()
+            $sha.Dispose()
+        }
         if ($actual -ne $expected) {
             Fail "checksum mismatch: got $actual, the release says $expected; nothing installed"
         }
