@@ -137,6 +137,22 @@ impl<'a> Ctx<'a> {
         );
     }
 
+    /// Make a stopped run's task ready for another to take, if its status
+    /// still says a run is on it. One a person moved stays where it is.
+    fn requeue(&self, run: &Run) {
+        let roles = &self.config.statuses.roles;
+        let Ok(held) = task(self.runner, self.kernel, &run.project, &run.task) else {
+            return;
+        };
+        let status = text(&held, "status");
+        if status == roles.dispatched || status == roles.review {
+            let _ = self.op(
+                "task.set",
+                json!({ "project": run.project, "id": run.task, "status": roles.ready }),
+            );
+        }
+    }
+
     pub(crate) fn release(&self, run: &Run) {
         let _ = self.op(
             "task.release",
@@ -183,6 +199,10 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
         Action::Release { why } => {
             crate::browse::stop(&cx, run);
             cx.comment(run, &format!("Run {} ended: {why}", run.id));
+            // Before the claim goes: a run started next sets its own.
+            if run.state == RunState::Stopped {
+                cx.requeue(run);
+            }
             cx.release(run);
             Ok(())
         }
