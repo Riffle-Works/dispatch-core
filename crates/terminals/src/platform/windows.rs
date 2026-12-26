@@ -374,6 +374,16 @@ pub fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The POSIX shell that runs a command line written for `sh -c`: Git for
+/// Windows' `sh`, found on `PATH`.
+pub const POSIX_SH: &str = "sh";
+
+/// Remove the symbolic link at `link`. A link to a folder is a directory
+/// entry here, which only `remove_dir` takes.
+pub fn remove_link(link: &Path) -> io::Result<()> {
+    std::fs::remove_dir(link).or_else(|_| std::fs::remove_file(link))
+}
+
 /// Make a symbolic link at `link` to `target`. Windows links know whether
 /// they lead to a folder; one to nothing is made as a file link.
 pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {

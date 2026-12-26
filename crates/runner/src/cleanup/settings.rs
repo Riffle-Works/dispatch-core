@@ -192,20 +192,22 @@ mod tests {
 
     #[test]
     fn a_folder_is_absolute_with_home_expanded_and_empty_resets_it() {
-        let home = Path::new("/Users/me");
-        assert_eq!(
-            folder("~/wt", Some(home)).unwrap(),
-            PathBuf::from("/Users/me/wt")
-        );
-        assert_eq!(folder(" /x/wt ", None).unwrap(), PathBuf::from("/x/wt"));
+        // An absolute home on this system: `/Users/me` has no drive on
+        // Windows.
+        let home = std::env::temp_dir().join("me");
+        let home = home.as_path();
+        assert_eq!(folder("~/wt", Some(home)).unwrap(), home.join("wt"));
+        let wt = std::env::temp_dir().join("x").join("wt");
+        let text = wt.display().to_string();
+        assert_eq!(folder(&format!(" {text} "), None).unwrap(), wt);
         assert!(folder("wt", Some(home)).is_err());
         let set = Settings::default()
             .with(&Change {
-                folder: Some("/x/wt".into()),
+                folder: Some(text),
                 ..Change::default()
             })
             .unwrap();
-        assert_eq!(run_root(&set, Path::new("/d")), PathBuf::from("/x/wt"));
+        assert_eq!(run_root(&set, Path::new("/d")), wt);
         let reset = set
             .with(&Change {
                 folder: Some(String::new()),

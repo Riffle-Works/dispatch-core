@@ -68,7 +68,7 @@ impl Places {
     /// A path as a person reads it: `~/…` under the home.
     fn show(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
-            Ok(rest) => format!("~/{}", rest.display()),
+            Ok(rest) => format!("~/{}", rest.display().to_string().replace('\\', "/")),
             Err(_) => path.display().to_string(),
         }
     }
@@ -179,6 +179,11 @@ mod tests {
     use super::super::Source;
     use super::*;
 
+    /// `path` as a JSON string: a Windows path's backslashes escaped.
+    fn json_text(path: &Path) -> String {
+        serde_json::to_string(&path.display().to_string()).unwrap()
+    }
+
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -193,8 +198,8 @@ mod tests {
             &h.join(".claude.json"),
             &format!(
                 r#"{{ "mcpServers": {{ "gh": {{ "command": "gh-mcp" }} }},
-                     "projects": {{ "{}": {{ "mcpServers": {{ "rail": {{ "command": "rail" }} }} }} }} }}"#,
-                project.display()
+                     "projects": {{ {}: {{ "mcpServers": {{ "rail": {{ "command": "rail" }} }} }} }} }}"#,
+                json_text(&project)
             ),
         );
         write(
@@ -209,9 +214,9 @@ mod tests {
         write(
             &h.join(".claude/plugins/installed_plugins.json"),
             &format!(
-                r#"{{ "plugins": {{ "ctx@m": [{{ "scope": "user", "installPath": "{}" }}],
+                r#"{{ "plugins": {{ "ctx@m": [{{ "scope": "user", "installPath": {} }}],
                            "off@m": [{{ "scope": "user", "installPath": "/nowhere" }}] }} }}"#,
-                root.display()
+                json_text(&root)
             ),
         );
         write(
