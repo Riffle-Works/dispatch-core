@@ -134,3 +134,43 @@ fn a_runs_context_reaches_its_agents_prompt_and_stays_on_the_run() {
     );
     assert!(marked.contains("contextFrom"), "{marked}");
 }
+
+/// Start a run that works until stopped, stop it, and wait until its task
+/// has no holder. `before` runs while it works.
+fn stopped(repo: &Repo, before: impl FnOnce(&str)) -> String {
+    let task = repo.task("Long job", &[]);
+    let script = json!({ "work": [{ "say": "on it" }, { "sleepMs": 60_000 }] });
+    let id = repo.start(
+        &task,
+        "claude",
+        &script,
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    repo.wait_state(&id, "working");
+    before(&task);
+    repo.call("run.stop", &json!({ "run": id }));
+    let claims = || repo.call("events.subscribe", &json!({}))["claims"].clone();
+    crate::common::wait_for(|| claims().as_array().is_none_or(Vec::is_empty));
+    task
+}
+
+#[test]
+fn a_stopped_runs_task_is_ready_for_another_to_take() {
+    let repo = Repo::new("");
+    let task = stopped(&repo, |_| {});
+    assert_eq!(repo.task_view(&task)["fields"]["status"], "ready");
+    let next = repo.call("task.next", &json!({ "project": "p" }));
+    assert!(next.to_string().contains(&task), "{next}");
+}
+
+#[test]
+fn a_task_a_person_moved_stays_where_it_is_when_its_run_stops() {
+    let repo = Repo::new("");
+    let task = stopped(&repo, |task| {
+        repo.call(
+            "task.set",
+            &json!({ "project": "p", "id": task, "status": "backlog" }),
+        );
+    });
+    assert_eq!(repo.task_view(&task)["fields"]["status"], "draft");
+}

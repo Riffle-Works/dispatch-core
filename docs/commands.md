@@ -366,7 +366,7 @@ Commands:
   dispatch-core task triage                 Accept, decline, mark duplicate or snooze a task in triage, in one action.
   dispatch-core task unsubscribe            Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
   dispatch-core team append                 Add a signed entry to a hosted team's device list.
-  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
   dispatch-core team departures             Devices a server says have left a team, and what was decided.
   dispatch-core team devices                The team's devices, checked against the signed list.
   dispatch-core team envelopes              The sealed team keys for one device.
@@ -3485,7 +3485,7 @@ Calls `overseer.createTask`. Add --json for the raw result.
 ## `dispatch-core overseer decide`
 
 ```text
-Usage: dispatch-core overseer decide --tool <string> [--input <json>] --stage <string> [--gate <string>]
+Usage: dispatch-core overseer decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>]
 
 Decide a tool call the Overseer's agent wants to make.
 
@@ -3496,6 +3496,7 @@ Inputs:
   --input          optional. 
   --stage          required. `hook` or `approval`.
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
+  --scratchpad     optional. The session's scratchpad folder, as Claude Code told its hook (`scratchpad_dir`): a write inside it needs no one's yes.
 
 Calls `overseer.decide`. Add --json for the raw result.
 ```
@@ -4594,7 +4595,7 @@ Calls `reaction.toggle`. Add --json for the raw result.
 ## `dispatch-core run decide`
 
 ```text
-Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>]
+Usage: dispatch-core run decide --tool <string> [--input <json>] --stage <string> [--gate <string>] [--scratchpad <string>]
 
 Decide a tool call the run's agent wants to make.
 
@@ -4605,6 +4606,7 @@ Inputs:
   --input          optional. Its input, as the agent sent it.
   --stage          required. `hook` (before every call: only the floor and the worktree) or `approval` (the agent asked).
   --gate           optional. A gate this call is waiting on: the decision once it is answered.
+  --scratchpad     optional. The session's scratchpad folder, as Claude Code told its hook (`scratchpad_dir`): a write inside it needs no one's yes.
 
 Calls `run.decide`. Add --json for the raw result.
 ```
@@ -6098,7 +6100,7 @@ Calls `team.append`. Add --json for the raw result.
 ```text
 Usage: dispatch-core team depart --team <string> --device <string> --choice <string>
 
-Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
 
 Inputs:
   --team           required. 

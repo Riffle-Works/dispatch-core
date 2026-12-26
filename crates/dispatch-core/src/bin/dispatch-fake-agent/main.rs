@@ -24,6 +24,7 @@
 //! and say what it answered), `{"core", "params"}` (call a core method
 //! with `dispatch-core call` as this session and say what came of it),
 //! `{"commit"}` or `{"sleepMs"}`.
+//! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
