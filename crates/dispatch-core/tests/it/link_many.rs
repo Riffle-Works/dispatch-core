@@ -370,6 +370,74 @@ fn a_sealed_queue_goes_on_where_the_link_dropped() {
     assert_eq!(server.with(|s| s.runs.clone()), [10, 20, 30, 10, 20]);
 }
 
+/// The records on a task as `device` shows them: who made each, and its text.
+fn records(device: &server::Device, id: &str) -> Vec<(String, String)> {
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    device.run(&["task", "get", id])["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (text(&r["actor"]), text(&r["entry"])))
+        .collect()
+}
+
+#[test]
+fn a_teammates_snapshot_over_sent_changes_settles_them_refused_ones_with_a_note() {
+    let server = FakeServer::start("tok-good");
+    server.with(|s| s.takes_many = true);
+    let f = server::found_and_share(&server);
+    let bob = server::join_bob(&server, &f.alice, &f.team, &f.sealed);
+    let task = f.alice.run(&["task", "list"])["tasks"][0].clone();
+    let id = task["id"].as_str().unwrap();
+    let base = format!(r#"{{"status":{}}}"#, task["revs"]["status"]);
+    let alice = f.alice.me(&f.team);
+
+    // Alice queues more than a snapshot covers; Bob's edit wins one of them.
+    server.with(|s| s.keep_out = Some((alice.clone(), 0)));
+    let edit = ["task", "set", id, "--base", &base, "--status"];
+    f.alice.run(&["task", "set", id, "--title", "renamed"]);
+    f.alice.run(&[&edit[..], &["review"]].concat());
+    many_comments(&f.alice.session, f.alice.folder.path(), id, 250);
+    bob.run(&[&edit[..], &["landed"]].concat());
+
+    // Her link drops after the home took them all and before she reads any.
+    server.with(|s| s.keep_out = Some((alice, 1)));
+    let made = |d: &server::Device| -> Vec<String> {
+        let all = records(d, id).into_iter();
+        all.filter(|(actor, _)| actor != "system:link")
+            .map(|(_, text)| text)
+            .collect()
+    };
+    wait_until("bob to have them", || made(&bob).len() == 250);
+    wait_until("bob's snapshot", || server.calls("sealed.putSnapshot") > 1);
+    let runs = server.with(|s| s.runs.len());
+    assert_eq!(made(&f.alice), numbered(250), "still in view");
+    server.with(|s| s.keep_out = None);
+
+    wait_until("the queue to empty", || {
+        f.alice.run(&["task", "get", id])["pending"] == false
+    });
+    assert_eq!(server.with(|s| s.runs.len()), runs, "none was sent again");
+    let notes = |d: &server::Device| -> Vec<String> {
+        let all = records(d, id).into_iter();
+        all.filter(|(actor, _)| actor == "system:link")
+            .map(|(_, text)| text)
+            .collect()
+    };
+    wait_until("the note to reach bob", || !notes(&bob).is_empty());
+    for device in [&f.alice, &bob] {
+        assert_eq!(made(device), numbered(250), "each once, in order");
+        let notes = notes(device);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains(r#"status = "landed""#), "{notes:?}");
+        let fields = device.run(&["task", "get", id])["fields"].clone();
+        assert_eq!(
+            (&fields["title"], &fields["status"]),
+            (&json!("renamed"), &json!("landed"))
+        );
+    }
+}
+
 #[test]
 fn an_older_server_still_gets_every_sealed_change() {
     let server = FakeServer::start("tok-good");

@@ -47,6 +47,9 @@ pub struct State {
     /// Drop the link, unanswered, at the `sealed.submitMany` that makes
     /// `runs` this long.
     pub cut_at_run: Option<usize>,
+    /// Keep this key device from reading the line once `runs` is this long:
+    /// its link drops at each `sealed.hello`.
+    pub keep_out: Option<(String, usize)>,
     /// Messages a connection may send at once and then per second, as a
     /// real server allows 200 and 50. No limit when unset.
     pub limit: Option<(f64, f64)>,
@@ -207,6 +210,7 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (mut sink, mut source) = socket.split();
     let mut nonce = String::new();
+    let mut device = Value::Null;
     let mut spent = 0.0;
     let mut last = std::time::Instant::now();
     let nth = {
@@ -224,6 +228,18 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
                     let mut s = state.lock().unwrap();
                     s.rosters.push((nth, have));
                     if nth <= s.drop_to {
+                        return;
+                    }
+                }
+                if request["method"] == "link.prove" {
+                    device = request["params"]["device"].clone();
+                }
+                if request["method"] == "sealed.hello" {
+                    let s = state.lock().unwrap();
+                    if let Some((out, from)) = &s.keep_out
+                        && device == out.as_str()
+                        && s.runs.len() >= *from
+                    {
                         return;
                     }
                 }

@@ -315,6 +315,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     table.add_migrations(crate::links::outbox::MIGRATIONS);
     table.add_migrations(crate::links::team::MIGRATIONS);
     table.add_migrations(crate::links::teammail::MIGRATIONS);
+    table.add_migrations(crate::links::covered::MIGRATIONS);
     let board = task::register(
         &mut table,
         modules.homes.clone(),

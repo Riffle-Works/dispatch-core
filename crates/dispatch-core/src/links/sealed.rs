@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::batch::{self, Outgoing};
+use super::covered::{self, Answer, Covered, Sealing};
 use super::outbox;
 use super::pipe::Pipe;
 use super::roster::roster;
@@ -150,7 +151,10 @@ pub async fn pull(
                 ));
             }
             let plain = open_sealed(pipe, secrets, &me, list, project, &sealed, stored_ms).await?;
-            let snap: Snapshot = serde_json::from_slice(&plain)
+            let Sealing {
+                snapshot: snap,
+                covered,
+            } = serde_json::from_slice(&plain)
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
             if snap.n != reported {
                 return Err(refused(
@@ -158,16 +162,7 @@ pub async fn pull(
                 ));
             }
             if snap.n > after || after == 0 {
-                homes.with(&project.local, |log| log.restore(&snap))?;
-                kernel.write(|w| {
-                    w.emit(
-                        "board.reset",
-                        &BoardReset {
-                            project: project.local.clone(),
-                        },
-                    )
-                    .map(|_| ())
-                })?;
+                restore(kernel, homes, &project.local, &snap, &covered)?;
             }
         }
         let entries: Vec<Entry> = serde_json::from_value(answer["entries"].clone())
@@ -199,10 +194,38 @@ pub async fn pull(
                 })?;
             }
             if entry.n.is_multiple_of(SNAPSHOT_EVERY) {
-                upload_snapshot(homes, secrets, pipe, project, list, &me).await?;
+                upload_snapshot(kernel, homes, secrets, pipe, project, list, &me).await?;
             }
         }
     }
+}
+
+/// Put a snapshot in place of the log, and end the queued changes it shows.
+/// Those the rules refused stay queued until [`settle`] tells the person.
+fn restore(
+    kernel: &Kernel,
+    homes: &Homes,
+    local: &str,
+    snapshot: &Snapshot,
+    covered: &[Covered],
+) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        // The log is about to lose the entries that said what was applied.
+        homes.with(local, |log| covered::keep(w.conn(), local, log, covered))?;
+        for (seq, q) in outbox::pending(w.conn(), local)? {
+            if covered::answer(w.conn(), local, &q.cid)? == Some(Answer::Applied) {
+                outbox::done(w.conn(), seq)?;
+            }
+        }
+        homes.with(local, |log| log.restore(snapshot))?;
+        w.emit(
+            "board.reset",
+            &BoardReset {
+                project: local.to_owned(),
+            },
+        )
+        .map(|_| ())
+    })
 }
 
 /// An inert entry holding position `entry.n`: a `Clear` that changes
@@ -351,6 +374,7 @@ fn mark_newer(kernel: &Kernel, local: &str, rules: u32) -> Result<(), RpcError> 
 
 /// Seal the replica's state and leave it at the home for new devices.
 pub async fn upload_snapshot(
+    kernel: &Kernel,
     homes: &Homes,
     secrets: &Secrets,
     pipe: &mut Pipe,
@@ -358,20 +382,28 @@ pub async fn upload_snapshot(
     list: &Roster,
     me: &DeviceKeys,
 ) -> Result<(), RpcError> {
-    let snapshot = homes.with(&project.local, |log| log.snapshot())?;
+    let sealing = kernel.read(|conn| {
+        homes.with(&project.local, |log| {
+            Ok(Sealing {
+                snapshot: log.snapshot()?,
+                covered: covered::by(conn, &project.local, log)?,
+            })
+        })
+    })?;
+    let n = sealing.snapshot.n;
     let key = key(pipe, secrets, me, list, list.epoch).await?;
-    let plain = serde_json::to_vec(&snapshot).map_err(|e| RpcError::internal(e.to_string()))?;
+    let plain = serde_json::to_vec(&sealing).map_err(|e| RpcError::internal(e.to_string()))?;
     let header = Header {
         team: project.team.clone(),
         project: project.remote.clone(),
         device: me.id(),
         epoch: list.epoch,
-        outer: format!("snapshot-{}", snapshot.n),
+        outer: format!("snapshot-{n}"),
     };
     let sealed = seal(&key, header, &plain, me).map_err(|e| key_err(&e))?;
     pipe.call(
         "sealed.putSnapshot",
-        json!({ "project": project.remote, "n": snapshot.n, "sealed": sealed }),
+        json!({ "project": project.remote, "n": n, "sealed": sealed }),
     )
     .await?;
     Ok(())
@@ -461,8 +493,9 @@ pub async fn sync(
     })
 }
 
-/// Settle each queued change this device has applied from the line, by what
-/// the rules said, and return those not lined up yet: they stay queued.
+/// Settle each queued change this device has applied from the line, or that a
+/// member's snapshot covered, by what the rules said, and return those not
+/// lined up yet: they stay queued.
 async fn settle(
     kernel: &Kernel,
     homes: &Homes,
@@ -473,11 +506,19 @@ async fn settle(
 ) -> Result<Vec<(i64, Queued)>, RpcError> {
     let mut waiting = Vec::new();
     for (seq, q) in queued {
-        let Some(ack) = homes.with(&project.local, |log| log.ack_of(&q.cid))? else {
-            waiting.push((seq, q));
-            continue;
+        let refused = match homes.with(&project.local, |log| log.ack_of(&q.cid))? {
+            Some(Ack::Refused(refusal)) => Some(refusal),
+            Some(_) => None,
+            None => match kernel.read(|c| covered::answer(c, &project.local, &q.cid))? {
+                Some(Answer::Refused(refusal)) => Some(refusal),
+                Some(Answer::Applied) => None,
+                None => {
+                    waiting.push((seq, q));
+                    continue;
+                }
+            },
         };
-        if let Ack::Refused(refusal) = &ack {
+        if let Some(refusal) = &refused {
             let note = refusal_note(&q, refusal);
             let task = link::task_of(&q.command).to_owned();
             kernel.write(|w| {
