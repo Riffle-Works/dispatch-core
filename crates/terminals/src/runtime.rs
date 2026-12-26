@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
@@ -334,6 +334,31 @@ impl Terminals {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             guard.is_some()
         })
+    }
+
+    /// Wait until terminal `id` is stored as ended, or `timeout` passes, and
+    /// answer it as it then is. A program that ends at once may have left
+    /// the live ones already, a moment before how it ended is stored.
+    pub(crate) fn wait_ended(
+        &self,
+        kernel: &Kernel,
+        id: &str,
+        timeout: Duration,
+    ) -> Result<Terminal, RpcError> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let t = kernel.read(|c| store::find(c, id))?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            if t.state == State::Ended || left.is_zero() {
+                return Ok(t);
+            }
+            match self.get_live(id) {
+                Some(live) => {
+                    self.wait(&live, left);
+                }
+                None => blocking(|| std::thread::sleep(Duration::from_millis(5).min(left))),
+            }
+        }
     }
 
     /// Mark a live terminal as being killed, so its exit reads `killed`.
