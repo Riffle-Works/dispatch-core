@@ -283,7 +283,7 @@ The new CLI is generated from the method table: one command per method,
 
 | Feature | Today (where) | New | Where in the new system, or why dropped |
 | --- | --- | --- | --- |
-| `task_get`, `task_list`, `task_comment`, `run_list`, `record_evidence`, `record_mutation` | `packages/mcp/src/tools.ts` | **kept** | `crates/dispatch-core/src/mcp/run_tools.rs` |
+| `task_get`, `task_list`, `task_comment`, `run_list`, `record_evidence`, `record_mutation` (and, new here, `record_report`) | `packages/mcp/src/tools.ts` | **kept** | `crates/dispatch-core/src/mcp/run_tools.rs` |
 | `task_comments` | `tools.ts` | **changed** | Comments come back with `task_get` |
 | `task_next` | `tools.ts` | **kept** | Not built as a tool; `task.next` exists, a one-line `method_tool` |
 | `task_save` (create and edit) | `tools.ts` | **changed** | Creating is the Overseer's: an agent asks with `task_request` (`run_tools.rs`) and the Overseer answers it. Editing is not built as a tool; see gaps |

@@ -282,7 +282,7 @@ Commands:
   dispatch-core run merge                   Merge a run.
   dispatch-core run message                 Say something to a run's agent, as its person.
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
-  dispatch-core run record                  Record verification evidence on the run's task.
+  dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
   dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
@@ -4764,10 +4764,10 @@ Calls `run.outcome`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run record --kind <string> --entry <json>
 
-Record verification evidence on the run's task.
+Record verification evidence, or the report a task asked for, on the run's task.
 
 Inputs:
-  --kind           required. `evidence` (a command and what it showed) or `mutation` (a guard reverted, and how many tests then failed).
+  --kind           required. `evidence` (a command and what it showed), `mutation` (a guard reverted, and how many tests then failed) or `report` (`text`: the answer a task asked for, which finishes a run that changed no file).
   --entry          required. 
 
 Calls `run.record`. Add --json for the raw result.

@@ -38,6 +38,7 @@ fn run(state: RunState, round: u32) -> Run {
         asked: Vec::new(),
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
+        reported: false,
         landed: None,
         landed_base: None,
         pending: None,
@@ -114,6 +115,11 @@ fn a_finished_turn_is_checked_and_a_pass_opens_a_pull_request() {
     assert_eq!(
         advance(&run(RunState::PrOpen, 0), &Step::PrClosed),
         (RunState::Closed, Action::Reopen)
+    );
+    assert_eq!(
+        advance(&run(RunState::Checking, 0), &Step::Reported),
+        (RunState::Landed, Action::Close),
+        "a report finishes the task as a merge does"
     );
     assert!(RunState::Closed.is_over());
     assert_eq!(

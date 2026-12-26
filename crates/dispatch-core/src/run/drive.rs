@@ -191,30 +191,38 @@ fn servers(spec: &Value) -> serde_json::Map<String, Value> {
     spec["mcpServers"].as_object().cloned().unwrap_or_default()
 }
 
-/// A file only this user reads, holding the servers as Claude Code's
-/// `--mcp-config` takes them; removed when dropped. `None` when there are
-/// none.
-struct ServersFile(std::path::PathBuf);
+/// A file of this session's that only this user reads; removed when dropped.
+struct SessionFile(std::path::PathBuf);
 
-impl ServersFile {
-    fn write(
+impl SessionFile {
+    fn write(host: &Host, extension: &str, contents: &str) -> Result<Self, RpcError> {
+        let dir = crate::paths::Paths::from_env()?.dir.join("mcp");
+        let path = dir.join(format!("{}.{extension}", host.session));
+        crate::platform::make_private_dir(&dir)
+            .and_then(|()| crate::platform::write_private_file(&path, contents.as_bytes()))
+            .map_err(|err| RpcError::internal(format!("write {}: {err}", path.display())))?;
+        Ok(SessionFile(path))
+    }
+
+    /// The servers as Claude Code's `--mcp-config` takes them; `None` when
+    /// there are none.
+    fn servers(
         host: &Host,
         servers: &serde_json::Map<String, Value>,
     ) -> Result<Option<Self>, RpcError> {
         if servers.is_empty() {
             return Ok(None);
         }
-        let dir = crate::paths::Paths::from_env()?.dir.join("mcp");
-        let path = dir.join(format!("{}.json", host.session));
         let doc = serde_json::json!({ "mcpServers": servers }).to_string();
-        crate::platform::make_private_dir(&dir)
-            .and_then(|()| crate::platform::write_private_file(&path, doc.as_bytes()))
-            .map_err(|err| RpcError::internal(format!("write {}: {err}", path.display())))?;
-        Ok(Some(ServersFile(path)))
+        Self::write(host, "json", &doc).map(Some)
+    }
+
+    fn path(&self) -> String {
+        self.0.to_string_lossy().into_owned()
     }
 }
 
-impl Drop for ServersFile {
+impl Drop for SessionFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
@@ -228,9 +236,12 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
     host.resumed = resume.is_some();
     let model = model(&spec);
     let skills: Vec<String> = serde_json::from_value(spec["skills"].clone()).unwrap_or_default();
-    // Kept until the agent is gone: it reads the file as it starts.
-    let file = ServersFile::write(host, &servers(&spec))?;
-    let file_path = file.as_ref().map(|f| f.0.to_string_lossy().into_owned());
+    // Kept until the agent is gone: it reads one as it starts, and the
+    // other before each command.
+    let file = SessionFile::servers(host, &servers(&spec))?;
+    let file_path = file.as_ref().map(SessionFile::path);
+    let shell_env = SessionFile::write(host, "sh", runner::claude::SHELL_ENV)?;
+    let shell_env_path = shell_env.path();
     let argv = runner::claude::argv(&runner::claude::Start {
         program: &program,
         exe: &host.exe,
@@ -243,6 +254,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
         plugins: &skills,
         effort: spec["effort"].as_str(),
         servers: file_path.as_deref(),
+        shell_env: Some(&shell_env_path),
     });
     let overseer = spec.get("conversation").is_some();
     let (child, mut stdin, tx, rx) = spawn(&argv, &spec["env"])?;

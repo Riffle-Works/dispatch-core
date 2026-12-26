@@ -340,7 +340,8 @@ pub fn question(message: &str, who: Who<'_>, asked: Asked, at_ms: i64) -> Waitin
 /// What flagging reads of a run besides its ids.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunView {
-    /// Its state word.
+    /// Its state word, or `reported` when it landed with its report,
+    /// having merged nothing.
     pub state: String,
     /// Its pull request's number, once opened.
     pub pr: Option<u64>,
@@ -388,7 +389,10 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
     let who = of_run(run);
     let at = v.updated_at_ms;
     let n = v.pr.unwrap_or(0);
-    let over = matches!(v.state.as_str(), "landed" | "closed" | "failed" | "stopped");
+    let over = matches!(
+        v.state.as_str(),
+        "landed" | "reported" | "closed" | "failed" | "stopped"
+    );
     let mut out = Vec::new();
     match v.state.as_str() {
         "checks-failed" => out.push(item(
@@ -428,6 +432,14 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
             run,
             "landed",
             format!("{who}: pull request #{n} merged and the task landed. Answer: dismiss."),
+            &["dismiss"],
+            "overseer.answer",
+            at,
+        )),
+        "reported" => out.push(item(
+            run,
+            "reported",
+            format!("{who} finished with a report; no file changed. Answer: dismiss."),
             &["dismiss"],
             "overseer.answer",
             at,
@@ -687,6 +699,7 @@ mod tests {
             words(&view("landed", None)).is_empty(),
             "a local merge is no news"
         );
+        assert_eq!(words(&view("reported", None)), [("reported".to_owned(), "The run on task t-1 (project p-1) finished with a report; no file changed. Answer: dismiss.".to_owned())]);
     }
 
     #[test]

@@ -438,6 +438,7 @@ mod tests {
         "task_request",
         "record_evidence",
         "record_mutation",
+        "record_report",
         "approve",
         "linear_state",
         "linear_comment",

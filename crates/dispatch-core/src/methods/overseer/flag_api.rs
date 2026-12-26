@@ -192,7 +192,11 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         };
         let view = flag::RunView {
             head,
-            state,
+            state: if runner::reported::finished(r) {
+                "reported".into()
+            } else {
+                state
+            },
             pr: r.pr.as_ref().map(|p| p.number),
             pr_open: open,
             opened_at_ms: r.pr.as_ref().map_or(0, |p| p.opened_at_ms),

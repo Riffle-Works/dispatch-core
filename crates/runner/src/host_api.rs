@@ -99,8 +99,9 @@ struct FinishParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RecordParams {
-    /// `evidence` (a command and what it showed) or `mutation` (a guard
-    /// reverted, and how many tests then failed).
+    /// `evidence` (a command and what it showed), `mutation` (a guard
+    /// reverted, and how many tests then failed) or `report` (`text`: the
+    /// answer a task asked for, which finishes a run that changed no file).
     kind: String,
     entry: Value,
 }
@@ -343,12 +344,16 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
 }
 
 fn record(runner: &Runner, ctx: &Ctx<'_>, p: &RecordParams) -> Result<Value, RpcError> {
-    if !matches!(p.kind.as_str(), "evidence" | "mutation") {
+    if !matches!(p.kind.as_str(), "evidence" | "mutation" | "report") {
         return Err(RpcError::invalid_params(
-            "`kind` is `evidence` or `mutation`",
+            "`kind` is `evidence`, `mutation` or `report`",
         ));
     }
-    let (run, _) = runner.mine(ctx.kernel, ctx.caller)?;
+    let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
+    if p.kind == "report" {
+        let text = crate::reported::text(&p.entry, phase)?;
+        return crate::reported::record(runner, ctx, &run, text);
+    }
     let entry = json!({ "type": p.kind, "run": run.id, "detail": p.entry });
     ctx.kernel.call(
         ctx.caller,
@@ -402,7 +407,7 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add(
         method(
             "run.record",
-            "Record verification evidence on the run's task.",
+            "Record verification evidence, or the report a task asked for, on the run's task.",
             move |ctx, p: RecordParams| record(&r, ctx, &p),
         )
         .access(Access::Session),

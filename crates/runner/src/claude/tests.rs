@@ -99,6 +99,7 @@ fn the_argv_wires_the_prompt_tool_and_hook_and_no_limits() {
         plugins: &[],
         effort: None,
         servers: None,
+        shell_env: None,
     });
     let has = |w: &str| a.iter().any(|x| x == w);
     assert!(has(PROMPT_TOOL) && has("--resume") && has("s-1"));
@@ -140,6 +141,7 @@ fn the_overseer_has_only_dispatch_and_its_tools_from_the_start() {
         plugins: &[],
         effort: None,
         servers: None,
+        shell_env: None,
     });
     assert!(a.iter().any(|x| x == "--strict-mcp-config"), "{a:?}");
     assert!(a.iter().any(|x| x == "--include-partial-messages"), "{a:?}");
@@ -165,6 +167,7 @@ fn the_overseer_is_never_offered_a_shell_an_edit_or_a_search() {
         plugins: &[],
         effort: None,
         servers: None,
+        shell_env: None,
     };
     let a = argv(&start(true));
     let at = a.iter().position(|x| x == "--disallowedTools").unwrap();
@@ -205,6 +208,7 @@ fn the_chosen_servers_come_from_a_file_beside_dispatchs_own() {
             plugins: &[],
             effort: None,
             servers: Some("/core/mcp/t1.json"),
+            shell_env: None,
         });
         let at = a.iter().position(|x| x == "--mcp-config").unwrap();
         let dispatch: Value = serde_json::from_str(&a[at + 1]).unwrap();
@@ -236,6 +240,7 @@ fn the_overseer_gets_each_projects_skills_as_a_plugin() {
         plugins: &plugins,
         effort: None,
         servers: None,
+        shell_env: None,
     });
     let dirs: Vec<&str> = a
         .windows(2)
@@ -276,9 +281,31 @@ fn the_security_pass_runs_read_only_on_its_own_model_and_effort() {
         overseer: false,
         plugins: &[],
         servers: None,
+        shell_env: None,
     });
     let after = |flag: &str| a[a.iter().position(|x| x == flag).unwrap() + 1].clone();
     assert_eq!(after("--model"), "sonnet", "{a:?}");
     assert_eq!(after("--effort"), "high", "{a:?}");
     assert_eq!(after("--permission-mode"), "dontAsk", "{a:?}");
+}
+
+#[test]
+fn a_pattern_that_matches_no_file_never_stops_an_agents_command() {
+    let a = argv(&Start {
+        program: "claude",
+        exe: "/bin/dc",
+        mode: Mode::Auto,
+        resume: None,
+        model: None,
+        review: false,
+        overseer: false,
+        plugins: &[],
+        effort: None,
+        servers: None,
+        shell_env: Some("/core/mcp/t1.sh"),
+    });
+    let settings = &a[a.iter().position(|x| x == "--settings").unwrap() + 1];
+    let settings: Value = serde_json::from_str(settings).unwrap();
+    assert_eq!(settings["env"]["CLAUDE_ENV_FILE"], "/core/mcp/t1.sh");
+    assert!(SHELL_ENV.contains("ZSH_VERSION") && SHELL_ENV.contains("no_nomatch"));
 }

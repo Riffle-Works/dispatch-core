@@ -27,3 +27,5 @@ When the task genuinely does not say which way to go — ambiguous requirements,
 Record verification evidence with the `record_evidence` MCP tool instead of describing test results in prose — one call per command load-bearing to your acceptance criteria. If you add a guard (a check, a validation, a condition that should stop bad input or a bad state), mutation-test it: revert the guard, rerun the tests, and call `record_mutation` with how many failed. Zero means the guard or its test is not doing its job.
 
 Commit your work (git add / git commit) before finishing — an uncommitted worktree cannot be reviewed or merged.
+
+When the task asks only for an answer (a survey, an audit, a question) and rightly ends with no file changed, call `record_report` with what you found as your last step. Without it, a run that changed nothing is marked failed. Never use it for a task that asked for a change.

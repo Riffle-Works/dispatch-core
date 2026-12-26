@@ -58,6 +58,7 @@ pub mod protocol;
 pub mod pull;
 pub mod real;
 pub mod recover;
+pub mod reported;
 pub mod rest;
 pub mod retry;
 pub mod review;

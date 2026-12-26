@@ -116,6 +116,34 @@ pub fn comments_section(comments: &[PromptComment]) -> Option<String> {
     Some(parts.join("\n\n"))
 }
 
+/// How a run ends: what it commits, what it reports, what it checks again.
+fn finishing(dispatch_tools: bool, self_review: bool) -> Vec<String> {
+    let mut sections = vec![
+        "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
+         cannot be reviewed or merged."
+            .to_owned(),
+    ];
+    if dispatch_tools {
+        sections.push(
+            "When the task asks only for an answer (a survey, an audit, a question) and rightly \
+             ends with no file changed, call `record_report` with what you found as your last \
+             step. Without it, a run that changed nothing is marked failed. Never use it for a \
+             task that asked for a change."
+                .into(),
+        );
+    }
+    if self_review {
+        sections.push(
+            "Before finishing: self-review your work. Re-read the full diff of your changes, \
+             hunt for bugs, unhandled edge cases, and requirements from the acceptance criteria \
+             you missed, and fix what you find. Run the relevant tests/checks again after \
+             fixes. Only finish when the review comes back clean."
+                .into(),
+        );
+    }
+    sections
+}
+
 /// The prompt a run opens with.
 pub fn task_prompt(input: &PromptInput) -> String {
     let task = &input.task;
@@ -196,26 +224,14 @@ pub fn task_prompt(input: &PromptInput) -> String {
     }
     if let Some(slot) = &input.slot_command {
         sections.push(format!(
-            "Other runs build on this machine at the same time. Run heavy commands (the \
-             project's checks, full test suites, release builds) through `{slot}`, as in \
-             `{slot} just check` or `{slot} cargo test`: it waits for a free \
-             check slot, and while this machine is busy, saying so, then runs the command as \
-             given, so two runs never build at once. Quick commands need no slot."
+            "Other runs build on this machine at the same time. Start every command that \
+             compiles or runs tests with `{slot}`, one package or a single test included, while \
+             you are still fixing things too: `{slot} just check`, `{slot} cargo test -p core \
+             one_test`. It waits for a free check slot, and while this machine is busy, saying \
+             so, then runs the command as given, so two runs never build at once. Reading, \
+             searching, formatting and git need no slot."
         ));
     }
-    sections.push(
-        "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
-         cannot be reviewed or merged."
-            .into(),
-    );
-    if task.self_review {
-        sections.push(
-            "Before finishing: self-review your work. Re-read the full diff of your changes, \
-             hunt for bugs, unhandled edge cases, and requirements from the acceptance criteria \
-             you missed, and fix what you find. Run the relevant tests/checks again after \
-             fixes. Only finish when the review comes back clean."
-                .into(),
-        );
-    }
+    sections.extend(finishing(input.dispatch_tools, task.self_review));
     sections.join("\n\n")
 }

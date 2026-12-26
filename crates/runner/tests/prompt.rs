@@ -88,6 +88,7 @@ fn self_review_and_no_tools_change_the_instructions() {
     });
     assert!(prompt.contains("Only finish when the review comes back clean."));
     assert!(!prompt.contains("record_evidence"));
+    assert!(!prompt.contains("record_report"));
     assert!(!prompt.contains("Parent milestone"));
 }
 

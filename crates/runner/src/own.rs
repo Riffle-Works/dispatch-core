@@ -19,7 +19,7 @@ use crate::policy::{Call, Decision, Stage, decide};
 /// Dispatch tools a run calls without asking, whatever their arguments:
 /// reads (Linear's included, and waiting on a question it asked), its own
 /// label, its gates to its person, its
-/// evidence, doc and memory saves (project-scoped, and turned into
+/// evidence and report, doc and memory saves (project-scoped, and turned into
 /// proposals), watching a Linear issue (a notice to its own inbox), and
 /// asking the Overseer for a task (only a request: the Overseer decides),
 /// its own follow-ups (a session reaches only the ones it filed), and its
@@ -54,6 +54,7 @@ pub const OWN_TOOLS: &[&str] = &[
     "mcp__dispatch__task_request",
     "mcp__dispatch__record_evidence",
     "mcp__dispatch__record_mutation",
+    "mcp__dispatch__record_report",
     "mcp__dispatch__linear_issue",
     "mcp__dispatch__linear_search",
     "mcp__dispatch__linear_watch",

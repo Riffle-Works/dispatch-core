@@ -13,6 +13,7 @@ mod milestones;
 mod monorepo;
 mod outcome;
 mod preview;
+mod report;
 mod restart;
 mod retry;
 mod scope;

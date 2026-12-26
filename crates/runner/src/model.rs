@@ -50,7 +50,8 @@ pub enum RunState {
     Ready,
     /// Its pull request is open; the core watches it.
     PrOpen,
-    /// Merged; the task is closed.
+    /// Merged, or finished with its report (`reported`) and nothing to
+    /// merge; the task is closed.
     Landed,
     /// Its pull request closed without merging; the task is ready again.
     Closed,
@@ -211,7 +212,12 @@ pub struct Run {
     pub waiting_on: Vec<String>,
     /// Tools a person approved for the rest of the run.
     pub approved_tools: Vec<String>,
-    /// The landed commit, once landed.
+    /// Its agent recorded a report (`record_report`): the task asked for an
+    /// answer, so ending without a changed file finishes it. Absent when
+    /// false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reported: bool,
+    /// The landed commit, once landed; none when it finished with a report.
     pub landed: Option<String>,
     /// The base it landed on: the commit its rebased commits sit on, so
     /// its changes can be shown once its worktree is gone.
@@ -510,6 +516,9 @@ pub enum Step {
     },
     /// The agent's turn left nothing new for its open pull request.
     Unchanged,
+    /// The agent changed no file and recorded a report: the report is what
+    /// the task asked for.
+    Reported,
     /// The review ended; its verdict is on the run.
     Reviewed,
     /// Its pull request is open, opened or updated just now.
@@ -651,6 +660,7 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
             (run.state, Action::Open)
         }
         (S::Checking, Step::Unchanged) => (S::PrOpen, Action::Nothing),
+        (S::Checking, Step::Reported) => (S::Landed, Action::Close),
         (S::Checking | S::Browsing | S::Reviewing | S::Ready | S::PrOpen, Step::Opened) => {
             (S::PrOpen, Action::Nothing)
         }

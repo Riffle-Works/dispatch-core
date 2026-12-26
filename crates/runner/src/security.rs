@@ -240,7 +240,12 @@ pub fn prompt(r: &ReviewInput<'_>) -> String {
         format!(
             "## What you are reviewing\n- Base commit: {}\n- Head commit: {}\n- Your working \
              directory is a checkout at the head commit. Read the code around each change. Do \
-             not change anything.",
+             not change anything.\n- Nobody is here to approve a command, so one that is not \
+             plainly a read is refused. Begin each command with the program that reads (`cat`, \
+             `sed -n`, `grep`, `git diff`, `git show`), and give it paths from the folder you \
+             start in, as in `sed -n 1,200p crates/a/src/b.rs` or `git diff A B -- crates/a`. \
+             Never use `cd`, not even `cd .`, and never set a shell variable. Read a long file \
+             in ranges, so its output is not cut.",
             r.base, r.head
         ),
         "## Look for\n\

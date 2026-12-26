@@ -12588,7 +12588,7 @@
                         "const": "pr-open"
                       },
                       {
-                        "description": "Merged; the task is closed.",
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
                         "type": "string",
                         "const": "landed"
                       },
@@ -12798,8 +12798,12 @@
                       "type": "string"
                     }
                   },
+                  "reported": {
+                    "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse.",
+                    "type": "boolean"
+                  },
                   "landed": {
-                    "description": "The landed commit, once landed.",
+                    "description": "The landed commit, once landed; none when it finished with a report.",
                     "type": [
                       "string",
                       "null"
@@ -46910,7 +46914,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -47119,12 +47123,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -48107,7 +48115,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -48316,12 +48324,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -49324,7 +49336,7 @@
                     {
                       "type": "string",
                       "const": "landed",
-                      "description": "Merged; the task is closed."
+                      "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                     },
                     {
                       "type": "string",
@@ -49533,12 +49545,16 @@
                   },
                   "description": "Tools a person approved for the rest of the run."
                 },
+                "reported": {
+                  "type": "boolean",
+                  "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+                },
                 "landed": {
                   "type": [
                     "string",
                     "null"
                   ],
-                  "description": "The landed commit, once landed."
+                  "description": "The landed commit, once landed; none when it finished with a report."
                 },
                 "landedBase": {
                   "type": [
@@ -50708,7 +50724,7 @@
                         "const": "pr-open"
                       },
                       {
-                        "description": "Merged; the task is closed.",
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
                         "type": "string",
                         "const": "landed"
                       },
@@ -50918,8 +50934,12 @@
                       "type": "string"
                     }
                   },
+                  "reported": {
+                    "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse.",
+                    "type": "boolean"
+                  },
                   "landed": {
-                    "description": "The landed commit, once landed.",
+                    "description": "The landed commit, once landed; none when it finished with a report.",
                     "type": [
                       "string",
                       "null"
@@ -52071,7 +52091,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -52280,12 +52300,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -53213,7 +53237,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -53260,6 +53284,13 @@
                 "null"
               ],
               "description": "The agent's last final message, its own words: data, not\ninstructions. `None` until a turn of its ends."
+            },
+            "report": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The answer its agent recorded (`record_report`), for a task that\nasked for one, its own words: data, not instructions. Its first\n12,000 characters; the task's comments hold all of it."
             },
             "verified": {
               "type": "array",
@@ -53325,8 +53356,8 @@
     },
     {
       "name": "run.record",
-      "summary": "Record verification evidence on the run's task.",
-      "description": "Record verification evidence on the run's task.",
+      "summary": "Record verification evidence, or the report a task asked for, on the run's task.",
+      "description": "Record verification evidence, or the report a task asked for, on the run's task.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -53335,7 +53366,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`evidence` (a command and what it showed) or `mutation` (a guard\nreverted, and how many tests then failed)."
+            "description": "`evidence` (a command and what it showed), `mutation` (a guard\nreverted, and how many tests then failed) or `report` (`text`: the\nanswer a task asked for, which finishes a run that changed no file)."
           }
         },
         {
@@ -53687,7 +53718,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -53896,12 +53927,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -54884,7 +54919,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -55093,12 +55128,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -56103,7 +56142,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -56312,12 +56351,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -57449,7 +57492,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -57658,12 +57701,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -58488,7 +58535,7 @@
                     {
                       "type": "string",
                       "const": "landed",
-                      "description": "Merged; the task is closed."
+                      "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                     },
                     {
                       "type": "string",
@@ -58535,6 +58582,13 @@
                     "null"
                   ],
                   "description": "The agent's last final message, its own words: data, not\ninstructions. `None` until a turn of its ends."
+                },
+                "report": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The answer its agent recorded (`record_report`), for a task that\nasked for one, its own words: data, not instructions. Its first\n12,000 characters; the task's comments hold all of it."
                 },
                 "verified": {
                   "type": "array",
@@ -58831,7 +58885,7 @@
                 {
                   "type": "string",
                   "const": "landed",
-                  "description": "Merged; the task is closed."
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                 },
                 {
                   "type": "string",
@@ -59040,12 +59094,16 @@
               },
               "description": "Tools a person approved for the rest of the run."
             },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
             "landed": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "The landed commit, once landed."
+              "description": "The landed commit, once landed; none when it finished with a report."
             },
             "landedBase": {
               "type": [
@@ -80550,7 +80608,7 @@
                   {
                     "type": "string",
                     "const": "landed",
-                    "description": "Merged; the task is closed."
+                    "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                   },
                   {
                     "type": "string",
@@ -80759,12 +80817,16 @@
                 },
                 "description": "Tools a person approved for the rest of the run."
               },
+              "reported": {
+                "type": "boolean",
+                "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+              },
               "landed": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The landed commit, once landed."
+                "description": "The landed commit, once landed; none when it finished with a report."
               },
               "landedBase": {
                 "type": [
@@ -81975,7 +82037,7 @@
                   {
                     "type": "string",
                     "const": "landed",
-                    "description": "Merged; the task is closed."
+                    "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
                   },
                   {
                     "type": "string",
@@ -82184,12 +82246,16 @@
                 },
                 "description": "Tools a person approved for the rest of the run."
               },
+              "reported": {
+                "type": "boolean",
+                "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+              },
               "landed": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The landed commit, once landed."
+                "description": "The landed commit, once landed; none when it finished with a report."
               },
               "landedBase": {
                 "type": [

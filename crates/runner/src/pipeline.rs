@@ -214,6 +214,15 @@ fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         return Ok(());
     }
     let changed = changed_files(&run.worktree)?;
+    if changed.is_empty() && run.reported {
+        cx.log(
+            &run.id,
+            "system",
+            "finished with its report; no file changed",
+        )?;
+        cx.step(&run.id, &Step::Reported)?;
+        return Ok(());
+    }
     if changed.is_empty() {
         let why = "the agent finished without changing anything".to_owned();
         cx.runner.update(cx.kernel, &run.id, |r| {
