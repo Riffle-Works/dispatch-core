@@ -6,8 +6,12 @@ use std::io::BufRead;
 /// Run the `PreToolUse` hook: `Some(allow)` when it decided.
 fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
     let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str()?;
-    let payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
+    let mut payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
         "tool_input": input, "tool_use_id": "toolu_fake" });
+    // Claude Code names the session's scratchpad to its hooks.
+    if let Some(pad) = super::script()["scratchpadDir"].as_str() {
+        payload["scratchpad_dir"] = json!(pad);
+    }
     let file = std::env::temp_dir().join(format!("fake-hook-{}.json", std::process::id()));
     std::fs::write(&file, payload.to_string()).ok()?;
     let (ok, out) = sh(&format!("{command} < '{}'", file.display()));
