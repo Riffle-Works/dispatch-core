@@ -20,7 +20,9 @@ pub fn run(paths: Paths) -> Result<(), RpcError> {
     let input: Value = serde_json::from_str(&raw).unwrap_or_default();
     let tool = input["tool_name"].as_str().unwrap_or_default();
     let mut link = Link::new(paths);
-    let verdict = decide(&mut link, tool, &input["tool_input"], "hook", |_| {})?;
+    // Claude Code names the session's scratchpad to its hooks.
+    let pad = input["scratchpad_dir"].as_str();
+    let verdict = decide(&mut link, tool, &input["tool_input"], "hook", pad, |_| {})?;
     let decision = match &verdict {
         Verdict::Allow => Some((true, "a person approved this")),
         Verdict::Deny(why) => Some((false, why.as_str())),

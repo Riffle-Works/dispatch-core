@@ -83,9 +83,13 @@ pub fn decide(
     tool: &str,
     input: &Value,
     stage: &str,
+    scratchpad: Option<&str>,
     mut waiting: impl FnMut(&str),
 ) -> Result<Verdict, RpcError> {
-    let ask = json!({ "tool": tool, "input": input, "stage": stage });
+    let mut ask = json!({ "tool": tool, "input": input, "stage": stage });
+    if let Some(pad) = scratchpad {
+        ask["scratchpad"] = json!(pad);
+    }
     let method = decide_method();
     let mut answer = link.call(method, &ask)?;
     if answer["decision"] == "wait" {
@@ -98,7 +102,8 @@ pub fn decide(
             }
             std::thread::sleep(POLL);
         }
-        let again = json!({ "tool": tool, "input": input, "stage": stage, "gate": gate });
+        let mut again = ask.clone();
+        again["gate"] = json!(gate);
         answer = link.call(method, &again)?;
     }
     Ok(match answer["decision"].as_str() {
