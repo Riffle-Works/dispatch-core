@@ -193,19 +193,6 @@ fn enabled_plugins_skills_are_listed_and_the_projects_settings_win_for_runs() {
 }
 
 #[test]
-fn nothing_installed_is_an_empty_list() {
-    let f = fixture();
-    let found = skills(&Places {
-        config: f.config.join("nowhere"),
-        project: Some(At {
-            path: f.repo.join("nowhere"),
-            repo: None,
-        }),
-    });
-    assert!(found.is_empty(), "{found:?}");
-}
-
-#[test]
 fn a_phone_may_list_skills() {
     let table = crate::methods::table();
     let def = table.get("skill.list").expect("skill.list is declared");

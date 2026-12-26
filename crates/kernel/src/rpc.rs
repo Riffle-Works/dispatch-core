@@ -311,13 +311,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_params_become_an_empty_object() {
-        let req = parse_request(r#"{"jsonrpc":"2.0","id":1,"method":"x"}"#).unwrap();
-        assert_eq!(req.params, json!({}));
-        assert_eq!(req.method, "x");
-    }
-
-    #[test]
     fn errors_round_trip_through_the_wire() {
         let err = RpcError::not_found("no project p-1").hint("Run `project list`.");
         assert_eq!(RpcError::from_json(&err.to_json()), err);

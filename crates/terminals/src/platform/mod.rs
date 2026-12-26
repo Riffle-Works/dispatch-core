@@ -19,9 +19,9 @@ pub use process::*;
 #[cfg(windows)]
 mod file_acl;
 #[cfg(windows)]
-mod pipe_owner;
+mod own_stdio;
 #[cfg(windows)]
-mod std_handles;
+mod pipe_owner;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

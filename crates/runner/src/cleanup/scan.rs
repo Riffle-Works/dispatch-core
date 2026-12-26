@@ -14,7 +14,7 @@ use super::rules::{Commits, Facts, Origin, RunNow};
 /// Folders that are build output when git ignores them.
 pub const BUILD_DIRS: &[&str] = &["target", "node_modules", ".next"];
 /// How many entries one walk of a worktree's source looks at, at most.
-const MAX_SOURCE_ENTRIES: usize = 500_000;
+pub(super) const MAX_SOURCE_ENTRIES: usize = 500_000;
 
 /// One linked worktree of a project (never its main checkout).
 #[derive(Debug, Clone)]
@@ -185,7 +185,7 @@ fn walk(dir: &Path) -> (Option<SystemTime>, Vec<PathBuf>) {
 }
 
 /// The newest of the worktree's own git files: its index, HEAD and HEAD log.
-fn git_newest(dir: &Path) -> Option<SystemTime> {
+pub(super) fn git_newest(dir: &Path) -> Option<SystemTime> {
     let gitdir = PathBuf::from(read_git(dir, &["rev-parse", "--absolute-git-dir"])?);
     ["index", "HEAD", "logs/HEAD"]
         .iter()
@@ -198,7 +198,7 @@ fn git_newest(dir: &Path) -> Option<SystemTime> {
 }
 
 /// Of `candidates`, the ones git ignores in `dir`.
-fn ignored(dir: &Path, candidates: Vec<PathBuf>) -> Vec<PathBuf> {
+pub(super) fn ignored(dir: &Path, candidates: Vec<PathBuf>) -> Vec<PathBuf> {
     candidates
         .into_iter()
         .filter(|p| {

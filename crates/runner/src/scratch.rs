@@ -67,7 +67,13 @@ pub fn mine(worktree: &Path, reported: Option<&Path>, path: &str) -> bool {
     if let Some(pad) = reported.filter(|p| {
         p.is_absolute() && !climbs(p) && p.file_name().is_some_and(|n| n == "scratchpad")
     }) {
-        return crate::real::real(pad).is_some_and(|pad| real.starts_with(pad));
+        // The folder itself may not be a link: writes would land wherever
+        // it leads. Links above it (macOS's /tmp) are fine.
+        let here = pad.parent().and_then(crate::real::real);
+        return here.is_some_and(|dir| {
+            let own = dir.join("scratchpad");
+            crate::real::real(pad).as_ref() == Some(&own) && real.starts_with(&own)
+        });
     }
     let mut slugs = vec![slug(worktree)];
     if let Some(real) = crate::real::real(worktree) {
@@ -159,5 +165,19 @@ mod tests {
             !mine(&wt, Some(&pad), &at(&pad.join("link").join("x.txt"))),
             "a write through the link lands outside"
         );
+    }
+
+    #[test]
+    fn a_scratchpad_that_is_itself_a_symlink_is_no_scratchpad() {
+        let tmp = tempfile::tempdir().unwrap();
+        let away = tmp.path().join("away");
+        std::fs::create_dir_all(&away).unwrap();
+        let session = tmp.path().join("s").join("1");
+        std::fs::create_dir_all(&session).unwrap();
+        let pad = session.join("scratchpad");
+        terminals::platform::symlink(&away, &pad).unwrap();
+        let wt = tmp.path().join("wt");
+        let file = pad.join("x.txt").to_str().unwrap().to_owned();
+        assert!(!mine(&wt, Some(&pad), &file));
     }
 }

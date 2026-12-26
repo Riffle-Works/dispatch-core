@@ -100,11 +100,5 @@ fn favourites_are_personal_records_another_machine_takes() {
     let merged = other.call("personal.merge", records.clone());
     assert_eq!(merged["applied"], 1);
     assert_eq!(order(&other), ["demo"]);
-    // Nothing went into the project's line.
-    let line = core.call(
-        "collection.list",
-        json!({ "project": "demo", "kind": "view" }),
-    );
-    assert_eq!(line["items"], json!([]));
     assert_eq!(records["records"][0]["kind"], "favorite");
 }

@@ -158,6 +158,16 @@ impl Watch {
         }
     }
 
+    /// Tell subscribers how the machine is doing now.
+    fn announce(&self, kernel: &Kernel) {
+        // Read first: the store's lock is not reentrant, so a read inside
+        // the write is refused.
+        let status = self.status(kernel);
+        if let Err(e) = kernel.write(|t| t.emit("machine.status", &status)) {
+            eprintln!("machine watch: say its status: {}", e.message);
+        }
+    }
+
     /// Look at the machine every few seconds while the core runs.
     pub fn start(self: &Arc<Self>, kernel: &Arc<Kernel>, runner: Arc<runner::Runner>) {
         if !on(std::env::var("DISPATCH_MACHINE_WATCH").ok().as_deref()) {
@@ -183,7 +193,7 @@ fn look(watch: &Weak<Watch>, kernel: &Weak<Kernel>, runner: &runner::Runner) {
             eprintln!("machine watch: {}", e.message);
         }
         if changed {
-            let _ = k.write(|t| t.emit("machine.status", &w.status(&k)).map(|_| ()));
+            w.announce(&k);
             // Calm again: what waits goes on at once.
             runner.poke();
         }
@@ -236,6 +246,43 @@ mod tests {
                 .0
                 .busy
         );
+    }
+
+    #[test]
+    fn the_event_carries_the_thresholds_a_person_set() {
+        let info = kernel::CoreInfo {
+            name: "test".into(),
+            version: "0".into(),
+            session: "test".into(),
+        };
+        let kernel = Kernel::in_memory(
+            info,
+            crate::methods::table(),
+            kernel::events::EventConfig::default(),
+        )
+        .unwrap();
+        let off = Thresholds {
+            on: false,
+            ..Thresholds::default()
+        };
+        kernel
+            .write(|w| runner::pace::write(w.conn(), &off))
+            .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let watch = Watch::new(
+            Slots {
+                dir: tmp.path().into(),
+                count: 1,
+            },
+            tmp.path().into(),
+        );
+        watch.observe(sample(0, Memory::Normal), &off);
+
+        let mut sub = kernel.subscribe().unwrap();
+        watch.announce(&kernel);
+        let event = sub.rx.try_recv().unwrap();
+        assert_eq!(event.kind, "machine.status");
+        assert_eq!(event.data["pace"]["on"], false);
     }
 
     #[test]

@@ -19,7 +19,8 @@ use serde_json::{Value, json};
 use sessions::store::Session;
 
 use super::pipe::Pipe;
-use super::sealed::{SealedProject, key, roster as team_roster};
+use super::roster::roster as team_roster;
+use super::sealed::{SealedProject, key};
 use super::{Links, outbox};
 use crate::homes::Homes;
 use crate::methods::machine::machine_id;
@@ -66,7 +67,7 @@ fn internal(what: &str, e: impl std::fmt::Display) -> RpcError {
 fn record_of(
     me: &str,
     s: &Session,
-    run: Option<&runner::model::Run>,
+    run: Option<&runner::store::Brief>,
     claimed: Option<&String>,
 ) -> SessionRecord {
     SessionRecord {
@@ -102,7 +103,7 @@ pub fn publish_sessions(kernel: &Kernel, homes: &Homes, project: &str) -> Result
     kernel.write(|w| {
         let conn = w.conn();
         let me = machine_id(conn)?;
-        let runs: Vec<runner::model::Run> = runner::store::list(conn)?
+        let runs: Vec<runner::store::Brief> = runner::store::briefs(conn)?
             .into_iter()
             .filter(|r| r.project == project)
             .collect();
@@ -209,13 +210,13 @@ pub async fn upload_runlogs(
     project: &SealedProject,
 ) -> Result<(), RpcError> {
     let runs: Vec<String> = kernel.read(|c| {
-        Ok(runner::store::list(c)?
+        Ok(runner::store::briefs(c)?
             .into_iter()
             .filter(|r| r.project == project.local && run_id_ok(&r.id))
             .map(|r| r.id)
             .collect())
     })?;
-    let mut devices: Option<Roster> = None;
+    let mut devices: Option<Arc<Roster>> = None;
     for run in runs {
         loop {
             let entries = kernel.read(|c| {

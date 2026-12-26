@@ -366,7 +366,7 @@ Commands:
   dispatch-core task triage                 Accept, decline, mark duplicate or snooze a task in triage, in one action.
   dispatch-core task unsubscribe            Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
   dispatch-core team append                 Add a signed entry to a hosted team's device list.
-  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
   dispatch-core team departures             Devices a server says have left a team, and what was decided.
   dispatch-core team devices                The team's devices, checked against the signed list.
   dispatch-core team envelopes              The sealed team keys for one device.
@@ -449,7 +449,8 @@ Also:
   dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]  Reach people in Discord from this core: one command, nothing else to run.
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
   dispatch-core machine pace [<flags>]                                                        Show the thresholds that make this machine busy, or change them.
-  dispatch-core slot run -- <command>...                                                      Run a heavy command once one of this machine's check slots is free.
+  dispatch-core slot run [--wait <seconds>] -- <command>...                                   Run a heavy command once one of this machine's check slots is free.
+  dispatch-core slot guard                                                                    Refuse a heavy build that does not go through `slot run`, as an agent's hook.
   dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
   dispatch-core mcp install [<client>...|all] [--project <dir>]                               Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.
@@ -5500,14 +5501,26 @@ Whether the Slack gateway is set up, and how its connection stands.
 Calls `slack.status`. Add --json for the raw result.
 ```
 
+## `dispatch-core slot guard`
+
+```text
+Usage: dispatch-core slot guard
+
+Refuse a heavy build that does not go through `slot run`, as an agent's hook.
+
+For Claude Code's `PreToolUse` event on `Bash`. Reads the hook's JSON on stdin and looks at `tool_input.command`. When that starts a Cargo build or test, a `just` check, an Xcode build or a Gradle build, it prints a refusal that says how to queue it. Prints nothing for any other command, and never approves one.
+```
+
 ## `dispatch-core slot run`
 
 ```text
-Usage: dispatch-core slot run -- <command>...
+Usage: dispatch-core slot run [--wait <seconds>] -- <command>...
 
 Run a heavy command once one of this machine's check slots is free.
 
 The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
+
+With `--wait <seconds>` it gives up after that long without a slot: the command never ran, and it exits with 75. Use it where the caller has a time limit of its own.
 ```
 
 ## `dispatch-core sync release`
@@ -6100,7 +6113,7 @@ Calls `team.append`. Add --json for the raw result.
 ```text
 Usage: dispatch-core team depart --team <string> --device <string> --choice <string>
 
-Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
 
 Inputs:
   --team           required. 
@@ -6322,12 +6335,13 @@ Calls `team.remove`. Add --json for the raw result.
 ## `dispatch-core team roster`
 
 ```text
-Usage: dispatch-core team roster --team <string>
+Usage: dispatch-core team roster --team <string> [--have <string>]
 
 A hosted team's signed device list.
 
 Inputs:
   --team           required. 
+  --have           optional. The hash of the last entry of the list the caller has. When the list still ends there, the answer is that hash as `value`, and no entries.
 
 Calls `team.roster`. Add --json for the raw result.
 ```

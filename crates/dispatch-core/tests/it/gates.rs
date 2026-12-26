@@ -60,7 +60,6 @@ fn a_session_that_asks_a_gate_stays_blocked_until_a_person_answers() {
         &json!({ "message": gate, "body": "granted", "choice": "grant" }),
     );
     assert_eq!(out.status.code(), Some(77));
-    std::thread::sleep(std::time::Duration::from_millis(200));
     assert_eq!(
         session.run_json(&["session", "get", &t])["state"],
         "blocked"

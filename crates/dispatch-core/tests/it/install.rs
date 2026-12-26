@@ -24,10 +24,6 @@ fn install(archive: &Path, bin: &Path) -> Output {
         let mut cmd = Command::new("powershell");
         cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(script("install.ps1"));
-        // Started from PowerShell 7 (as a CI step is), Windows PowerShell
-        // would take its module path and find none of its own cmdlets, such
-        // as Get-FileHash. A person's Windows PowerShell has its own.
-        cmd.env_remove("PSModulePath");
         cmd
     } else {
         let mut cmd = Command::new("sh");

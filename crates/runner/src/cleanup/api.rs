@@ -10,8 +10,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::apply::{Cleaned, clean, parallel};
+use super::measure::measure;
 use super::rules::Origin;
-use super::scan::{look, size};
 use super::settings::{self, Change, Shown};
 use super::targets::{Target, gather};
 use crate::runtime::Runner;
@@ -70,12 +70,7 @@ struct Usage {
 }
 
 fn entry(t: &Target) -> Entry {
-    let looked = look(
-        &t.found,
-        t.origin,
-        t.run.as_ref().map(|r| r.1),
-        SystemTime::now(),
-    );
+    let measured = measure(&t.found, SystemTime::now());
     Entry {
         path: t.found.path.to_string_lossy().into_owned(),
         origin: t.origin,
@@ -86,9 +81,9 @@ fn entry(t: &Target) -> Entry {
             .as_ref()
             .map(|r| r.0.clone())
             .filter(|r| !r.is_empty()),
-        bytes: size(&t.found.path),
-        build_bytes: looked.builds.iter().map(|d| size(d)).sum(),
-        idle_hours: looked.facts.idle_ms / (60 * 60 * 1000),
+        bytes: measured.bytes,
+        build_bytes: measured.build_bytes,
+        idle_hours: measured.idle_ms / (60 * 60 * 1000),
     }
 }
 

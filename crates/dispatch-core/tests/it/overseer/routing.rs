@@ -130,24 +130,6 @@ fn key_of(repo: &Repo, id: &str) -> String {
 }
 
 #[test]
-fn a_runs_question_wakes_its_milestone_manager_not_main() {
-    let repo = repo();
-    let main = manager(&repo, "main", None, &quiet());
-    let m = container(&repo, "Ship it", "milestone", None);
-    let mine = manager(&repo, "m", Some(&level("milestone", &m)), &quiet());
-    let task = task_under(&repo, "Ask", Some(&m));
-    let run = ask_a_question(&repo, &task);
-    wait_line(&repo, &mine, "report", "asks you something");
-    let item = wait_item(&repo, &run, "question", |_| true);
-    assert_eq!(item["level"], "milestone", "{item}");
-    assert_eq!(item["via"], json!([]), "{item}");
-    assert!(
-        reports(&repo, &main).is_empty(),
-        "Main is not told what its milestone's manager has"
-    );
-}
-
-#[test]
 fn a_task_without_milestone_or_board_project_goes_to_its_workspace_manager() {
     let repo = repo();
     let main = manager(&repo, "main", None, &quiet());
@@ -181,6 +163,8 @@ fn a_question_the_milestone_manager_escalates_reaches_the_board_project_manager(
     wait_line(&repo, &mine, "report", "asks you something");
     assert!(reports(&repo, &up).is_empty(), "the nearest manager first");
     let item = wait_item(&repo, &run, "question", |_| true);
+    assert_eq!(item["level"], "milestone", "{item}");
+    assert_eq!(item["via"], json!([]), "{item}");
     let id = item["item"].as_str().unwrap();
 
     // Its manager cannot decide it: it passes the item up.

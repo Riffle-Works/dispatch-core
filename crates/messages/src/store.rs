@@ -309,14 +309,18 @@ pub fn is_answered(conn: &Connection, question: &str) -> Result<bool, RpcError> 
     Ok(found.is_some())
 }
 
+/// What has been answered. Read once per look: `reply_to` has no index, so
+/// asking per question whether it has an answer reads all mail for each.
+const ANSWERED: &str =
+    "SELECT reply_to FROM messages WHERE kind = 'answer' AND reply_to IS NOT NULL";
+
 /// Blocking questions (gates among them) no one has answered yet, oldest
 /// first. An answer is its own `answer` message replying to the question,
 /// as [`is_answered`] reads it; the question's own `choice` stays empty.
 pub fn open_questions(conn: &Connection) -> Result<Vec<Message>, RpcError> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {MESSAGE_COLUMNS} FROM messages q
-         WHERE q.kind = 'question' AND q.blocking = 1 AND NOT EXISTS
-             (SELECT 1 FROM messages a WHERE a.reply_to = q.id AND a.kind = 'answer')
+         WHERE q.kind = 'question' AND q.blocking = 1 AND q.id NOT IN ({ANSWERED})
          ORDER BY q.n"
     ))?;
     let rows = stmt.query_map([], message_row)?.collect::<Result<_, _>>()?;
@@ -336,8 +340,7 @@ pub fn open_questions_for_people(conn: &Connection) -> Result<Vec<Message>, RpcE
 pub fn open_questions_from(conn: &Connection, from: &str) -> Result<Vec<Message>, RpcError> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {MESSAGE_COLUMNS} FROM messages q
-         WHERE q.kind = 'question' AND q.blocking = 1 AND q.sender = ?1 AND NOT EXISTS
-             (SELECT 1 FROM messages a WHERE a.reply_to = q.id AND a.kind = 'answer')
+         WHERE q.kind = 'question' AND q.blocking = 1 AND q.sender = ?1 AND q.id NOT IN ({ANSWERED})
          ORDER BY q.n"
     ))?;
     let rows = stmt

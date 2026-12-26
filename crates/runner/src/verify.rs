@@ -276,6 +276,7 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(out[0].ok);
         assert_eq!((out[1].ok, out[1].code), (false, Some(3)));
+        assert!(!out[1].timed_out);
         assert!(out[1].output.contains("bad"));
     }
 
@@ -344,16 +345,6 @@ mod tests {
         assert!(o.output.contains("timed out"), "{}", o.output);
     }
 
-    #[test]
-    fn a_step_that_fails_did_not_time_out() {
-        let o = run_step(
-            &std::env::temp_dir(),
-            &step("exit 1"),
-            Duration::from_secs(5),
-        );
-        assert!(!o.ok && !o.timed_out, "{o:?}");
-    }
-
     /// A fake slow step: longer than its limit, but the machine is busy the
     /// whole time, so the limit never runs out and it finishes.
     #[test]
@@ -361,7 +352,9 @@ mod tests {
         let o = run_step_in(
             &std::env::temp_dir(),
             &step("sleep 1; echo done"),
-            Duration::from_millis(300),
+            // Under the step's second, with room below the ceiling
+            // (`CEILING_LIMITS` of it) for a slow start of `sh`.
+            Duration::from_millis(900),
             &std::collections::BTreeMap::new(),
             &|| true,
         );

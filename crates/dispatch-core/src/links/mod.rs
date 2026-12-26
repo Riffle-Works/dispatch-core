@@ -12,6 +12,7 @@ pub mod mailin;
 pub mod outbox;
 mod pipe;
 mod plain;
+mod roster;
 mod sealed;
 pub mod server;
 pub mod team;

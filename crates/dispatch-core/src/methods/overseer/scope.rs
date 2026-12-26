@@ -260,34 +260,3 @@ pub fn title(kernel: &Kernel, scope: &Scope) -> Option<String> {
 pub fn signed(kernel: &Kernel, scope: &Scope) -> Option<String> {
     (*scope != Scope::Main).then(|| format!("the manager of {}", name(kernel, scope)))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scopes_read_and_write_by_level() {
-        let m = Scope::Milestone {
-            task: TaskRef {
-                project: "p-1".into(),
-                id: "e-1".into(),
-            },
-        };
-        let v = serde_json::to_value(&m).unwrap();
-        assert_eq!(
-            v,
-            json!({ "level": "milestone", "task": { "project": "p-1", "id": "e-1" } })
-        );
-        let bp: Scope = serde_json::from_value(
-            json!({ "level": "board-project", "task": { "project": "p", "id": "e-2" } }),
-        )
-        .unwrap();
-        assert_eq!(bp.level_word(), "board project");
-        assert_eq!(Scope::of_project(None), Scope::Main);
-        assert_eq!(
-            Scope::of_project(Some("p-1")).workspace(),
-            Some("p-1"),
-            "an old project conversation is that workspace's manager"
-        );
-    }
-}

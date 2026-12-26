@@ -196,9 +196,8 @@ fn register_review(table: &mut MethodTable, board: &Board) {
             "List open memory proposals, which wait for a person.",
             move |ctx, p: ProjectParams| {
                 let project = Board::project(ctx, &p.project)?;
-                let proposals = b.read_replica(&project, |log| {
-                    Ok(log
-                        .state()
+                let proposals = b.look(ctx, &project, |shown| {
+                    Ok(shown
                         .memory
                         .proposals
                         .values()

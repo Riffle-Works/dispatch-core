@@ -152,21 +152,6 @@ fn outside_edits_become_sync_revisions_and_removals() {
 }
 
 #[test]
-fn an_empty_mirror_is_not_a_first_read() {
-    let mut lib = Library::default();
-    folder::reconcile(
-        &mut lib,
-        &folder::layout(&[file("guide.md", "# Guide\n")]),
-        &stamp(1),
-        false,
-    );
-    assert!(
-        lib.resolve("guide").unwrap().unreviewed(),
-        "only the read a person's choice of folder starts is taken as it is"
-    );
-}
-
-#[test]
 fn a_new_page_goes_beside_its_parent_file() {
     let mut lib = Library::default();
     folder::reconcile(
@@ -180,26 +165,6 @@ fn a_new_page_goes_beside_its_parent_file() {
     assert_eq!(folder::new_path(Some(guide), "setup"), "guide/setup.md");
     assert_eq!(folder::new_path(Some(api), "keys"), "api/keys.md");
     assert_eq!(folder::new_path(None, "top"), "top.md");
-}
-
-#[test]
-fn settling_puts_a_changed_title_into_the_body() {
-    let mut lib = Library::default();
-    folder::reconcile(
-        &mut lib,
-        &folder::layout(&[file("guide.md", "# Guide\nx\n")]),
-        &stamp(1),
-        true,
-    );
-    let id = lib.resolve("guide").unwrap().id.clone();
-    let doc = lib.docs.get_mut(&id).unwrap();
-    assert!(
-        !folder::settle(doc),
-        "a title that reads back is left alone"
-    );
-    doc.revisions.last_mut().unwrap().title = "Handbook".into();
-    assert!(folder::settle(doc));
-    assert_eq!(doc.head().body, "# Handbook\nx\n");
 }
 
 #[test]

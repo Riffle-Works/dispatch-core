@@ -26,7 +26,7 @@ fn waves_come_from_blockers_among_siblings_and_ignore_the_rest() {
     let kids = vec![
         json!({ "id": "a", "fields": {} }),
         json!({ "id": "b", "fields": { "blockedBy": ["a"] } }),
-        json!({ "id": "c", "fields": { "blockedBy": ["b", "elsewhere"] } }),
+        json!({ "id": "c", "fields": { "blockedBy": ["a", "b", "elsewhere"] } }),
         json!({ "id": "d", "fields": { "blockedBy": ["elsewhere"] } }),
     ];
     assert_eq!(waves(&kids), vec![0, 1, 2, 0]);

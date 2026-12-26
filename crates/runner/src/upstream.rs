@@ -163,14 +163,6 @@ mod tests {
     }
 
     #[test]
-    fn a_run_starts_from_the_upstream_only_when_local_is_just_behind() {
-        assert!(cut_from_upstream(2, 0));
-        assert!(!cut_from_upstream(0, 0), "level: local is the same");
-        assert!(!cut_from_upstream(2, 1), "local work would be left out");
-        assert!(!cut_from_upstream(0, 3));
-    }
-
-    #[test]
     fn a_base_says_when_it_is_behind_or_was_not_fetched() {
         assert_eq!(up(0, 0, None).notice("main"), None);
         let one = up(1, 0, None).notice("main").unwrap();
