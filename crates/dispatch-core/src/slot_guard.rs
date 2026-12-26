@@ -103,7 +103,6 @@ fn simple_commands(line: &str) -> Vec<Vec<String>> {
     while let Some(c) = chars.next() {
         match (quote, c) {
             (Some(q), c) if c == q => quote = None,
-            (Some(_), c) => word.push(c),
             (None, '\'' | '"') => quote = Some(c),
             (None, '\\') => word.extend(chars.next().filter(|c| *c != '\n')),
             (None, '<') if chars.peek() == Some(&'<') => break,
@@ -112,7 +111,8 @@ fn simple_commands(line: &str) -> Vec<Vec<String>> {
                 commands.push(Vec::new());
             }
             (None, c) if c.is_whitespace() => end_word(&mut commands, &mut word),
-            (None, c) => word.push(c),
+            // Anything quoted ends up here, whatever it means outside quotes.
+            (_, c) => word.push(c),
         }
     }
     end_word(&mut commands, &mut word);
