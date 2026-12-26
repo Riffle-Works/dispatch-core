@@ -14,11 +14,11 @@ use crate::common::{BIN, Session};
 /// Two cores, `home` and `away`. Away reaches home through a pipe that only
 /// connects while `flag` exists, so a test can cut the link while both cores
 /// keep working.
-struct Pair {
-    home: Session,
-    away: Session,
-    home_folder: tempfile::TempDir,
-    away_folder: tempfile::TempDir,
+pub struct Pair {
+    pub home: Session,
+    pub away: Session,
+    pub home_folder: tempfile::TempDir,
+    pub away_folder: tempfile::TempDir,
     flag: std::path::PathBuf,
 }
 
@@ -33,7 +33,22 @@ fn json_out(cmd: &mut Command) -> Value {
 }
 
 impl Pair {
-    fn new() -> Pair {
+    pub fn new() -> Pair {
+        Pair::over("exec $CONNECT")
+    }
+
+    /// A pair whose pipe runs what is sent to the home through the shell
+    /// command `there` and its answers through `back`. When either ends, or
+    /// the home does, so does the pipe. `$AWAY` is a folder to write in.
+    pub fn through(there: &str, back: &str) -> Pair {
+        Pair::over(&format!(
+            r#"p="$AWAY/pipe.$$"; mkfifo "$p.in" "$p.out"; exec 3<&0;
+            {{ {there}; }} <&3 >"$p.in" & a=$!; $CONNECT <"$p.in" >"$p.out" & b=$!;
+            {{ {back}; }} <"$p.out"; kill $a $b"#
+        ))
+    }
+
+    fn over(pipe: &str) -> Pair {
         let home = Session::new();
         let mut away = Session::new();
         away.name = "away".into();
@@ -58,8 +73,10 @@ impl Pair {
         // The pipe: the home core's `connect`, which never starts a core.
         let home_dir = pair.home.home.path().to_str().unwrap().to_owned();
         let script = format!(
-            "test -e '{}' && exec env DISPATCH_SESSION=test DISPATCH_CORE_HOME='{home_dir}' '{BIN}' connect --no-start",
-            pair.flag.display()
+            "test -e '{}' || exit 1; AWAY='{}'; \
+             CONNECT='env DISPATCH_SESSION=test DISPATCH_CORE_HOME={home_dir} {BIN} connect --no-start'; {pipe}",
+            pair.flag.display(),
+            pair.away.home.path().display()
         );
         let mut add = pair.away.command();
         add.args(["machine", "add", "homebox"]);
@@ -81,7 +98,7 @@ impl Pair {
         pair
     }
 
-    fn on_home(&self, args: &[&str]) -> Value {
+    pub fn on_home(&self, args: &[&str]) -> Value {
         json_out(
             self.home
                 .command()
@@ -90,7 +107,7 @@ impl Pair {
         )
     }
 
-    fn on_away(&self, args: &[&str]) -> Value {
+    pub fn on_away(&self, args: &[&str]) -> Value {
         json_out(
             self.away
                 .command()
@@ -126,7 +143,7 @@ impl Pair {
             .collect()
     }
 
-    fn wait_same_board(&self) {
+    pub fn wait_same_board(&self) {
         wait_until("both machines to show the same board", || {
             self.board(true) == self.board(false)
         });
@@ -134,19 +151,24 @@ impl Pair {
 
     /// Cut the link: no new pipe connects, and restarting the home core
     /// closes the open one. Both cores keep working.
-    fn cut(&self) {
+    pub fn cut(&self) {
         std::fs::remove_file(&self.flag).unwrap();
         json_out(self.home.command().args(["core", "restart"]));
         self.wait_for_link("down");
     }
 
-    fn restore(&self) {
+    /// Let the pipe connect again, without waiting for it to be up.
+    pub fn reconnect(&self) {
         std::fs::write(&self.flag, "").unwrap();
+    }
+
+    pub fn restore(&self) {
+        self.reconnect();
         self.wait_for_link("up");
     }
 }
 
-fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
+pub fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !ready() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
@@ -154,7 +176,7 @@ fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
-fn id_of(created: &Value) -> String {
+pub fn id_of(created: &Value) -> String {
     created["task"]["id"].as_str().unwrap().to_owned()
 }
 
@@ -284,7 +306,7 @@ fn an_offline_claim_that_is_refused_warns_and_changes_nothing_else() {
 
 /// Send many commands to a core through one `connect`, so a long log is
 /// quick to make.
-fn many_comments(session: &Session, folder: &Path, id: &str, count: usize) {
+pub fn many_comments(session: &Session, folder: &Path, id: &str, count: usize) {
     let mut child = session
         .command()
         .current_dir(folder)

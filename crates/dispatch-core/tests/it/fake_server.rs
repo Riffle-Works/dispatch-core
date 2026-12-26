@@ -40,6 +40,11 @@ pub struct State {
     /// A key device whose sealed changes `sealed.submit` refuses (as if its
     /// link were down), while every other device's go through.
     pub hold_device: Option<String>,
+    /// Whether it knows `sealed.submitMany`; an older server does not.
+    pub takes_many: bool,
+    /// Messages a connection may send at once and then per second, as a
+    /// real server allows 200 and 50. No limit when unset.
+    pub limit: Option<(f64, f64)>,
     /// A machine id to claim when asked `machine.whoami`.
     pub whoami: Option<String>,
     /// Each `presence.willing`: the team and whether the core was willing.
@@ -173,12 +178,25 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (mut sink, mut source) = socket.split();
     let mut nonce = String::new();
+    let mut spent = 0.0;
+    let mut last = std::time::Instant::now();
     loop {
         tokio::select! {
             frame = source.next() => {
                 let Some(Ok(Message::Text(text))) = frame else { return };
                 let request: Value = serde_json::from_str(&text).unwrap_or_default();
-                match answer_here(&state, &request, &mut nonce) {
+                let limit = state.lock().unwrap().limit;
+                let mut over = None;
+                if let Some((burst, per_s)) = limit {
+                    spent = f64::max(0.0, spent - last.elapsed().as_secs_f64() * per_s);
+                    last = std::time::Instant::now();
+                    if spent + 1.0 > burst {
+                        over = Some(too_many(&request, &state));
+                    } else {
+                        spent += 1.0;
+                    }
+                }
+                match over.or_else(|| answer_here(&state, &request, &mut nonce)) {
                     Some(answer) => {
                         if sink.send(Message::text(answer.to_string())).await.is_err() {
                             return;
@@ -201,6 +219,21 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     }
 }
 
+/// A real server's answer to a message over the limit.
+fn too_many(request: &Value, state: &Mutex<State>) -> Value {
+    let slow = kernel::rpc::RpcError::new(
+        kernel::rpc::ErrorKind::Unavailable,
+        "too many messages; slow down",
+    );
+    *state
+        .lock()
+        .unwrap()
+        .calls
+        .entry("over the limit".into())
+        .or_default() += 1;
+    json!({ "jsonrpc": "2.0", "id": request["id"], "error": slow.to_json() })
+}
+
 /// The answer to a method the server makes itself; `None` to relay it.
 fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Option<Value> {
     let method = request["method"].as_str().unwrap_or_default().to_owned();
@@ -219,6 +252,13 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
         .or_else(|| s.refuse_in.get(&(method.clone(), project)))
     {
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+    }
+    if method == "sealed.submitMany" && !s.takes_many {
+        let error = kernel::rpc::RpcError::new(
+            kernel::rpc::ErrorKind::MethodNotFound,
+            "no method `sealed.submitMany`",
+        );
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error.to_json() }));
     }
     if method == "sealed.submit"
         && s.hold_device.is_some()

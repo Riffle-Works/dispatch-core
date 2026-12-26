@@ -19,6 +19,13 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 /// How long one call may take before the pipe is treated as broken.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How long to wait when a server says it had too many messages. It lets
+/// 50 a second through, so a wait buys many calls.
+const SLOW_DOWN: Duration = Duration::from_secs(1);
+
+/// How often one call waits like that before its caller hears of it.
+const SLOW_DOWNS: u32 = 10;
+
 /// How long opening a WebSocket may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -43,6 +50,9 @@ enum Carrier {
 pub struct Pipe {
     carrier: Carrier,
     next_id: i64,
+    /// Whether the other side may take several changes in one call: until
+    /// it says it has no such method.
+    pub takes_many: bool,
 }
 
 fn down(message: impl Into<String>) -> RpcError {
@@ -104,6 +114,7 @@ impl Pipe {
                 lines: BufReader::new(stdout).lines(),
             })),
             next_id: 0,
+            takes_many: true,
         })
     }
 
@@ -125,6 +136,7 @@ impl Pipe {
         Ok(Pipe {
             carrier: Carrier::Socket(Box::new(socket)),
             next_id: 0,
+            takes_many: true,
         })
     }
 
@@ -166,14 +178,36 @@ impl Pipe {
         }
     }
 
-    /// Call a method on the other side and wait for its answer. Messages
-    /// that are not JSON (a login banner) and notifications are skipped.
+    /// Call a method on the other side and wait for its answer. A server
+    /// answers `unavailable` only to a message over its limit, which it did
+    /// not read further: the call is made again once it takes more.
+    /// Reconnecting instead would start over and meet the limit again.
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
+        let mut waits = 0;
+        loop {
+            let answer = self.ask(method, &params).await?;
+            let Some(error) = answer.get("error") else {
+                return Ok(answer["result"].clone());
+            };
+            let error = RpcError::from_json(error);
+            let over_limit =
+                error.kind == ErrorKind::Unavailable && matches!(self.carrier, Carrier::Socket(_));
+            if !over_limit || waits == SLOW_DOWNS {
+                return Err(error);
+            }
+            waits += 1;
+            tokio::time::sleep(SLOW_DOWN).await;
+        }
+    }
+
+    /// Send one request and wait for its whole response. Messages that are
+    /// not JSON (a login banner) and notifications are skipped.
+    async fn ask(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
         self.next_id += 1;
         let id = self.next_id;
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         self.send(request.to_string()).await?;
-        let answer = tokio::time::timeout(CALL_TIMEOUT, async {
+        tokio::time::timeout(CALL_TIMEOUT, async {
             loop {
                 let Some(text) = self.receive().await? else {
                     continue;
@@ -192,11 +226,7 @@ impl Pipe {
                 "`{method}` took longer than {}s",
                 CALL_TIMEOUT.as_secs()
             ))
-        })??;
-        match answer.get("error") {
-            Some(error) => Err(RpcError::from_json(error)),
-            None => Ok(answer["result"].clone()),
-        }
+        })?
     }
 }
 

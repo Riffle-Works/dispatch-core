@@ -8,9 +8,10 @@ use link::{Queued, refusal_note};
 use sequence::{Entry, Snapshot};
 use serde_json::{Value, json};
 
+use super::batch::Outgoing;
 use super::pipe::Pipe;
 use super::worker::{BoardReset, LinkRefused};
-use super::{Links, outbox};
+use super::{Links, batch, outbox};
 use crate::homes::Homes;
 use crate::methods::task::board::emit;
 
@@ -136,20 +137,41 @@ pub async fn flush(
 ) -> Result<bool, RpcError> {
     let queued = kernel.read(|conn| outbox::pending(conn, local))?;
     let sent = !queued.is_empty();
-    for (seq, q) in queued {
+    let mut outgoing = Outgoing::new(batch::PLAIN, &queued);
+    let build = |q: &Queued| {
         let command =
             serde_json::to_value(&q.command).map_err(|e| RpcError::internal(e.to_string()))?;
-        let params =
-            json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command });
-        let answer = pipe.call("link.submit", params).await?;
-        let ack: Ack = serde_json::from_value(answer["ack"].clone())
-            .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
-        if let Ack::Refused(refusal) = &ack {
-            refused(kernel, pipe, local, remote, &q, refusal).await?;
+        Ok(json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command }))
+    };
+    while let Some((answered, failed)) = outgoing.send(pipe, build).await? {
+        let mut settled = Vec::new();
+        for ((seq, q), answer) in answered {
+            let ack: Ack = serde_json::from_value(answer["ack"].clone())
+                .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
+            if let Ack::Refused(refusal) = &ack {
+                settle(kernel, &mut settled)?;
+                refused(kernel, pipe, local, remote, q, refusal).await?;
+            }
+            settled.push(*seq);
         }
-        kernel.write(|w| outbox::done(w.conn(), seq))?;
+        settle(kernel, &mut settled)?;
+        if let Some(err) = failed {
+            return Err(err);
+        }
     }
     Ok(sent)
+}
+
+/// Drop the changes the home has answered, in one write.
+fn settle(kernel: &Kernel, answered: &mut Vec<i64>) -> Result<(), RpcError> {
+    if answered.is_empty() {
+        return Ok(());
+    }
+    kernel.write(|w| {
+        answered
+            .drain(..)
+            .try_for_each(|seq| outbox::done(w.conn(), seq))
+    })
 }
 
 /// A queued change the home refused: tell the person, and leave a note on
@@ -176,7 +198,7 @@ async fn refused(
         )?;
         Ok(())
     })?;
-    if !matches!(refusal, home::Refusal::UnknownTask { .. }) {
+    if batch::leaves_note(refusal) {
         let comment = Command::Append {
             id: task,
             kind: "comment".into(),
