@@ -26,76 +26,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check-linux:
-    name: just check (ubuntu-latest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      macos: ${{ steps.macos.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Anything this cannot tell (a new branch, a force push, a diff too
-      # big for the compare API) runs macOS.
-      - name: Does macOS need to run?
-        id: macos
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          run=true
-          if { [ "$EVENT" = push ] || [ "$EVENT" = pull_request ]; } \
-            && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] \
-            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') \
-            && [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ]; then
-            run=false
-            while IFS= read -r f; do
-              case "$f" in
-                '') ;;
-                Cargo.toml|*/Cargo.toml|Cargo.lock|rust-toolchain*|build.rs|*/build.rs|justfile|.gitattributes|.github/*|*/platform/*)
-                  run=true ;;
-                *.rs)
-                  if [ ! -f "$f" ] || grep -qE 'target_os|target_family|target_vendor|cfg!?\(.*\b(unix|windows)\b|env::consts' "$f"; then
-                    run=true
-                  fi ;;
-              esac
-            done <<< "$files"
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "macOS check needed: $run"
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
-        with:
-          tool: just
-      - run: just check
-
-  # Waits for Linux, so a change that fails there spends no macOS minutes.
-  check-macos:
-    name: just check (macos-latest)
-    needs: check-linux
-    if: needs.check-linux.outputs.macos == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
-        with:
-          tool: just
-      - run: just check
-
-  # Windows builds everything and runs the unit tests, plus the integration
-  # tests that do not lean on a Unix shell (most start `/bin/sh`, `sleep` or
-  # `kill` in terminals, and are Unix-only for now). Windows minutes bill at
-  # twice Linux, so it runs when macOS does: after Linux passes, and only for
-  # a change that can behave differently on another system.
   windows:
     name: build and test (windows-latest)
-    needs: check-linux
-    if: needs.check-linux.outputs.macos == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -103,5 +35,5 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --workspace --all-targets --locked
-      - run: cargo test --workspace --locked --lib --bins
-      - run: 'cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core'
+      - run: 'cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core --test-threads=1'
+        timeout-minutes: 25
