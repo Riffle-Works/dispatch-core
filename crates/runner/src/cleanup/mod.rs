@@ -2,14 +2,16 @@
 //! output from idle ones, and saying how much disk each uses.
 //!
 //! `settings` holds `worktrees.*`, `rules` decides, `scan` looks and
-//! `apply` acts. `api` adds `worktrees.usage`, `worktrees.clean` and the
-//! settings methods; `sweep` cleans on its own every half hour; `cache`
-//! sends runs' Rust compiles through sccache when it is installed.
+//! `apply` acts; `measure` sizes them for usage. `api` adds
+//! `worktrees.usage`, `worktrees.clean` and the settings methods; `sweep`
+//! cleans on its own every half hour; `cache` sends runs' Rust compiles
+//! through sccache when it is installed.
 
 mod api;
 pub mod apply;
 pub mod cache;
 pub(crate) mod lifecycle;
+pub mod measure;
 pub mod rules;
 pub mod scan;
 pub mod settings;
