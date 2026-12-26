@@ -147,6 +147,7 @@ fn heavy_builds_are_asked_to_go_through_a_check_slot() {
         "{prompt}"
     );
     assert!(prompt.contains("waits for a free check slot"), "{prompt}");
+    assert!(prompt.contains("exit code 75"), "{prompt}");
     assert!(
         !task_prompt(&input()).contains("slot run"),
         "only when the core gives one"

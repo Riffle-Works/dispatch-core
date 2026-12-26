@@ -4,19 +4,24 @@
 
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kernel::rpc::RpcError;
 use runner::slots::{Slots, WAITING, busy_reason, count};
 
-pub const USAGE: &str = "slot run -- <command>...";
+pub const USAGE: &str = "slot run [--wait <seconds>] -- <command>...";
 pub const DOC: &str = "Run a heavy command once one of this machine's check slots is free.\n\n\
     The slots are the ones a run's checks take (one by default; \
     `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so \
     two builds never run at once. Waits while every slot is held, or while this \
     machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying \
     so once on stderr, then runs the command as given, without a shell, and exits with \
-    its code.";
+    its code.\n\n\
+    With `--wait <seconds>` it gives up after that long without a slot: the command \
+    never ran, and it exits with 75. Use it where the caller has a time limit of its own.";
+
+/// The exit code for a wait that ran out: `EX_TEMPFAIL`, try again later.
+const GAVE_UP: i32 = 75;
 
 /// How often a wait looks for a free slot.
 const LOOK: Duration = Duration::from_millis(250);
@@ -40,8 +45,28 @@ pub fn wanted(args: &[String]) -> Option<&[String]> {
     Some(rest.strip_prefix(&["--".to_owned()]).unwrap_or(rest))
 }
 
-/// Wait for a slot, run `command` holding it, and answer its exit code.
-pub fn run(command: &[String]) -> Result<i32, RpcError> {
+/// The longest wait `--wait <seconds>` allows, when `asked` starts with one,
+/// and the command after it.
+fn limited(asked: &[String]) -> Result<(Option<Duration>, &[String]), RpcError> {
+    let Some(rest) = asked.strip_prefix(&["--wait".to_owned()]) else {
+        return Ok((None, asked));
+    };
+    let Some((secs, command)) = rest
+        .split_first()
+        .and_then(|(n, command)| Some((n.parse().ok()?, command)))
+    else {
+        return Err(RpcError::invalid_params(
+            "--wait takes a whole number of seconds",
+        ));
+    };
+    let command = command.strip_prefix(&["--".to_owned()]).unwrap_or(command);
+    Ok((Some(Duration::from_secs(secs)), command))
+}
+
+/// Wait for a slot, run the command `asked` for holding it, and answer its
+/// exit code.
+pub fn run(asked: &[String]) -> Result<i32, RpcError> {
+    let (limit, command) = limited(asked)?;
     let Some((program, args)) = command.split_first() else {
         return Err(RpcError::invalid_params(format!(
             "usage: dispatch-core {USAGE}"
@@ -54,6 +79,7 @@ pub fn run(command: &[String]) -> Result<i32, RpcError> {
     let slots = slots_in(&home);
     // Each kind of wait is said once.
     let (mut said_busy, mut said_slot) = (false, false);
+    let began = Instant::now();
     let _slot = loop {
         if let Some(why) = slots.busy(kernel::now_ms()) {
             if !said_busy {
@@ -65,6 +91,13 @@ pub fn run(command: &[String]) -> Result<i32, RpcError> {
         } else if !said_slot {
             eprintln!("dispatch-core: {WAITING} ({} in use)", slots.count);
             said_slot = true;
+        }
+        if let Some(limit) = limit.filter(|l| began.elapsed() >= *l) {
+            eprintln!(
+                "dispatch-core: no check slot after {} s; the command did not run",
+                limit.as_secs()
+            );
+            return Ok(GAVE_UP);
         }
         std::thread::sleep(LOOK);
     };
@@ -93,5 +126,18 @@ mod tests {
         assert!(wanted(&words(&["slot", "run", "--help"])).is_none());
         assert!(wanted(&words(&["slot", "run"])).is_none());
         assert!(wanted(&words(&["run", "list"])).is_none());
+    }
+
+    #[test]
+    fn a_wait_limit_comes_before_the_command_and_is_whole_seconds() {
+        let a = words(&["--wait", "60", "--", "just", "check"]);
+        assert_eq!(
+            limited(&a).unwrap(),
+            (Some(Duration::from_secs(60)), &a[3..])
+        );
+        let b = words(&["just", "--wait", "60"]);
+        assert_eq!(limited(&b).unwrap(), (None, &b[..]), "the command's own");
+        assert!(limited(&words(&["--wait", "soon", "--", "just"])).is_err());
+        assert!(limited(&words(&["--wait"])).is_err());
     }
 }
