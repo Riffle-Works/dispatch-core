@@ -6322,12 +6322,13 @@ Calls `team.remove`. Add --json for the raw result.
 ## `dispatch-core team roster`
 
 ```text
-Usage: dispatch-core team roster --team <string>
+Usage: dispatch-core team roster --team <string> [--have <string>]
 
 A hosted team's signed device list.
 
 Inputs:
   --team           required. 
+  --have           optional. The hash of the last entry of the list the caller has. When the list still ends there, the answer is that hash as `value`, and no entries.
 
 Calls `team.roster`. Add --json for the raw result.
 ```

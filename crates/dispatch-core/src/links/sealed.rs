@@ -11,7 +11,7 @@ use kernel::Kernel;
 use kernel::rpc::{ErrorKind, RpcError};
 use keys::device::DeviceKeys;
 use keys::envelope::{Envelope, open_key};
-use keys::roster::{self, Roster, Stored};
+use keys::roster::Roster;
 use keys::seal::{Header, Sealed, TeamKey, open, seal};
 use link::refusal_note;
 use sequence::{Entry, Rules, Snapshot};
@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 
 use super::outbox;
 use super::pipe::Pipe;
+use super::roster::roster;
 use super::worker::{BoardReset, LinkRefused};
 use crate::homes::Homes;
 use crate::methods::task::board::emit;
@@ -54,14 +55,6 @@ fn refused(message: impl Into<String>) -> RpcError {
 
 fn key_err(e: &keys::KeyError) -> RpcError {
     refused(format!("a sealed change did not open: {e}"))
-}
-
-/// The team's device list, checked here.
-pub async fn roster(pipe: &mut Pipe, team: &str) -> Result<Roster, RpcError> {
-    let answer = pipe.call("team.roster", json!({ "team": team })).await?;
-    let chain: Vec<Stored> = serde_json::from_value(answer["entries"].clone())
-        .map_err(|e| RpcError::internal(format!("device list: {e}")))?;
-    roster::verify(&chain).map_err(|e| refused(format!("the device list does not verify: {e}")))
 }
 
 /// An epoch's key: held here, or opened from an envelope a member signed.

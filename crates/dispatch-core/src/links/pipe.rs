@@ -16,6 +16,8 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
+use super::roster::Held;
+
 /// How long one call may take before the pipe is treated as broken.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -43,6 +45,8 @@ enum Carrier {
 pub struct Pipe {
     carrier: Carrier,
     next_id: i64,
+    /// The device lists it sent, so an unchanged one is not sent again.
+    pub held: Held,
 }
 
 fn down(message: impl Into<String>) -> RpcError {
@@ -104,6 +108,7 @@ impl Pipe {
                 lines: BufReader::new(stdout).lines(),
             })),
             next_id: 0,
+            held: Held::default(),
         })
     }
 
@@ -125,6 +130,7 @@ impl Pipe {
         Ok(Pipe {
             carrier: Carrier::Socket(Box::new(socket)),
             next_id: 0,
+            held: Held::default(),
         })
     }
 
