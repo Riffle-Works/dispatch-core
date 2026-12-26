@@ -116,6 +116,23 @@ pub fn comments_section(comments: &[PromptComment]) -> Option<String> {
     Some(parts.join("\n\n"))
 }
 
+/// How a run queues its heavy builds: through `slot`, without spending its
+/// own time limit on the wait.
+fn slot_section(slot: &str) -> String {
+    format!(
+        "Other runs build on this machine at the same time. Run heavy commands (the \
+             project's checks, full test suites, release builds) through `{slot}`, as in \
+             `{slot} just check` or `{slot} cargo test`: it waits for a free \
+             check slot, and while this machine is busy, saying so, then runs the command as \
+             given, so two runs never build at once. Quick commands need no slot. The wait \
+             counts against your tool's time limit, so run it in the background and wait to \
+             be told it ended, not with a sleep loop. If you cannot, put `--wait 60` before \
+             the `--`: exit code 75 then means no slot was free and nothing ran, so try again \
+             later. Save a long check's full output to a file and search that; do not run the \
+             check again to see a different part of its output."
+    )
+}
+
 /// The prompt a run opens with.
 pub fn task_prompt(input: &PromptInput) -> String {
     let task = &input.task;
@@ -194,20 +211,7 @@ pub fn task_prompt(input: &PromptInput) -> String {
                 .into(),
         );
     }
-    if let Some(slot) = &input.slot_command {
-        sections.push(format!(
-            "Other runs build on this machine at the same time. Run heavy commands (the \
-             project's checks, full test suites, release builds) through `{slot}`, as in \
-             `{slot} just check` or `{slot} cargo test`: it waits for a free \
-             check slot, and while this machine is busy, saying so, then runs the command as \
-             given, so two runs never build at once. Quick commands need no slot. The wait \
-             counts against your tool's time limit, so run it in the background and wait to \
-             be told it ended, not with a sleep loop. If you cannot, put `--wait 60` before \
-             the `--`: exit code 75 then means no slot was free and nothing ran, so try again \
-             later. Save a long check's full output to a file and search that; do not run the \
-             check again to see a different part of its output."
-        ));
-    }
+    sections.extend(input.slot_command.as_deref().map(slot_section));
     sections.push(
         "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
          cannot be reviewed or merged."
