@@ -515,12 +515,4 @@ mod api_tests {
         // The MCP server's tools each read it; one build serves them all.
         assert!(std::ptr::eq(super::api_table(), super::api_table()));
     }
-
-    #[test]
-    fn the_storeless_table_is_the_kernels_table() {
-        let names = |t: &kernel::methods::MethodTable| -> Vec<String> {
-            t.methods().map(|d| d.name.to_owned()).collect()
-        };
-        assert_eq!(names(super::api_table()), names(super::api().table()));
-    }
 }

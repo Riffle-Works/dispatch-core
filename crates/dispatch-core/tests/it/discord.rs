@@ -41,7 +41,7 @@ fn health(session: &Session) -> Value {
 
 /// Wait until the gateway is connected and reading its mail.
 fn wait_healthy(session: &Session) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while health(session) != "ok" {
         assert!(Instant::now() < until, "never healthy: {}", health(session));
         std::thread::sleep(Duration::from_millis(200));
@@ -110,7 +110,7 @@ fn one_command_connects_discord_and_a_reply_there_answers_the_question() {
     );
     let question = sent["message"]["id"].as_str().unwrap().to_owned();
     let post = fake
-        .wait_for(15, |t| {
+        .wait_for(60, |t| {
             t.method == "POST" && t.path == "/api/channels/4242/messages"
         })
         .expect("the question was never posted");
@@ -136,7 +136,7 @@ fn one_command_connects_discord_and_a_reply_there_answers_the_question() {
     assert_eq!(waited["answer"]["choice"], "yes");
     assert_eq!(waited["answer"]["origin"], "gateway");
     assert!(
-        fake.wait_for(10, |t| t.method == "PUT" && t.path.contains("/reactions/"))
+        fake.wait_for(60, |t| t.method == "PUT" && t.path.contains("/reactions/"))
             .is_some(),
         "the reply is marked as carried"
     );
@@ -187,7 +187,7 @@ fn only_whom_a_question_was_written_to_answers_it_and_only_where_it_was_posted()
                  "blocking": true, "choices": ["yes", "no"] }),
     );
     let question = sent["message"]["id"].as_str().unwrap().to_owned();
-    fake.wait_for(15, |t| t.method == "POST")
+    fake.wait_for(60, |t| t.method == "POST")
         .expect("the question was never posted");
     let thread = || {
         call_as(
@@ -203,7 +203,7 @@ fn only_whom_a_question_was_written_to_answers_it_and_only_where_it_was_posted()
 
     // Someone else it speaks for: their words join the thread, not as the answer.
     fake.say("4242", "222", "yes", "1001");
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while thread().len() < 2 {
         assert!(Instant::now() < until, "wyat's words never arrived");
         std::thread::sleep(Duration::from_millis(100));

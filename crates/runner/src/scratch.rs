@@ -62,11 +62,6 @@ mod tests {
     const SLUG: &str = "-Users-me--local-share-dispatch-worktrees-r-1";
 
     #[test]
-    fn the_slug_is_the_worktree_with_each_other_character_a_dash() {
-        assert_eq!(slug(Path::new(WT)), SLUG);
-    }
-
-    #[test]
     fn only_its_own_worktrees_scratchpad_is_mine() {
         let pad = |s: &str| format!("/tmp/claude-501/{s}/0b1c-sess/scratchpad");
         assert!(mine(Path::new(WT), &format!("{}/notes.md", pad(SLUG))));

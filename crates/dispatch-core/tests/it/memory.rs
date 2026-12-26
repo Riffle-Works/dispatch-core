@@ -97,6 +97,22 @@ fn a_lesson_one_run_saves_reaches_the_next_runs_prompt() {
     assert!(
         prompt(&session, f, &task).contains("- preference · you · unreviewed: Keep comments terse")
     );
+
+    // A person cannot be claimed in the params.
+    let out = session
+        .command()
+        .current_dir(f)
+        .args(["memory", "save", "x", "--kind", "fact"])
+        .args(["--author", "human:bob", "--json"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(said.contains("cannot be claimed"), "{said}");
 }
 
 #[test]
@@ -163,26 +179,4 @@ fn memory_files_round_trip_without_loss() {
     assert_eq!(contents(&a, f), contents(&b, other.path()));
     let twice = run(&b, other.path(), &["memory", "import", d]);
     assert_eq!(twice["count"], 0, "importing again changes nothing");
-}
-
-#[test]
-fn a_person_cannot_be_claimed_when_saving_memory() {
-    let session = Session::new();
-    let folder = project(&session, "p");
-    let out = session
-        .command()
-        .current_dir(folder.path())
-        .args([
-            "memory",
-            "save",
-            "x",
-            "--kind",
-            "fact",
-            "--author",
-            "human:bob",
-            "--json",
-        ])
-        .output()
-        .unwrap();
-    assert!(!out.status.success());
 }

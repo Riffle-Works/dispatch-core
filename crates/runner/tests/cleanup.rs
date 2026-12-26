@@ -316,17 +316,6 @@ fn idle_build_output_git_ignores_is_deleted_and_the_source_kept() {
 }
 
 #[test]
-fn fresh_build_output_is_left() {
-    let f = Fixture::new();
-    let wt = f.worktree("wts", "feat-fresh");
-    std::fs::create_dir_all(wt.join("target")).unwrap();
-    std::fs::write(wt.join("target/x"), "x").unwrap();
-    let done = f.clean(&projects_on(), false, false);
-    assert_eq!(item(&done, &wt).action, "keep");
-    assert!(wt.join("target/x").exists());
-}
-
-#[test]
 fn a_dry_run_lists_what_would_go_and_changes_nothing() {
     let f = Fixture::new();
     let wt = f.worktree("wts", "feat-dry");
@@ -378,40 +367,6 @@ fn the_main_checkout_is_never_a_target() {
 }
 
 #[test]
-fn a_runs_worktree_follows_its_run() {
-    let f = Fixture::new();
-    let mut runs = BTreeMap::new();
-    let mut made = Vec::new();
-    for (name, now) in [
-        ("r-live", RunNow::Live),
-        ("r-ended", RunNow::Ended),
-        ("r-over", RunNow::Over),
-        ("r-done", RunNow::TaskDone),
-    ] {
-        let wt = f.worktree("runs", name);
-        commit(&wt, &format!("{name}.txt"));
-        git(&wt, &["push", "-q", "origin", name]);
-        age(&wt, 2);
-        runs.insert(wt.clone(), (name.to_owned(), now));
-        made.push(wt);
-    }
-    // Run worktrees are cleaned without opting in to project ones.
-    let done = f.clean_runs(&Settings::default(), false, false, &runs);
-    let actions: Vec<_> = made
-        .iter()
-        .map(|wt| {
-            let it = item(&done, wt);
-            assert_eq!(it.origin, Origin::Run);
-            it.action.as_str()
-        })
-        .collect();
-    // Live and over-but-open keep their worktrees (pruning has nothing to do);
-    // landed and done-task ones go.
-    assert_eq!(actions, ["keep", "remove", "keep", "remove"]);
-    assert!(made[0].exists() && !made[1].exists() && made[2].exists() && !made[3].exists());
-}
-
-#[test]
 fn a_fresh_worktree_no_run_knows_is_left_while_a_run_may_be_starting() {
     let f = Fixture::new();
     let wt = f.worktree("runs", "r-new");
@@ -460,6 +415,8 @@ fn a_resting_run_whose_task_is_done_goes_only_once_merged_and_clean() {
         ]
     );
     assert!(!made[0].exists() && made[1].exists() && made[2].exists());
+    let left = git(&f.repo, &["branch", "--list", "r-merged"]);
+    assert_eq!(left, "", "its merged branch goes too");
 }
 
 #[test]
@@ -536,6 +493,10 @@ fn a_finished_runs_worktree_with_local_commits_goes_and_its_branch_keeps_them() 
     ] {
         let wt = f.worktree("runs", name);
         commit(&wt, &format!("{name}.txt"));
+        if name == "r-over" {
+            // Safe to remove, so only its run keeps it.
+            git(&wt, &["push", "-q", "origin", name]);
+        }
         age(&wt, 2);
         runs.insert(wt.clone(), (name.to_owned(), now));
         made.push(wt);

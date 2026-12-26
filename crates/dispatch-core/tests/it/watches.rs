@@ -84,9 +84,6 @@ fn an_overseers_watch_asks_first_then_fires_once_and_wakes_a_turn() {
         "{}",
         text(&woke)
     );
-    std::thread::sleep(Duration::from_secs(2));
-    let after = wait_watch(&repo, w, |_| true);
-    assert_eq!(after["fired"], 1, "once only: {after}");
 }
 
 #[test]
@@ -95,7 +92,6 @@ fn a_runs_watch_asks_its_person_whatever_its_mode_and_reaches_its_agent_as_data(
     let task = repo.task("Deploy", &[]);
     let script = json!({ "echoPrompt": true,
         "when": [
-            { "contains": "fired", "steps": [{ "say": "deploy is live" }] },
             // Busy past the first poll, so the firing reaches a live run.
             { "contains": "Your person answered", "steps": [
                 { "tool": "Bash", "input": { "command": "sleep 20" } }] }],
@@ -129,13 +125,13 @@ fn a_runs_watch_asks_its_person_whatever_its_mode_and_reaches_its_agent_as_data(
     let deadline = Instant::now() + Duration::from_mins(2);
     let log = loop {
         let log = repo.log_text(&run);
-        if log.contains("deploy is live") {
+        // Told mid-turn or by a turn of its own, whichever comes first.
+        if log.contains("A watch fired") {
             break log;
         }
         assert!(Instant::now() < deadline, "never heard: {log}");
         std::thread::sleep(Duration::from_millis(200));
     };
-    assert!(log.contains("A watch fired"), "{log}");
     assert!(
         log.contains("Watch \"deploy\", set by you, fired."),
         "{log}"

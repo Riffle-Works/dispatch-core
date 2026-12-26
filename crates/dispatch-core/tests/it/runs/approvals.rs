@@ -45,6 +45,8 @@ fn a_parked_claude_call_survives_a_core_restart_and_is_still_answerable() {
     // The next call starts a new core; the gate and the run are still there.
     let still = repo.call("gate.get", &json!({ "gate": gate }));
     assert!(still["answer"].is_null());
+    let followed = repo.run(&id)["session"].clone();
+    assert_eq!(followed, run["session"], "the same host, followed again");
     repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
 
     let run = repo.wait_state(&id, "ready");
@@ -57,6 +59,7 @@ fn a_parked_claude_call_survives_a_core_restart_and_is_still_answerable() {
     let log = repo.log_text(&id);
     assert!(log.contains("asked a person"), "{log}");
     assert!(log.contains("a person answered approve"), "{log}");
+    assert!(!log.contains("Dispatch restarted"), "never resumed: {log}");
 }
 
 #[test]

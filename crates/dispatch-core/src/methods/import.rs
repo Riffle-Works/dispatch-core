@@ -402,20 +402,15 @@ mod tests {
 
     #[test]
     fn a_task_file_becomes_fields_in_todays_names() {
-        let text = "---\nid: t-0022cd\ntitle: Call Johnny\nstatus: todo\nkind: epic\nblocked-by: [t-1]\nself-review: false\ncreated: 2026-09-13T05:49:34.003Z\n---\n\n## Description\n\nHi.\n";
+        let text = "---\nid: t-0022cd\ntitle: Call Johnny\nstatus: todo\nkind: epic\nblocked-by: [t-1]\nself-review: false\nsource_task_id: t-9\ncreated: 2026-09-13T05:49:34.003Z\n---\n\n## Description\n\nHi.\n";
         let (id, f) = parse_task_file(text).unwrap();
         assert_eq!(id, "t-0022cd");
         assert_eq!(f["status"], "ready");
         assert_eq!(f["kind"], "milestone");
         assert_eq!(f["blockedBy"], json!(["t-1"]));
         assert_eq!(f["selfReview"], false);
+        assert_eq!(f["sourceTaskId"], "t-9");
         assert_eq!(f["created"], "2026-09-13T05:49:34.003Z");
         assert_eq!(f["body"], "## Description\n\nHi.\n");
-    }
-
-    #[test]
-    fn names_become_camel_case() {
-        assert_eq!(camel("blocked-by"), "blockedBy");
-        assert_eq!(camel("source_task_id"), "sourceTaskId");
     }
 }

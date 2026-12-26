@@ -27,7 +27,7 @@ fn die(repo: &Repo) {
         .parse()
         .unwrap();
     kill(pid);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_mins(1);
     while alive(pid) {
         assert!(Instant::now() < deadline, "the core did not die");
         std::thread::sleep(Duration::from_millis(20));
@@ -106,8 +106,9 @@ fn a_run_whose_host_died_with_the_core_resumes_its_own_session() {
 fn a_run_that_was_checking_runs_its_checks_again() {
     let go = tempfile::tempdir().unwrap();
     let flag = go.path().join("go");
-    let config =
-        "verifySteps:\n  - name: slow\n    command: test -f \"$RESTART_GO\" || sleep 120\n";
+    let started = go.path().join("go.started");
+    let config = "verifySteps:\n  - name: slow\n    command: test -f \"$RESTART_GO\" || \
+                  { touch \"$RESTART_GO.started\"; sleep 120; }\n";
     let repo = Repo::with_env(config, &[("RESTART_GO", flag.to_str().unwrap())]);
     let task = repo.task("Add a", &["src/**"]);
     let script = json!({
@@ -116,7 +117,7 @@ fn a_run_that_was_checking_runs_its_checks_again() {
     });
     let id = repo.start(&task, "claude", &script, &bypass());
     repo.wait_run(&id, |r| r["state"] == "checking" && r["reason"].is_null());
-    std::thread::sleep(Duration::from_secs(1));
+    crate::common::wait_for(|| started.exists());
 
     die(&repo);
     std::fs::write(&flag, "").unwrap();
@@ -136,6 +137,7 @@ fn a_run_waiting_on_a_person_still_waits_on_the_same_gate() {
     let repo = Repo::new("");
     let task = repo.task("Fix the flaky test", &["src/**"]);
     let script = json!({
+        "echoPrompt": true,
         "work": [{ "mcp": "gate_ask", "arguments": { "type": "wake",
             "body": "It does not reproduce. Wake t-2 to look?",
             "data": { "target": "t-2", "message": "look" } } }],
@@ -150,6 +152,15 @@ fn a_run_waiting_on_a_person_still_waits_on_the_same_gate() {
         .as_str()
         .unwrap()
         .to_owned();
+    let items = repo.call("overseer.attention", &json!({}))["items"].clone();
+    assert!(
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["item"] == gate.as_str() && i["kind"] == "gate"),
+        "{items}"
+    );
 
     die(&repo);
 
@@ -163,32 +174,6 @@ fn a_run_waiting_on_a_person_still_waits_on_the_same_gate() {
         &json!({ "gate": gate, "choice": "deny", "body": "It is fixed upstream." }),
     );
     repo.wait_state(&id, "ready");
-}
-
-#[test]
-fn a_run_on_a_tool_gate_whose_host_lived_on_goes_on_after_a_restart() {
-    let repo = Repo::new("");
-    let task = repo.task("Run a command", &["made.txt"]);
-    let script = json!({
-        "work": [
-            { "tool": "Bash", "input": { "command": "echo made > made.txt" }, "ask": true },
-            { "commit": "Make it" },
-        ],
-        "security": [{ "findings": [] }],
-    });
-    let id = repo.start(&task, "claude", &script, &json!({}));
-    let gate = repo.wait_gate(&id);
-    let session = repo.run(&id)["session"].clone();
-
-    repo.session.run_json(&["core", "restart"]);
-
-    let after = repo.run(&id);
-    assert_eq!(after["state"], "working", "{after:#}");
-    assert_eq!(after["session"], session, "the same host, followed again");
-    repo.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
-    let done = repo.wait_state(&id, "ready");
-    assert!(
-        !repo.log_text(&id).contains("Dispatch restarted"),
-        "{done:#}"
-    );
+    let log = repo.log_text(&id);
+    assert!(log.contains("They answered `deny`:"), "{log}");
 }

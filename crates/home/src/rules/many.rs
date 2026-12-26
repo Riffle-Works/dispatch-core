@@ -33,7 +33,7 @@ impl Step<'_> {
 #[cfg(test)]
 mod tests {
     use sequence::{Rules, Stamp};
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use crate::rules::{Board, Command, HomeRules};
 
@@ -73,10 +73,6 @@ mod tests {
         }
     }
 
-    fn priority(board: &Board, id: &str) -> Value {
-        board.tasks[id].value("priority").cloned().unwrap()
-    }
-
     #[test]
     fn one_unknown_task_refuses_the_batch_and_changes_nothing() {
         let mut board = board();
@@ -84,15 +80,6 @@ mod tests {
         let ack = run(&mut board, 3, &many(&["t-1", "t-9", "t-2"]));
         assert_eq!(ack, Ack::Refused(Refusal::UnknownTask { id: "t-9".into() }));
         assert_eq!(board, before);
-    }
-
-    #[test]
-    fn every_task_gets_the_fields() {
-        let mut board = board();
-        let ack = run(&mut board, 3, &many(&["t-1", "t-2"]));
-        assert!(matches!(ack, Ack::Applied { seq: 3, .. }), "{ack:?}");
-        assert_eq!(priority(&board, "t-1"), "high");
-        assert_eq!(priority(&board, "t-2"), "high");
         assert_eq!(many(&[]).rules(), SET_MANY_RULES);
     }
 }

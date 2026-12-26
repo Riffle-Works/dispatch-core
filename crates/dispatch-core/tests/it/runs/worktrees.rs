@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{Repo, git};
+use super::Repo;
 
 const CONFIG: &str = "landing:\n  pollSeconds: 1\n";
 
@@ -129,56 +129,6 @@ fn set_done(repo: &Repo, task: &str) {
         "task.set",
         &json!({ "project": "p", "id": task, "status": "done" }),
     );
-}
-
-#[test]
-fn a_done_tasks_runs_are_cleaned_and_an_unmerged_branch_keeps_its_commits() {
-    let repo = Repo::new("");
-    let (merged_task, merged) = ready(&repo, "a.txt");
-    let (open_task, open) = ready(&repo, "b.txt");
-    let (merged_wt, open_wt) = (worktree_of(&repo, &merged), worktree_of(&repo, &open));
-    // The person merges one branch by hand.
-    let branch = repo.run(&merged)["worktree"]["branch"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    git(
-        &repo.dir,
-        &["merge", "-q", "--no-ff", "-m", "merge", &branch],
-    );
-    git(&repo.dir, &["push", "-q", "origin", "main"]);
-    set_done(&repo, &merged_task);
-    set_done(&repo, &open_task);
-    for id in [&merged, &open] {
-        repo.wait_state(id, "stopped");
-    }
-    let done = repo.call("worktrees.clean", &json!({}));
-    let item = |wt: &str| {
-        done["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|i| i["path"] == wt)
-            .cloned()
-            .unwrap_or_else(|| panic!("{done}"))
-    };
-    assert_eq!(item(&merged_wt)["action"], "remove", "{done}");
-    assert_eq!(item(&open_wt)["action"], "remove", "{done}");
-    assert_eq!(item(&open_wt)["flagged"], false, "{done}");
-    assert!(!Path::new(&merged_wt).exists());
-    assert!(!Path::new(&open_wt).exists());
-    // The unmerged branch stays, with the run's commit on it.
-    let open_branch = repo.run(&open)["worktree"]["branch"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let files = git(
-        &repo.dir,
-        &["show", "--name-only", "--format=", &open_branch],
-    );
-    assert!(files.contains("src/b.txt"), "{files}");
-    let gone = git(&repo.dir, &["branch", "--list", &branch]);
-    assert_eq!(gone.trim(), "", "the merged branch goes");
 }
 
 #[test]

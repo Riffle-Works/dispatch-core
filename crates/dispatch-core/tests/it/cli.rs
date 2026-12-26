@@ -29,19 +29,22 @@ fn reference_sections() -> (String, Vec<(String, String)>) {
     (overview, sections)
 }
 
+/// `generated_command_reference_is_current` holds every section of the
+/// reference to the help functions, in process. This proves the binary
+/// prints those: the overview, a command built in and ones from the method
+/// table, asked for both ways. Each ask starts a process, so only a few.
 #[test]
-fn the_command_reference_matches_the_binarys_help() {
+fn the_binarys_help_is_what_the_reference_says() {
     let session = Session::new();
     let (overview, sections) = reference_sections();
     assert_eq!(stdout(&session.run(&["help"])), overview);
-    assert!(sections.len() >= 10, "{} sections", sections.len());
-    for (words, help) in sections {
-        let mut args = vec!["help"];
-        args.extend(words.split(' '));
-        assert_eq!(stdout(&session.run(&args)), help, "help {words}");
-        let mut args: Vec<&str> = words.split(' ').collect();
-        args.push("--help");
-        assert_eq!(stdout(&session.run(&args)), help, "{words} --help");
+    for words in ["core stop", "project add", "run start", "help"] {
+        let (_, help) = sections.iter().find(|(w, _)| w == words).unwrap();
+        let words: Vec<&str> = words.split(' ').collect();
+        let asked = [&["help"], words.as_slice()].concat();
+        assert_eq!(stdout(&session.run(&asked)), *help, "{asked:?}");
+        let asked = [words.as_slice(), &["--help"]].concat();
+        assert_eq!(stdout(&session.run(&asked)), *help, "{asked:?}");
     }
     assert!(!session.socket().exists(), "help never starts a core");
 }

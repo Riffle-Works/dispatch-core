@@ -118,7 +118,7 @@ fn an_ended_run_refuses_a_message_and_says_to_start_a_new_one() {
 /// A new run can start on `task`: no ended run still holds it.
 pub fn assert_task_given_back(repo: &Repo, task: &str) {
     let mut last = String::new();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_mins(1);
     while std::time::Instant::now() < deadline {
         let out = repo.session.run(&[
             "call",

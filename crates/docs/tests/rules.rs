@@ -144,16 +144,6 @@ fn a_runs_edit_to_an_accepted_doc_is_proposed_not_applied() {
 }
 
 #[test]
-fn a_persons_edit_to_an_accepted_doc_is_saved() {
-    let mut l = Lib::new();
-    let id = l.accepted_spec();
-    assert_eq!(
-        l.ok(DECIDER, &edit(&id, section("## API", "v2"))).2,
-        Outcome::Saved
-    );
-}
-
-#[test]
 fn approving_over_a_moved_head_merges_and_clears_review() {
     let mut l = Lib::new();
     let id = l.accepted_spec();

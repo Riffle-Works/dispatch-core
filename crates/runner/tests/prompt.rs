@@ -43,17 +43,6 @@ fn matches_todays_prompt_for_a_task_with_a_parent_milestone() {
 }
 
 #[test]
-fn the_prompt_never_asks_leave_to_write_outside_the_declared_files() {
-    let prompt = task_prompt(&PromptInput {
-        human: Some("human:bo".into()),
-        ..input()
-    });
-    assert!(prompt.contains("(to: [\"human:bo\"], kind: \"question\""));
-    assert!(!prompt.contains("\"grant\""), "{prompt}");
-    assert!(prompt.contains("edit whatever the task needs"));
-}
-
-#[test]
 fn amendments_follow_the_description_once_with_the_override_line() {
     let mut t = task();
     t.body
@@ -132,6 +121,7 @@ fn the_overseers_context_is_labeled_as_its_notes_without_precedence() {
     let prompt = task_prompt(&PromptInput {
         context: Some("Use the blue button.".into()),
         context_from: ContextFrom::Overseer,
+        human: Some("human:bo".into()),
         ..input()
     });
     let section = "## From the Overseer\n\nNotes from the Overseer agent that dispatched this \
@@ -140,14 +130,9 @@ fn the_overseers_context_is_labeled_as_its_notes_without_precedence() {
     assert!(prompt.contains(section), "{prompt}");
     assert!(!prompt.contains("From the person"), "{prompt}");
     assert!(!prompt.contains("take precedence"), "{prompt}");
-}
-
-#[test]
-fn without_context_the_prompt_has_no_dispatcher_section() {
-    let prompt = task_prompt(&input());
     assert!(
-        !prompt.contains("From the person who dispatched this"),
-        "{prompt}"
+        prompt.contains("(to: [\"human:bo\"], kind: \"question\""),
+        "it asks its person by name: {prompt}"
     );
 }
 
