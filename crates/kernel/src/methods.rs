@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::LazyLock;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -163,13 +164,21 @@ type Handler = Box<dyn Fn(&Ctx<'_>, Value) -> Result<Value, RpcError> + Send + S
 /// Turns a result into text for a person. The CLI uses it unless `--json`.
 pub type Render = fn(&Value) -> String;
 
+/// Makes a schema when called.
+pub type MakeSchema = fn() -> Value;
+
+/// A method's schema, made when it is first read and kept. Making every
+/// method's takes most of a CLI command's time, and a command reads only its
+/// own; the running core reads none.
+pub type LazySchema = LazyLock<Value, Box<dyn FnOnce() -> Value + Send>>;
+
 /// One declared method.
 pub struct MethodDef {
     pub name: &'static str,
     /// Markdown. The first line is the summary shown in lists.
     pub doc: &'static str,
-    pub params: Value,
-    pub result: Value,
+    pub params: LazySchema,
+    pub result: LazySchema,
     /// Params the CLI takes as positional words, in order.
     pub positional: &'static [&'static str],
     pub render: Option<Render>,
@@ -273,8 +282,8 @@ where
     MethodDef {
         name,
         doc,
-        params: schema_of::<P>(),
-        result: schema_of::<R>(),
+        params: LazyLock::new(Box::new(schema_of::<P> as MakeSchema)),
+        result: LazyLock::new(Box::new(schema_of::<R> as MakeSchema)),
         positional: &[],
         render: None,
         paths: &[],
@@ -291,8 +300,8 @@ where
 pub struct EventDef {
     pub name: &'static str,
     pub doc: &'static str,
-    /// The schema of the event's own fields (beside `seq` and `type`).
-    pub data: Value,
+    /// Makes the schema of the event's own fields (beside `seq` and `type`).
+    pub data: MakeSchema,
     /// How a client applies it to its snapshot. Rendered into the schema docs.
     pub apply: &'static str,
 }
@@ -306,7 +315,7 @@ pub fn event<T: JsonSchema>(
     EventDef {
         name,
         doc,
-        data: schema_of::<T>(),
+        data: schema_of::<T>,
         apply,
     }
 }
@@ -317,7 +326,8 @@ pub type ReadPart = Box<dyn Fn(&rusqlite::Connection) -> Result<Value, RpcError>
 /// A named part of the snapshot `events.subscribe` answers with.
 pub struct SnapshotPart {
     pub name: &'static str,
-    pub schema: Value,
+    /// Makes the part's schema.
+    pub schema: MakeSchema,
     pub read: ReadPart,
 }
 
@@ -338,7 +348,7 @@ where
 {
     SnapshotPart {
         name,
-        schema: schema_of::<T>(),
+        schema: schema_of::<T>,
         read: Box::new(move |conn| {
             let value = read(conn)?;
             serde_json::to_value(value).map_err(|err| RpcError::internal(err.to_string()))

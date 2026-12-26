@@ -29,7 +29,7 @@ pub use runtime::Terminals;
 
 /// Run blocking work from a handler. Handlers are synchronous but run on the
 /// core's async workers; this moves the wait off the worker's queue.
-pub(crate) fn blocking<T>(f: impl FnOnce() -> T) -> T {
+pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
     match tokio::runtime::Handle::try_current() {
         Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
             tokio::task::block_in_place(f)

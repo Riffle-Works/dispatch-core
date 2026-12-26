@@ -152,6 +152,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
                 let slot = ctx.stream.ok_or_else(|| {
                     RpcError::new(ErrorKind::Unavailable, "this transport keeps no identity")
                 })?;
+                auth.wait_for_start(&p.token);
                 let (n, session) = ctx.kernel.read(|c| auth.authenticate(c, &p.token))?;
                 slot.become_caller(Caller::session(ctx.caller.transport, n));
                 Ok(session)
