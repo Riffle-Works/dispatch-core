@@ -34912,6 +34912,17 @@
             ],
             "description": "A gate this call is waiting on: the decision once it is answered."
           }
+        },
+        {
+          "name": "scratchpad",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's scratchpad folder, as Claude Code told its hook\n(`scratchpad_dir`): a write inside it needs no one's yes."
+          }
         }
       ],
       "result": {
@@ -46517,6 +46528,17 @@
               "null"
             ],
             "description": "A gate this call is waiting on: the decision once it is answered."
+          }
+        },
+        {
+          "name": "scratchpad",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's scratchpad folder, as Claude Code told its hook\n(`scratchpad_dir`): a write inside it needs no one's yes."
           }
         }
       ],
