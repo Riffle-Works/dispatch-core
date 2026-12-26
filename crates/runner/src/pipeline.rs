@@ -70,7 +70,7 @@ pub fn work(runner: &Weak<Runner>) {
 /// The oldest run with something pending, of those not `waiting`.
 fn next(kernel: &Kernel, waiting: &std::collections::BTreeSet<String>) -> Option<Run> {
     kernel
-        .read(store::list)
+        .read(store::unfinished)
         .ok()?
         .into_iter()
         .find(|r| r.pending.is_some() && !waiting.contains(&r.id))

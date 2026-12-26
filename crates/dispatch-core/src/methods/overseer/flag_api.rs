@@ -13,6 +13,7 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 use kernel::store::Migration;
 use messages::gates::{GateType, gate_type};
+use runner::model::Run;
 use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -52,12 +53,6 @@ pub struct FlaggedEvent {
     pub item: Waiting,
 }
 
-fn pairs(conn: &Connection, sql: &str) -> Result<BTreeMap<String, String>, RpcError> {
-    let mut stmt = conn.prepare(sql)?;
-    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
 fn words(conn: &Connection, sql: &str) -> Result<BTreeSet<String>, RpcError> {
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| r.get(0))?;
@@ -71,21 +66,63 @@ fn word<T: Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
+/// `run` as a report names it, from `names`.
+fn run_ref(run: &Run, names: &Index) -> RunRef {
+    RunRef {
+        id: run.id.clone(),
+        project: run.project.clone(),
+        task: run.task.clone(),
+        key: names.key(&run.project, &run.task),
+        project_name: names.projects.get(&run.project).cloned(),
+    }
+}
+
+/// The runs that may wait on this person, oldest first: the newest on its
+/// task, not dismissed since it last changed, and unfinished, with an open
+/// pull request, or changed since `since`. Only these are read whole.
+fn candidates(
+    conn: &Connection,
+    dismissed_at: &BTreeMap<String, i64>,
+    since: i64,
+) -> Result<Vec<Run>, RpcError> {
+    let all = runner::store::briefs(conn)?;
+    // A later run on the same task supersedes an earlier one.
+    let newest: BTreeMap<(&str, &str), &str> = all
+        .iter()
+        .map(|r| ((r.project.as_str(), r.task.as_str()), r.id.as_str()))
+        .collect();
+    let mut out = Vec::new();
+    for r in &all {
+        let superseded = newest[&(r.project.as_str(), r.task.as_str())] != r.id;
+        let old = !r.unfinished && !r.pr_open && r.updated_at_ms < since;
+        let seen = dismissed_at
+            .get(&r.id)
+            .is_some_and(|at| *at >= r.updated_at_ms);
+        if !superseded && !old && !seen {
+            out.extend(runner::store::get(conn, &r.id)?);
+        }
+    }
+    Ok(out)
+}
+
 /// Gates and questions blocking any session, the Overseer's own included:
 /// a tool call it waits on shows in Needs you like any other, though it is
 /// never reported to the Overseer, and the Overseer never answers a gate.
 /// The actions it queues for the person's word are `overseer.actions`'.
-fn blocking(conn: &Connection, runs: &BTreeMap<String, RunRef>) -> Result<Vec<Waiting>, RpcError> {
-    let run_of = pairs(conn, "SELECT session, run FROM run_sessions")?;
+fn blocking(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let overseers = words(conn, "SELECT session FROM overseer_sessions")?;
     let mut out = Vec::new();
     for m in messages::store::open_questions_for_people(conn)? {
         let session = m.from.rsplit_once('/').map(|(_, s)| s.to_owned());
-        let run = session
-            .as_ref()
-            .and_then(|s| run_of.get(s))
-            .and_then(|r| runs.get(r));
-        let who = match run {
+        let run = match &session {
+            Some(s) => runner::store::run_of_session(conn, s)?,
+            None => None,
+        };
+        let run = match run {
+            Some((id, _)) => runner::store::get(conn, &id)?.map(|r| run_ref(&r, names)),
+            None => None,
+        };
+        let who = match &run {
             Some(r) => Who::Run(r),
             None if session.as_ref().is_some_and(|s| overseers.contains(s)) => Who::Overseer,
             None => Who::Session,
@@ -145,29 +182,11 @@ pub fn named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError>
 
 /// [`waiting`], its report words naming each task by its key from `names`.
 fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
-    let all = runner::store::list(conn)?;
-    let refs: BTreeMap<String, RunRef> = all
-        .iter()
-        .map(|r| {
-            let at = RunRef {
-                id: r.id.clone(),
-                project: r.project.clone(),
-                task: r.task.clone(),
-                key: names.key(&r.project, &r.task),
-                project_name: names.projects.get(&r.project).cloned(),
-            };
-            (r.id.clone(), at)
-        })
-        .collect();
-    let mut out = blocking(conn, &refs)?;
+    let mut out = blocking(conn, names)?;
     let dismissed_at = dismissals(conn)?;
     let now = kernel::now_ms();
     let since = now - FAILED_FOR_MS;
-    for (i, r) in all.iter().enumerate() {
-        // A later run on the same task supersedes this one.
-        let superseded = all[i + 1..]
-            .iter()
-            .any(|later| later.project == r.project && later.task == r.task);
+    for r in &candidates(conn, &dismissed_at, since)? {
         let state = word(&r.state);
         let open = r.pr.as_ref().is_some_and(|p| p.state == "open");
         let waits = state == "ready" || state == "checks-failed" || open;
@@ -178,7 +197,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
             (true, Some(at)) => *at >= r.updated_at_ms,
             (_, at) => at.is_some(),
         };
-        if superseded || old || gone {
+        if old || gone {
             continue;
         }
         let usage = r
@@ -209,7 +228,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
                 .and_then(|f| f.resets_at_ms)
                 .and_then(|at| runner::limit::resets_words(at, now, usage::local_offset(now))),
         };
-        out.extend(flag::run(&refs[&r.id], &view));
+        out.extend(flag::run(&run_ref(r, names), &view));
     }
     out.extend(departed(conn)?);
     for c in store::list(conn)? {
@@ -260,7 +279,7 @@ fn departed(conn: &Connection) -> Result<Vec<Waiting>, RpcError> {
     Ok(asked.collect::<rusqlite::Result<_>>()?)
 }
 
-fn usage_failed(r: &runner::model::Run) -> bool {
+fn usage_failed(r: &Run) -> bool {
     r.state == runner::model::RunState::Failed
         && r.failure
             .is_some_and(|f| f.kind == runner::limit::FailureKind::UsageLimit)
@@ -288,8 +307,7 @@ pub fn dismiss(conn: &Connection, item: &str) -> Result<(), RpcError> {
 /// or was told to a conversation, is routed: routing reads the board.
 pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
     let now = kernel::now_ms();
-    let names = Index::load(kernel, board);
-    let (items, before) = kernel.read(|conn| Ok((named(conn, &names)?, told(conn)?)))?;
+    let (items, before) = kernel.read(|conn| Ok((waiting(conn)?, told(conn)?)))?;
     let since = kernel.read(since_ms)?.unwrap_or(now);
     let keys: BTreeSet<String> = before.keys().cloned().collect();
     let first = flag::plan(&items, &keys, since);
@@ -299,6 +317,14 @@ pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
         .cloned()
         .collect();
     let routes = route::fill(kernel, &mut to_route)?;
+    let main = kernel.read(main_conversation)?;
+    // Names are only for what is told now: finding them reads every task.
+    if to_route.iter().zip(&routes).any(|(item, r)| {
+        let was = before.get(&flag::key(item));
+        was.is_none() || moved(was, target(r, main.as_ref()))
+    }) {
+        name(kernel, board, &mut to_route)?;
+    }
     kernel.write(|w| {
         let noticed = told(w.conn())?;
         let since = since_ms(w.conn())?.unwrap_or(now);
@@ -319,28 +345,22 @@ pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
                 [key],
             )?;
         }
-        let main = super::scope::of_scope(w.conn(), &super::scope::Scope::Main)?.map(|c| c.id);
-        let to = |r: &Route| match r {
-            Route::Manager(c) => Some(c.clone()),
-            Route::Person => main.clone(),
-        };
+        let main = main_conversation(w.conn())?;
         let mut reported = Vec::new();
         for (item, r) in to_route.iter().zip(&routes) {
             let key = flag::key(item);
             // By key: the routed item carries its `level` and `via`.
             let fresh = plan.reports.iter().any(|p| flag::key(p) == key);
-            let target = to(r);
-            // Told before, to a manager it no longer waits on: tell the new one.
-            let moved = matches!(noticed.get(&key), Some(Some(was)) if target.as_ref().is_some_and(|t| t != was));
-            if !fresh && !moved {
+            let target = target(r, main.as_ref());
+            if !fresh && !moved(noticed.get(&key), target) {
                 continue;
             }
             w.conn().execute(
                 "INSERT INTO overseer_flagged (key, conversation) VALUES (?1, ?2)
                  ON CONFLICT (key) DO UPDATE SET conversation = excluded.conversation",
-                (&key, &target),
+                (&key, target),
             )?;
-            if let Some(c) = &target {
+            if let Some(c) = target {
                 let refs = flag::refs(item);
                 say_with(
                     w,
@@ -360,6 +380,39 @@ pub fn sweep(kernel: &Kernel, board: &Board) -> Result<Vec<Waiting>, RpcError> {
         }
         Ok(reported)
     })
+}
+
+/// Main's open conversation, where what waits on the person is told.
+fn main_conversation(conn: &Connection) -> Result<Option<String>, RpcError> {
+    Ok(super::scope::of_scope(conn, &super::scope::Scope::Main)?.map(|c| c.id))
+}
+
+/// The conversation an item routed to `route` is told in.
+fn target<'a>(route: &'a Route, main: Option<&'a String>) -> Option<&'a String> {
+    match route {
+        Route::Manager(c) => Some(c),
+        Route::Person => main,
+    }
+}
+
+/// Whether an item told before (`was`) was told to a manager it no longer
+/// waits on, so the new one, `target`, is told.
+fn moved(was: Option<&Option<String>>, target: Option<&String>) -> bool {
+    matches!((was, target), (Some(Some(was)), Some(t)) if t != was)
+}
+
+/// Put the names in `items`' words, as [`named`] words them. One that
+/// waits no more keeps its ids.
+fn name(kernel: &Kernel, board: &Board, items: &mut [Waiting]) -> Result<(), RpcError> {
+    let names = Index::load(kernel, board);
+    let found = kernel.read(|conn| named(conn, &names))?;
+    for item in items {
+        if let Some(n) = found.iter().find(|n| flag::key(n) == flag::key(item)) {
+            item.todo.clone_from(&n.todo);
+            item.names.clone_from(&n.names);
+        }
+    }
+    Ok(())
 }
 
 /// Since when waiting items are reported (none before the first look).
@@ -426,5 +479,106 @@ pub fn report_key(item: &super::flag::Waiting) -> String {
     match &item.head {
         Some(head) => format!("{at}:{head}"),
         None => at,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use runner::store::{Spec, insert, save};
+
+    use super::*;
+
+    /// The next number of a small repeatable generator, below `n`.
+    fn roll(seed: &mut u64, n: u64) -> u64 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        *seed % n
+    }
+
+    fn random_run(seed: &mut u64, n: usize) -> Run {
+        const STATES: [&str; 14] = [
+            "starting",
+            "working",
+            "fixing",
+            "waiting",
+            "checking",
+            "browsing",
+            "checks-failed",
+            "reviewing",
+            "pr-open",
+            "landed",
+            "closed",
+            "failed",
+            "interrupted",
+            "stopped",
+        ];
+        let state = STATES[usize::try_from(roll(seed, 14)).unwrap()];
+        let pr = (roll(seed, 2) == 0).then(|| {
+            let state = ["open", "merged", "closed"][usize::try_from(roll(seed, 3)).unwrap()];
+            serde_json::json!({ "number": n, "url": "u", "base": "main", "state": state,
+                "pushed": "abc", "openedAtMs": roll(seed, 100) })
+        });
+        let failure = (roll(seed, 3) == 0)
+            .then(|| serde_json::json!({ "kind": "usage-limit", "retryAtMs": 5 }));
+        serde_json::from_value(serde_json::json!({
+            "id": format!("r-{n}"), "project": format!("p-{}", roll(seed, 2)),
+            "task": format!("t-{}", roll(seed, 30)), "agent": "claude", "adapter": "claude",
+            "mode": "manual", "state": state, "phase": null, "round": 0, "session": null,
+            "agentSession": null, "costUsd": 0.0, "turns": 0, "tokens": 0,
+            "caps": { "maxUsd": null, "maxTurns": null }, "writes": [], "reason": null,
+            "approvedTools": [], "landed": null, "pending": null, "pr": pr, "failure": failure,
+            "worktree": { "path": "/w", "branch": "b", "base": "main", "baseSha": "0" },
+            "usage": runner::model::Usages::default(), "model": null,
+            "createdAtMs": 0, "updatedAtMs": roll(seed, 100)
+        }))
+        .unwrap()
+    }
+
+    /// The rules `waiting_named` goes by, over every run read whole.
+    fn waits(r: &Run, dismissed_at: &BTreeMap<String, i64>, since: i64) -> bool {
+        let state = word(&r.state);
+        let open = r.pr.as_ref().is_some_and(|p| p.state == "open");
+        let old =
+            !(state == "ready" || state == "checks-failed" || open) && r.updated_at_ms < since;
+        let gone = match (usage_failed(r), dismissed_at.get(&r.id)) {
+            (true, Some(at)) => *at >= r.updated_at_ms,
+            (_, at) => at.is_some(),
+        };
+        !old && !gone
+    }
+
+    #[test]
+    fn the_runs_read_whole_are_all_that_can_wait_on_the_person() {
+        let store = kernel::store::Store::open_in_memory(runner::store::MIGRATIONS).unwrap();
+        let conn = store.conn();
+        let mut seed = 0x9e37_79b9_7f4a_7c15;
+        let (since, mut dismissed) = (50, BTreeMap::new());
+        for n in 0..400 {
+            insert(conn, &random_run(&mut seed, n), &Spec::default()).unwrap();
+            if roll(&mut seed, 3) == 0 {
+                let at = usize::try_from(roll(&mut seed, 400)).unwrap();
+                save(conn, &random_run(&mut seed, at)).unwrap();
+            }
+            if roll(&mut seed, 6) == 0 {
+                let item = format!("r-{}", roll(&mut seed, 400));
+                dismissed.insert(item, i64::try_from(roll(&mut seed, 100)).unwrap());
+            }
+            let all = runner::store::list(conn).unwrap();
+            let want: Vec<&Run> = all
+                .iter()
+                .enumerate()
+                .filter(|(i, r)| {
+                    let superseded = all[i + 1..]
+                        .iter()
+                        .any(|later| later.project == r.project && later.task == r.task);
+                    !superseded && waits(r, &dismissed, since)
+                })
+                .map(|(_, r)| r)
+                .collect();
+            let got = candidates(conn, &dismissed, since).unwrap();
+            let got: Vec<&Run> = got.iter().filter(|r| waits(r, &dismissed, since)).collect();
+            assert_eq!(got, want, "after run {n}");
+        }
     }
 }

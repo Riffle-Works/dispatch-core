@@ -17,9 +17,10 @@ use serde_json::Value;
 
 use crate::model::{Phase, Run};
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    id: "runner/0001-runs",
-    sql: "CREATE TABLE runs (
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        id: "runner/0001-runs",
+        sql: "CREATE TABLE runs (
               n INTEGER PRIMARY KEY AUTOINCREMENT,
               id TEXT NOT NULL UNIQUE,
               state TEXT NOT NULL,
@@ -40,7 +41,31 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
               PRIMARY KEY (run, n),
               UNIQUE (run, key)
           );",
-}];
+    },
+    Migration {
+        // What the workers ask every second, kept by SQLite itself on every
+        // write, so an idle core never reads the documents of finished runs.
+        // `unfinished` is what `Run::is_unfinished` says. A document that is
+        // not JSON counts as empty here, so it cannot stop a core starting.
+        id: "runner/0011-unfinished-runs",
+        sql: "ALTER TABLE runs ADD COLUMN project TEXT GENERATED ALWAYS AS
+                  (json_extract(iif(json_valid(data), data, '{}'), '$.project'));
+              ALTER TABLE runs ADD COLUMN task TEXT GENERATED ALWAYS AS
+                  (json_extract(iif(json_valid(data), data, '{}'), '$.task'));
+              ALTER TABLE runs ADD COLUMN updated_at_ms INTEGER GENERATED ALWAYS AS
+                  (json_extract(iif(json_valid(data), data, '{}'), '$.updatedAtMs'));
+              ALTER TABLE runs ADD COLUMN pr_open INTEGER GENERATED ALWAYS AS
+                  (json_extract(iif(json_valid(data), data, '{}'), '$.pr.state') IS 'open');
+              ALTER TABLE runs ADD COLUMN unfinished INTEGER GENERATED ALWAYS AS
+                  (state NOT IN ('landed', 'closed', 'failed', 'stopped')
+                   OR json_extract(iif(json_valid(data), data, '{}'), '$.pending') IS NOT NULL
+                   OR json_extract(iif(json_valid(data), data, '{}'), '$.failure.retryAtMs')
+                      IS NOT NULL);
+              CREATE INDEX runs_unfinished ON runs (n) WHERE unfinished;
+              CREATE INDEX runs_brief ON runs
+                  (n, id, project, task, updated_at_ms, pr_open, unfinished);",
+    },
+];
 
 /// What only the run's host needs: how to start the agent.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -163,6 +188,50 @@ pub fn list(conn: &Connection) -> Result<Vec<Run>, RpcError> {
         .query_map([], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     raws.iter().map(|r| parse(r)).collect()
+}
+
+/// The runs something may still happen to by itself (`Run::is_unfinished`),
+/// oldest first. What the workers look through every second: its cost does
+/// not grow with the runs that finished.
+pub fn unfinished(conn: &Connection) -> Result<Vec<Run>, RpcError> {
+    let mut stmt = conn.prepare("SELECT data FROM runs WHERE unfinished ORDER BY n")?;
+    let raws: Vec<String> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    raws.iter().map(|r| parse(r)).collect()
+}
+
+/// A run without its document: which task it is on, and whether it still
+/// matters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Brief {
+    pub id: String,
+    pub project: String,
+    pub task: String,
+    pub updated_at_ms: i64,
+    /// Whether its pull request is open, as last seen.
+    pub pr_open: bool,
+    /// `Run::is_unfinished`.
+    pub unfinished: bool,
+}
+
+/// Every run in brief, oldest first, read from an index alone.
+pub fn briefs(conn: &Connection) -> Result<Vec<Brief>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project, task, updated_at_ms, pr_open, unfinished
+         FROM runs INDEXED BY runs_brief ORDER BY n",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Brief {
+            id: r.get(0)?,
+            project: r.get(1)?,
+            task: r.get(2)?,
+            updated_at_ms: r.get(3)?,
+            pr_open: r.get(4)?,
+            unfinished: r.get(5)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Record that `session` runs `phase` of `run`.
