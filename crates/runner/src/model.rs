@@ -565,6 +565,19 @@ pub enum Action {
     Retired,
 }
 
+/// Move `run` on once `step` happened to it: its state, and what is pending.
+/// A step that comes once a run is over (its merge, seen both by who merged
+/// it and by the pull request watcher) leaves what is pending alone, so the
+/// close still queued is not lost.
+pub fn take(run: &mut Run, step: &Step) {
+    let (state, action) = advance(run, step);
+    if run.state.is_over() && action == Action::Nothing {
+        return;
+    }
+    run.state = state;
+    run.pending = (action != Action::Nothing).then_some(action);
+}
+
 /// The next state and action once `step` happened to `run`.
 pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
     use RunState as S;

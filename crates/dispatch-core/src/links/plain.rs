@@ -96,6 +96,11 @@ pub async fn pull(
             return Ok(());
         }
         kernel.write(|w| {
+            // A change made here arrives: from now on the log shows it, not
+            // the queue, so it is never missing and never there twice.
+            for entry in &entries {
+                outbox::arrived(w.conn(), local, &entry.cid)?;
+            }
             let quiet = outbox::pending(w.conn(), local)?.is_empty();
             let events = homes.with(local, |log| {
                 let mut events = Vec::new();
@@ -127,15 +132,18 @@ pub async fn pull(
     }
 }
 
-/// Send the outbox in order. Returns whether anything was sent.
+/// Send the outbox in order. Returns the changes the home took, still
+/// queued: until the next pull brings them, only the queue shows them.
+/// [`settle`] them after it. Sent again (the pipe broke first), a change is
+/// answered as before and applied once.
 pub async fn flush(
     kernel: &Kernel,
     pipe: &mut Pipe,
     local: &str,
     remote: &str,
-) -> Result<bool, RpcError> {
+) -> Result<Vec<i64>, RpcError> {
     let queued = kernel.read(|conn| outbox::pending(conn, local))?;
-    let sent = !queued.is_empty();
+    let mut sent = Vec::new();
     for (seq, q) in queued {
         let command =
             serde_json::to_value(&q.command).map_err(|e| RpcError::internal(e.to_string()))?;
@@ -146,10 +154,23 @@ pub async fn flush(
             .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
         if let Ack::Refused(refusal) = &ack {
             refused(kernel, pipe, local, remote, &q, refusal).await?;
+            kernel.write(|w| outbox::done(w.conn(), seq))?;
         }
-        kernel.write(|w| outbox::done(w.conn(), seq))?;
+        sent.push(seq);
     }
     Ok(sent)
+}
+
+/// Drop what was sent and is still queued once a pull is through: a change
+/// that made no entry, or one a snapshot brought.
+pub fn settle(kernel: &Kernel, local: &str, sent: &[i64]) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        for seq in sent {
+            outbox::done(w.conn(), *seq)?;
+        }
+        Ok(())
+    })?;
+    reset(kernel, local)
 }
 
 /// A queued change the home refused: tell the person, and leave a note on

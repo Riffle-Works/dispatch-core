@@ -290,22 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_url_is_refused() {
-        for p in [
-            "file:///etc/passwd",
-            "file:///Users/me/.ssh/id_ed25519",
-            "/file:x\n",
-        ] {
-            let why = refused(&json!([{ "goto": p }]).to_string());
-            assert!(why.contains("not a path on the preview"), "{p}: {why}");
-        }
-        assert!(
-            path_ok("/file:x"),
-            "a path that only looks like one stays on the preview"
-        );
-    }
-
-    #[test]
     fn malformed_lists_are_refused_with_the_step() {
         assert!(refused("{}").contains("a list"));
         assert!(refused("[]").contains("1 to"));

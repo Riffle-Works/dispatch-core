@@ -29,17 +29,14 @@ fn twenty_commands_at_once_start_exactly_one_core() {
 }
 
 #[test]
-fn status_does_not_start_a_core() {
-    let session = Session::new();
-    let out = session.run(&["core", "status"]);
-    assert_eq!(out.status.code(), Some(69));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("no core runs for session `test`"));
-    assert!(!session.socket().exists());
-}
-
-#[test]
 fn stop_then_any_command_starts_a_fresh_core() {
     let session = Session::new();
+    let out = session.run(&["core", "status"]);
+    assert_eq!(out.status.code(), Some(69), "asking starts no core");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("no core runs for session `test`"), "{said}");
+    assert!(!session.socket().exists());
+
     let first = session.run_json(&["call", "core.status"])["pid"]
         .as_i64()
         .unwrap();

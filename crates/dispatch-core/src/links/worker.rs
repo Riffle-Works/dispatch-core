@@ -315,9 +315,10 @@ async fn sync_machine(
         if plain::follow_home(links, kernel, homes, &local)? {
             continue;
         }
-        if plain::flush(kernel, pipe, &local, &remote).await? {
+        let sent = plain::flush(kernel, pipe, &local, &remote).await?;
+        if !sent.is_empty() {
             plain::pull(kernel, homes, pipe, &local, &remote).await?;
-            plain::reset(kernel, &local)?;
+            plain::settle(kernel, &local, &sent)?;
         }
     }
     Ok(())

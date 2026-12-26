@@ -26,8 +26,14 @@ fn a_blocker_lists_what_it_blocks_and_related_reads_both_ways() {
 #[test]
 fn a_duplicate_closes_and_hands_over_its_subscribers() {
     let core = Core::new();
-    let original = core.create("Original", json!({}));
-    let dup = core.create("Dup", json!({ "fields": { "subscribers": ["human:ana"] } }));
+    let original = core.create(
+        "Original",
+        json!({ "fields": { "subscribers": ["human:bo"] } }),
+    );
+    let dup = core.create(
+        "Dup",
+        json!({ "fields": { "subscribers": ["human:bo", "human:ana"] } }),
+    );
     core.call(
         "task.set",
         json!({ "id": dup, "fields": { "duplicateOf": original } }),
@@ -35,7 +41,8 @@ fn a_duplicate_closes_and_hands_over_its_subscribers() {
     assert_eq!(core.get(&dup)["fields"]["status"], "dropped");
     assert_eq!(
         core.get(&original)["fields"]["subscribers"],
-        json!(["human:ana"])
+        json!(["human:bo", "human:ana"]),
+        "each once"
     );
 }
 

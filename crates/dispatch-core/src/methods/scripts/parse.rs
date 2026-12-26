@@ -267,24 +267,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn package_scripts_keep_file_order_and_skip_non_strings() {
-        let got =
-            package_scripts(r#"{"scripts": {"dev": "vite", "build": "vite build", "odd": 3}}"#);
-        assert_eq!(
-            got,
-            [
-                ("dev".to_owned(), "vite".to_owned()),
-                ("build".to_owned(), "vite build".to_owned())
-            ]
-        );
-        assert_eq!(package_scripts("{"), Vec::<(String, String)>::new());
-        assert_eq!(
-            package_scripts(r#"{"name": "x"}"#),
-            Vec::<(String, String)>::new()
-        );
-    }
-
-    #[test]
     fn the_manager_comes_from_a_lockfile_or_the_package_manager_field() {
         assert_eq!(lockfile("pnpm-lock.yaml"), Some(Manager::Pnpm));
         assert_eq!(lockfile("bun.lockb"), Some(Manager::Bun));

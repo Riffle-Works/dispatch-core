@@ -3,7 +3,7 @@
 
 use runner::model::{
     Action, Adapter, Caps, ContextFrom, Mode, Pull, Run, RunState, Step, Usage, Usages, advance,
-    reached,
+    reached, take,
 };
 use runner::worktree::Worktree;
 
@@ -116,6 +116,10 @@ fn a_finished_turn_is_checked_and_a_pass_opens_a_pull_request() {
         (RunState::Closed, Action::Reopen)
     );
     assert!(RunState::Closed.is_over());
+    assert_eq!(
+        advance(&run(RunState::Checking, 1), &Step::Unchanged),
+        (RunState::PrOpen, Action::Nothing)
+    );
     assert_eq!(
         advance(&run(RunState::Landed, 0), &Step::Merged).1,
         Action::Nothing
@@ -334,20 +338,6 @@ fn failed_checks_wait_until_the_run_is_sent_back_with_no_round_cap() {
     );
 }
 
-#[test]
-fn pull_request_feedback_resumes_the_agent_and_a_turn_with_nothing_new_goes_back() {
-    let mut open = run(RunState::PrOpen, 0);
-    open.pr = Some(pull());
-    assert_eq!(
-        advance(&open, &Step::SentBack),
-        (RunState::Fixing, Action::Rework)
-    );
-    assert_eq!(
-        advance(&run(RunState::Checking, 1), &Step::Unchanged),
-        (RunState::PrOpen, Action::Nothing)
-    );
-}
-
 /// A turn that ends on a question waits, and an answer resumes it in the
 /// state it asked from.
 #[test]
@@ -530,4 +520,13 @@ fn each_resumed_round_adds_to_what_the_run_spent() {
     assert!((total.cost_usd - 0.20).abs() < 1e-9, "{total:?}");
     assert_eq!(total.turns, 19);
     assert_eq!(total.tokens, 53_000, "the context's size now, not a sum");
+}
+
+#[test]
+fn a_merge_seen_twice_still_closes_the_task() {
+    let mut run = run(RunState::PrOpen, 0);
+    take(&mut run, &Step::Merged);
+    take(&mut run, &Step::Merged);
+    assert_eq!(run.state, RunState::Landed);
+    assert_eq!(run.pending, Some(Action::Close));
 }

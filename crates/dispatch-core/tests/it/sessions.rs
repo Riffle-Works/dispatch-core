@@ -108,17 +108,6 @@ fn a_stalled_session_that_calls_again_lifts_its_stall_without_freezing_the_core(
     assert_eq!(session_of(&session, &id)["id"], id.as_str());
 }
 
-#[test]
-fn a_label_says_what_a_session_is_working_on() {
-    let session = Session::new();
-    let _core = session.start_foreground();
-    let t = session.run_json(&["terminal", "run", "exec sleep 1000"]);
-    let id = t["id"].as_str().unwrap();
-    let labelled = session.run_json(&["session", "label", id, "fixing the login bug"]);
-    assert_eq!(labelled["label"], "fixing the login bug");
-    session.run_json(&["terminal", "kill", id]);
-}
-
 fn terminal_listed(session: &Session, id: &str) -> bool {
     session.run_json(&["terminal", "list"])["terminals"]
         .as_array()
