@@ -366,7 +366,7 @@ Commands:
   dispatch-core task triage                 Accept, decline, mark duplicate or snooze a task in triage, in one action.
   dispatch-core task unsubscribe            Stop following a task, even one you follow without asking (you made it, were assigned, commented or were mentioned).
   dispatch-core team append                 Add a signed entry to a hosted team's device list.
-  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+  dispatch-core team depart                 Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
   dispatch-core team departures             Devices a server says have left a team, and what was decided.
   dispatch-core team devices                The team's devices, checked against the signed list.
   dispatch-core team envelopes              The sealed team keys for one device.
@@ -6098,7 +6098,7 @@ Calls `team.append`. Add --json for the raw result.
 ```text
 Usage: dispatch-core team depart --team <string> --device <string> --choice <string>
 
-Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it.
+Decide a departure a server reported: `approve` removes the device from the team's key (a new epoch without it); `deny` keeps it. Refused unless the departure is `asked` or `failed`.
 
 Inputs:
   --team           required. 
