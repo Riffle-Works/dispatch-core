@@ -42,6 +42,7 @@ mod tasks;
 mod team;
 mod team_connection;
 mod team_connection_grade;
+mod team_docs;
 mod team_mail;
 mod team_mail_fence;
 mod team_mail_guards;
