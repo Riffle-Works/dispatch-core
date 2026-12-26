@@ -338,18 +338,32 @@ impl Board {
                 .hint("Update dispatch-core."));
             }
             let mut outbox = outbox::queued(w.conn(), &project.id)?;
-            if outbox.iter().any(|q| q.cid == cid) {
+            let repeated = outbox.iter().any(|q| q.cid == cid);
+            if !repeated {
+                outbox.push(queued.clone());
+            }
+            let (state, head) = self
+                .homes
+                .with(&project.id, |log| Ok((log.state().clone(), log.head())))?;
+            let view = local_view(&state, head, &outbox);
+            // A doc or memory change is answered in its own words: which
+            // entry it made, or why not. One that changes nothing here is
+            // not sent.
+            let own = view
+                .answer(cid)
+                .filter(|a| matches!(a.ack, Ack::Doc(_) | Ack::Memory(_)));
+            if let Some(answer) = own
+                && (repeated || !answer.changed)
+            {
+                return Ok(answer.ack.clone());
+            }
+            if repeated {
                 return Ok(Ack::Applied {
                     seq: 0,
                     renamed: None,
                     stale: BTreeMap::new(),
                 });
             }
-            outbox.push(queued.clone());
-            let (state, head) = self
-                .homes
-                .with(&project.id, |log| Ok((log.state().clone(), log.head())))?;
-            let view = local_view(&state, head, &outbox);
             if let Some((_, refusal)) = view.doomed.iter().find(|(c, _)| c == cid) {
                 return Ok(Ack::Refused(refusal.clone()));
             }
@@ -360,11 +374,14 @@ impl Board {
                     project: project.id.clone(),
                 },
             )?;
-            Ok(Ack::Applied {
-                seq: head,
-                renamed: None,
-                stale: BTreeMap::new(),
-            })
+            Ok(own.map_or_else(
+                || Ack::Applied {
+                    seq: head,
+                    renamed: None,
+                    stale: BTreeMap::new(),
+                },
+                |a| a.ack.clone(),
+            ))
         })?;
         self.links.poke(machine);
         Ok(ack)
@@ -378,6 +395,18 @@ impl Board {
         f: impl FnOnce(&crate::homes::Log) -> Result<T, RpcError>,
     ) -> Result<T, RpcError> {
         self.homes.with(&project.id, |log| f(log))
+    }
+
+    /// Read a project's board as this machine shows it, changes still queued
+    /// here included.
+    pub fn look<T>(
+        &self,
+        ctx: &Ctx<'_>,
+        project: &Project,
+        f: impl FnOnce(&home::Board) -> Result<T, RpcError>,
+    ) -> Result<T, RpcError> {
+        ctx.kernel
+            .read(|conn| self.read(conn, project, |board, _| f(board)))
     }
 
     /// Read a project's board as this machine shows it, with the tasks that
