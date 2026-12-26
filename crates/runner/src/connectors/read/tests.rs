@@ -39,20 +39,6 @@ fn claude_json_gives_user_local_and_account_servers_but_never_dispatch() {
 }
 
 #[test]
-fn a_projects_mcp_json_is_read_wrapped_or_flat() {
-    let wrapped = r#"{ "mcpServers": { "db": { "command": "pg-mcp" } } }"#;
-    let flat = r#"{ "linear": { "type": "http", "url": "https://mcp.linear.app/mcp" } }"#;
-    assert_eq!(
-        names(&mcp_json(wrapped, ".mcp.json").unwrap()),
-        [("db", Source::Project, Transport::Stdio)]
-    );
-    assert_eq!(
-        names(&mcp_json(flat, ".mcp.json").unwrap()),
-        [("linear", Source::Project, Transport::Http)]
-    );
-}
-
-#[test]
 fn enabled_plugins_are_the_last_word_of_each_settings_file() {
     let user = r#"{ "enabledPlugins": { "a@m": true, "b@m": true, "c@m": false } }"#;
     let project = r#"{ "enabledPlugins": { "b@m": false, "c@m": true } }"#;

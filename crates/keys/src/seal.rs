@@ -228,6 +228,8 @@ mod tests {
         assert_eq!(key.outer_id("c-1"), key.outer_id("c-1"));
         assert_ne!(key.outer_id("c-1"), key.outer_id("c-2"));
         assert_ne!(key.outer_id("c-1"), TeamKey::generate().outer_id("c-1"));
-        assert!(!key.outer_id("c-1").contains("c-1"));
+        // As long as a real id: a short one turns up by chance.
+        let cid = "c-0f1e2d3c4b5a6978";
+        assert!(!key.outer_id(cid).contains(cid));
     }
 }

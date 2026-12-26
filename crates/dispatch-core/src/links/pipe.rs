@@ -16,6 +16,8 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
+use super::roster::Held;
+
 /// How long one call may take before the pipe is treated as broken.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -53,6 +55,8 @@ pub struct Pipe {
     /// Whether the other side may take several changes in one call: until
     /// it says it has no such method.
     pub takes_many: bool,
+    /// The device lists it sent, so an unchanged one is not sent again.
+    pub held: Held,
 }
 
 fn down(message: impl Into<String>) -> RpcError {
@@ -115,6 +119,7 @@ impl Pipe {
             })),
             next_id: 0,
             takes_many: true,
+            held: Held::default(),
         })
     }
 
@@ -137,6 +142,7 @@ impl Pipe {
             carrier: Carrier::Socket(Box::new(socket)),
             next_id: 0,
             takes_many: true,
+            held: Held::default(),
         })
     }
 

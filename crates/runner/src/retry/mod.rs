@@ -137,20 +137,25 @@ fn retry(runner: &Runner, kernel: &Kernel, id: &str, by: By) -> Result<Run, RpcE
     Ok(run)
 }
 
+/// Whether `run` failed for want of usage that has reset by `now_ms`, and
+/// is to be tried again by itself.
+pub fn reset(run: &Run, now_ms: i64) -> bool {
+    run.state == RunState::Failed
+        && run
+            .failure
+            .and_then(|f| f.retry_at_ms)
+            .is_some_and(|at| at <= now_ms)
+}
+
 /// Try again, once, each failed run whose usage reset and whose person
 /// asked for that. Each failure is its own: one that cannot be tried
 /// again says why in its log and is not tried again.
 pub(crate) fn at_reset(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
     let now = kernel::now_ms();
     let due: Vec<Run> = kernel
-        .read(store::list)?
+        .read(store::unfinished)?
         .into_iter()
-        .filter(|r| {
-            r.state == RunState::Failed
-                && r.failure
-                    .and_then(|f| f.retry_at_ms)
-                    .is_some_and(|at| at <= now)
-        })
+        .filter(|r| reset(r, now))
         .collect();
     if due.is_empty() || !kernel.read(settings::read)?.retry_at_reset {
         return Ok(());

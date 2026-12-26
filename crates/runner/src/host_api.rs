@@ -179,6 +179,7 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
             crate::recover::reported_in(w, &run.id, spawn.as_ref(), worked)?;
         }
         let mut run = store::find(w.conn(), &run.id)?;
+        let before = run.clone();
         // The agent's pid alone says it was spawned, not that it started.
         if run.state == model::RunState::Starting && (worked || p.agent_pid.is_none()) {
             crate::stall::started(&mut run);
@@ -216,9 +217,12 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
             runner.log_in(w, &run.id, Some(key), "system", &text, Some(phase))?;
             notices.push(text);
         }
-        run.updated_at_ms = kernel::now_ms();
-        store::save(w.conn(), &run)?;
-        w.emit("run.changed", &crate::runtime::RunEvent { run })?;
+        let now = kernel::now_ms();
+        if crate::news::worth_sending(&before, &run, now) {
+            run.updated_at_ms = now;
+            store::save(w.conn(), &run)?;
+            w.emit("run.changed", &crate::runtime::RunEvent { run })?;
+        }
         Ok(notices)
     })?;
     for why in notices {

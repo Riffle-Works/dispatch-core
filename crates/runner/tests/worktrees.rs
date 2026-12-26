@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use runner::worktree::{Worktrees, changed_files, check_budget, dir_size};
+use runner::worktree::{Worktrees, changed_files};
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -75,26 +75,6 @@ fn two_runs_in_one_repo_never_see_each_others_changes() {
 }
 
 #[test]
-fn a_full_budget_refuses_a_new_worktree() {
-    let tmp = tempfile::Builder::new()
-        .prefix("rw-")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let project = tmp.path().join("project");
-    repo(&project);
-    let trees = Worktrees {
-        root: tmp.path().join("worktrees"),
-        elsewhere: Vec::new(),
-    };
-    trees.create(&project, "t-1", "r-a", u64::MAX).unwrap();
-    let (used, truncated) = dir_size(&trees.root);
-    assert!(used > 0 && !truncated);
-    assert!(check_budget(used, used + 1).is_ok());
-    let err = trees.create(&project, "t-2", "r-b", used).unwrap_err();
-    assert!(err.message.contains("budget"), "{}", err.message);
-}
-
-#[test]
 fn worktrees_left_in_an_old_folder_still_count_toward_the_budget() {
     let tmp = tempfile::Builder::new()
         .prefix("rw-")
@@ -120,4 +100,6 @@ fn worktrees_left_in_an_old_folder_still_count_toward_the_budget() {
         ..moved
     };
     assert!(forgot.create(&project, "t-2", "r-b", 32 * 1024).is_ok());
+    let err = forgot.create(&project, "t-3", "r-c", 1).unwrap_err();
+    assert!(err.message.contains("budget"), "{}", err.message);
 }

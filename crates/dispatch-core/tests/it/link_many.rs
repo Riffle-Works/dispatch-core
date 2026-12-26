@@ -111,7 +111,7 @@ fn a_link_that_keeps_dropping_loses_and_repeats_nothing() {
     let back = r#"n=$(cat "$AWAY/m" 2>/dev/null || echo 0); echo $((n+1)) > "$AWAY/m";
         if [ -e "$AWAY/drops" ] && [ $((n % 2)) = 0 ]; then dd bs=1 count=$((900 + n * 1733 % 4000)) 2>/dev/null;
         else cat; fi"#;
-    let (pair, id) = queued(there, back, 120);
+    let (pair, id) = queued(there, back, 300);
     std::fs::write(pair.away.home.path().join("drops"), "").unwrap();
     let opened = || {
         std::fs::read_to_string(pair.away.home.path().join("n"))
@@ -125,7 +125,117 @@ fn a_link_that_keeps_dropping_loses_and_repeats_nothing() {
     settled(&pair, &id);
     let opened = opened() - before;
     assert!(opened >= 4, "the queue took {opened} connections");
-    assert_eq!(comments(&pair, &id), numbered(120));
+    assert_eq!(comments(&pair, &id), numbered(300));
+}
+
+/// Keep each line sent to the home, after a `--` for each connection. While
+/// `drop` is there, the network goes down as the fourth run of changes is
+/// sent: the home has answered three and never sees that one.
+const DROPS_FOURTH: &str = r#"n=0; echo -- >> "$AWAY/wire"; while IFS= read -r l; do
+    printf '%s\n' "$l" >> "$AWAY/wire"; case "$l" in *link.submitMany*) n=$((n+1));; esac;
+    if [ $n = 4 ] && [ -e "$AWAY/drop" ]; then rm "$AWAY/drop" "$AWAY/link-up"; exit; fi;
+    printf '%s\n' "$l"; done"#;
+
+/// The changes sent on each connection since the wire was last emptied, one
+/// list of ids per `link.submitMany`.
+fn runs(pair: &Pair) -> Vec<Vec<Vec<String>>> {
+    let wire = std::fs::read_to_string(pair.away.home.path().join("wire")).unwrap();
+    let mut connections = Vec::new();
+    for line in wire.lines() {
+        if line == "--" {
+            connections.push(Vec::new());
+            continue;
+        }
+        let request: Value = serde_json::from_str(line).unwrap();
+        if request["method"] == "link.submitMany" {
+            let changes = request["params"]["changes"].as_array().unwrap();
+            let cids = changes
+                .iter()
+                .map(|c| c["cid"].as_str().unwrap().to_owned());
+            connections.last_mut().unwrap().push(cids.collect());
+        }
+    }
+    connections.retain(|runs| !runs.is_empty());
+    connections
+}
+
+/// A queue of several runs, one change in it refused, whose link drops
+/// midway. `meanwhile` runs while the link is down, given a task at home.
+fn dropped_midway(meanwhile: impl FnOnce(&Pair, &str)) {
+    let pair = Pair::through(DROPS_FOURTH, "cat");
+    let created = pair.on_home(&["task", "create", "busy", "--status", "ready"]);
+    let id = id_of(&created);
+    let other = id_of(&pair.on_home(&["task", "create", "other"]));
+    let rev = created["task"]["revs"]["status"].as_u64().unwrap();
+    let base = format!(r#"{{"status":{rev}}}"#);
+    pair.wait_same_board();
+    pair.cut();
+    pair.on_away(&["task", "set", &id, "--title", "renamed"]);
+    pair.on_away(&["task", "set", &id, "--status", "review", "--base", &base]);
+    many_comments(&pair.away, pair.away_folder.path(), &id, 200);
+    pair.on_home(&["task", "set", &id, "--status", "landed", "--base", &base]);
+
+    // At every look, away shows each change once and in order.
+    let look = || {
+        let shown = pair.on_away(&["task", "get", &id]);
+        assert_eq!(shown["fields"]["title"], "renamed");
+        let made: Vec<&str> = shown["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["actor"] != "system:link")
+            .map(|r| r["entry"].as_str().unwrap())
+            .collect();
+        assert_eq!(made, numbered(200));
+        shown["pending"] == true
+    };
+    assert!(look());
+    let file = |name: &str| pair.away.home.path().join(name);
+    std::fs::write(file("wire"), "").unwrap();
+    std::fs::write(file("drop"), "").unwrap();
+    pair.reconnect();
+    wait_until("the link to drop", || {
+        assert!(look(), "still queued");
+        !file("link-up").exists()
+    });
+    meanwhile(&pair, &other);
+    assert!(look(), "still queued while the link is down");
+    pair.reconnect();
+    wait_until("the queue to empty", || !look());
+
+    let mut at_home = comments(&pair, &id);
+    let note = at_home.iter().position(|c| c.contains("landed")).unwrap();
+    at_home.remove(note);
+    assert_eq!(at_home, numbered(200), "each once, in the order made");
+
+    let sent = runs(&pair);
+    assert_eq!(sent.len(), 2, "two connections sent changes");
+    let lost = &sent[0][3];
+    let again: Vec<&String> = sent[1].iter().flatten().collect();
+    assert_eq!(again[0], &lost[0], "goes on where the link dropped");
+    for taken in sent[0][..3].iter().flatten() {
+        assert!(
+            !again.contains(&taken),
+            "{taken} was taken, then sent again"
+        );
+    }
+    assert_eq!(
+        pair.on_home(&["task", "get", &id])["fields"]["status"],
+        "landed"
+    );
+}
+
+#[test]
+fn a_link_that_drops_midway_goes_on_where_it_was_with_every_change_in_view() {
+    dropped_midway(|_, _| {});
+}
+
+#[test]
+fn a_dropped_queue_goes_on_even_when_a_snapshot_brings_what_the_home_took() {
+    // More than the home sends as entries, so none arrives by its own id.
+    dropped_midway(|pair, other| {
+        many_comments(&pair.home, pair.home_folder.path(), other, 2100);
+    });
 }
 
 /// Offline edits where one lost to the home, one names a task the home
@@ -230,7 +340,11 @@ fn sealed_queue(server: &FakeServer, takes_many: bool, count: usize) -> (u32, u3
             .map(|r| r["entry"].as_str().unwrap().to_owned())
             .collect()
     };
-    wait_until("the teammate to have them", || texts(&bob).len() >= count);
+    wait_until("the teammate to have them", || {
+        let mine = texts(&f.alice);
+        assert!(mine.len() >= count, "{} of {count} in view", mine.len());
+        texts(&bob).len() >= count
+    });
     assert_eq!(texts(&bob), numbered(count));
     wait_until("the queue to empty", || {
         f.alice.run(&["task", "get", &id])["pending"] == false
@@ -245,6 +359,15 @@ fn sealed_changes_go_in_a_few_calls_too() {
     let (many, one) = sealed_queue(&server, true, 60);
     assert!((1..=5).contains(&many), "{many} calls for 60 changes");
     assert!(one <= 2, "{one} single calls");
+}
+
+#[test]
+fn a_sealed_queue_goes_on_where_the_link_dropped() {
+    let server = FakeServer::start("tok-good");
+    server.with(|s| s.cut_at_run = Some(3));
+    sealed_queue(&server, true, 60);
+    // 10 and 20 were taken, the run of 30 was lost and only it goes again.
+    assert_eq!(server.with(|s| s.runs.clone()), [10, 20, 30, 10, 20]);
 }
 
 #[test]

@@ -40,6 +40,7 @@ pub mod milestone;
 pub mod milestone_dispatch;
 mod milestone_dispatch_api;
 pub mod model;
+pub mod news;
 pub mod outcome;
 mod outcome_api;
 pub mod over;

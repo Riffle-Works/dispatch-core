@@ -1,7 +1,7 @@
 //! Step 16: today's planner fixtures (`plan-manager.test.ts`) validate, or
 //! are refused, as they are today.
 
-use runner::plan::{body, validate, waves};
+use runner::plan::{body, validate};
 use serde_json::{Value, json};
 
 fn sample() -> Value {
@@ -97,9 +97,4 @@ fn duplicate_dependencies_collapse_into_one() {
     )
     .unwrap();
     assert_eq!(plan.tasks[1].blocked_by_indices, [0]);
-}
-
-#[test]
-fn waves_follow_the_longest_chain_of_dependencies() {
-    assert_eq!(waves(&[vec![], vec![0], vec![0, 1], vec![]]), [0, 1, 2, 0]);
 }

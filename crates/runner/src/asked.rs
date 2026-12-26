@@ -96,13 +96,18 @@ fn answers(
     Ok(Some(out))
 }
 
+/// Whether `run` waits on answers to what it asked.
+pub fn waits(run: &Run) -> bool {
+    run.state == RunState::Waiting && run.pending.is_none()
+}
+
 /// Move every waiting run whose questions are all answered on: its next
 /// prompt is the answers, and resuming it is pending.
 pub(crate) fn resume_answered(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
     let waiting: Vec<Run> = kernel
-        .read(store::list)?
+        .read(store::unfinished)?
         .into_iter()
-        .filter(|r| r.state == RunState::Waiting && r.pending.is_none())
+        .filter(waits)
         .collect();
     for run in waiting {
         let Some(answered) = kernel.read(|c| answers(c, &run.asked))? else {

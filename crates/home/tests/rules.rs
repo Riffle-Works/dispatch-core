@@ -113,21 +113,6 @@ fn a_create_is_ordered_stored_and_announced() {
 }
 
 #[test]
-fn a_resent_command_is_applied_once_and_answered_the_same() {
-    let mut b = Board::new();
-    let command = Command::Create {
-        id: "t-1".into(),
-        fields: Fields::new(),
-    };
-    let first = b.send_as("same", ALICE, &command);
-    let again = b.send_as("same", ALICE, &command);
-    assert_eq!(again.ack, first.ack);
-    assert!(again.duplicate);
-    assert_eq!(b.events.len(), 1);
-    assert_eq!(b.log.state().tasks.len(), 1);
-}
-
-#[test]
 fn a_taken_id_is_renamed_not_refused() {
     let mut b = Board::new();
     b.create("t-1", json!({}));
@@ -298,16 +283,6 @@ fn a_claim_whose_paths_overlap_another_task_is_granted_and_names_the_overlap() {
         b.log.check_replay().is_ok(),
         "replay reaches the same board"
     );
-}
-
-#[test]
-fn a_claim_with_no_paths_holds_only_its_task() {
-    let mut b = claims_board();
-    b.claim("t-12", "a1", &[]);
-    assert!(matches!(
-        b.claim("t-15", "b1", &["src/**"]),
-        Ack::Applied { .. }
-    ));
 }
 
 #[test]

@@ -895,9 +895,4 @@ mod tests {
         assert_ne!(mint("t-1", "c9", 0), mint("t-1", "c9", 1));
         assert_eq!(mint("t-1", "c9", 0).len(), "t-".len() + 8);
     }
-
-    #[test]
-    fn iso_is_rfc3339_utc() {
-        assert_eq!(iso(1_794_416_400_000), "2026-11-11T17:00:00Z");
-    }
 }

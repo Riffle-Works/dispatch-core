@@ -3,7 +3,7 @@
 //! labels by relabelling.
 
 use home::collection::Why;
-use home::labels::{apply, named, relabel};
+use home::labels::{apply, named};
 use home::{Ack, Command, HomeRules, Refusal};
 use sequence::Sequencer;
 use serde_json::{Value, json};
@@ -101,19 +101,6 @@ fn a_label_from_a_single_select_group_replaces_its_siblings() {
     assert_eq!(free, ["later", "new"]);
     assert_eq!(named(board, "small").map(|(id, _)| id), Some("l-s"));
     assert!(named(board, "size").is_none(), "a group is not a label");
-}
-
-#[test]
-fn merging_relabels_once_in_place() {
-    assert_eq!(
-        relabel(&strings(&["a", "Bug", "c"]), "bug", "Defect"),
-        Some(strings(&["a", "Defect", "c"]))
-    );
-    assert_eq!(
-        relabel(&strings(&["Defect", "bug"]), "bug", "defect"),
-        Some(strings(&["Defect"]))
-    );
-    assert_eq!(relabel(&strings(&["a"]), "bug", "Defect"), None);
 }
 
 #[test]

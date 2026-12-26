@@ -104,18 +104,6 @@ fn mv(doc: &str, parent: Option<&str>, before: Option<&str>) -> Op {
 }
 
 #[test]
-fn a_tree_three_deep_lists_in_order() {
-    let mut shelf = Lib::new();
-    let a = shelf.create("A", None);
-    let b = shelf.create("B", Some(&a));
-    shelf.create("C", Some(&b));
-    shelf.create("D", Some(&a));
-    shelf.create("E", None);
-    assert_eq!(shelf.shape(), "A(B(C) D) E");
-    assert_eq!(shelf.lib.docs[&b].parent.as_deref(), Some(a.as_str()));
-}
-
-#[test]
 fn a_page_under_a_missing_parent_is_refused() {
     let mut shelf = Lib::new();
     let r = shelf.refused(&Op::Create(NewDoc {

@@ -358,24 +358,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_data_root_is_under_local_share_by_default() {
-        let root = data_root_from(None, Some(PathBuf::from("/Users/ada")));
-        assert_eq!(
-            root,
-            Some(PathBuf::from("/Users/ada/.local/share/dispatch"))
-        );
-    }
-
-    #[test]
     fn an_absolute_xdg_data_home_wins_and_a_relative_one_is_ignored() {
         let home = Some(PathBuf::from("/home/ada"));
         assert_eq!(
             data_root_from(Some("/data".into()), home.clone()),
             Some(PathBuf::from("/data/dispatch"))
         );
-        for ignored in ["", "rel/data"] {
+        for ignored in [None, Some(""), Some("rel/data")] {
             assert_eq!(
-                data_root_from(Some(ignored.into()), home.clone()),
+                data_root_from(ignored.map(Into::into), home.clone()),
                 Some(PathBuf::from("/home/ada/.local/share/dispatch")),
                 "{ignored:?}"
             );

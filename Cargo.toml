@@ -78,6 +78,15 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 must_use_candidate = "allow"
 
+# Dev builds keep file and line numbers for backtraces but drop variable-level
+# debug info, which made up most of target/ in every worktree. To inspect
+# variables in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

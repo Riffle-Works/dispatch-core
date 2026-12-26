@@ -56,7 +56,7 @@ pub fn started(run: &mut Run) {
 pub fn sweep(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
     let wait = start_wait_from_env();
     let now = kernel::now_ms();
-    for run in kernel.read(store::list)? {
+    for run in kernel.read(store::unfinished)? {
         if !stalled(&run, now, wait) {
             continue;
         }

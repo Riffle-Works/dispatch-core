@@ -42,6 +42,11 @@ pub struct State {
     pub hold_device: Option<String>,
     /// Whether it knows `sealed.submitMany`; an older server does not.
     pub takes_many: bool,
+    /// How many changes each `sealed.submitMany` carried.
+    pub runs: Vec<usize>,
+    /// Drop the link, unanswered, at the `sealed.submitMany` that makes
+    /// `runs` this long.
+    pub cut_at_run: Option<usize>,
     /// Messages a connection may send at once and then per second, as a
     /// real server allows 200 and 50. No limit when unset.
     pub limit: Option<(f64, f64)>,
@@ -53,13 +58,24 @@ pub struct State {
     pub calls: BTreeMap<String, u32>,
     /// Each run's sealed log chunks, as `runlog.append` stored them.
     pub runlogs: BTreeMap<String, Vec<Value>>,
+    /// Whether it refuses `team.roster` with `have`, as an older one does.
+    pub old_roster: bool,
+    /// Whether it lies that a list a core says it has is still current.
+    pub always_same: bool,
+    /// Each `team.roster` asked: the connection, and the `have` it gave.
+    pub rosters: Vec<(u32, Option<String>)>,
+    /// Connections accepted so far.
+    pub links: u32,
+    /// Connections up to this one drop at their next `team.roster`,
+    /// leaving it unanswered.
+    pub drop_to: u32,
 }
 
 pub struct FakeServer {
     pub url: String,
     pub state: Arc<Mutex<State>>,
     /// The hosting core; stopped when the server is dropped.
-    _host: Session,
+    host: Session,
     _runtime: tokio::runtime::Runtime,
 }
 
@@ -91,13 +107,26 @@ impl FakeServer {
         FakeServer {
             url,
             state,
-            _host: host,
+            host,
             _runtime: runtime,
         }
     }
 
     pub fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
         f(&mut self.state.lock().unwrap())
+    }
+
+    /// Call a method on the hosting core itself.
+    pub fn host_call(&self, method: &str, params: &Value) -> Value {
+        self.host.run_json(&["call", method, &params.to_string()])
+    }
+
+    /// Drop every link at its next `team.roster`. The last link so far.
+    pub fn drop_links(&self) -> u32 {
+        self.with(|s| {
+            s.drop_to = s.links;
+            s.links
+        })
     }
 
     pub fn calls(&self, method: &str) -> u32 {
@@ -180,11 +209,32 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let mut nonce = String::new();
     let mut spent = 0.0;
     let mut last = std::time::Instant::now();
+    let nth = {
+        let mut s = state.lock().unwrap();
+        s.links += 1;
+        s.links
+    };
     loop {
         tokio::select! {
             frame = source.next() => {
                 let Some(Ok(Message::Text(text))) = frame else { return };
                 let request: Value = serde_json::from_str(&text).unwrap_or_default();
+                if request["method"] == "team.roster" {
+                    let have = request["params"]["have"].as_str().map(str::to_owned);
+                    let mut s = state.lock().unwrap();
+                    s.rosters.push((nth, have));
+                    if nth <= s.drop_to {
+                        return;
+                    }
+                }
+                if request["method"] == "sealed.submitMany" {
+                    let mut s = state.lock().unwrap();
+                    let changes = request["params"]["changes"].as_array();
+                    s.runs.push(changes.map_or(0, Vec::len));
+                    if s.cut_at_run == Some(s.runs.len()) {
+                        return;
+                    }
+                }
                 let limit = state.lock().unwrap().limit;
                 let mut over = None;
                 if let Some((burst, per_s)) = limit {
@@ -234,6 +284,27 @@ fn too_many(request: &Value, state: &Mutex<State>) -> Value {
     json!({ "jsonrpc": "2.0", "id": request["id"], "error": slow.to_json() })
 }
 
+/// Why a server like this one turns a call down: it is older than the
+/// method or a field, or it holds the device back.
+fn turned_down(s: &State, method: &str, params: &Value) -> Option<Value> {
+    use kernel::rpc::{ErrorKind, RpcError};
+    if method == "sealed.submitMany" && !s.takes_many {
+        let error = RpcError::new(ErrorKind::MethodNotFound, "no method `sealed.submitMany`");
+        return Some(error.to_json());
+    }
+    if method == "sealed.submit"
+        && s.hold_device.is_some()
+        && params["sealed"]["header"]["device"].as_str() == s.hold_device.as_deref()
+    {
+        return Some(RpcError::conflict("held back").to_json());
+    }
+    if method == "team.roster" && params.get("have").is_some() && s.old_roster {
+        let error = RpcError::invalid_params("team.roster: unknown field `have`, expected `team`");
+        return Some(error.to_json());
+    }
+    None
+}
+
 /// The answer to a method the server makes itself; `None` to relay it.
 fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Option<Value> {
     let method = request["method"].as_str().unwrap_or_default().to_owned();
@@ -253,21 +324,12 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
     {
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
-    if method == "sealed.submitMany" && !s.takes_many {
-        let error = kernel::rpc::RpcError::new(
-            kernel::rpc::ErrorKind::MethodNotFound,
-            "no method `sealed.submitMany`",
-        );
-        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error.to_json() }));
-    }
-    if method == "sealed.submit"
-        && s.hold_device.is_some()
-        && params["sealed"]["header"]["device"].as_str() == s.hold_device.as_deref()
-    {
-        let error = kernel::rpc::RpcError::conflict("held back").to_json();
+    if let Some(error) = turned_down(&s, &method, params) {
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
+    let have = params.get("have").filter(|_| method == "team.roster");
     match method.as_str() {
+        "team.roster" if have.is_some() && s.always_same => ok(json!({ "value": have })),
         "link.challenge" => {
             *nonce = format!("nonce-{}", s.calls["link.challenge"]);
             ok(

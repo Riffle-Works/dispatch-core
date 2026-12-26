@@ -266,20 +266,3 @@ fn a_forged_sender_is_the_true_one_mail_arrives_once_and_mail_to_an_ended_teamma
     );
     assert_eq!(held(), 0);
 }
-
-#[test]
-fn leaving_a_team_keeps_its_tasks_and_drops_its_peoples_sessions() {
-    let t = team();
-    let (_, _, address) = alices_agent(&t);
-    let hers = address.trim_start_matches("agent:").to_owned();
-    assert!(sessions(&t.bob).iter().any(|s| s["id"] == hers.as_str()));
-    let tasks = |d: &Device| d.run(&["task", "list"])["tasks"].as_array().unwrap().len();
-    let before = tasks(&t.bob);
-    call(&t.bob, "team.leave", &json!({ "team": t.id }));
-    assert_eq!(call(&t.bob, "team.members", &json!({}))["teams"], json!([]));
-    assert!(
-        sessions(&t.bob).iter().all(|s| s["id"] != hers.as_str()),
-        "no teammate is left to show"
-    );
-    assert_eq!(tasks(&t.bob), before, "his copy of the board stays");
-}

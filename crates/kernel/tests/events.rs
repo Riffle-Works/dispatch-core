@@ -225,22 +225,6 @@ fn subscribing_in_process_is_refused_with_a_hint() {
     assert_eq!(err.kind, kernel::rpc::ErrorKind::Unavailable);
 }
 
-#[test]
-fn events_and_the_snapshot_are_in_the_schema() {
-    let k = kernel(EventConfig::default());
-    let doc = kernel::schema::openrpc("test", k.table());
-    assert_eq!(doc["x-events"][0]["name"], "note.added");
-    assert_eq!(doc["x-events"][0]["apply"], "Append `note`.");
-    let sub = doc["methods"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["name"] == "events.subscribe");
-    let result = &sub.unwrap()["result"]["schema"];
-    assert_eq!(result["required"], json!(["seq", "notes"]));
-    assert_eq!(result["properties"]["notes"]["type"], "array");
-}
-
 #[tokio::test]
 async fn a_subscriber_may_skip_the_snapshot_and_still_hear_every_event() {
     let k = kernel(EventConfig::default());

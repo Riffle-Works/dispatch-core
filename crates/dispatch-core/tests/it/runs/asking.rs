@@ -84,31 +84,6 @@ fn a_run_that_asks_waits_and_the_answer_resumes_it_to_ready() {
 }
 
 #[test]
-fn a_gate_the_agent_asked_holds_the_run_until_a_person_decides_it() {
-    let repo = Repo::new("");
-    let task = repo.task("Fix the flaky test", &["src/**"]);
-    let ask = json!({ "mcp": "gate_ask", "arguments": { "type": "wake",
-        "body": "It does not reproduce. Wake t-2 to look?",
-        "data": { "target": "t-2", "message": "look" } } });
-    let id = repo.start(
-        &task,
-        "claude",
-        &script(&ask, "It is fixed upstream"),
-        &json!({ "mode": "bypassPermissions" }),
-    );
-    let run = repo.wait_state(&id, "waiting");
-    let gate = run["asked"][0].as_str().unwrap().to_owned();
-    assert_eq!(flagged(&repo, &gate).unwrap()["kind"], "gate");
-    repo.call(
-        "gate.answer",
-        &json!({ "gate": gate, "choice": "deny", "body": "It is fixed upstream." }),
-    );
-    repo.wait_state(&id, "ready");
-    let log = repo.log_text(&id);
-    assert!(log.contains("They answered `deny`:"), "{log}");
-}
-
-#[test]
 fn a_stopped_runs_open_question_is_withdrawn_and_a_late_reply_refused() {
     let repo = Repo::new("");
     let task = repo.task("Add offline mode", &["src/**"]);

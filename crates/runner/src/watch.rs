@@ -42,9 +42,9 @@ fn look(
 ) -> Result<(), RpcError> {
     let now = kernel::now_ms();
     let runs: Vec<Run> = kernel
-        .read(store::list)?
+        .read(store::unfinished)?
         .into_iter()
-        .filter(|r| !r.state.is_over() && r.pr.as_ref().is_some_and(|p| p.state == "open"))
+        .filter(Run::is_watched)
         .collect();
     for run in runs {
         let Ok(cx) = Ctx::of(runner, kernel, &run.project) else {

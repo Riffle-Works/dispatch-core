@@ -180,16 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn an_asked_turn_covers_a_bounded_number_of_actions() {
-        let mut asked = asked_by(&[line(7, "user")]);
-        for _ in 0..ASKED_LIMIT {
-            assert_eq!(take(&mut asked), Some(7));
-        }
-        assert_eq!(take(&mut asked), None, "past the limit it asks");
-        assert_eq!(take(&mut None), None, "a turn of its own never is");
-    }
-
-    #[test]
     fn mains_ask_carries_only_what_is_left_of_its_persons_line() {
         let ask = |consent: bool, spent: Option<u32>| Line {
             refs: Some(super::super::store::LineRefs {

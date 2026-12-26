@@ -126,6 +126,12 @@ pub struct Sequencer<R: Rules> {
     n: u64,
 }
 
+/// The newest rules version in the log. It never falls as `n` grows: every
+/// entry is stored under the version of the build that appends it, and a
+/// build cannot open a log that holds a newer one. So the last entry has it,
+/// and no other is read.
+const NEWEST_RULES: &str = "SELECT rules FROM commands ORDER BY n DESC LIMIT 1";
+
 /// SQLite stores signed integers; every number here is a count from zero.
 fn sql(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
@@ -171,9 +177,8 @@ impl<R: Rules> Sequencer<R> {
 fn load<R: Rules>(store: &Store) -> Result<(R::State, u64, u64), RpcError> {
     let newest_rules: Option<u32> = store
         .conn()
-        .query_row("SELECT max(rules) FROM commands", [], |r| r.get(0))
-        .optional()?
-        .flatten();
+        .query_row(NEWEST_RULES, [], |r| r.get(0))
+        .optional()?;
     if let Some(rules) = newest_rules.filter(|v| *v > R::VERSION) {
         return Err(RpcError::new(
             ErrorKind::Incompatible,
@@ -630,6 +635,114 @@ mod tests {
         drop(conn);
         let err = Sequencer::<Counter>::open(&path).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Incompatible);
+    }
+
+    /// Store an entry as a build with rules `rules` would have.
+    fn insert(conn: &Connection, n: u64, rules: u32, command: &str) {
+        conn.execute(
+            "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack)
+             VALUES (?1, ?2, 0, 'a', ?3, ?4, '[1,1]')",
+            (sql(n), format!("c{n}"), rules, command),
+        )
+        .unwrap();
+    }
+
+    /// The newest rules version by reading every entry.
+    fn scanned(conn: &Connection) -> Option<u32> {
+        conn.query_row("SELECT max(rules) FROM commands", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    fn last_entrys(conn: &Connection) -> Option<u32> {
+        conn.query_row(NEWEST_RULES, [], |r| r.get(0))
+            .optional()
+            .unwrap()
+    }
+
+    #[test]
+    fn finding_the_newest_rules_does_not_read_the_whole_log() {
+        use rusqlite::StatementStatus::{FullscanStep, VmStep};
+        let steps = |entries: u64| {
+            let store = Store::open_in_memory(MIGRATIONS).unwrap();
+            for n in 1..=entries {
+                insert(store.conn(), n, 1, "1");
+            }
+            let mut stmt = store.conn().prepare(NEWEST_RULES).unwrap();
+            let newest: u32 = stmt.query_row([], |r| r.get(0)).unwrap();
+            assert_eq!(newest, 1);
+            (stmt.get_status(FullscanStep), stmt.get_status(VmStep))
+        };
+        let (scanned, work) = steps(2000);
+        assert_eq!(scanned, 0, "rows stepped over");
+        assert_eq!(work, steps(2).1, "the same work however long the log is");
+    }
+
+    #[test]
+    fn the_last_entry_has_the_newest_rules_in_every_log_a_build_leaves() {
+        let store = Store::open_in_memory(MIGRATIONS).unwrap();
+        let conn = store.conn();
+        assert_eq!(last_entrys(conn), None, "an empty log has none");
+        // Written by one build, then by a newer one, with a gap between.
+        for (n, rules) in [(1, 1), (2, 1), (3, 2), (9, 2), (10, 4)] {
+            insert(conn, n, rules, "1");
+            assert_eq!(last_entrys(conn), scanned(conn), "after entry {n}");
+        }
+        // Its oldest entries pruned, then all of them.
+        conn.execute("DELETE FROM commands WHERE n < 9", [])
+            .unwrap();
+        assert_eq!(last_entrys(conn), scanned(conn));
+        conn.execute("DELETE FROM commands", []).unwrap();
+        assert_eq!(last_entrys(conn), None);
+    }
+
+    #[test]
+    fn a_log_with_older_rules_then_newer_ones_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        let mut log = Sequencer::<Counter>::open(&path).unwrap();
+        for i in 0..3 {
+            log.submit(&format!("s{i}"), "a", 0, &Add(1)).unwrap();
+        }
+        drop(log);
+        insert(&Connection::open(&path).unwrap(), 4, 2, "1");
+        let err = Sequencer::<Counter>::open(&path).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Incompatible);
+    }
+
+    #[test]
+    fn gapped_and_pruned_logs_reopen_at_their_last_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        drop(Sequencer::<Counter>::open(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        for n in [1, 2, 7] {
+            insert(&conn, n, 1, "1");
+        }
+        let log = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!((log.last(), log.head(), log.state().value), (7, 3, 3));
+        log.checkpoint().unwrap();
+        drop(log);
+
+        // Every entry the checkpoint covers is gone, as after a restore.
+        conn.execute("DELETE FROM commands", []).unwrap();
+        let log = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!((log.last(), log.head(), log.state().value), (7, 3, 3));
+        drop(log);
+        insert(&conn, 8, 1, "1");
+        let log = Sequencer::<Counter>::open(&path).unwrap();
+        assert_eq!((log.last(), log.head(), log.state().value), (8, 4, 4));
+    }
+
+    #[test]
+    fn a_log_whose_last_entry_cannot_be_read_does_not_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p.db");
+        let mut log = Sequencer::<Counter>::open(&path).unwrap();
+        log.submit("s1", "a", 0, &Add(1)).unwrap();
+        drop(log);
+        insert(&Connection::open(&path).unwrap(), 2, 1, "{torn");
+        let err = Sequencer::<Counter>::open(&path).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Internal);
     }
 
     #[test]

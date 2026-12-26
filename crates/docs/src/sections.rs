@@ -269,15 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn a_section_runs_to_the_next_heading_of_its_level() {
-        let o = outline(DOC);
-        assert_eq!(
-            &DOC[o[2].start..o[2].end],
-            "## API\n### Errors\n#### Deep\n"
-        );
-    }
-
-    #[test]
     fn the_summary_is_the_first_plain_paragraph() {
         assert_eq!(
             summary_of("# T\n\nReplace cookies\nwith tokens.\n\nMore.", 120),

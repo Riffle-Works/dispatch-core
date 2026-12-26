@@ -164,15 +164,6 @@ mod tests {
     }
 
     #[test]
-    fn the_ssh_script_writes_private_files_and_quotes_values() {
-        let s = ssh_script(&[secret("claude", "tok'en"), secret("codex", "{\"a\":1}")]);
-        assert!(s.contains("umask 077"));
-        assert!(s.contains(r"CLAUDE_CODE_OAUTH_TOKEN="), "{s}");
-        assert!(s.contains(".codex/auth.json"));
-        assert!(!s.contains("tok'en"), "the quote is escaped: {s}");
-    }
-
-    #[test]
     fn each_secret_file_goes_through_a_private_temp_file_then_strict_modes() {
         let s = ssh_script(&[secret("github", "g"), secret("codex", "{}")]);
         let at = |needle: &str| {
@@ -194,6 +185,9 @@ mod tests {
             !s.contains("> \"$HOME/.codex/auth.json\""),
             "never written in place: {s}"
         );
+        let quoted = ssh_script(&[secret("claude", "tok'en")]);
+        assert!(quoted.contains("CLAUDE_CODE_OAUTH_TOKEN="), "{quoted}");
+        assert!(!quoted.contains("tok'en"), "the quote is escaped: {quoted}");
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub mod mailin;
 pub mod outbox;
 mod pipe;
 mod plain;
+mod roster;
 mod sealed;
 pub mod server;
 pub mod team;
@@ -118,6 +119,11 @@ pub struct Links {
     servers: Mutex<BTreeMap<String, String>>,
     /// Each machine's held teams, by team.
     holds: Mutex<BTreeMap<String, BTreeMap<String, hold::TeamHold>>>,
+    /// The queued changes each project's home took, by outbox row, until a
+    /// pull is through. Kept here, not with a pipe, so a pipe that breaks
+    /// does not send them all again. Lost on a restart, which is safe: a
+    /// change sent twice applies once.
+    taken: Mutex<BTreeMap<String, Vec<i64>>>,
 }
 
 impl Links {
@@ -132,6 +138,7 @@ impl Links {
             status: Mutex::new(BTreeMap::new()),
             servers: Mutex::new(BTreeMap::new()),
             holds: Mutex::new(BTreeMap::new()),
+            taken: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -227,6 +234,34 @@ impl Links {
             Some(hold) => teams.insert(team.to_owned(), hold),
             None => teams.remove(team),
         };
+    }
+
+    /// Remember that `project`'s home took the queued change `seq`.
+    fn took(&self, project: &str, seq: i64) {
+        self.taken
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(project.to_owned())
+            .or_default()
+            .push(seq);
+    }
+
+    /// The changes `project`'s home took and no finished pull has covered.
+    fn taken(&self, project: &str) -> Vec<i64> {
+        self.taken
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(project)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// A pull is through: what `project`'s home took is in the log here.
+    fn forget_taken(&self, project: &str) {
+        self.taken
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(project);
     }
 
     /// The name this core gives the core whose machine id is `id`, if it

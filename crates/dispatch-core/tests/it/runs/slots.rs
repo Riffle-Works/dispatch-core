@@ -91,6 +91,29 @@ fn slot_run_waits_for_a_free_slot_then_runs_the_command_verbatim() {
     assert_eq!(out.status.code(), Some(3), "its exit code passes through");
 }
 
+/// With `--wait`, a caller that has its own time limit is told no slot came
+/// free, and the command never runs.
+#[test]
+fn slot_run_gives_up_after_its_wait_limit_without_running_the_command() {
+    let session = crate::common::Session::new();
+    let dir = session.home.path().join("check-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let held = File::create(dir.join("0.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let ran = session.home.path().join("ran");
+    let script = format!("touch '{}'", ran.display());
+    let out = session
+        .command()
+        .args(["slot", "run", "--wait", "1", "--", "sh", "-c", &script])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(75));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("the command did not run"), "{said}");
+    assert!(!ran.exists());
+}
+
 /// Mark this home's machine busy, as a watching core does, as of now.
 fn mark_busy(home: &std::path::Path, why: &str) -> std::path::PathBuf {
     let dir = home.join("check-slots");

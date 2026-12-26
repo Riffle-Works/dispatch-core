@@ -2,7 +2,6 @@
 //! through `dispatch-core connect`.
 
 use crate::common::{Session, json_lines};
-use serde_json::json;
 
 const REQUESTS: &[&str] = &[
     r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{}}"#,
@@ -45,22 +44,6 @@ fn connect_answers_requests_in_order_and_ends_when_stdin_does() {
 }
 
 #[test]
-fn plain_line_mode_takes_a_method_and_optional_params() {
-    let session = Session::new();
-    let _core = session.start_foreground();
-    let out = session.run_with_stdin(&["connect"], "events.subscribe\nevents.subscribe {}\n");
-    let answers = json_lines(&out.stdout);
-    let results: Vec<_> = answers
-        .iter()
-        .filter(|m| m.get("result").is_some())
-        .collect();
-    assert_eq!(results.len(), 2, "{answers:?}");
-    assert_eq!(results[0]["id"], 1);
-    assert_eq!(results[0]["result"]["seq"], 0);
-    assert_eq!(results[0]["result"]["projects"], json!([]));
-}
-
-#[test]
 fn the_state_directory_is_private() {
     let session = Session::new();
     let _core = session.start_foreground();
@@ -73,5 +56,6 @@ fn connect_starts_the_core_when_none_runs() {
     let out = session.run_with_stdin(&["connect"], "core.status\n");
     let answers = json_lines(&out.stdout);
     assert_eq!(answers[0]["result"]["session"], "test", "{answers:?}");
+    assert_eq!(answers[0]["id"], 1, "plain lines are numbered: {answers:?}");
     session.run(&["core", "stop"]);
 }

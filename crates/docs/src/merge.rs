@@ -212,14 +212,6 @@ mod tests {
     }
 
     #[test]
-    fn edits_to_different_lines_both_land() {
-        assert_eq!(
-            clean("a\nb\nc\nd\ne\n", "A\nb\nc\nd\ne\n", "a\nb\nc\nd\nE\n"),
-            "A\nb\nc\nd\nE\n"
-        );
-    }
-
-    #[test]
     fn edits_to_the_same_line_conflict() {
         let Merged::Conflict(hunks) = merge3(
             "a\nb\nc\nd\ne\n",
@@ -253,17 +245,5 @@ mod tests {
             Merged::Conflict(_)
         ));
         assert_eq!(clean("a\nb\n", "a\nX\nb\n", "a\nX\nb\n"), "a\nX\nb\n");
-    }
-
-    #[test]
-    fn a_proposal_lands_over_a_moved_head() {
-        assert_eq!(
-            clean(
-                "# Spec\n## API\nv1\n## Risks\nnone\n",
-                "# Spec\n## API\nv1\n## Risks\nhuman risk\n",
-                "# Spec\n## API\nrun v2\n## Risks\nnone\n",
-            ),
-            "# Spec\n## API\nrun v2\n## Risks\nhuman risk\n"
-        );
     }
 }

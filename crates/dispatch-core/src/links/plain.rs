@@ -73,6 +73,7 @@ pub fn reset(kernel: &Kernel, project: &str) -> Result<(), RpcError> {
 
 /// Bring a project's replica up to its home's log.
 pub async fn pull(
+    links: &Links,
     kernel: &Kernel,
     homes: &Homes,
     pipe: &mut Pipe,
@@ -87,7 +88,14 @@ pub async fn pull(
         if let Some(snapshot) = answer.get("snapshot").filter(|s| !s.is_null()) {
             let snapshot: Snapshot = serde_json::from_value(snapshot.clone())
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
-            homes.with(local, |log| log.restore(&snapshot))?;
+            kernel.write(|w| {
+                // What the home took before this call is in the snapshot, not
+                // among the entries after it, so it leaves the queue here.
+                for seq in links.taken(local) {
+                    outbox::done(w.conn(), seq)?;
+                }
+                homes.with(local, |log| log.restore(&snapshot))
+            })?;
             reset(kernel, local)?;
             continue;
         }
@@ -97,6 +105,11 @@ pub async fn pull(
             return Ok(());
         }
         kernel.write(|w| {
+            // A change made here arrives: from now on the log shows it, not
+            // the queue, so it is never missing and never there twice.
+            for entry in &entries {
+                outbox::arrived(w.conn(), local, &entry.cid)?;
+            }
             let quiet = outbox::pending(w.conn(), local)?.is_empty();
             let events = homes.with(local, |log| {
                 let mut events = Vec::new();
@@ -128,8 +141,12 @@ pub async fn pull(
     }
 }
 
-/// Send the outbox in order. Returns whether anything was sent.
+/// Send the outbox in order. Returns whether anything was sent. A change the
+/// home took stays queued: until the next pull brings it, only the queue
+/// shows it. `links` remembers it, so after a pull [`settle`] ends it even
+/// when the pipe broke in between, and it is not sent again.
 pub async fn flush(
+    links: &Links,
     kernel: &Kernel,
     pipe: &mut Pipe,
     local: &str,
@@ -144,17 +161,16 @@ pub async fn flush(
         Ok(json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command }))
     };
     while let Some((answered, failed)) = outgoing.send(pipe, build).await? {
-        let mut settled = Vec::new();
         for ((seq, q), answer) in answered {
             let ack: Ack = serde_json::from_value(answer["ack"].clone())
                 .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
             if let Ack::Refused(refusal) = &ack {
-                settle(kernel, &mut settled)?;
                 refused(kernel, pipe, local, remote, q, refusal).await?;
+                kernel.write(|w| outbox::done(w.conn(), *seq))?;
+            } else {
+                links.took(local, *seq);
             }
-            settled.push(*seq);
         }
-        settle(kernel, &mut settled)?;
         if let Some(err) = failed {
             return Err(err);
         }
@@ -162,16 +178,26 @@ pub async fn flush(
     Ok(sent)
 }
 
-/// Drop the changes the home has answered, in one write.
-fn settle(kernel: &Kernel, answered: &mut Vec<i64>) -> Result<(), RpcError> {
-    if answered.is_empty() {
+/// Drop what the home took and is still queued once a pull is through: a
+/// change that made no entry. The home took it before that pull asked, on
+/// this connection or an earlier one.
+pub fn settle(links: &Links, kernel: &Kernel, local: &str) -> Result<(), RpcError> {
+    let taken = links.taken(local);
+    if taken.is_empty() {
         return Ok(());
     }
-    kernel.write(|w| {
-        answered
-            .drain(..)
-            .try_for_each(|seq| outbox::done(w.conn(), seq))
-    })
+    let dropped = kernel.write(|w| {
+        let mut dropped = false;
+        for seq in taken {
+            dropped |= outbox::done(w.conn(), seq)?;
+        }
+        Ok(dropped)
+    })?;
+    links.forget_taken(local);
+    if dropped {
+        reset(kernel, local)?;
+    }
+    Ok(())
 }
 
 /// A queued change the home refused: tell the person, and leave a note on

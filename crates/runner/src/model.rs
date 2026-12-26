@@ -277,6 +277,23 @@ pub struct Run {
     pub unreachable_since_ms: Option<i64>,
 }
 
+impl Run {
+    /// Whether something may still happen to the run by itself: it is not
+    /// over, or it is but the pipeline has yet to give its task back, close
+    /// it or make it ready again (`pending`), or it is tried again when its
+    /// usage resets. The `unfinished` column of `runs` says the same.
+    pub fn is_unfinished(&self) -> bool {
+        !self.state.is_over()
+            || self.pending.is_some()
+            || self.failure.is_some_and(|f| f.retry_at_ms.is_some())
+    }
+
+    /// Whether the core watches its pull request on GitHub.
+    pub fn is_watched(&self) -> bool {
+        !self.state.is_over() && self.pr.as_ref().is_some_and(|p| p.state == "open")
+    }
+}
+
 /// Who supplied a run's `context`, so its prompt says whose words they are.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -563,6 +580,19 @@ pub enum Action {
     /// is done for it.
     #[serde(other)]
     Retired,
+}
+
+/// Move `run` on once `step` happened to it: its state, and what is pending.
+/// A step that comes once a run is over (its merge, seen both by who merged
+/// it and by the pull request watcher) leaves what is pending alone, so the
+/// close still queued is not lost.
+pub fn take(run: &mut Run, step: &Step) {
+    let (state, action) = advance(run, step);
+    if run.state.is_over() && action == Action::Nothing {
+        return;
+    }
+    run.state = state;
+    run.pending = (action != Action::Nothing).then_some(action);
 }
 
 /// The next state and action once `step` happened to `run`.
