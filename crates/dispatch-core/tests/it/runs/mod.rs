@@ -16,6 +16,7 @@ mod preview;
 mod restart;
 mod retry;
 mod scope;
+mod scratchpad;
 mod security;
 mod slots;
 mod starting;
