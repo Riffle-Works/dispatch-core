@@ -194,6 +194,7 @@ mod tests {
                 phase: Phase::Work,
                 mode: Mode::Manual,
                 worktree: Path::new("/w/r-1"),
+                scratchpad: None,
                 approved: &[],
                 rung: 1,
             },
@@ -290,6 +291,7 @@ mod tests {
             phase: Phase::Review,
             mode: Mode::Manual,
             worktree: Path::new("/w/r-1"),
+            scratchpad: None,
             approved: &[],
             rung: 1,
         };
