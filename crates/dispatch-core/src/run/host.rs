@@ -224,7 +224,7 @@ impl Host {
         let Ok(paths) = Paths::from_env() else { return };
         std::thread::spawn(move || {
             let mut link = Link::new(paths);
-            let verdict = decide(&mut link, &tool, &input, "approval", |q| {
+            let verdict = decide(&mut link, &tool, &input, "approval", None, |q| {
                 println!("[approval] waiting for a person: {q}");
             });
             let allow = matches!(verdict, Ok(Verdict::Allow | Verdict::Pass));
