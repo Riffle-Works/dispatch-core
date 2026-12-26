@@ -174,8 +174,8 @@ pub fn apply(
 /// Every entry a project sees: its team memory and this machine's personal
 /// entries for it (or for every project).
 pub fn entries(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<Vec<Entry>, RpcError> {
-    let mut all: Vec<Entry> = board.read_replica(project, |log| {
-        Ok(log.state().memory.entries.values().cloned().collect())
+    let mut all: Vec<Entry> = board.look(ctx, project, |shown| {
+        Ok(shown.memory.entries.values().cloned().collect())
     })?;
     if crate::methods::caller::is_session(ctx) {
         return Ok(all);
@@ -196,8 +196,8 @@ pub fn locate(
     project: &Project,
     reference: &str,
 ) -> Result<Scope, RpcError> {
-    let team = board.read_replica(project, |log| {
-        Ok(log.state().memory.resolve(reference).is_some())
+    let team = board.look(ctx, project, |shown| {
+        Ok(shown.memory.resolve(reference).is_some())
     })?;
     if team {
         return Ok(Scope::Team);
