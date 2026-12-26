@@ -291,8 +291,11 @@ pub fn connect(path: &Path) -> io::Result<Stream> {
 }
 
 /// Start `cmd` with no console of its starter's and in its own process
-/// group, so a Ctrl-C meant for the starter never reaches it.
+/// group, so a Ctrl-C meant for the starter never reaches it, and without
+/// the starter's standard handles, which it would hold open for as long as
+/// it runs (`std_handles`).
 pub fn detach(cmd: &mut Command) -> &mut Command {
+    super::std_handles::keep_std_handles();
     cmd.creation_flags(DETACH_FLAGS)
 }
 
