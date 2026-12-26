@@ -24,7 +24,7 @@ pub fn openrpc(title: &str, table: &MethodTable) -> Value {
                 "summary": e.doc.lines().next().unwrap_or(""),
                 "description": e.doc,
                 "apply": e.apply,
-                "schema": e.data,
+                "schema": (e.data)(),
             })
         })
         .collect();
@@ -51,7 +51,7 @@ fn method_doc(def: &MethodDef) -> Value {
         "paramStructure": "by-name",
         "x-access": def.access,
         "params": params,
-        "result": { "name": "result", "schema": def.result },
+        "result": { "name": "result", "schema": *def.result },
     });
     if def.phone {
         doc["x-phone"] = Value::Bool(true);

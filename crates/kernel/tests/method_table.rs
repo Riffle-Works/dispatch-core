@@ -1,5 +1,8 @@
 //! Step 3: one declaration makes a method callable, documented and a command.
 
+use std::borrow::Cow;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use kernel::events::EventConfig;
 use kernel::methods::{Caller, MethodTable, Transport, method};
 use kernel::rpc::RpcError;
@@ -97,6 +100,54 @@ fn a_declared_method_is_in_the_schema() {
         m["result"]["schema"]["properties"]["said"]["type"],
         "string"
     );
+}
+
+/// Params that count how often their schema is made.
+#[derive(Deserialize)]
+struct Counted {}
+
+static MADE: AtomicUsize = AtomicUsize::new(0);
+
+impl JsonSchema for Counted {
+    fn schema_name() -> Cow<'static, str> {
+        "Counted".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        MADE.fetch_add(1, Ordering::Relaxed);
+        schemars::json_schema!({ "type": "object" })
+    }
+}
+
+/// Every command and every core builds the whole table, so a schema nobody
+/// reads must cost nothing.
+#[test]
+fn a_schema_is_made_once_and_only_when_read() {
+    let mut table = MethodTable::new();
+    table.add(method("count.me", "Count.", |_ctx, _: Counted| {
+        Ok(Said {
+            said: String::new(),
+        })
+    }));
+    let kernel = Kernel::in_memory(
+        CoreInfo {
+            name: "test".into(),
+            version: "0".into(),
+            session: "t".into(),
+        },
+        table,
+        EventConfig::default(),
+    )
+    .unwrap();
+    wire(
+        &kernel,
+        r#"{"jsonrpc":"2.0","id":1,"method":"count.me","params":{}}"#,
+    );
+    assert_eq!(MADE.load(Ordering::Relaxed), 0, "declared and called");
+    let def = kernel.table().get("count.me").unwrap();
+    assert_eq!(def.params["type"], "object");
+    assert_eq!(def.params["type"], "object");
+    assert_eq!(MADE.load(Ordering::Relaxed), 1, "read twice");
 }
 
 #[test]
