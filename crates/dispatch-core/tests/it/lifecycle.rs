@@ -2,8 +2,9 @@
 //! restart and logs.
 
 use std::thread;
+use std::time::Duration;
 
-use crate::common::Session;
+use crate::common::{Session, within};
 
 #[test]
 fn twenty_commands_at_once_start_exactly_one_core() {
@@ -64,6 +65,24 @@ fn restart_replaces_the_core() {
     let after = session.run_json(&["core", "restart"]);
     assert_ne!(after["pid"].as_i64().unwrap(), first);
     assert_eq!(session.run_json(&["core", "status"])["pid"], after["pid"]);
+}
+
+#[test]
+fn a_command_that_starts_the_core_lets_its_caller_read_to_the_end() {
+    // The core outlives the command that started it, so it must not hold
+    // the command's output open: a caller reading it would wait for the
+    // core to stop.
+    within(Duration::from_mins(1), |stage| {
+        let session = Session::new();
+        stage.at("reading what the command printed");
+        let out = session.run(&["call", "core.status"]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        stage.at("stopping the core");
+    });
 }
 
 #[test]
