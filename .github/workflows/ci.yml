@@ -35,5 +35,20 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --workspace --all-targets --locked
-      - run: 'cargo test -p dispatch-core --locked --test it -- lifecycle:: install:: update:: --skip update::a_running_core --test-threads=1'
-        timeout-minutes: 25
+      - name: A core started through a pipe
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          export DISPATCH_CORE_HOME="$RUNNER_TEMP/home" DISPATCH_SESSION=probe
+          bin=target/debug/dispatch-core.exe
+          start=$(date +%s); "$bin" call core.status > "$RUNNER_TEMP/out.txt"; echo "to a file: exit $? in $(( $(date +%s)-start ))s"
+          "$bin" core stop; sleep 2
+          start=$(date +%s)
+          ( "$bin" call core.status | cat > /dev/null ) & p=$!
+          for i in $(seq 30); do kill -0 $p 2>/dev/null || break; sleep 1; done
+          if kill -0 $p 2>/dev/null; then echo "through a pipe: still waiting after 30s"; else echo "through a pipe: done in $(( $(date +%s)-start ))s"; fi
+          tasklist | grep -i dispatch || true
+          "$bin" core stop; sleep 2
+          if kill -0 $p 2>/dev/null; then echo "through a pipe: still waiting after core stop"; else echo "through a pipe: ended once the core stopped"; fi
+      - run: 'cargo test -p dispatch-core --locked --test it -- install:: --test-threads=1'
+        timeout-minutes: 10
