@@ -142,6 +142,19 @@ pub fn chain(conn: &Connection, team: &str) -> Result<Vec<Stored>, RpcError> {
     rows.map(|r| parse(&r?)).collect()
 }
 
+/// The hash of the last entry of the team's device list.
+fn head(conn: &Connection, team: &str) -> Result<Option<String>, RpcError> {
+    let last: Option<String> = conn
+        .query_row(
+            "SELECT stored FROM hosted_roster WHERE team = ?1 ORDER BY n DESC LIMIT 1",
+            [team],
+            |r| r.get(0),
+        )
+        .optional()?;
+    last.map(|text| roster::hash(&parse::<Stored>(&text)?.entry).map_err(|e| invalid(&e)))
+        .transpose()
+}
+
 fn hosted(conn: &Connection, team: &str) -> Result<(), RpcError> {
     let found: Option<String> = conn
         .query_row("SELECT id FROM hosted_teams WHERE id = ?1", [team], |r| {
@@ -168,6 +181,16 @@ struct HostParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct TeamParams {
     team: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RosterParams {
+    team: String,
+    /// The hash of the last entry of the list the caller has. When the list
+    /// still ends there, the answer is that hash as `value`, and no entries.
+    #[serde(default)]
+    have: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -293,6 +316,25 @@ fn host(ctx: &Ctx<'_>, p: &HostParams) -> Result<Reply, RpcError> {
             (&roster.team, json(&stored)?),
         )?;
         Ok(Reply::value(Value::from(roster.team.clone())))
+    })
+}
+
+/// The team's device list; or its head alone, when that is what the caller
+/// has.
+fn team_roster(ctx: &Ctx<'_>, p: &RosterParams) -> Result<Reply, RpcError> {
+    ctx.kernel.read(|conn| {
+        hosted(conn, &p.team)?;
+        if let Some(have) = &p.have
+            && head(conn, &p.team)?.as_ref() == Some(have)
+        {
+            return Ok(Reply::value(Value::from(have.clone())));
+        }
+        Ok(Reply::entries(
+            chain(conn, &p.team)?
+                .iter()
+                .map(|s| serde_json::to_value(s).unwrap_or_default())
+                .collect(),
+        ))
     })
 }
 
@@ -498,18 +540,7 @@ pub fn register(table: &mut MethodTable, logs: &Arc<BlindLogs>) {
     table.add(method(
         "team.roster",
         "A hosted team's signed device list.",
-        |ctx, p: TeamParams| {
-            let entries = ctx.kernel.read(|conn| {
-                hosted(conn, &p.team)?;
-                chain(conn, &p.team)
-            })?;
-            Ok(Reply::entries(
-                entries
-                    .iter()
-                    .map(|s| serde_json::to_value(s).unwrap_or_default())
-                    .collect(),
-            ))
-        },
+        |ctx, p: RosterParams| team_roster(ctx, &p),
     ));
     table.add(method(
         "team.append",

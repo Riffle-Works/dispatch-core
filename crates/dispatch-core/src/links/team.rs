@@ -19,7 +19,8 @@ use serde_json::{Value, json};
 use sessions::store::Session;
 
 use super::pipe::Pipe;
-use super::sealed::{SealedProject, key, roster as team_roster};
+use super::roster::roster as team_roster;
+use super::sealed::{SealedProject, key};
 use super::{Links, outbox};
 use crate::homes::Homes;
 use crate::methods::machine::machine_id;
@@ -215,7 +216,7 @@ pub async fn upload_runlogs(
             .map(|r| r.id)
             .collect())
     })?;
-    let mut devices: Option<Roster> = None;
+    let mut devices: Option<Arc<Roster>> = None;
     for run in runs {
         loop {
             let entries = kernel.read(|c| {
