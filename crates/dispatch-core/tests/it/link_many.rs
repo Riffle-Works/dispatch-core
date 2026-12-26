@@ -1,0 +1,268 @@
+//! A core that comes back online sends what it queued in a few calls, and
+//! the home ends up exactly as when each change had its own.
+
+use serde_json::{Value, json};
+
+use crate::fake_server::FakeServer;
+use crate::link::{Pair, id_of, many_comments, wait_until};
+use crate::server;
+
+/// Keep each line sent to the home, one file per test.
+const COUNTED: &str = r#"tee -a "$AWAY/wire""#;
+
+/// A home from before `link.submitMany`: it is asked for another name.
+const OLDER: &str = r#"tee -a "$AWAY/wire" | while IFS= read -r l; do case "$l" in
+    *link.submitMany*) l="${l%%submitMany*}submitNone${l#*submitMany}";; esac;
+    printf '%s\n' "$l"; done"#;
+
+/// How many times the home was asked for `method`.
+fn asked(pair: &Pair, method: &str) -> usize {
+    std::fs::read_to_string(pair.away.home.path().join("wire"))
+        .unwrap()
+        .matches(&format!("\"method\":\"{method}\""))
+        .count()
+}
+
+fn project_id(pair: &Pair) -> String {
+    pair.on_home(&["project", "list"])["projects"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Call a method on the home core.
+fn call_home(pair: &Pair, method: &str, params: &Value) -> Value {
+    pair.on_home(&["call", method, &params.to_string()])
+}
+
+/// The home's log: each entry's id and command.
+fn log(pair: &Pair) -> Vec<(String, Value)> {
+    let hello = call_home(
+        pair,
+        "link.hello",
+        &json!({ "project": project_id(pair), "after": 0 }),
+    );
+    hello["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["cid"].as_str().unwrap().to_owned(), e["command"].clone()))
+        .collect()
+}
+
+/// The comments on a task at the home, in order.
+fn comments(pair: &Pair, id: &str) -> Vec<String> {
+    pair.on_home(&["task", "get", id])["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["entry"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn numbered(count: usize) -> Vec<String> {
+    (0..count).map(|n| format!("c{n}")).collect()
+}
+
+fn settled(pair: &Pair, id: &str) {
+    wait_until("the queue to empty", || {
+        pair.on_away(&["task", "get", id])["pending"] == false
+    });
+}
+
+/// A pair with one task both sides hold and `count` comments queued away.
+fn queued(there: &str, back: &str, count: usize) -> (Pair, String) {
+    let pair = Pair::through(there, back);
+    let id = id_of(&pair.on_home(&["task", "create", "busy"]));
+    pair.wait_same_board();
+    pair.cut();
+    many_comments(&pair.away, pair.away_folder.path(), &id, count);
+    (pair, id)
+}
+
+#[test]
+fn a_long_queue_goes_in_a_few_calls_in_the_order_made() {
+    let (pair, id) = queued(COUNTED, "cat", 200);
+    pair.restore();
+    settled(&pair, &id);
+    assert_eq!(comments(&pair, &id), numbered(200));
+    let calls = asked(&pair, "link.submitMany");
+    assert!((1..=8).contains(&calls), "{calls} calls for 200 changes");
+    assert_eq!(asked(&pair, "link.submit"), 0);
+}
+
+#[test]
+fn a_home_without_the_method_gets_one_change_per_call() {
+    let (pair, id) = queued(OLDER, "cat", 30);
+    pair.restore();
+    settled(&pair, &id);
+    assert_eq!(comments(&pair, &id), numbered(30));
+    assert_eq!(asked(&pair, "link.submit"), 30);
+    assert_eq!(asked(&pair, "link.submitMany"), 1, "asked once per pipe");
+}
+
+#[test]
+fn a_link_that_keeps_dropping_loses_and_repeats_nothing() {
+    // Each connection dies after some bytes, first of the answers, then of
+    // the changes, at another place each time.
+    let there = r#"n=$(cat "$AWAY/n" 2>/dev/null || echo 0); echo $((n+1)) > "$AWAY/n";
+        if [ -e "$AWAY/drops" ] && [ $((n % 2)) = 1 ]; then dd bs=1 count=$((1500 + n * 1733 % 4000)) 2>/dev/null;
+        else cat; fi"#;
+    let back = r#"n=$(cat "$AWAY/m" 2>/dev/null || echo 0); echo $((n+1)) > "$AWAY/m";
+        if [ -e "$AWAY/drops" ] && [ $((n % 2)) = 0 ]; then dd bs=1 count=$((900 + n * 1733 % 4000)) 2>/dev/null;
+        else cat; fi"#;
+    let (pair, id) = queued(there, back, 120);
+    std::fs::write(pair.away.home.path().join("drops"), "").unwrap();
+    let opened = || {
+        std::fs::read_to_string(pair.away.home.path().join("n"))
+            .unwrap()
+            .trim()
+            .parse::<u32>()
+            .unwrap()
+    };
+    let before = opened();
+    pair.reconnect();
+    settled(&pair, &id);
+    let opened = opened() - before;
+    assert!(opened >= 4, "the queue took {opened} connections");
+    assert_eq!(comments(&pair, &id), numbered(120));
+}
+
+/// Offline edits where one lost to the home, one names a task the home
+/// removed, and later ones build on both: the commands in the order the
+/// home took them, each with whether it is a note.
+fn log_after_refusals(there: &str) -> Vec<Value> {
+    let pair = Pair::through(there, "cat");
+    let created = pair.on_home(&["task", "create", "contested", "--status", "ready"]);
+    let id = id_of(&created);
+    let gone = id_of(&pair.on_home(&["task", "create", "gone"]));
+    let rev = created["task"]["revs"]["status"].as_u64().unwrap();
+    let base = format!(r#"{{"status":{rev}}}"#);
+    pair.wait_same_board();
+    pair.cut();
+    pair.on_away(&["task", "comment", &id, "before"]);
+    pair.on_away(&["task", "set", &id, "--status", "review", "--base", &base]);
+    pair.on_away(&["task", "comment", &id, "after the lost edit"]);
+    pair.on_away(&["task", "comment", &gone, "on a removed task"]);
+    pair.on_away(&["task", "set", &id, "--title", "renamed"]);
+    pair.on_home(&["task", "set", &id, "--status", "landed", "--base", &base]);
+    pair.on_home(&["task", "remove", &gone]);
+    pair.restore();
+    settled(&pair, &id);
+    wait_until("the last edit", || {
+        pair.on_home(&["task", "get", &id])["fields"]["title"] == "renamed"
+    });
+    assert_eq!(
+        pair.on_home(&["task", "get", &id])["fields"]["status"],
+        "landed"
+    );
+    log(&pair)
+        .into_iter()
+        .map(|(cid, command)| {
+            let text = command.to_string().replace(&id, "T").replace(&gone, "G");
+            json!([cid.starts_with("note:"), text])
+        })
+        .collect()
+}
+
+#[test]
+fn refused_changes_leave_the_home_the_same_log_as_one_change_per_call() {
+    let many = log_after_refusals(COUNTED);
+    let one = log_after_refusals(OLDER);
+    assert_eq!(many, one);
+    let notes: Vec<usize> = (0..many.len()).filter(|n| many[*n][0] == true).collect();
+    assert_eq!(notes.len(), 1, "one note, none for the removed task");
+    let after = many[notes[0] + 1][1].as_str().unwrap();
+    assert!(after.contains("after the lost edit"), "{after}");
+}
+
+#[test]
+fn a_run_stops_at_the_first_failure_and_a_change_sent_twice_applies_once() {
+    let pair = Pair::new();
+    let id = id_of(&pair.on_home(&["task", "create", "busy"]));
+    let project = project_id(&pair);
+    let change = |cid: &str| {
+        json!({ "project": project, "cid": cid, "actor": "human:me",
+                "command": { "type": "append", "id": id, "kind": "comment", "entry": cid } })
+    };
+    let bad = json!({ "project": project, "cid": "x", "actor": "human:me",
+                      "command": { "type": "no such command" } });
+    let send = |changes: Value| call_home(&pair, "link.submitMany", &json!({ "changes": changes }));
+    let first = send(json!([change("a"), change("b"), bad, change("c")]));
+    assert_eq!(first["results"].as_array().unwrap().len(), 2);
+    assert_eq!(first["error"]["data"]["kind"], "invalid_params", "{first}");
+    assert_eq!(comments(&pair, &id), ["a", "b"], "c did not overtake");
+
+    // The answer was lost, so all are sent again, one of them twice.
+    let again = send(json!([change("a"), change("b"), change("c"), change("c")]));
+    assert_eq!(again["results"][0], first["results"][0], "the same answer");
+    assert_eq!(again["results"].as_array().unwrap().len(), 4);
+    call_home(&pair, "link.submit", &change("c"));
+    assert_eq!(comments(&pair, &id), ["a", "b", "c"]);
+}
+
+/// Queue comments on a device while its server refuses the team's list,
+/// let them go, and wait until a teammate has them all.
+fn sealed_queue(server: &FakeServer, takes_many: bool, count: usize) -> (u32, u32) {
+    server.with(|s| s.takes_many = takes_many);
+    let f = server::found_and_share(server);
+    let bob = server::join_bob(server, &f.alice, &f.team, &f.sealed);
+    let id = f.alice.run(&["task", "list"])["tasks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let busy = kernel::rpc::RpcError::conflict("not now").to_json();
+    server.with(|s| s.refuse.insert("team.roster".into(), busy));
+    let calls = || {
+        (
+            server.calls("sealed.submitMany"),
+            server.calls("sealed.submit"),
+        )
+    };
+    let before = calls();
+    many_comments(&f.alice.session, f.alice.folder.path(), &id, count);
+    server.with(|s| s.refuse.clear());
+    let texts = |d: &server::Device| -> Vec<String> {
+        d.run(&["task", "get", &id])["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["entry"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    wait_until("the teammate to have them", || texts(&bob).len() >= count);
+    assert_eq!(texts(&bob), numbered(count));
+    wait_until("the queue to empty", || {
+        f.alice.run(&["task", "get", &id])["pending"] == false
+    });
+    let after = calls();
+    (after.0 - before.0, after.1 - before.1)
+}
+
+#[test]
+fn sealed_changes_go_in_a_few_calls_too() {
+    let server = FakeServer::start("tok-good");
+    let (many, one) = sealed_queue(&server, true, 60);
+    assert!((1..=5).contains(&many), "{many} calls for 60 changes");
+    assert!(one <= 2, "{one} single calls");
+}
+
+#[test]
+fn an_older_server_still_gets_every_sealed_change() {
+    let server = FakeServer::start("tok-good");
+    let (many, one) = sealed_queue(&server, false, 30);
+    assert_eq!(many, 1, "asked once per connection");
+    assert!(one >= 30, "{one} single calls");
+}
+
+#[test]
+fn a_queue_longer_than_a_servers_limit_gets_through_on_one_connection() {
+    let server = FakeServer::start("tok-good");
+    server.with(|s| s.limit = Some((40.0, 50.0)));
+    // An older server, so each change is a message.
+    let opened = server.with(|s| s.auth.len());
+    sealed_queue(&server, false, 150);
+    assert!(server.calls("over the limit") > 0, "the limit was met");
+    let opened = server.with(|s| s.auth.len()) - opened;
+    assert_eq!(opened, 2, "one connection per device, never reopened");
+}

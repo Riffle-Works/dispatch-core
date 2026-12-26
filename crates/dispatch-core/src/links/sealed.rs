@@ -13,11 +13,12 @@ use keys::device::DeviceKeys;
 use keys::envelope::{Envelope, open_key};
 use keys::roster::{self, Roster, Stored};
 use keys::seal::{Header, Sealed, TeamKey, open, seal};
-use link::refusal_note;
+use link::{Queued, refusal_note};
 use sequence::{Entry, Rules, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::batch::{self, Outgoing};
 use super::outbox;
 use super::pipe::Pipe;
 use super::worker::{BoardReset, LinkRefused};
@@ -383,18 +384,16 @@ pub async fn upload_snapshot(
     Ok(())
 }
 
-/// Seal a command as this device and line it up at the home.
-pub async fn send(
-    secrets: &Secrets,
-    pipe: &mut Pipe,
+/// Seal a command as this device: the params that line it up at the home.
+fn seal_change(
+    key: &TeamKey,
+    me: &DeviceKeys,
     project: &SealedProject,
-    list: &Roster,
+    epoch: u32,
     cid: &str,
     actor: &str,
     command: &Command,
-) -> Result<(), RpcError> {
-    let me = secrets.device()?;
-    let key = key(pipe, secrets, &me, list, list.epoch).await?;
+) -> Result<Value, RpcError> {
     let payload = Payload {
         cid: cid.to_owned(),
         actor: actor.to_owned(),
@@ -406,16 +405,11 @@ pub async fn send(
         team: project.team.clone(),
         project: project.remote.clone(),
         device: me.id(),
-        epoch: list.epoch,
+        epoch,
         outer: key.outer_id(cid),
     };
-    let sealed = seal(&key, header, &plain, &me).map_err(|e| key_err(&e))?;
-    pipe.call(
-        "sealed.submit",
-        json!({ "project": project.remote, "sealed": sealed }),
-    )
-    .await?;
-    Ok(())
+    let sealed = seal(key, header, &plain, me).map_err(|e| key_err(&e))?;
+    Ok(json!({ "project": project.remote, "sealed": sealed }))
 }
 
 /// Send the outbox, pull, and settle each sent change by what the rules said
@@ -443,13 +437,52 @@ pub async fn sync(
     if queued.is_empty() {
         return Ok(());
     }
-    for (_, q) in &queued {
-        send(secrets, pipe, project, &list, &q.cid, &q.actor, &q.command).await?;
+    let me = secrets.device()?;
+    let key = key(pipe, secrets, &me, &list, list.epoch).await?;
+    let seal = |cid: &str, actor: &str, command: &Command| {
+        seal_change(&key, &me, project, list.epoch, cid, actor, command)
+    };
+    // What an earlier connection sent before it dropped is done, not sent
+    // again: a long queue moves on however often the link breaks.
+    let queued = settle(kernel, homes, pipe, project, queued, &seal).await?;
+    let mut outgoing = Outgoing::new(batch::SEALED, &queued);
+    while let Some((_, failed)) = outgoing
+        .send(pipe, |q| seal(&q.cid, &q.actor, &q.command))
+        .await?
+    {
+        if let Some(err) = failed {
+            return Err(err);
+        }
     }
     pull(kernel, homes, secrets, pipe, project, &list).await?;
+    settle(kernel, homes, pipe, project, queued, &seal).await?;
+    pull(kernel, homes, secrets, pipe, project, &list).await?;
+    kernel.write(|w| {
+        w.emit(
+            "board.reset",
+            &BoardReset {
+                project: project.local.clone(),
+            },
+        )
+        .map(|_| ())
+    })
+}
+
+/// Settle each queued change this device has applied from the line, by what
+/// the rules said, and return those not lined up yet: they stay queued.
+async fn settle(
+    kernel: &Kernel,
+    homes: &Homes,
+    pipe: &mut Pipe,
+    project: &SealedProject,
+    queued: Vec<(i64, Queued)>,
+    seal: &impl Fn(&str, &str, &Command) -> Result<Value, RpcError>,
+) -> Result<Vec<(i64, Queued)>, RpcError> {
+    let mut waiting = Vec::new();
     for (seq, q) in queued {
         let Some(ack) = homes.with(&project.local, |log| log.ack_of(&q.cid))? else {
-            continue; // not lined up yet; it stays queued
+            waiting.push((seq, q));
+            continue;
         };
         if let Ack::Refused(refusal) = &ack {
             let note = refusal_note(&q, refusal);
@@ -473,36 +506,19 @@ pub async fn sync(
                 };
                 kernel.write(|w| super::mailin::refused(w, mail, &why))?;
             }
-            if !task.is_empty() && !matches!(refusal, home::Refusal::UnknownTask { .. }) {
+            if !task.is_empty() && batch::leaves_note(refusal) {
                 let comment = Command::Append {
                     id: task,
                     kind: "comment".into(),
                     entry: Value::from(note),
                 };
-                send(
-                    secrets,
-                    pipe,
-                    project,
-                    &list,
-                    &format!("note:{}", q.cid),
-                    "system:link",
-                    &comment,
-                )
-                .await?;
+                let note = seal(&format!("note:{}", q.cid), "system:link", &comment)?;
+                pipe.call("sealed.submit", note).await?;
             }
         }
         kernel.write(|w| outbox::done(w.conn(), seq))?;
     }
-    pull(kernel, homes, secrets, pipe, project, &list).await?;
-    kernel.write(|w| {
-        w.emit(
-            "board.reset",
-            &BoardReset {
-                project: project.local.clone(),
-            },
-        )
-        .map(|_| ())
-    })
+    Ok(waiting)
 }
 
 #[cfg(test)]

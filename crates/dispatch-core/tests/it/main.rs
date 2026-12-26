@@ -16,6 +16,7 @@ mod install;
 mod lead;
 mod lifecycle;
 mod link;
+mod link_many;
 mod login;
 mod machine_pace;
 mod mail;

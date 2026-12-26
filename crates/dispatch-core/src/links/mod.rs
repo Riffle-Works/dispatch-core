@@ -5,6 +5,7 @@
 //! is that machine up to date and sends its outbox. Method handlers, which
 //! are synchronous, reach a worker through [`Links`].
 
+pub mod batch;
 pub mod hold;
 mod lead;
 mod line;
