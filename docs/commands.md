@@ -450,6 +450,7 @@ Also:
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
   dispatch-core machine pace [<flags>]                                                        Show the thresholds that make this machine busy, or change them.
   dispatch-core slot run [--wait <seconds>] -- <command>...                                   Run a heavy command once one of this machine's check slots is free.
+  dispatch-core slot guard                                                                    Refuse a heavy build that does not go through `slot run`, as an agent's hook.
   dispatch-core call <method> [<params-json>]                                                 Call any method by name with JSON params, and print the raw result.
   dispatch-core mcp                                                                           Serve MCP over stdin and stdout, for an agent.
   dispatch-core mcp install [<client>...|all] [--project <dir>]                               Add Dispatch's MCP server to an agent: claude-code, codex, cursor or claude-desktop.
@@ -5498,6 +5499,16 @@ Usage: dispatch-core slack status
 Whether the Slack gateway is set up, and how its connection stands.
 
 Calls `slack.status`. Add --json for the raw result.
+```
+
+## `dispatch-core slot guard`
+
+```text
+Usage: dispatch-core slot guard
+
+Refuse a heavy build that does not go through `slot run`, as an agent's hook.
+
+For Claude Code's `PreToolUse` event on `Bash`. Reads the hook's JSON on stdin and looks at `tool_input.command`. When that starts a Cargo build or test, a `just` check, an Xcode build or a Gradle build, it prints a refusal that says how to queue it. Prints nothing for any other command, and never approves one.
 ```
 
 ## `dispatch-core slot run`

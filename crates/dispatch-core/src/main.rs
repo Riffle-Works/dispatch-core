@@ -28,6 +28,7 @@ mod run;
 mod server;
 mod slack;
 mod slot;
+mod slot_guard;
 mod team;
 mod update;
 mod watchdog;
@@ -346,6 +347,10 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             mcp::install::run(verb, rest, out)
         }
         (["mcp", "hook"], [client, event]) => mcp::hook(&Paths::from_env()?, client, event),
+        (["slot", "guard"], []) => {
+            slot_guard::run();
+            Ok(())
+        }
         (["mcp"], []) => {
             mcp::run(Paths::from_env()?);
             Ok(())
