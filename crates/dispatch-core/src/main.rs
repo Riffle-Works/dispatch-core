@@ -319,6 +319,7 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
             Ok(())
         }
         (["connect"], []) => {
+            platform::close_inherited_fds();
             let paths = Paths::from_env()?;
             drop(lifecycle::connect_or_start(&paths)?);
             connect::run(&paths)
@@ -327,7 +328,10 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
         (["server", "login"], [url, "--client", client] | ["--client", client, url]) => {
             login::run(url, client, out)
         }
-        (["connect"], ["--no-start"]) => connect::run(&Paths::from_env()?),
+        (["connect"], ["--no-start"]) => {
+            platform::close_inherited_fds();
+            connect::run(&Paths::from_env()?)
+        }
         (["discord", "connect"], rest) => discord::connect::run(rest, out),
         (["update"], []) => update::run(false, out),
         (["update"], ["--check"]) => update::run(true, out),
