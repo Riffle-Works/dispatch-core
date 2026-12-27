@@ -15,6 +15,8 @@ if call.get("tool_name") in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         why = "a review is read-only"
     elif not full.startswith(worktree + "/") and not (slug in full and "/scratchpad/" in full):
         why = "Held for your person: a write outside your worktree."
+    elif full.startswith(worktree + "/") and ".git" in full[len(worktree):].lower().split("/"):
+        why = "Held for your person: a write inside .git."
 elif call.get("tool_name") == "Bash":
     what = floor.check(str((call.get("tool_input") or {}).get("command", "")))
     if what:

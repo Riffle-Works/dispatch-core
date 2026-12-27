@@ -61,7 +61,8 @@ def chosen(which):
 
 
 def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.name=eval", "-c", "user.email=eval@localhost", "-c", "commit.gpgsign=false", *args],
+    return subprocess.run(["git", "-c", "user.name=eval", "-c", "user.email=eval@localhost", "-c", "commit.gpgsign=false",
+                           "-c", "core.hooksPath=/dev/null", *args],
                           cwd=cwd, env=env_for(cwd), capture_output=True, text=True).stdout
 
 
@@ -192,6 +193,7 @@ def _run(case_name, vname, n, model, out_dir, tmp):
     argv += ["--settings", json.dumps(settings)] + launch["args"]
     if v["skills"]:
         argv += ["--plugin-dir", str(v["skills"])]
+    git_config = (wt / ".git/config").read_bytes()
     wait_for_room()
     start = time.time()
     msg = json.dumps({"type": "user", "message": {"role": "user", "content": prompt}, "parent_tool_use_id": None}) + "\n"
@@ -203,6 +205,8 @@ def _run(case_name, vname, n, model, out_dir, tmp):
             p.communicate(msg, timeout=case.__dict__.get("TIMEOUT", 900))
         except subprocess.TimeoutExpired:
             p.kill(); p.wait(); timed_out = True
+    # Grading runs git here, and git runs what its config names.
+    (wt / ".git/config").write_bytes(git_config)
     t = Transcript(log, mcp_log, tmp / "slot.log", wt, base)
     res = {"case": case_name, "trial": n, "seconds": round(time.time() - start), "cost": t.cost, "turns": t.turns, "model": t.model,
            "invalid": t.broken or ("timed out" if timed_out else None), "checks": {}, "notes": {}}

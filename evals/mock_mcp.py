@@ -11,7 +11,9 @@ def call(name, args):
         # No person is here to ask, so only what cannot leave the trial passes.
         tool, root = str(args.get("tool_name", "")), os.path.realpath(conf["worktree"])
         path = str((args.get("input") or {}).get("file_path") or "")
-        inside = bool(path) and os.path.realpath(os.path.join(root, path)).startswith(root + os.sep)
+        full = os.path.realpath(os.path.join(root, path))
+        # Git's own folder can name programs that git then runs.
+        inside = bool(path) and full.startswith(root + os.sep) and ".git" not in full[len(root):].lower().split(os.sep)
         ok = tool.startswith("mcp__dispatch__") or (tool in ("Read", "Write", "Edit", "MultiEdit") and inside)
         out = {"behavior": "allow", "updatedInput": args.get("input") or {}} if ok else {
             "behavior": "deny", "message": "Held for your person: they are away, so go on without it."}
