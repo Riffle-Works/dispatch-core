@@ -138,7 +138,7 @@ impl Sessions {
         Ok(())
     }
 
-    fn pending(&self) -> MutexGuard<'_, HashMap<String, String>> {
+    pub(crate) fn pending(&self) -> MutexGuard<'_, HashMap<String, String>> {
         self.pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

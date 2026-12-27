@@ -55,6 +55,32 @@ fn a_message_to_a_ready_run_resumes_its_agent_with_the_persons_words() {
 }
 
 #[test]
+fn a_second_message_reaches_an_agent_still_exiting_from_the_first() {
+    let repo = Repo::new("security:\n  when: never\n");
+    let task = repo.task("Add a", &[]);
+    // It calls no tool while it answers, so the second message waits for
+    // the turn to end; and it takes a while to exit, as Claude Code does.
+    let script = json!({ "echoPrompt": true, "exitDelayMs": 2000,
+        "when": [{ "contains": "Your person says", "steps": [
+            { "say": "Reading." }, { "sleepMs": 1500 }] }],
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
+    let run = repo.start(&task, "claude", &script, &json!({}));
+    repo.wait_state(&run, "ready");
+    repo.call("run.message", &json!({ "run": run, "text": "First." }));
+    repo.wait_run(&run, |_| {
+        repo.log_text(&run).contains("[assistant] Reading.")
+    });
+    let second = repo.call("run.message", &json!({ "run": run, "text": "Second." }));
+    assert_eq!(second["state"], "queued", "mid-turn it waits: {second}");
+
+    let heard = "prompt: # Your person says\n\nSecond.";
+    repo.wait_run(&run, |r| {
+        assert_ne!(r["state"], "failed", "{r}");
+        r["state"] == "ready" && repo.log_text(&run).contains(heard)
+    });
+}
+
+#[test]
 fn a_message_mid_turn_reaches_the_agent_at_its_next_tool_call() {
     let repo = Repo::new("");
     let task = repo.task("Run two commands", &[]);

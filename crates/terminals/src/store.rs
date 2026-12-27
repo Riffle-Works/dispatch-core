@@ -199,6 +199,20 @@ pub struct New {
     pub outlive: bool,
 }
 
+/// `name`, or `name-2`, `name-3`… when a terminal that has not ended has
+/// it, so [`insert`] takes it.
+pub fn free_name(conn: &Connection, name: &str) -> Result<String, RpcError> {
+    let mut stmt = conn
+        .prepare("SELECT EXISTS (SELECT 1 FROM terminals WHERE name = ?1 AND state != 'ended')")?;
+    let mut free = name.to_owned();
+    let mut n = 2;
+    while stmt.query_row([&free], |r| r.get(0))? {
+        free = format!("{name}-{n}");
+        n += 1;
+    }
+    Ok(free)
+}
+
 /// Record a terminal as starting and return its id.
 pub fn insert(conn: &Connection, new: &New, now_ms: i64) -> Result<String, RpcError> {
     if let Some(name) = &new.name {

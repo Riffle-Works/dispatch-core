@@ -303,8 +303,13 @@ impl Runner {
     /// Start a phase of `run` in a new terminal, hosted by this program.
     pub fn start_phase(&self, kernel: &Kernel, id: &str, phase: Phase) -> Result<Run, RpcError> {
         let run = kernel.read(|c| store::find(c, id))?;
+        // An agent that ended its turn may still be on its way out, and the
+        // same phase can follow it at once: a second message answered in the
+        // same round. Its terminal keeps its name until it is gone.
+        let name = format!("{}-{}{}", run.id, phase_word(phase), run.round);
+        let name = kernel.read(|c| terminals::store::free_name(c, &name))?;
         let new = terminals::store::New {
-            name: Some(format!("{}-{}{}", run.id, phase_word(phase), run.round)),
+            name: Some(name),
             argv: vec![
                 self.exe.to_string_lossy().into_owned(),
                 "run-host".into(),
