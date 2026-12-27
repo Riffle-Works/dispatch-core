@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::Repo;
-use super::aside::{Lab, bypass, commits};
+use super::aside::{Lab, bypass, commits, wait_until};
 use crate::common::{alive, kill};
 
-fn gone(repo: &Repo, pids: &[u32]) {
-    repo.wait_run_until(|| !pids.iter().any(|p| alive(*p)));
+fn gone(pids: &[u32]) {
+    wait_until(|| !pids.iter().any(|p| alive(*p)));
 }
 
 fn core_pid(repo: &Repo) -> u32 {
@@ -34,11 +34,10 @@ fn stopping_a_run_ends_its_check_frees_the_slot_and_ignores_the_result() {
         .wait_run(&next, |r| r["reason"] == "waiting for a check slot");
 
     lab.repo.call("run.stop", &json!({ "run": id }));
-    gone(&lab.repo, &pids);
+    gone(&pids);
     lab.repo.wait_state(&next, "ready");
     let ended = format!("Run {id} ended: stopped by a person");
-    lab.repo
-        .wait_run_until(|| lab.repo.task_view(&task).to_string().contains(&ended));
+    wait_until(|| lab.repo.task_view(&task).to_string().contains(&ended));
 
     // The same task starts again, beside nothing of the old run.
     let again = lab
@@ -72,8 +71,8 @@ fn a_run_whose_pull_request_merges_under_its_check_closes_once_the_check_ended()
     let pids = lab.checking(1);
 
     lab.repo.gh().merge(1);
-    gone(&lab.repo, &pids);
-    lab.repo.wait_run_until(|| {
+    gone(&pids);
+    wait_until(|| {
         lab.repo
             .log_text(&id)
             .contains("worktree and branch removed")
@@ -122,7 +121,7 @@ fn a_core_killed_under_a_check_leaves_no_process_and_no_held_slot() {
     let lab = Lab::new(false, &[]);
     let (id, pids) = lab.slow();
     kill(core_pid(&lab.repo));
-    gone(&lab.repo, &pids);
+    gone(&pids);
     let _ = std::fs::remove_file(lab.repo.session.socket());
     drop(lab.hold(0));
 
@@ -144,9 +143,9 @@ fn a_core_stops_at_once_under_a_check_and_the_next_checks_again() {
     let pid = core_pid(&lab.repo);
     let began = Instant::now();
     lab.repo.session.run(&["core", "stop"]);
-    lab.repo.wait_run_until(|| !alive(pid));
+    wait_until(|| !alive(pid));
     assert!(began.elapsed() < Duration::from_secs(10), "it did not wait");
-    gone(&lab.repo, &pids);
+    gone(&pids);
 
     lab.go();
     let done = lab.repo.wait_state(&id, "ready");
@@ -169,8 +168,8 @@ fn a_check_that_hangs_times_out_frees_the_slot_and_leaves_nothing() {
         "check `hang` timed out, and again when run by itself: it was stopped by its time \
          limit (`timeoutMinutes`)"
     );
-    gone(&lab.repo, &first);
-    gone(&lab.repo, &lab.checking(2));
+    gone(&first);
+    gone(&lab.checking(2));
     let next = lab.start("next");
     lab.repo.wait_state(&next, "ready");
 }

@@ -83,7 +83,7 @@ impl Lab {
     /// Wait until `n` slow checks started; the processes of the last.
     pub fn checking(&self, n: usize) -> Vec<u32> {
         let mut pids = Vec::new();
-        self.repo.wait_run_until(|| {
+        wait_until(|| {
             let text = self.text("pids");
             let lines: Vec<&str> = text.lines().collect();
             if lines.len() < n || !text.ends_with('\n') {
@@ -114,14 +114,12 @@ impl Lab {
     }
 }
 
-impl Repo {
-    /// Poll `ready` for up to a minute.
-    pub fn wait_run_until(&self, mut ready: impl FnMut() -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_mins(1);
-        while !ready() {
-            assert!(std::time::Instant::now() < deadline, "timed out");
-            std::thread::sleep(Duration::from_millis(50));
-        }
+/// Poll `ready` for up to a minute.
+pub fn wait_until(mut ready: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_mins(1);
+    while !ready() {
+        assert!(std::time::Instant::now() < deadline, "timed out");
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -142,7 +140,7 @@ fn a_message_reaches_another_run_while_one_is_checked() {
         "run.message",
         &json!({ "run": other, "text": "Look again." }),
     );
-    lab.repo.wait_run_until(|| {
+    wait_until(|| {
         lab.repo
             .log_text(&other)
             .contains("prompt: # Your person says\n\nLook again.")
@@ -213,7 +211,7 @@ fn another_run_closes_when_its_pull_request_merges_while_one_is_checked() {
     let (slow, pids) = lab.slow();
 
     lab.repo.gh().merge(1);
-    lab.repo.wait_run_until(|| {
+    wait_until(|| {
         lab.repo
             .log_text(&other)
             .contains("worktree and branch removed")
@@ -237,8 +235,7 @@ fn a_stopped_run_gives_its_task_back_while_another_is_checked() {
     lab.repo.call("run.stop", &json!({ "run": other }));
     // Its task says so once the claim is given back.
     let ended = format!("Run {other} ended: stopped by a person");
-    lab.repo
-        .wait_run_until(|| lab.repo.task_view(&task).to_string().contains(&ended));
+    wait_until(|| lab.repo.task_view(&task).to_string().contains(&ended));
     still_checking(&lab, &slow, &pids);
     lab.go();
     lab.repo.wait_state(&slow, "ready");
