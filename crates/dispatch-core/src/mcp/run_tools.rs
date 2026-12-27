@@ -7,7 +7,8 @@
 use kernel::rpc::RpcError;
 use serde_json::{Value, json};
 
-use super::tools::{Tool, method_tool, object};
+use super::brief;
+use super::tools::{Tool, briefed, method_tool, object};
 use crate::client::Client;
 use crate::paths::Paths;
 use crate::run::link::{Link, Verdict, decide};
@@ -93,17 +94,65 @@ fn approve() -> Tool {
     }
 }
 
+/// `task.list` with what choosing a task needs, unless `full` is asked for.
+fn task_list() -> Tool {
+    let mut tool = task_tool("task_list", "task.list", false);
+    tool.description.push_str(
+        "\n\nAll `count` tasks are here, each with what choosing one needs: its title, \
+         status, assignee, blockers (`blockedBy`, `blocks`), declared `writes` and other set \
+         fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. `about` starts its \
+         description, in lists of up to 100. `task_get` has a task's whole description, \
+         records and `revs`; `full` gives every task's description and `revs` at once, which \
+         is long.",
+    );
+    tool.input_schema["properties"]["full"] = json!({ "type": "boolean",
+        "description": "Every field of every task, descriptions included. Long: narrow the list first." });
+    let whole = tool.call;
+    tool.call = Box::new(move |client, mut input| {
+        let full = input.as_object_mut().and_then(|o| o.remove("full"));
+        let answer = whole(client, input)?;
+        Ok(if full == Some(Value::Bool(true)) {
+            answer
+        } else {
+            brief::tasks(answer)
+        })
+    });
+    tool
+}
+
+/// `run.outcome`, with the rest of the run that `run_list` leaves out.
+fn run_outcome() -> Tool {
+    let mut tool = method_tool("run_outcome", "run.outcome");
+    tool.description
+        .push_str("\n\n`more` holds the rest of the run, its security findings whole.");
+    let ask = tool.call;
+    tool.call = Box::new(move |client, input| {
+        let answer = ask(client, input)?;
+        // The outcome stands without it.
+        let run = client.call("run.get", &json!({ "run": answer["run"] }));
+        Ok(brief::outcome(answer, &run.unwrap_or_default()))
+    });
+    tool
+}
+
 pub fn all() -> Vec<Tool> {
     vec![
         task_tool("task_get", "task.get", true),
-        task_tool("task_list", "task.list", false),
+        task_list(),
         task_tool("task_next", "task.next", false),
         task_tool("task_comment", "task.comment", true),
         task_tool("task_set", "task.set", true),
         task_tool("task_claim", "task.claim", true),
         task_tool("task_release", "task.release", true),
-        method_tool("run_list", "run.list"),
-        method_tool("run_outcome", "run.outcome"),
+        briefed(
+            method_tool("run_list", "run.list"),
+            "All `count` runs are here, each with its task, state, branch, the files it \
+             `writes`, what it waits on, which checks passed or failed, its pull request and \
+             the titles of its security findings. `run_outcome` has the rest: what a failed \
+             check printed, the findings whole, the agent's summary, its worktree and cost.",
+            brief::runs,
+        ),
+        run_outcome(),
         task_tool("task_request", "overseer.requestTask", false),
         record(
             "record_evidence",
