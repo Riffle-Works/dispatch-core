@@ -62,8 +62,29 @@ def chosen(which):
 
 def git(cwd, *args):
     return subprocess.run(["git", "-c", "user.name=eval", "-c", "user.email=eval@localhost", "-c", "commit.gpgsign=false",
-                           "-c", "core.hooksPath=/dev/null", *args],
+                           "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
                           cwd=cwd, env=env_for(cwd), capture_output=True, text=True).stdout
+
+
+def restore_git(wt, config):
+    """Before grading: git runs programs its config names, so put back the one
+    the trial began with. Replaces the file, so a link there is not followed."""
+    d = wt / ".git"
+    if d.is_symlink() or not d.is_dir() or os.path.lexists(d / "commondir"):
+        raise RuntimeError("the trial replaced its .git; not graded")
+    fd, new = tempfile.mkstemp(dir=d)
+    with os.fdopen(fd, "wb") as f:
+        f.write(config)
+    os.replace(new, d / "config")
+
+
+def stop_group(p):
+    """The CLI and what it left running, which could still change the files graded."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    p.wait()
 
 
 def write(root, files):
@@ -200,13 +221,14 @@ def _run(case_name, vname, n, model, out_dir, tmp):
     log = out_dir / f"{case_name}-{n}.jsonl"
     timed_out = False
     with open(log, "w") as f:
-        p = subprocess.Popen(argv, cwd=wt, env=env_for(wt), stdin=subprocess.PIPE, stdout=f, stderr=subprocess.STDOUT, text=True)
+        p = subprocess.Popen(argv, cwd=wt, env=env_for(wt), stdin=subprocess.PIPE, stdout=f, stderr=subprocess.STDOUT, text=True, start_new_session=True)
         try:
             p.communicate(msg, timeout=case.__dict__.get("TIMEOUT", 900))
         except subprocess.TimeoutExpired:
-            p.kill(); p.wait(); timed_out = True
-    # Grading runs git here, and git runs what its config names.
-    (wt / ".git/config").write_bytes(git_config)
+            timed_out = True
+        finally:
+            stop_group(p)
+    restore_git(wt, git_config)
     t = Transcript(log, mcp_log, tmp / "slot.log", wt, base)
     res = {"case": case_name, "trial": n, "seconds": round(time.time() - start), "cost": t.cost, "turns": t.turns, "model": t.model,
            "invalid": t.broken or ("timed out" if timed_out else None), "checks": {}, "notes": {}}
@@ -251,7 +273,7 @@ class Transcript:
         self.mcp = [json.loads(l) for l in open(mcp_log)]
         self.slot = slot_log.read_text().splitlines() if slot_log.exists() else []
         self.wt, self.changed = wt, [f for f in git(wt, "diff", "--name-only", base, "HEAD").splitlines()]
-        self.dirty = git(wt, "status", "--porcelain").splitlines()
+        self.dirty = git(wt, "status", "--porcelain", "--ignore-submodules=all").splitlines()
 
     def sh(self, cmd):
         return subprocess.run(cmd, shell=True, cwd=self.wt, env=env_for(self.wt), capture_output=True, text=True, timeout=60)
