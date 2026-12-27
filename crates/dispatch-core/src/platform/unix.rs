@@ -147,9 +147,11 @@ pub fn open_in_browser(url: &str) -> bool {
 }
 
 /// Close every descriptor this process inherited beyond stdin, stdout and
-/// stderr. A background core lives for hours; holding a pipe its starter's
-/// parent is reading would keep that parent waiting for an end of file that
-/// never comes. Called first thing, before this process opens anything.
+/// stderr. A background core lives for hours, and `connect` for as long as
+/// its link; holding a pipe its starter's parent is reading would keep that
+/// parent waiting for an end of file that never comes. macOS can hand one
+/// on by accident: it makes a pipe first and marks it close-on-exec after,
+/// and a program started in between gets a copy. Called first thing, before this process opens anything.
 pub fn close_inherited_fds() {
     let Ok(entries) = fs::read_dir("/dev/fd") else {
         return;

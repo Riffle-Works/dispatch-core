@@ -196,3 +196,30 @@ fn a_program_that_prints_blocked_shows_as_blocked_and_one_that_prints_nothing_ha
         "blocked"
     );
 }
+
+#[test]
+fn a_program_is_not_said_to_have_ended_before_its_output_is_saved() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    let started = session.run_json(&["terminal", "run", "read go; echo the-last-words"]);
+    let id = started["id"].as_str().unwrap();
+    // Saving to a pipe waits until someone reads it: a slow disk, held still.
+    let output = session.dir().join("terminals").join(id).join("output");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&output)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    session.run_json(&["terminal", "send", id, "go", "--enter"]);
+    let screen = || {
+        let read = session.run_json(&["terminal", "read", id]);
+        read["screen"].to_string() + &read["history"].to_string()
+    };
+    wait_for(|| screen().contains("the-last-words"));
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert_eq!(terminal(&session, id)["state"], "live", "nothing is saved");
+
+    let saved = std::fs::read(&output).unwrap();
+    assert!(String::from_utf8_lossy(&saved).contains("the-last-words"));
+    wait_for(|| terminal(&session, id)["state"] == "ended");
+}
