@@ -565,3 +565,46 @@ fn a_local_merge_that_conflicts_names_the_files_and_its_agent_can_fix_it() {
     repo.call("run.merge", &json!({ "run": id }));
     repo.wait_state(&id, "landed");
 }
+
+#[test]
+fn a_local_merge_waits_for_the_persons_own_changes_and_then_lands() {
+    let repo = Repo::new("landing:\n  local: true\n");
+    std::fs::write(repo.dir.join("notes.txt"), "one\n").unwrap();
+    git(&repo.dir, &["add", "-A"]);
+    git(&repo.dir, &["commit", "-q", "-m", "Notes"]);
+    let task = repo.task("Add a", &[]);
+    let script = json!({
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }],
+    });
+    let id = repo.start(&task, "claude", &script, &bypass());
+    repo.wait_state(&id, "ready");
+    let main = git(&repo.dir, &["rev-parse", "main"]);
+    let refused = |why: &str| {
+        repo.call("run.merge", &json!({ "run": id }));
+        crate::common::wait_for(|| {
+            let run = repo.run(&id);
+            assert_ne!(run["state"], "failed", "{run}");
+            run["reason"].as_str().is_some_and(|r| r.contains(why))
+        });
+        assert_eq!(repo.run(&id)["state"], "ready");
+        assert_eq!(git(&repo.dir, &["rev-parse", "main"]), main, "main moved");
+    };
+
+    // Work in progress in a file git knows.
+    std::fs::write(repo.dir.join("notes.txt"), "two\n").unwrap();
+    refused("has uncommitted changes on `main`; commit or stash them");
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("notes.txt")).unwrap(),
+        "two\n"
+    );
+    git(&repo.dir, &["checkout", "-q", "notes.txt"]);
+
+    // A file git does not know, where the run adds one.
+    std::fs::create_dir_all(repo.dir.join("src")).unwrap();
+    std::fs::write(repo.dir.join("src/a.txt"), "mine\n").unwrap();
+    refused("src/a.txt");
+    std::fs::remove_file(repo.dir.join("src/a.txt")).unwrap();
+
+    repo.call("run.merge", &json!({ "run": id }));
+    repo.wait_state(&id, "landed");
+}

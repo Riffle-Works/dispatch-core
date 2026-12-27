@@ -230,6 +230,7 @@ pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     let sha = match crate::merge::merge_into(repo, &scratch, tip, &base, &message) {
         Ok(sha) => sha,
         Err(NotMerged::Conflicts { files, .. }) => return conflicted(cx, run, &base, &files),
+        Err(NotMerged::Blocked(why)) => return blocked(cx, run, &why),
         Err(NotMerged::Failed(err)) => return Err(err),
     };
     cx.runner.update(cx.kernel, &run.id, |r| {
@@ -245,6 +246,20 @@ pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         &format!("merged into {base} here as {}", short(&sha)),
     )?;
     cx.step(&run.id, &Step::Merged)?;
+    Ok(())
+}
+
+/// Its person's own changes are in the way: nothing merged, and nothing is
+/// wrong with the run, so it is ready to merge again once they are not.
+fn blocked(cx: &Ctx<'_>, run: &Run, why: &str) -> Result<(), RpcError> {
+    let why = format!("not merged: {why}");
+    cx.log(&run.id, "merge", &why)?;
+    cx.runner.update(cx.kernel, &run.id, |r| {
+        r.merging = None;
+        r.reason = Some(why.clone());
+        Ok(())
+    })?;
+    cx.step(&run.id, &Step::NotOpened)?;
     Ok(())
 }
 
