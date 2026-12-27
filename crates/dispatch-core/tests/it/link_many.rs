@@ -439,6 +439,46 @@ fn a_teammates_snapshot_over_sent_changes_settles_them_refused_ones_with_a_note(
 }
 
 #[test]
+fn a_refusal_from_before_a_drop_is_noted_after_the_whole_queue() {
+    let server = FakeServer::start("tok-good");
+    server.with(|s| s.takes_many = true);
+    let f = server::found_and_share(&server);
+    let bob = server::join_bob(&server, &f.alice, &f.team, &f.sealed);
+    let task = f.alice.run(&["task", "list"])["tasks"][0].clone();
+    let id = task["id"].as_str().unwrap();
+    let base = format!(r#"{{"status":{}}}"#, task["revs"]["status"]);
+    let edit = ["task", "set", id, "--base", &base, "--status"];
+
+    // Alice's first change loses to Bob's; the link drops at her third call.
+    let alice = f.alice.me(&f.team);
+    server.with(|s| s.keep_out = Some((alice, 0)));
+    f.alice.run(&[&edit[..], &["review"]].concat());
+    many_comments(&f.alice.session, f.alice.folder.path(), id, 60);
+    bob.run(&[&edit[..], &["landed"]].concat());
+    wait_until("bob's edit to be lined up", || {
+        bob.run(&["task", "get", id])["pending"] == false
+    });
+    server.with(|s| {
+        s.cut_at_run = Some(3);
+        s.keep_out = None;
+    });
+    wait_until("the queue to empty", || {
+        f.alice.run(&["task", "get", id])["pending"] == false
+    });
+    wait_until("bob to have it all", || records(&bob, id).len() == 61);
+    assert_eq!(server.with(|s| s.runs.clone()), [10, 20, 31, 10, 20]);
+    for device in [&f.alice, &bob] {
+        let (mut texts, mut actors) = (Vec::new(), Vec::new());
+        for (actor, text) in records(device, id) {
+            actors.push(actor);
+            texts.push(text);
+        }
+        assert_eq!(texts[..60], numbered(60), "the note comes last");
+        assert_eq!(actors[60], "system:link");
+    }
+}
+
+#[test]
 fn an_older_server_still_gets_every_sealed_change() {
     let server = FakeServer::start("tok-good");
     let (many, one) = sealed_queue(&server, false, 30);

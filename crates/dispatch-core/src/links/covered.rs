@@ -9,7 +9,6 @@
 
 use home::{Ack, Refusal};
 use kernel::rpc::RpcError;
-use kernel::store::Migration;
 use rusqlite::{Connection, OptionalExtension};
 use sequence::Snapshot;
 use serde::{Deserialize, Serialize};
@@ -21,18 +20,26 @@ use crate::homes::Log;
 /// a home sends as entries at once.
 const KEPT: usize = 2000;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    // What snapshots restored here covered, kept to settle this device's
-    // own changes and to pass on in the next snapshot sealed here.
-    id: "link/0005-covered",
-    sql: "CREATE TABLE covered (
-              n INTEGER PRIMARY KEY AUTOINCREMENT,
-              project TEXT NOT NULL,
-              cid TEXT NOT NULL,
-              refused TEXT,
-              UNIQUE (project, cid)
-          );",
-}];
+/// What snapshots restored here covered, kept to settle this device's own
+/// changes and to pass on in the next snapshot sealed here. Made when first
+/// written and not a migration, so an older core still opens the database:
+/// it does not look at this table, and nothing else depends on it.
+const TABLE: &str = "CREATE TABLE IF NOT EXISTS covered (
+    n INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL,
+    cid TEXT NOT NULL,
+    refused TEXT,
+    UNIQUE (project, cid)
+);";
+
+/// Whether a snapshot was ever restored here, so that there is a table.
+fn exists(conn: &Connection) -> Result<bool, RpcError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'covered')",
+        [],
+        |r| r.get(0),
+    )?)
+}
 
 /// A change that was applied, and the rules' refusal if they refused it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -81,6 +88,17 @@ fn logged(log: &Log) -> Result<Vec<Covered>, RpcError> {
 /// The changes a snapshot of `project` taken now covers: those in the log,
 /// after those the snapshots it was restored from covered.
 pub fn by(conn: &Connection, project: &str, log: &Log) -> Result<Vec<Covered>, RpcError> {
+    let mut out = if exists(conn)? {
+        kept(conn, project)?
+    } else {
+        Vec::new()
+    };
+    out.extend(logged(log)?);
+    let extra = out.len().saturating_sub(KEPT);
+    Ok(out.split_off(extra))
+}
+
+fn kept(conn: &Connection, project: &str) -> Result<Vec<Covered>, RpcError> {
     let mut stmt =
         conn.prepare("SELECT cid, refused FROM covered WHERE project = ?1 ORDER BY n")?;
     let rows = stmt.query_map([project], |r| {
@@ -95,9 +113,7 @@ pub fn by(conn: &Connection, project: &str, log: &Log) -> Result<Vec<Covered>, R
             .map_err(|e| json_err(&e))?;
         out.push(Covered { cid, refused });
     }
-    out.extend(logged(log)?);
-    let extra = out.len().saturating_sub(KEPT);
-    Ok(out.split_off(extra))
+    Ok(out)
 }
 
 /// Remember what a snapshot about to be restored covers, and what this log
@@ -108,6 +124,7 @@ pub fn keep(
     log: &Log,
     snapshot: &[Covered],
 ) -> Result<(), RpcError> {
+    conn.execute_batch(TABLE)?;
     for c in logged(log)?.iter().chain(snapshot) {
         let refused = c.refused.as_ref().map(ToString::to_string);
         conn.execute(
@@ -124,9 +141,13 @@ pub fn keep(
     Ok(())
 }
 
-/// What the rules said to the change `cid`, when a snapshot covered it. A refusal this core cannot read counts as
-/// not covered, so the change is not dropped without a word.
+/// What the rules said to the change `cid`, when a snapshot covered it. A
+/// refusal this core cannot read counts as not covered, so the change is not
+/// dropped without a word.
 pub fn answer(conn: &Connection, project: &str, cid: &str) -> Result<Option<Answer>, RpcError> {
+    if !exists(conn)? {
+        return Ok(None);
+    }
     let row: Option<Option<String>> = conn
         .query_row(
             "SELECT refused FROM covered WHERE project = ?1 AND cid = ?2",
@@ -149,9 +170,7 @@ mod tests {
     use super::*;
 
     fn board() -> Connection {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(MIGRATIONS[0].sql).unwrap();
-        conn
+        Connection::open_in_memory().unwrap()
     }
 
     /// A log where `c-1` made a task and `c-2` named one that is not there.
@@ -191,6 +210,22 @@ mod tests {
         assert_eq!(answer(&alice, "q", "c-1").unwrap(), None);
         // The next snapshot, sealed by her, still names them.
         assert_eq!(by(&alice, "p", &empty).unwrap(), list);
+    }
+
+    #[test]
+    fn a_core_without_the_table_opens_the_database_afterwards() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("machine.db");
+        let open = || kernel::store::Store::open(&path, super::super::outbox::MIGRATIONS);
+        let store = open().unwrap();
+        keep(store.conn(), "p", &log(), &[]).unwrap();
+        drop(store);
+        // It knows only the migrations from before the table.
+        let store = open().unwrap();
+        assert_eq!(
+            answer(store.conn(), "p", "c-1").unwrap(),
+            Some(Answer::Applied)
+        );
     }
 
     #[test]

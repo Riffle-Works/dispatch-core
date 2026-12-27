@@ -468,9 +468,17 @@ pub async fn sync(
         seal_change(&key, &me, project, list.epoch, cid, actor, command)
     };
     // What an earlier connection sent before it dropped is done, not sent
-    // again: a long queue moves on however often the link breaks.
-    let queued = settle(kernel, homes, pipe, project, queued, &seal).await?;
-    let mut outgoing = Outgoing::new(batch::SEALED, &queued);
+    // again: a long queue moves on however often the link breaks. A refused
+    // one waits, so that its note follows the whole queue.
+    let (mut sent, mut unsent) = (Vec::new(), Vec::new());
+    for (seq, q) in queued {
+        match ruled(kernel, homes, &project.local, &q.cid)? {
+            Some(Answer::Applied) => drop(kernel.write(|w| outbox::done(w.conn(), seq))?),
+            Some(Answer::Refused(_)) => sent.push((seq, q)),
+            None => unsent.push((seq, q)),
+        }
+    }
+    let mut outgoing = Outgoing::new(batch::SEALED, &unsent);
     while let Some((_, failed)) = outgoing
         .send(pipe, |q| seal(&q.cid, &q.actor, &q.command))
         .await?
@@ -479,8 +487,9 @@ pub async fn sync(
             return Err(err);
         }
     }
+    sent.append(&mut unsent);
     pull(kernel, homes, secrets, pipe, project, &list).await?;
-    settle(kernel, homes, pipe, project, queued, &seal).await?;
+    settle(kernel, homes, pipe, project, sent, &seal).await?;
     pull(kernel, homes, secrets, pipe, project, &list).await?;
     kernel.write(|w| {
         w.emit(
@@ -493,9 +502,23 @@ pub async fn sync(
     })
 }
 
-/// Settle each queued change this device has applied from the line, or that a
-/// member's snapshot covered, by what the rules said, and return those not
-/// lined up yet: they stay queued.
+/// What the rules said to a change this device has applied from the line, or
+/// that a member's snapshot covered. `None` when it is not lined up yet.
+fn ruled(
+    kernel: &Kernel,
+    homes: &Homes,
+    local: &str,
+    cid: &str,
+) -> Result<Option<Answer>, RpcError> {
+    Ok(match homes.with(local, |log| log.ack_of(cid))? {
+        Some(Ack::Refused(refusal)) => Some(Answer::Refused(refusal)),
+        Some(_) => Some(Answer::Applied),
+        None => kernel.read(|c| covered::answer(c, local, cid))?,
+    })
+}
+
+/// Settle each sent change by what the rules said. One that is not lined up
+/// yet stays queued.
 async fn settle(
     kernel: &Kernel,
     homes: &Homes,
@@ -503,20 +526,12 @@ async fn settle(
     project: &SealedProject,
     queued: Vec<(i64, Queued)>,
     seal: &impl Fn(&str, &str, &Command) -> Result<Value, RpcError>,
-) -> Result<Vec<(i64, Queued)>, RpcError> {
-    let mut waiting = Vec::new();
+) -> Result<(), RpcError> {
     for (seq, q) in queued {
-        let refused = match homes.with(&project.local, |log| log.ack_of(&q.cid))? {
-            Some(Ack::Refused(refusal)) => Some(refusal),
-            Some(_) => None,
-            None => match kernel.read(|c| covered::answer(c, &project.local, &q.cid))? {
-                Some(Answer::Refused(refusal)) => Some(refusal),
-                Some(Answer::Applied) => None,
-                None => {
-                    waiting.push((seq, q));
-                    continue;
-                }
-            },
+        let refused = match ruled(kernel, homes, &project.local, &q.cid)? {
+            Some(Answer::Refused(refusal)) => Some(refusal),
+            Some(Answer::Applied) => None,
+            None => continue,
         };
         if let Some(refusal) = &refused {
             let note = refusal_note(&q, refusal);
@@ -552,7 +567,7 @@ async fn settle(
         }
         kernel.write(|w| outbox::done(w.conn(), seq))?;
     }
-    Ok(waiting)
+    Ok(())
 }
 
 #[cfg(test)]
