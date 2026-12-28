@@ -100,22 +100,39 @@ fn task_list() -> Tool {
     tool.description.push_str(
         "\n\nAll `count` tasks are here, each with what choosing one needs: its title, \
          status, assignee, blockers (`blockedBy`, `blocks`), declared `writes` and other set \
-         fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. `about` starts its \
-         description, in lists of up to 100. `task_get` has a task's whole description, \
-         records and `revs`; `full` gives every task's description and `revs` at once, which \
-         is long.",
+         fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. A short list has \
+         each description whole (`body`), a long one how it starts (`about`): judge a task \
+         by its whole description, from `task_get`, which has its records and `revs` too. To \
+         find a task that may go by another title, pass `text`; `searched` says how many \
+         tasks it looked through.",
     );
     tool.input_schema["properties"]["full"] = json!({ "type": "boolean",
         "description": "Every field of every task, descriptions included. Long: narrow the list first." });
+    tool.input_schema["properties"]["text"] = json!({ "type": "string",
+        "description": "Only tasks with every one of these words in their key, title or \
+                        description. A few telling words find more than a sentence." });
     let whole = tool.call;
     tool.call = Box::new(move |client, mut input| {
-        let full = input.as_object_mut().and_then(|o| o.remove("full"));
-        let answer = whole(client, input)?;
-        Ok(if full == Some(Value::Bool(true)) {
-            answer
-        } else {
-            brief::tasks(answer)
-        })
+        let mut take = |name| {
+            let given = input.as_object_mut().and_then(|o| o.remove(name));
+            given.unwrap_or_default()
+        };
+        // The core knows neither, so what it would refuse is refused here.
+        let full = match take("full") {
+            Value::Null => false,
+            Value::Bool(full) => full,
+            _ => return Err(RpcError::invalid_params("`full` is true or false")),
+        };
+        let text = match take("text") {
+            Value::Null => None,
+            Value::String(text) => Some(text),
+            _ => return Err(RpcError::invalid_params("`text` is a string")),
+        };
+        let mut answer = whole(client, input)?;
+        if let Some(text) = text {
+            answer = brief::matching(answer, &text);
+        }
+        Ok(if full { answer } else { brief::tasks(answer) })
     });
     tool
 }

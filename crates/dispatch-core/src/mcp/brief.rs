@@ -7,12 +7,22 @@
 
 use serde_json::{Map, Value, json};
 
-/// Up to this many tasks, each says what it is `about`; a longer list is
-/// told apart by titles.
-const ABOUT_MOST: usize = 100;
-/// How long an `about`, a reason and a text field may be.
-const ABOUT_CHARS: usize = 100;
+/// The characters of description a list's tasks share evenly: a short list
+/// has them whole, a long one how each starts.
+const BODIES_CHARS: usize = 10_000;
+/// Each task's share, however many there are, so that no list is told apart
+/// by titles alone.
+const ABOUT_LEAST: usize = 40;
+/// How long a reason and a text field may be.
 const TEXT_CHARS: usize = 300;
+
+/// What a list says of what it left out, in the answer itself: a reader who
+/// expects it there is told, whatever its instructions say.
+const TASKS_LEFT_OUT: &str = "`revs`, records and dates. A task with `about` in place of \
+    `fields.body` shows only how its description starts. task_get has all of one task; \
+    `text` searches whole descriptions.";
+const RUNS_LEFT_OUT: &str = "What checks printed, the findings' reasons and fixes, the \
+    worktree's path, usage and cost: run_outcome has all of one run.";
 
 /// Task fields only a screen or the core's own rules read.
 const TASK_LEAVES_OUT: &[&str] = &[
@@ -86,23 +96,23 @@ fn short(v: &Value) -> Value {
         .map_or_else(|| v.clone(), |s| Value::from(cut(s, TEXT_CHARS)))
 }
 
-/// The first words of a task's description, past its headings.
-fn about(body: &str) -> String {
-    let line = body
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty() && !l.starts_with('#'));
-    cut(line.unwrap_or_default(), ABOUT_CHARS)
+/// How a task's description starts, past its first headings.
+fn about(body: &str, most: usize) -> String {
+    let mut rest = body.trim();
+    while rest.starts_with('#') {
+        rest = rest.split_once('\n').map_or("", |(_, r)| r.trim_start());
+    }
+    cut(if rest.is_empty() { body.trim() } else { rest }, most)
 }
 
-fn task(t: &Value, with_about: bool) -> Value {
+fn task(t: &Value, share: usize) -> Value {
     let mut out = Map::new();
     for key in ["id", "key", "blocks", "subIssues", "pending"] {
         if !is_empty(&t[key]) {
             out.insert(key.into(), t[key].clone());
         }
     }
-    let fields: Map<String, Value> = t["fields"]
+    let mut fields: Map<String, Value> = t["fields"]
         .as_object()
         .into_iter()
         .flatten()
@@ -115,26 +125,46 @@ fn task(t: &Value, with_about: bool) -> Value {
         })
         .map(|(name, v)| (name.clone(), short(v)))
         .collect();
-    out.insert("fields".into(), Value::Object(fields));
-    if with_about {
-        let about = about(t["fields"]["body"].as_str().unwrap_or_default());
-        if !about.is_empty() {
-            out.insert("about".into(), Value::from(about));
-        }
+    // `body` is always the whole description; what is cut has another name.
+    let body = t["fields"]["body"].as_str().unwrap_or_default();
+    if body.chars().nth(share).is_some() {
+        out.insert("about".into(), Value::from(about(body, share)));
+    } else if !body.is_empty() {
+        fields.insert("body".into(), Value::from(body));
     }
+    out.insert("fields".into(), Value::Object(fields));
     Value::Object(out)
 }
 
 /// `task.list`'s answer as `task_list` gives it.
-pub fn tasks(answer: Value) -> Value {
+pub fn tasks(mut answer: Value) -> Value {
     let Some(list) = answer["tasks"].as_array() else {
         return answer;
     };
-    let with_about = list.len() <= ABOUT_MOST;
-    json!({
-        "count": list.len(),
-        "tasks": list.iter().map(|t| task(t, with_about)).collect::<Vec<_>>(),
-    })
+    let share = (BODIES_CHARS / list.len().max(1)).max(ABOUT_LEAST);
+    let (count, tasks) = (list.len(), list.iter().map(|t| task(t, share)).collect());
+    answer["tasks"] = Value::Array(tasks);
+    answer["count"] = json!(count);
+    answer["leftOut"] = Value::from(TASKS_LEFT_OUT);
+    answer
+}
+
+/// `task.list`'s answer with only the tasks that have every word of `text`
+/// in their key, title or description, and how many were looked through.
+pub fn matching(mut answer: Value, text: &str) -> Value {
+    let Some(list) = answer.get_mut("tasks").and_then(Value::as_array_mut) else {
+        return answer;
+    };
+    let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+    let searched = list.len();
+    list.retain(|t| {
+        let said = [&t["key"], &t["fields"]["title"], &t["fields"]["body"]]
+            .map(|v| v.as_str().unwrap_or_default().to_lowercase())
+            .join("\n");
+        words.iter().all(|w| said.contains(w.as_str()))
+    });
+    answer["searched"] = json!(searched);
+    answer
 }
 
 fn run(r: &Value) -> Value {
@@ -198,6 +228,7 @@ pub fn runs(mut answer: Value) -> Value {
     let (count, runs) = (list.len(), list.iter().map(run).collect::<Vec<_>>());
     answer["runs"] = Value::Array(runs);
     answer["count"] = json!(count);
+    answer["leftOut"] = Value::from(RUNS_LEFT_OUT);
     answer
 }
 
@@ -242,18 +273,25 @@ mod tests {
         let writes: Vec<String> = (0..400).map(|n| format!("src/f{n}.rs")).collect();
         let t = json!({ "project": "p-1", "id": "t-1", "key": "P-1", "blocks": ["t-9"],
             "pending": false, "records": [], "revs": { "title": 3 },
-            "fields": { "title": "T", "body": "## Description\n\nFix it.\n", "status": "ready",
+            "fields": { "title": "T", "body": "Fix it.", "status": "ready",
                 "kind": "milestone", "priority": "none", "assignee": "human:me",
                 "blockedBy": ["t-2"], "parent": null, "writes": writes, "sortOrder": 4,
                 "added later": "x".repeat(1000) } });
         let got = tasks(json!({ "tasks": [t.clone()] }));
         let (one, f) = (&got["tasks"][0], &got["tasks"][0]["fields"]);
-        assert_eq!(one["about"], "Fix it.");
         assert_eq!(one["blocks"], json!(["t-9"]));
-        for key in ["title", "status", "kind", "assignee", "blockedBy", "writes"] {
+        for key in [
+            "title",
+            "body",
+            "status",
+            "kind",
+            "assignee",
+            "blockedBy",
+            "writes",
+        ] {
             assert_eq!(f[key], t["fields"][key], "{key}");
         }
-        for gone in ["body", "priority", "parent", "sortOrder"] {
+        for gone in ["priority", "parent", "sortOrder"] {
             assert!(f.get(gone).is_none(), "{gone}");
         }
         let later = f["added later"].as_str().unwrap();
@@ -261,15 +299,53 @@ mod tests {
     }
 
     #[test]
-    fn a_long_list_counts_every_task_and_drops_only_the_about() {
-        let t = json!({ "id": "t-1", "fields": { "title": "T", "body": "Fix it." } });
+    fn a_short_list_has_descriptions_whole_and_every_long_one_how_they_start() {
+        let body = format!(
+            "## Description\n\n### Why\nUploads é stall. {}",
+            "x".repeat(1500)
+        );
+        let t = json!({ "id": "t-1", "fields": { "title": "T", "body": body } });
         let of = |n: usize| tasks(json!({ "tasks": vec![t.clone(); n] }));
-        assert_eq!(of(ABOUT_MOST)["tasks"][0]["about"], "Fix it.");
-        let long = of(ABOUT_MOST + 1);
-        assert!(long["tasks"][0].get("about").is_none());
-        assert_eq!(long["count"], ABOUT_MOST + 1);
-        assert_eq!(long["tasks"].as_array().unwrap().len(), ABOUT_MOST + 1);
-        assert_eq!(of(0), json!({ "count": 0, "tasks": [] }));
+        let few = of(5);
+        assert_eq!(few["tasks"][4]["fields"]["body"], body.as_str());
+        assert!(few["tasks"][4].get("about").is_none());
+        for n in [20, 100, 101, 300, 1000] {
+            let got = of(n);
+            assert_eq!(got["count"], n);
+            assert_eq!(got["tasks"].as_array().unwrap().len(), n);
+            let one = &got["tasks"][n - 1];
+            assert!(one["fields"].get("body").is_none(), "never a cut `body`");
+            let about = one["about"].as_str().unwrap();
+            assert!(about.starts_with("Uploads é stall."), "{n}: {about}");
+            assert!(about.ends_with('…'), "{n}: {about}");
+            let share = (BODIES_CHARS / n).max(ABOUT_LEAST);
+            assert!(about.chars().count() <= share + 1, "{n}: {about}");
+            assert!(got["leftOut"].as_str().unwrap().contains("task_get"));
+        }
+        let heading = format!("# {}", "All of it ".repeat(9));
+        assert!(about(&heading, 40).starts_with("# All of it"));
+        assert_eq!(of(0)["count"], 0);
+        assert_eq!(of(0)["tasks"], json!([]));
+    }
+
+    #[test]
+    fn text_finds_a_task_by_any_part_of_its_description() {
+        let deep = format!("{} the Retry queue drops photos", "x ".repeat(3000));
+        let list = json!({ "tasks": [
+            { "key": "P-1", "fields": { "title": "Uploads stall", "body": deep } },
+            { "key": "P-2", "fields": { "title": "Retry the login" } },
+        ] });
+        let keys = |text: &str| {
+            let got = matching(list.clone(), text);
+            assert_eq!(got["searched"], 2);
+            let found = got["tasks"].as_array().unwrap();
+            found.iter().map(|t| t["key"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(keys("retry PHOTOS"), ["P-1"], "every word, in any case");
+        assert_eq!(keys("retry"), ["P-1", "P-2"]);
+        assert_eq!(keys("stall queue"), ["P-1"], "title and description");
+        assert_eq!(keys("p-2"), ["P-2"]);
+        assert!(keys("retry payments").is_empty());
     }
 
     #[test]
@@ -286,6 +362,7 @@ mod tests {
             "verdict": "fine", "costUsd": 0.1, "usage": { "work": { "turns": 2 } } });
         let listed = runs(json!({ "runs": [whole.clone()], "unreachable": ["m"] }));
         assert_eq!(listed["unreachable"], json!(["m"]));
+        assert!(listed["leftOut"].as_str().unwrap().contains("run_outcome"));
         assert_eq!(
             listed["runs"][0],
             json!({ "id": "r-1", "project": "p-1", "task": "t-1", "state": "waiting",
@@ -308,6 +385,7 @@ mod tests {
     fn an_answer_of_another_shape_passes_through() {
         let odd = json!({ "error": "x" });
         assert_eq!(tasks(odd.clone()), odd);
+        assert_eq!(matching(odd.clone(), "x"), odd);
         assert_eq!(runs(odd.clone()), odd);
         assert_eq!(attention(odd.clone()), odd);
         assert_eq!(outcome(json!("x"), &Value::Null), json!("x"));

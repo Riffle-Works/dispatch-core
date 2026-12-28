@@ -54,8 +54,9 @@ folder the agent runs in, so add it once with `dispatch-core project add .`.
 - **Take work:** `task_list`, `task_get`, and `task_next` to claim the next
   ready task; `task_set`, `task_comment`, `task_release` while working it.
   `task_list` and `run_list` answer with what choosing needs, and how many
-  there are; `task_get` and `run_outcome` have all of one (`task_list` with
-  `full` has all of every task).
+  there are; `task_get` and `run_outcome` have all of one. A short `task_list`
+  has whole descriptions, a long one how each starts; `text` searches them all,
+  and `full` gives all of every task.
 - **Ask for work:** `task_request` asks the Overseer to create a task; the
   Overseer decides.
 - **Talk:** `msg_send`, `msg_reply`, `msg_thread`, `inbox_read`, `msg_wait`

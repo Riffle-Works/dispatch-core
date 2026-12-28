@@ -40,7 +40,7 @@ fn task_list_says_what_choosing_needs_and_task_get_the_rest() {
     let first = repo.task("First", &["src/a/**"]);
     let body = format!(
         "## Description\n\nTeach the parser commas.\n\n{}",
-        "x".repeat(3000)
+        "x ".repeat(6000)
     );
     let made = repo.call(
         "task.create",
@@ -69,9 +69,15 @@ fn task_list_says_what_choosing_needs_and_task_get_the_rest() {
     ] {
         assert_eq!(t["fields"][field], whole["fields"][field], "{field}: {t:#}");
     }
-    assert_eq!(t["about"], "Teach the parser commas.", "{t:#}");
+    let about = t["about"].as_str().unwrap();
+    assert!(
+        about.starts_with("Teach the parser commas.") && about.ends_with('…'),
+        "{about}"
+    );
+    assert!(t["fields"].get("body").is_none(), "a cut one is no `body`");
+    assert!(got["leftOut"].as_str().unwrap().contains("task_get"));
     assert_eq!(find(&got, &first)["blocks"], json!([second]));
-    assert!(bytes(&t) < 400, "{} bytes: {t:#}", bytes(&t));
+    assert!(bytes(&t) < 5500, "{} bytes", bytes(&t));
     assert!(whole["fields"]["body"] == body.as_str(), "the core's own");
 
     let one = mcp.tool("task_get", &json!({ "project": "p", "id": second }));
@@ -82,6 +88,59 @@ fn task_list_says_what_choosing_needs_and_task_get_the_rest() {
         whole,
         "asked for whole"
     );
+}
+
+/// A duplicate under another title, on a board past what a list describes
+/// whole: its start is there, and `text` finds it by any of its words.
+#[test]
+fn a_long_task_list_still_finds_a_task_by_its_description() {
+    let repo = Repo::new("");
+    let make = |title: &str, body: &str| {
+        let made = repo.call(
+            "task.create",
+            &json!({ "project": "p", "title": title, "body": body }),
+        );
+        made["task"]["id"].as_str().unwrap().to_owned()
+    };
+    let filler = "Keep what works. ".repeat(60);
+    for n in 0..30 {
+        make(&format!("Chore {n}"), &filler);
+    }
+    let twin = make(
+        "Harden sync",
+        &format!("{filler}\n\nPhotos vanish when an Upload retries."),
+    );
+    let mut mcp = agent(&repo);
+
+    let all = mcp.tool("task_list", &json!({ "project": "p" }))["structuredContent"].clone();
+    assert_eq!(all["count"], 31);
+    for t in all["tasks"].as_array().unwrap() {
+        assert!(t["about"].as_str().unwrap().starts_with("Keep what"), "{t}");
+    }
+
+    let found = mcp.tool(
+        "task_list",
+        &json!({ "project": "p", "text": "upload photos" }),
+    )["structuredContent"]
+        .clone();
+    assert_eq!(
+        (&found["count"], &found["searched"]),
+        (&json!(1), &json!(31))
+    );
+    let t = &found["tasks"][0];
+    assert_eq!(t["id"], twin.as_str());
+    let body = t["fields"]["body"].as_str().unwrap();
+    assert!(
+        body.ends_with("Photos vanish when an Upload retries."),
+        "whole"
+    );
+
+    for wrong in [json!({ "text": 3 }), json!({ "full": "yes" })] {
+        let mut asked = wrong.clone();
+        asked["project"] = json!("p");
+        let got = mcp.tool("task_list", &asked);
+        assert_eq!(got["isError"], true, "{wrong} is refused: {got}");
+    }
 }
 
 #[test]
