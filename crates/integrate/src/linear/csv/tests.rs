@@ -63,6 +63,22 @@ fn a_jira_csv_reads_repeated_label_columns() {
 }
 
 #[test]
+fn a_jira_csv_keeps_its_due_dates_and_says_which_it_cannot_read() {
+    let text = "Summary,Issue key,Due date\n\
+        Crash on start,PROJ-5,30/Dec/26 12:00 AM\n\
+        Slow search,PROJ-6,10/12/2026\n\
+        Old idea,PROJ-7,\n";
+    let e = read(text).unwrap();
+    assert_eq!(e.issues[0].due_date.as_deref(), Some("2026-12-30"));
+    assert_eq!(e.issues.len(), 3, "a row comes over without its date");
+    assert_eq!(e.issues[1].due_date, None);
+    assert_eq!(
+        e.truncated,
+        ["row 3: due date `10/12/2026` left out: write it as 2026-12-30"]
+    );
+}
+
+#[test]
 fn a_file_without_keys_ids_rows_by_their_cells() {
     let text = "Title,Status\nOne,Todo\nTwo,Todo\n,Todo\n";
     let a = read(text).unwrap();

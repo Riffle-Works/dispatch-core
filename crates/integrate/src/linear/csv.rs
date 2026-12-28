@@ -15,8 +15,11 @@ use std::fmt::Write;
 
 use sha2::{Digest, Sha256};
 
+use dates::day;
+
 use super::export::{Export, Issue, Label, Person, State};
 
+mod dates;
 #[cfg(test)]
 mod tests;
 
@@ -134,15 +137,6 @@ fn kind(status: &str) -> &'static str {
 
 const KINDS: [&str; 5] = ["backlog", "unstarted", "started", "completed", "canceled"];
 
-/// A `YYYY-MM-DD` at the start of a cell, if it has one.
-fn day(cell: &str) -> Option<String> {
-    let d = cell.trim().get(..10)?;
-    let b = d.as_bytes();
-    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
-    (digits(0..4) && b[4] == b'-' && digits(5..7) && b[7] == b'-' && digits(8..10))
-        .then(|| d.to_owned())
-}
-
 fn person(cell: &str) -> Option<Person> {
     let cell = cell.trim();
     if cell.is_empty() {
@@ -210,7 +204,15 @@ pub fn read(text: &str) -> Result<Export, String> {
                         issue.labels.push(l.to_owned());
                     }
                 }
-                Col::Due => issue.due_date = day(text),
+                Col::Due => {
+                    issue.due_date = day(text);
+                    if issue.due_date.is_none() {
+                        out.truncated.push(format!(
+                            "row {}: due date `{text}` left out: write it as 2026-12-30",
+                            n + 2
+                        ));
+                    }
+                }
                 Col::Created => text.clone_into(&mut issue.created_at),
                 Col::Archived => issue.archived_at = Some(text.to_owned()),
                 Col::Parent => issue.parent = Some(text.to_owned()),
@@ -248,9 +250,15 @@ pub fn read(text: &str) -> Result<Export, String> {
             ..Label::default()
         })
         .collect();
+    out.states = states(statuses);
+    Ok(out)
+}
+
+/// The file's status words as workflow states, in the order work moves.
+fn states(mut words: Vec<String>) -> Vec<State> {
     let rank = |s: &String| KINDS.iter().position(|k| *k == kind(s)).unwrap_or(0);
-    statuses.sort_by_key(rank);
-    out.states = statuses
+    words.sort_by_key(rank);
+    words
         .into_iter()
         .enumerate()
         .map(|(i, name)| State {
@@ -259,8 +267,7 @@ pub fn read(text: &str) -> Result<Export, String> {
             position: f64::from(u32::try_from(i).unwrap_or(u32::MAX)),
             ..State::default()
         })
-        .collect();
-    Ok(out)
+        .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {
