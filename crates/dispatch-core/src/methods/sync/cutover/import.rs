@@ -103,6 +103,8 @@ pub fn import(
             out.skipped = planned.skipped;
             out.documents = planned.documents;
             out.truncated.clone_from(&export.truncated);
+            out.others_initiatives
+                .clone_from(&export.others_initiatives);
             for e in &export.unread {
                 let error = format!("Linear did not give {e}");
                 if let Some(t) = ticket {
@@ -193,6 +195,7 @@ pub fn dry_import(
         documents: planned.documents,
         skipped: planned.skipped,
         truncated: export.truncated,
+        others_initiatives: export.others_initiatives,
         ..Imported::default()
     })
 }

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{ISSUE_FIELDS, Linear, api, issue};
 use crate::http::Http;
+use crate::linear::export::Initiative;
 use crate::map::day;
 use crate::merge::Values;
 use crate::tracker::{Issue, Result};
@@ -254,6 +255,10 @@ impl<H: Http> Workspace for Linear<H> {
             after = projects["pageInfo"]["endCursor"].clone();
         }
         Ok(out)
+    }
+
+    fn initiatives(&self) -> Result<Vec<Initiative>> {
+        self.all_initiatives()
     }
 
     fn create_container(

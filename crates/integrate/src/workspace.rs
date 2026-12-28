@@ -6,6 +6,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::linear::export::Initiative;
 use crate::merge::Values;
 use crate::tracker::{Issue, Result, Tracker};
 
@@ -117,6 +118,9 @@ pub trait Workspace: Tracker {
 
     /// The team's projects and their milestones, archived ones marked.
     fn containers(&self) -> Result<Vec<Container>>;
+
+    /// Every initiative of the workspace the token may see.
+    fn initiatives(&self) -> Result<Vec<Initiative>>;
 
     /// Make a project (`title`, `body`) or a milestone in `project`.
     fn create_container(

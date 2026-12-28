@@ -68,6 +68,11 @@ pub struct SyncState {
     pub containers_from: Option<String>,
     /// Per container task, the merge base of its title and body.
     pub container_bases: BTreeMap<String, Base>,
+    /// Linear's initiatives as last seen, by Linear id: what a later pass
+    /// compares with, so only what changed there is brought over.
+    pub initiatives: BTreeMap<String, crate::linear::export::Initiative>,
+    /// When they were last read.
+    pub initiatives_at_ms: Option<i64>,
 }
 
 impl SyncState {

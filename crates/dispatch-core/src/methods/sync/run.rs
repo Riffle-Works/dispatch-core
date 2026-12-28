@@ -3,10 +3,11 @@
 //! its syncer runs passes for it.
 
 use home::model::StatusModel;
-use integrate::containers::Containers;
+use integrate::containers::{ContainerSummary, Containers};
 use integrate::engine::{Acting, Local, Pass, Summary, iso};
 use integrate::github::Github;
 use integrate::http::{Http, Network};
+use integrate::initiatives::Initiatives;
 use integrate::linear::Linear;
 use integrate::pr;
 use integrate::tracker::{Provider, Tracker};
@@ -130,6 +131,41 @@ pub fn mapping_for(
     mapping
 }
 
+/// Projects, milestones and initiatives: what the board keeps besides
+/// issues. `None` when the connection leaves them out of step.
+pub fn containers_with(
+    local: &mut BoardLocal<'_>,
+    linked: &mut Linked,
+    workspace: Option<&dyn Workspace>,
+    now: i64,
+    import: bool,
+) -> Option<ContainerSummary> {
+    let workspace = workspace?;
+    let keeps = linked.settings.mapping.containers;
+    let mut summary = keeps.then(|| {
+        Containers {
+            local: &mut *local,
+            workspace,
+            state: &mut linked.state,
+            now_ms: now,
+            people: &linked.settings.mapping.people,
+        }
+        .run(import)
+    });
+    // An import brings initiatives whatever the sync keeps in step after.
+    if keeps || import {
+        Initiatives {
+            local,
+            workspace,
+            state: &mut linked.state,
+            team: linked.settings.team.as_deref().unwrap_or(""),
+            now_ms: now,
+        }
+        .run(import, summary.get_or_insert_default());
+    }
+    summary
+}
+
 /// Run one pass over a connection against the given service, and keep its
 /// bookkeeping. Projects and milestones go first, so issues find them.
 /// The caller has checked the sync role.
@@ -150,19 +186,7 @@ pub fn pass_with(
         elsewhere: super::local::links_elsewhere(board, ctx, linked),
     };
     let now = kernel::now_ms();
-    let containers = match remote.workspace {
-        Some(workspace) if linked.settings.mapping.containers => Some(
-            Containers {
-                local: &mut local,
-                workspace,
-                state: &mut linked.state,
-                now_ms: now,
-                people: &linked.settings.mapping.people,
-            }
-            .run(import),
-        ),
-        _ => None,
-    };
+    let containers = containers_with(&mut local, linked, remote.workspace, now, import);
     let mut errors = Vec::new();
     let mapping = mapping_for(linked, remote.tracker, &mut errors);
     let mut summary = Pass {

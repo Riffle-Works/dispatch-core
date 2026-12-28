@@ -38,6 +38,7 @@ pub struct FakeTracker {
     /// Documents made: the document, its title, content and target.
     pub documents: RefCell<Vec<(Document, String, String, DocTarget)>>,
     /// Who the token belongs to.
+    pub initiatives: RefCell<Vec<crate::linear::export::Initiative>>,
     pub viewer: RefCell<Viewer>,
     /// The plan: `Some(true)` is Free.
     pub free: RefCell<Option<bool>>,
@@ -61,6 +62,7 @@ impl FakeTracker {
             edits: RefCell::new(Vec::new()),
             labels: RefCell::new(BTreeSet::new()),
             containers: RefCell::new(BTreeMap::new()),
+            initiatives: RefCell::new(Vec::new()),
             documents: RefCell::new(Vec::new()),
             viewer: RefCell::new(Viewer {
                 id: "u-app".into(),

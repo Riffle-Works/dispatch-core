@@ -185,19 +185,7 @@ pub fn import_with(
         elsewhere: super::local::links_elsewhere(board, ctx, linked),
     };
     let now = kernel::now_ms();
-    let containers = match remote.workspace {
-        Some(workspace) if linked.settings.mapping.containers => Some(
-            Containers {
-                local: &mut local,
-                workspace,
-                state: &mut linked.state,
-                now_ms: now,
-                people: &linked.settings.mapping.people,
-            }
-            .run(true),
-        ),
-        _ => None,
-    };
+    let containers = super::run::containers_with(&mut local, linked, remote.workspace, now, true);
     let mut errors = Vec::new();
     let mapping = super::run::mapping_for(linked, remote.tracker, &mut errors);
     let mut summary = Pass {
