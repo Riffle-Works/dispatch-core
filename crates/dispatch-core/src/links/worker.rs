@@ -298,7 +298,10 @@ async fn sync_machine(
                 remote,
                 team,
             };
-            match sync_sealed(links, kernel, homes, machine, pipe, &project).await {
+            let synced = sync_sealed(links, kernel, homes, machine, pipe, &project).await;
+            let read = synced.is_ok() && !links.holds(machine).contains_key(&project.team);
+            links.set_caught_up(machine, &project.local, read);
+            match synced {
                 // A project with changes from newer rules waits for this
                 // core to be updated; the others go on.
                 Err(err) if err.kind == ErrorKind::Incompatible => {}

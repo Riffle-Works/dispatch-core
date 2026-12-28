@@ -18,6 +18,7 @@ use super::{make, read};
 use crate::methods::collection;
 use crate::methods::project::{self, Project};
 use crate::methods::task::board::Board;
+use crate::methods::timed;
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct Made {
@@ -70,7 +71,7 @@ pub fn recur(b: &Board, ctx: &Ctx<'_>, project: &Project, today: Date) -> Result
     Ok(run)
 }
 
-/// The timer's pass: every project this core is home to. A failure is
+/// The timer's pass: every project this core keeps (`timed`). A failure is
 /// logged, never fatal.
 pub fn run_daily(kernel: &Kernel, board: &Board) {
     let ctx = Ctx {
@@ -82,7 +83,7 @@ pub fn run_daily(kernel: &Kernel, board: &Board) {
         return;
     };
     let today = templates::today(kernel::now_ms());
-    for project in projects.iter().filter(|p| p.home.is_none()) {
+    for project in projects.iter().filter(|p| timed::here(&ctx, board, p)) {
         match recur(board, &ctx, project, today) {
             Ok(run) if run.made.is_empty() => {}
             Ok(run) => crate::server::log(&format!(
