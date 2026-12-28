@@ -40,6 +40,7 @@ use kernel::methods::MethodTable;
 use crate::methods::task::board::Board;
 pub use forge::GithubForge;
 pub use importing::Imports;
+pub(crate) use person::signed_in_as;
 pub use role::RoleEvent;
 pub(crate) use run::linear_clients;
 pub use run::run_due;

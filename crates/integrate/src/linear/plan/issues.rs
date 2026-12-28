@@ -12,7 +12,7 @@ use crate::map::priority_to_local;
 use crate::merge::Values;
 
 pub(super) fn initiative_external(id: &str) -> String {
-    format!("linear-initiative:{id}")
+    crate::initiatives::external(id)
 }
 
 fn texts(fields: &Values, name: &str) -> Vec<String> {
@@ -182,6 +182,8 @@ fn initiatives(export: &Export, have: &Have, out: &mut Plan) -> Vec<(String, Str
         let id = if let Some(t) = have.task_by_external(&ext) {
             present += 1;
             t.id.clone()
+        } else if have.elsewhere.contains(&ext) {
+            continue; // Another project on this core has it.
         } else {
             planned += 1;
             let id = export.task_of(&format!("initiative-{}", i.id));

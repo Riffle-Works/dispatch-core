@@ -82,10 +82,9 @@ pub fn queued(conn: &Connection, project: &str) -> Result<Vec<Queued>, RpcError>
         .collect())
 }
 
-/// Drop a change the home has answered.
-pub fn done(conn: &Connection, seq: i64) -> Result<(), RpcError> {
-    conn.execute("DELETE FROM outbox WHERE seq = ?1", [seq])?;
-    Ok(())
+/// Drop a change the home has answered. Returns whether it was still queued.
+pub fn done(conn: &Connection, seq: i64) -> Result<bool, RpcError> {
+    Ok(conn.execute("DELETE FROM outbox WHERE seq = ?1", [seq])? > 0)
 }
 
 /// Drop a change whose entry the home's log now brings.

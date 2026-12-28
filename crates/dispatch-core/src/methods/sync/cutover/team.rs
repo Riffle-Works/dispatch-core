@@ -82,6 +82,9 @@ impl Workspace for Team {
     fn containers(&self) -> Result<Vec<Container>> {
         self.0.containers()
     }
+    fn initiatives(&self) -> Result<Vec<integrate::linear::export::Initiative>> {
+        self.0.initiatives()
+    }
     fn create_container(
         &self,
         kind: ContainerKind,

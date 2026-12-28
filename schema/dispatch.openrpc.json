@@ -20679,6 +20679,13 @@
                   },
                   "description": "Lists Linear stopped paging; what was read came over."
                 },
+                "othersInitiatives": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Initiatives left in Linear, by name: only other teams work on them."
+                },
                 "remaining": {
                   "type": "integer",
                   "format": "uint",
@@ -20929,6 +20936,7 @@
                 "applied",
                 "skipped",
                 "truncated",
+                "othersInitiatives",
                 "remaining",
                 "sync",
                 "cancelled"
@@ -21608,6 +21616,13 @@
               },
               "description": "Lists Linear stopped paging; what was read came over."
             },
+            "othersInitiatives": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Initiatives left in Linear, by name: only other teams work on them."
+            },
             "remaining": {
               "type": "integer",
               "format": "uint",
@@ -21858,6 +21873,7 @@
             "applied",
             "skipped",
             "truncated",
+            "othersInitiatives",
             "remaining",
             "sync",
             "cancelled"
@@ -23250,6 +23266,45 @@
             "ack"
           ],
           "title": "Submitted"
+        }
+      }
+    },
+    {
+      "name": "link.submitMany",
+      "summary": "For a linked core: `link.submit` for several changes, in order.",
+      "description": "For a linked core: `link.submit` for several changes, in order.\n\nStops at the first that fails, or that is refused in a way the sender leaves a note about.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "changes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "The changes in order, each as the single method takes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "results": {
+              "type": "array",
+              "items": true,
+              "description": "The single method's result for each change taken, from the first on.\nFewer than were sent when the home stopped early: send the rest again."
+            },
+            "error": {
+              "description": "Why the change after those failed, when it did."
+            }
+          },
+          "required": [
+            "results"
+          ],
+          "description": "What a home did with a run of changes.",
+          "title": "Many"
         }
       }
     },
@@ -43698,7 +43753,7 @@
     {
       "name": "planning.week",
       "summary": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
-      "description": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
+      "description": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.\n\nYours by default: you are the project's person whose Linear account is signed in here, or who writes as this machine's user. A person's tasks count under every name the board has for them.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -43738,6 +43793,29 @@
           "properties": {
             "person": {
               "type": "string"
+            },
+            "you": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "person": {
+                  "type": "string"
+                },
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Every name tasks use for you (`ada`, `human:ada`, an alias), all one\nperson."
+                }
+              },
+              "required": [
+                "person",
+                "names"
+              ],
+              "description": "Who asking for no one in particular would show: you."
             },
             "today": {
               "type": "string"
@@ -60138,6 +60216,45 @@
           },
           "description": "A generic answer for the home's plumbing methods.",
           "title": "Reply"
+        }
+      }
+    },
+    {
+      "name": "sealed.submitMany",
+      "summary": "Line up several sealed changes, in order. Stops at the first that fails.",
+      "description": "Line up several sealed changes, in order. Stops at the first that fails.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "changes",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "The changes in order, each as the single method takes it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "results": {
+              "type": "array",
+              "items": true,
+              "description": "The single method's result for each change taken, from the first on.\nFewer than were sent when the home stopped early: send the rest again."
+            },
+            "error": {
+              "description": "Why the change after those failed, when it did."
+            }
+          },
+          "required": [
+            "results"
+          ],
+          "description": "What a home did with a run of changes.",
+          "title": "Many"
         }
       }
     },

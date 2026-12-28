@@ -8,9 +8,10 @@ use link::{Queued, refusal_note};
 use sequence::{Entry, Snapshot};
 use serde_json::{Value, json};
 
+use super::batch::Outgoing;
 use super::pipe::Pipe;
 use super::worker::{BoardReset, LinkRefused};
-use super::{Links, outbox};
+use super::{Links, batch, outbox};
 use crate::homes::Homes;
 use crate::methods::task::board::emit;
 
@@ -72,6 +73,7 @@ pub fn reset(kernel: &Kernel, project: &str) -> Result<(), RpcError> {
 
 /// Bring a project's replica up to its home's log.
 pub async fn pull(
+    links: &Links,
     kernel: &Kernel,
     homes: &Homes,
     pipe: &mut Pipe,
@@ -86,7 +88,14 @@ pub async fn pull(
         if let Some(snapshot) = answer.get("snapshot").filter(|s| !s.is_null()) {
             let snapshot: Snapshot = serde_json::from_value(snapshot.clone())
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
-            homes.with(local, |log| log.restore(&snapshot))?;
+            kernel.write(|w| {
+                // What the home took before this call is in the snapshot, not
+                // among the entries after it, so it leaves the queue here.
+                for seq in links.taken(local) {
+                    outbox::done(w.conn(), seq)?;
+                }
+                homes.with(local, |log| log.restore(&snapshot))
+            })?;
             reset(kernel, local)?;
             continue;
         }
@@ -132,45 +141,63 @@ pub async fn pull(
     }
 }
 
-/// Send the outbox in order. Returns the changes the home took, still
-/// queued: until the next pull brings them, only the queue shows them.
-/// [`settle`] them after it. Sent again (the pipe broke first), a change is
-/// answered as before and applied once.
+/// Send the outbox in order. Returns whether anything was sent. A change the
+/// home took stays queued: until the next pull brings it, only the queue
+/// shows it. `links` remembers it, so after a pull [`settle`] ends it even
+/// when the pipe broke in between, and it is not sent again.
 pub async fn flush(
+    links: &Links,
     kernel: &Kernel,
     pipe: &mut Pipe,
     local: &str,
     remote: &str,
-) -> Result<Vec<i64>, RpcError> {
+) -> Result<bool, RpcError> {
     let queued = kernel.read(|conn| outbox::pending(conn, local))?;
-    let mut sent = Vec::new();
-    for (seq, q) in queued {
+    let sent = !queued.is_empty();
+    let mut outgoing = Outgoing::new(batch::PLAIN, &queued);
+    let build = |q: &Queued| {
         let command =
             serde_json::to_value(&q.command).map_err(|e| RpcError::internal(e.to_string()))?;
-        let params =
-            json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command });
-        let answer = pipe.call("link.submit", params).await?;
-        let ack: Ack = serde_json::from_value(answer["ack"].clone())
-            .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
-        if let Ack::Refused(refusal) = &ack {
-            refused(kernel, pipe, local, remote, &q, refusal).await?;
-            kernel.write(|w| outbox::done(w.conn(), seq))?;
+        Ok(json!({ "project": remote, "cid": q.cid, "actor": q.actor, "command": command }))
+    };
+    while let Some((answered, failed)) = outgoing.send(pipe, build).await? {
+        for ((seq, q), answer) in answered {
+            let ack: Ack = serde_json::from_value(answer["ack"].clone())
+                .map_err(|e| RpcError::internal(format!("ack: {e}")))?;
+            if let Ack::Refused(refusal) = &ack {
+                refused(kernel, pipe, local, remote, q, refusal).await?;
+                kernel.write(|w| outbox::done(w.conn(), *seq))?;
+            } else {
+                links.took(local, *seq);
+            }
         }
-        sent.push(seq);
+        if let Some(err) = failed {
+            return Err(err);
+        }
     }
     Ok(sent)
 }
 
-/// Drop what was sent and is still queued once a pull is through: a change
-/// that made no entry, or one a snapshot brought.
-pub fn settle(kernel: &Kernel, local: &str, sent: &[i64]) -> Result<(), RpcError> {
-    kernel.write(|w| {
-        for seq in sent {
-            outbox::done(w.conn(), *seq)?;
+/// Drop what the home took and is still queued once a pull is through: a
+/// change that made no entry. The home took it before that pull asked, on
+/// this connection or an earlier one.
+pub fn settle(links: &Links, kernel: &Kernel, local: &str) -> Result<(), RpcError> {
+    let taken = links.taken(local);
+    if taken.is_empty() {
+        return Ok(());
+    }
+    let dropped = kernel.write(|w| {
+        let mut dropped = false;
+        for seq in taken {
+            dropped |= outbox::done(w.conn(), seq)?;
         }
-        Ok(())
+        Ok(dropped)
     })?;
-    reset(kernel, local)
+    links.forget_taken(local);
+    if dropped {
+        reset(kernel, local)?;
+    }
+    Ok(())
 }
 
 /// A queued change the home refused: tell the person, and leave a note on
@@ -197,7 +224,7 @@ async fn refused(
         )?;
         Ok(())
     })?;
-    if !matches!(refusal, home::Refusal::UnknownTask { .. }) {
+    if batch::leaves_note(refusal) {
         let comment = Command::Append {
             id: task,
             kind: "comment".into(),

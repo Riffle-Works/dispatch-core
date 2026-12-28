@@ -13,11 +13,13 @@ use keys::device::DeviceKeys;
 use keys::envelope::{Envelope, open_key};
 use keys::roster::Roster;
 use keys::seal::{Header, Sealed, TeamKey, open, seal};
-use link::refusal_note;
+use link::{Queued, refusal_note};
 use sequence::{Entry, Rules, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::batch::{self, Outgoing};
+use super::covered::{self, Answer, Covered, Sealing};
 use super::outbox;
 use super::pipe::Pipe;
 use super::roster::roster;
@@ -149,7 +151,10 @@ pub async fn pull(
                 ));
             }
             let plain = open_sealed(pipe, secrets, &me, list, project, &sealed, stored_ms).await?;
-            let snap: Snapshot = serde_json::from_slice(&plain)
+            let Sealing {
+                snapshot: snap,
+                covered,
+            } = serde_json::from_slice(&plain)
                 .map_err(|e| RpcError::internal(format!("snapshot: {e}")))?;
             if snap.n != reported {
                 return Err(refused(
@@ -157,16 +162,7 @@ pub async fn pull(
                 ));
             }
             if snap.n > after || after == 0 {
-                homes.with(&project.local, |log| log.restore(&snap))?;
-                kernel.write(|w| {
-                    w.emit(
-                        "board.reset",
-                        &BoardReset {
-                            project: project.local.clone(),
-                        },
-                    )
-                    .map(|_| ())
-                })?;
+                restore(kernel, homes, &project.local, &snap, &covered)?;
             }
         }
         let entries: Vec<Entry> = serde_json::from_value(answer["entries"].clone())
@@ -198,10 +194,38 @@ pub async fn pull(
                 })?;
             }
             if entry.n.is_multiple_of(SNAPSHOT_EVERY) {
-                upload_snapshot(homes, secrets, pipe, project, list, &me).await?;
+                upload_snapshot(kernel, homes, secrets, pipe, project, list, &me).await?;
             }
         }
     }
+}
+
+/// Put a snapshot in place of the log, and end the queued changes it shows.
+/// Those the rules refused stay queued until [`settle`] tells the person.
+fn restore(
+    kernel: &Kernel,
+    homes: &Homes,
+    local: &str,
+    snapshot: &Snapshot,
+    covered: &[Covered],
+) -> Result<(), RpcError> {
+    kernel.write(|w| {
+        // The log is about to lose the entries that said what was applied.
+        homes.with(local, |log| covered::keep(w.conn(), local, log, covered))?;
+        for (seq, q) in outbox::pending(w.conn(), local)? {
+            if covered::answer(w.conn(), local, &q.cid)? == Some(Answer::Applied) {
+                outbox::done(w.conn(), seq)?;
+            }
+        }
+        homes.with(local, |log| log.restore(snapshot))?;
+        w.emit(
+            "board.reset",
+            &BoardReset {
+                project: local.to_owned(),
+            },
+        )
+        .map(|_| ())
+    })
 }
 
 /// An inert entry holding position `entry.n`: a `Clear` that changes
@@ -350,6 +374,7 @@ fn mark_newer(kernel: &Kernel, local: &str, rules: u32) -> Result<(), RpcError> 
 
 /// Seal the replica's state and leave it at the home for new devices.
 pub async fn upload_snapshot(
+    kernel: &Kernel,
     homes: &Homes,
     secrets: &Secrets,
     pipe: &mut Pipe,
@@ -357,37 +382,43 @@ pub async fn upload_snapshot(
     list: &Roster,
     me: &DeviceKeys,
 ) -> Result<(), RpcError> {
-    let snapshot = homes.with(&project.local, |log| log.snapshot())?;
+    let sealing = kernel.read(|conn| {
+        homes.with(&project.local, |log| {
+            Ok(Sealing {
+                snapshot: log.snapshot()?,
+                covered: covered::by(conn, &project.local, log)?,
+            })
+        })
+    })?;
+    let n = sealing.snapshot.n;
     let key = key(pipe, secrets, me, list, list.epoch).await?;
-    let plain = serde_json::to_vec(&snapshot).map_err(|e| RpcError::internal(e.to_string()))?;
+    let plain = serde_json::to_vec(&sealing).map_err(|e| RpcError::internal(e.to_string()))?;
     let header = Header {
         team: project.team.clone(),
         project: project.remote.clone(),
         device: me.id(),
         epoch: list.epoch,
-        outer: format!("snapshot-{}", snapshot.n),
+        outer: format!("snapshot-{n}"),
     };
     let sealed = seal(&key, header, &plain, me).map_err(|e| key_err(&e))?;
     pipe.call(
         "sealed.putSnapshot",
-        json!({ "project": project.remote, "n": snapshot.n, "sealed": sealed }),
+        json!({ "project": project.remote, "n": n, "sealed": sealed }),
     )
     .await?;
     Ok(())
 }
 
-/// Seal a command as this device and line it up at the home.
-pub async fn send(
-    secrets: &Secrets,
-    pipe: &mut Pipe,
+/// Seal a command as this device: the params that line it up at the home.
+fn seal_change(
+    key: &TeamKey,
+    me: &DeviceKeys,
     project: &SealedProject,
-    list: &Roster,
+    epoch: u32,
     cid: &str,
     actor: &str,
     command: &Command,
-) -> Result<(), RpcError> {
-    let me = secrets.device()?;
-    let key = key(pipe, secrets, &me, list, list.epoch).await?;
+) -> Result<Value, RpcError> {
     let payload = Payload {
         cid: cid.to_owned(),
         actor: actor.to_owned(),
@@ -399,16 +430,11 @@ pub async fn send(
         team: project.team.clone(),
         project: project.remote.clone(),
         device: me.id(),
-        epoch: list.epoch,
+        epoch,
         outer: key.outer_id(cid),
     };
-    let sealed = seal(&key, header, &plain, &me).map_err(|e| key_err(&e))?;
-    pipe.call(
-        "sealed.submit",
-        json!({ "project": project.remote, "sealed": sealed }),
-    )
-    .await?;
-    Ok(())
+    let sealed = seal(key, header, &plain, me).map_err(|e| key_err(&e))?;
+    Ok(json!({ "project": project.remote, "sealed": sealed }))
 }
 
 /// Send the outbox, pull, and settle each sent change by what the rules said
@@ -436,15 +462,78 @@ pub async fn sync(
     if queued.is_empty() {
         return Ok(());
     }
-    for (_, q) in &queued {
-        send(secrets, pipe, project, &list, &q.cid, &q.actor, &q.command).await?;
-    }
-    pull(kernel, homes, secrets, pipe, project, &list).await?;
+    let me = secrets.device()?;
+    let key = key(pipe, secrets, &me, &list, list.epoch).await?;
+    let seal = |cid: &str, actor: &str, command: &Command| {
+        seal_change(&key, &me, project, list.epoch, cid, actor, command)
+    };
+    // What an earlier connection sent before it dropped is done, not sent
+    // again: a long queue moves on however often the link breaks. A refused
+    // one waits, so that its note follows the whole queue.
+    let (mut sent, mut unsent) = (Vec::new(), Vec::new());
     for (seq, q) in queued {
-        let Some(ack) = homes.with(&project.local, |log| log.ack_of(&q.cid))? else {
-            continue; // not lined up yet; it stays queued
+        match ruled(kernel, homes, &project.local, &q.cid)? {
+            Some(Answer::Applied) => drop(kernel.write(|w| outbox::done(w.conn(), seq))?),
+            Some(Answer::Refused(_)) => sent.push((seq, q)),
+            None => unsent.push((seq, q)),
+        }
+    }
+    let mut outgoing = Outgoing::new(batch::SEALED, &unsent);
+    while let Some((_, failed)) = outgoing
+        .send(pipe, |q| seal(&q.cid, &q.actor, &q.command))
+        .await?
+    {
+        if let Some(err) = failed {
+            return Err(err);
+        }
+    }
+    sent.append(&mut unsent);
+    pull(kernel, homes, secrets, pipe, project, &list).await?;
+    settle(kernel, homes, pipe, project, sent, &seal).await?;
+    pull(kernel, homes, secrets, pipe, project, &list).await?;
+    kernel.write(|w| {
+        w.emit(
+            "board.reset",
+            &BoardReset {
+                project: project.local.clone(),
+            },
+        )
+        .map(|_| ())
+    })
+}
+
+/// What the rules said to a change this device has applied from the line, or
+/// that a member's snapshot covered. `None` when it is not lined up yet.
+fn ruled(
+    kernel: &Kernel,
+    homes: &Homes,
+    local: &str,
+    cid: &str,
+) -> Result<Option<Answer>, RpcError> {
+    Ok(match homes.with(local, |log| log.ack_of(cid))? {
+        Some(Ack::Refused(refusal)) => Some(Answer::Refused(refusal)),
+        Some(_) => Some(Answer::Applied),
+        None => kernel.read(|c| covered::answer(c, local, cid))?,
+    })
+}
+
+/// Settle each sent change by what the rules said. One that is not lined up
+/// yet stays queued.
+async fn settle(
+    kernel: &Kernel,
+    homes: &Homes,
+    pipe: &mut Pipe,
+    project: &SealedProject,
+    queued: Vec<(i64, Queued)>,
+    seal: &impl Fn(&str, &str, &Command) -> Result<Value, RpcError>,
+) -> Result<(), RpcError> {
+    for (seq, q) in queued {
+        let refused = match ruled(kernel, homes, &project.local, &q.cid)? {
+            Some(Answer::Refused(refusal)) => Some(refusal),
+            Some(Answer::Applied) => None,
+            None => continue,
         };
-        if let Ack::Refused(refusal) = &ack {
+        if let Some(refusal) = &refused {
             let note = refusal_note(&q, refusal);
             let task = link::task_of(&q.command).to_owned();
             kernel.write(|w| {
@@ -466,36 +555,19 @@ pub async fn sync(
                 };
                 kernel.write(|w| super::mailin::refused(w, mail, &why))?;
             }
-            if !task.is_empty() && !matches!(refusal, home::Refusal::UnknownTask { .. }) {
+            if !task.is_empty() && batch::leaves_note(refusal) {
                 let comment = Command::Append {
                     id: task,
                     kind: "comment".into(),
                     entry: Value::from(note),
                 };
-                send(
-                    secrets,
-                    pipe,
-                    project,
-                    &list,
-                    &format!("note:{}", q.cid),
-                    "system:link",
-                    &comment,
-                )
-                .await?;
+                let note = seal(&format!("note:{}", q.cid), "system:link", &comment)?;
+                pipe.call("sealed.submit", note).await?;
             }
         }
         kernel.write(|w| outbox::done(w.conn(), seq))?;
     }
-    pull(kernel, homes, secrets, pipe, project, &list).await?;
-    kernel.write(|w| {
-        w.emit(
-            "board.reset",
-            &BoardReset {
-                project: project.local.clone(),
-            },
-        )
-        .map(|_| ())
-    })
+    Ok(())
 }
 
 #[cfg(test)]

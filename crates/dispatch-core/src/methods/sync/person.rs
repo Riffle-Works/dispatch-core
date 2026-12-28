@@ -131,6 +131,11 @@ pub(super) fn read(secrets: &Secrets) -> Result<Option<Record>, RpcError> {
         .transpose()
 }
 
+/// The Linear user id signed in on this core, if anyone is.
+pub(crate) fn signed_in_as(secrets: &Secrets) -> Result<Option<String>, RpcError> {
+    Ok(read(secrets)?.map(|r| r.viewer.id))
+}
+
 fn save(secrets: &Secrets, record: &Record) -> Result<SignInView, RpcError> {
     secrets.write_private(FILE, &json(record)?)?;
     Ok(view(Some(record)))
