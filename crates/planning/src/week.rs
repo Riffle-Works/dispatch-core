@@ -56,10 +56,23 @@ pub struct WeekTotals {
     pub points_this_week: f64,
 }
 
+/// The person asking, as this project knows them.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct You {
+    pub person: String,
+    /// Every name tasks use for you (`ada`, `human:ada`, an alias), all one
+    /// person.
+    pub names: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Week {
     pub person: String,
+    /// Who asking for no one in particular would show: you.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub you: Option<You>,
     pub today: String,
     pub capacity: Option<f64>,
     pub sections: Vec<Section>,
@@ -79,19 +92,22 @@ fn row(item: &Item, new: &BTreeSet<String>) -> Row {
     }
 }
 
-/// `person`'s week. `new` names the tasks a recent allocation gave them.
+/// `person`'s week: the tasks assigned to them under any of `names`. `new`
+/// names the tasks a recent allocation gave them.
 pub fn week(
     plan: &Plan,
     assessments: &BTreeMap<String, Assessment>,
     person: &str,
+    names: &BTreeSet<String>,
     new: &BTreeSet<String>,
 ) -> Week {
     let mut by_milestone: BTreeMap<&str, Vec<&Item>> = BTreeMap::new();
     let mut loose: Vec<&Item> = Vec::new();
+    let theirs = |a: &str| a == person || names.contains(a);
     for task in plan
         .items
         .values()
-        .filter(|t| t.is_task() && t.is_open() && t.assignee.as_deref() == Some(person))
+        .filter(|t| t.is_task() && t.is_open() && t.assignee.as_deref().is_some_and(theirs))
     {
         match task.milestone.as_deref().filter(|m| plan.get(m).is_some()) {
             Some(m) => by_milestone.entry(m).or_default().push(task),
@@ -155,8 +171,13 @@ pub fn week(
     }
     Week {
         person: person.to_owned(),
+        you: None,
         today: plan.today.clone(),
-        capacity: plan.settings.capacity_of(person),
+        // A capacity set under any of their names comes before the default.
+        capacity: std::iter::once(person)
+            .chain(names.iter().map(String::as_str))
+            .find_map(|n| plan.settings.capacity.get(n).copied())
+            .or(plan.settings.default_capacity),
         sections,
         totals,
     }
@@ -188,6 +209,7 @@ mod tests {
             &plan,
             &assess_all(&plan),
             "human:me",
+            &BTreeSet::new(),
             &BTreeSet::from(["a".to_owned()]),
         );
         let order: Vec<Option<&str>> = w.sections.iter().map(|s| s.milestone.as_deref()).collect();
@@ -213,8 +235,38 @@ mod tests {
             json!({ "id": "m", "kind": "milestone", "parent": "p", "dueDate": "2026-10-20" }),
             json!({ "id": "a", "parent": "m", "assignee": "human:me" }),
         ]);
-        let w = week(&plan, &assess_all(&plan), "human:me", &BTreeSet::new());
+        let w = week(
+            &plan,
+            &assess_all(&plan),
+            "human:me",
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        );
         assert!(!w.sections[0].this_week);
         assert_eq!(w.totals.overdue, 0);
+    }
+
+    #[test]
+    fn one_person_under_several_names_has_one_week() {
+        let mut plan = plan(&[
+            json!({ "id": "a", "assignee": "ada" }),
+            json!({ "id": "b", "assignee": "human:ada" }),
+            json!({ "id": "c", "assignee": "human:mac" }),
+            json!({ "id": "d", "assignee": "bob" }),
+        ]);
+        plan.settings.default_capacity = Some(6.0);
+        plan.settings.capacity.insert("human:mac".into(), 9.0);
+        let names = BTreeSet::from(["ada", "human:ada", "human:mac"].map(String::from));
+        let w = week(
+            &plan,
+            &assess_all(&plan),
+            "human:ada",
+            &names,
+            &BTreeSet::new(),
+        );
+        let ids: BTreeSet<&str> = w.sections[0].rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, BTreeSet::from(["a", "b", "c"]));
+        assert_eq!(w.person, "human:ada");
+        assert_eq!(w.capacity, Some(9.0), "set under one of their names");
     }
 }

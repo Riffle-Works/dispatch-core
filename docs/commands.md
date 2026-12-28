@@ -4271,6 +4271,8 @@ Usage: dispatch-core planning week [<person>] [--project <string>] [--today <str
 
 One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
 
+Yours by default: you are the project's person whose Linear account is signed in here, or who writes as this machine's user. A person's tasks count under every name the board has for them.
+
 Inputs:
   --project        optional. 
   <person>         optional. Whose week, as tasks name them (`human:wyat`); yours by default.

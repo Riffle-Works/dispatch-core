@@ -20683,6 +20683,13 @@
                   },
                   "description": "Lists Linear stopped paging; what was read came over."
                 },
+                "othersInitiatives": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Initiatives left in Linear, by name: only other teams work on them."
+                },
                 "remaining": {
                   "type": "integer",
                   "format": "uint",
@@ -20933,6 +20940,7 @@
                 "applied",
                 "skipped",
                 "truncated",
+                "othersInitiatives",
                 "remaining",
                 "sync",
                 "cancelled"
@@ -21612,6 +21620,13 @@
               },
               "description": "Lists Linear stopped paging; what was read came over."
             },
+            "othersInitiatives": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Initiatives left in Linear, by name: only other teams work on them."
+            },
             "remaining": {
               "type": "integer",
               "format": "uint",
@@ -21862,6 +21877,7 @@
             "applied",
             "skipped",
             "truncated",
+            "othersInitiatives",
             "remaining",
             "sync",
             "cancelled"
@@ -43702,7 +43718,7 @@
     {
       "name": "planning.week",
       "summary": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
-      "description": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.",
+      "description": "One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.\n\nYours by default: you are the project's person whose Linear account is signed in here, or who writes as this machine's user. A person's tasks count under every name the board has for them.",
       "paramStructure": "by-name",
       "x-access": "session",
       "params": [
@@ -43742,6 +43758,29 @@
           "properties": {
             "person": {
               "type": "string"
+            },
+            "you": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "person": {
+                  "type": "string"
+                },
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Every name tasks use for you (`ada`, `human:ada`, an alias), all one\nperson."
+                }
+              },
+              "required": [
+                "person",
+                "names"
+              ],
+              "description": "Who asking for no one in particular would show: you."
             },
             "today": {
               "type": "string"

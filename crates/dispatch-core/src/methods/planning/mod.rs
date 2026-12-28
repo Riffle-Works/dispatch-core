@@ -8,6 +8,7 @@
 
 mod apply;
 mod load;
+mod names;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,7 @@ use planning::graph::{Graph, graph};
 use planning::notices::notices;
 use planning::order::projects_in_order;
 use planning::timeline::{Timeline, timeline};
-use planning::week::{Week, week};
+use planning::week::{Week, You, week};
 
 pub use apply::{MIGRATIONS, run_daily};
 use apply::{Runs, apply, runs};
@@ -204,12 +205,17 @@ fn register_people(table: &mut MethodTable, board: &Board) {
         method(
             "planning.week",
             "One person's week: their open tasks by milestone, in display order, which are \
-             due this week, what the allocation gave them lately, and their capacity.",
+             due this week, what the allocation gave them lately, and their capacity.\n\nYours \
+             by default: you are the project's person whose Linear account is signed in here, or \
+             who writes as this machine's user. A person's tasks count under every name the board \
+             has for them.",
             move |ctx, p: WeekParams| -> Result<Week, RpcError> {
                 let loaded = read(&b, ctx, &p.project, p.today.as_deref())?;
-                let person = p
-                    .person
-                    .unwrap_or_else(|| format!("human:{}", b.sessions.reader.operator));
+                let you = names::of_operator(&b, ctx, &loaded.project)?;
+                let who = match p.person {
+                    Some(asked) => names::of(&b, ctx, &loaded.project, asked)?,
+                    None => you.clone(),
+                };
                 let badge = loaded.plan.settings.tuning.new_badge_days;
                 let new_since = loaded
                     .plan
@@ -221,15 +227,21 @@ fn register_people(table: &mut MethodTable, board: &Board) {
                     .into_iter()
                     .filter(|r| r.at_ms >= new_since)
                     .flat_map(|r| r.items)
-                    .filter(|i| i.outcome == "assigned" && i.assignee == person)
+                    .filter(|i| i.outcome == "assigned" && who.names.contains(&i.assignee))
                     .map(|i| i.task)
                     .collect();
-                Ok(week(
+                let mut answer = week(
                     &loaded.plan,
                     &assess_all(&loaded.plan),
-                    &person,
+                    &who.person,
+                    &who.names,
                     &recent,
-                ))
+                );
+                answer.you = Some(You {
+                    person: you.person,
+                    names: you.names.into_iter().collect(),
+                });
+                Ok(answer)
             },
         )
         .positional(&["person"]),
