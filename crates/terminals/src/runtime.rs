@@ -261,6 +261,11 @@ impl Terminals {
 
     /// A followed program ended (`exit`), or its holder vanished (`None`).
     fn ended(self: &Arc<Self>, live: &Arc<Live>, exit: Option<Exit>) {
+        // Saved before anyone can hear of the end, so whoever reads the
+        // output on that news finds it, and before the holder lets go of
+        // its own copy.
+        let saved = live.screen().tail();
+        let _ = std::fs::write(output_path(&self.terminal_dir(&live.id)), saved);
         self.lock().remove(&live.id);
         let kernel = self.kernel();
         if let Some(kernel) = &kernel {
@@ -284,9 +289,6 @@ impl Terminals {
             // A terminal's session is its id: its children end with it.
             self.end_children(kernel, &live.id);
         }
-        // Saved before the holder lets go of its own copy.
-        let saved = live.screen().tail();
-        let _ = std::fs::write(output_path(&self.terminal_dir(&live.id)), saved);
         if exit.is_some() {
             let _ = live.link.release();
         }
