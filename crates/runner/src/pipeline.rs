@@ -1,6 +1,7 @@
 //! The pipeline worker: carries each run's pending action out, one at a
 //! time. What is pending is stored on the run, so a core that restarts
-//! picks up where the last one stopped.
+//! picks up where the last one stopped. Only a run's check commands run
+//! elsewhere (`aside`), so they never hold the other runs.
 //!
 //! After the agent's turn the only automatic step is the checks (with a
 //! browser step when the project has a `preview`). A pass runs the
@@ -15,9 +16,10 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 use serde_json::{Value, json};
 
+use crate::aside::Aside;
 use crate::config::RunnerConfig;
 use crate::merge;
-use crate::model::{Action, Check, Phase, Run, RunState, Step, take};
+use crate::model::{Action, Phase, Run, RunState, Step, take};
 use crate::review;
 use crate::runtime::Runner;
 use crate::start::{project, task, text};
@@ -29,6 +31,7 @@ const DIFF_CHARS: usize = 60_000;
 
 /// Run until the runner is gone.
 pub fn work(runner: &Weak<Runner>) {
+    let mut aside = Aside::new(runner.clone());
     while let Some(r) = runner.upgrade() {
         r.wait();
         let Ok(kernel) = r.kernel() else { continue };
@@ -42,9 +45,14 @@ pub fn work(runner: &Weak<Runner>) {
         // A run waiting for room (a check slot, the busy machine) is passed
         // over until the next pass, so it never holds up the rest.
         let mut waiting = std::collections::BTreeSet::new();
-        while let Some(run) = next(&kernel, &waiting) {
+        aside.new_pass();
+        loop {
+            aside.settle(&r, &kernel);
+            let Some(run) = next(&kernel, |r| waiting.contains(&r.id) || aside.skips(r)) else {
+                break;
+            };
             let id = run.id.clone();
-            let carried = carry_out(&r, &kernel, &run);
+            let carried = carry_out(&r, &kernel, &run, &mut aside);
             if kernel
                 .read(|c| store::find(c, &id))
                 .is_ok_and(|now| crate::slots::is_waiting(now.reason.as_deref()))
@@ -52,28 +60,33 @@ pub fn work(runner: &Weak<Runner>) {
                 waiting.insert(id.clone());
             }
             if let Err(err) = carried {
-                let why = format!("the runner could not go on: {}", err.message);
-                let _ = r.update(&kernel, &id, |run| {
-                    run.state = RunState::Failed;
-                    // Over, so its task goes back (releasing never fails,
-                    // so this does not come round again).
-                    run.pending = Some(Action::Release { why: why.clone() });
-                    run.reason = Some(why.clone());
-                    Ok(())
-                });
-                let _ = r.log(&kernel, &id, "error", &why);
+                fail(&r, &kernel, &id, &err);
             }
         }
     }
 }
 
-/// The oldest run with something pending, of those not `waiting`.
-fn next(kernel: &Kernel, waiting: &std::collections::BTreeSet<String>) -> Option<Run> {
+/// The runner could not carry out what run `id` had pending.
+pub(crate) fn fail(runner: &Runner, kernel: &Kernel, id: &str, err: &RpcError) {
+    let why = format!("the runner could not go on: {}", err.message);
+    let _ = runner.update(kernel, id, |run| {
+        run.state = RunState::Failed;
+        // Over, so its task goes back (releasing never fails, so this does
+        // not come round again).
+        run.pending = Some(Action::Release { why: why.clone() });
+        run.reason = Some(why.clone());
+        Ok(())
+    });
+    let _ = runner.log(kernel, id, "error", &why);
+}
+
+/// The oldest run with something pending, of those `skip` leaves.
+fn next(kernel: &Kernel, skip: impl Fn(&Run) -> bool) -> Option<Run> {
     kernel
         .read(store::unfinished)
         .ok()?
         .into_iter()
-        .find(|r| r.pending.is_some() && !waiting.contains(&r.id))
+        .find(|r| r.pending.is_some() && !skip(r))
 }
 
 pub(crate) struct Ctx<'a> {
@@ -159,25 +172,32 @@ impl<'a> Ctx<'a> {
     }
 }
 
-fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError> {
+fn carry_out(
+    runner: &Runner,
+    kernel: &Kernel,
+    run: &Run,
+    aside: &mut Aside,
+) -> Result<(), RpcError> {
     let cx = Ctx::of(runner, kernel, &run.project)?;
     let Some(action) = run.pending.clone() else {
         return Ok(());
     };
+    if action == Action::Check {
+        return aside.check(cx, run);
+    }
     // Taken first: an action that fails is not retried forever.
     runner.update(kernel, &run.id, |r| {
         r.pending = None;
         Ok(())
     })?;
     match action {
-        Action::Nothing => Ok(()),
+        Action::Nothing | Action::Check => Ok(()),
         Action::Retired => cx.log(
             &run.id,
             "system",
             "an action from before runs landed through pull requests was dropped",
         ),
         Action::Launch => crate::room::launch(&cx, run),
-        Action::Check => check(&cx, run),
         Action::Review => start_review(&cx, run),
         Action::Judge => judge(&cx, run),
         Action::Security => crate::security_pass::start(&cx, run),
@@ -205,87 +225,6 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
             Ok(())
         }
     }
-}
-
-/// The agent finished its turn: run the checks on what it committed.
-fn check(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
-    if let Some(why) = cx.runner.check_slots.busy(kernel::now_ms()) {
-        let reason = crate::slots::busy_reason(&why);
-        return crate::room::wait(cx, run, &Action::Check, &reason);
-    }
-    let Some(_slot) = cx.runner.check_slots.try_take()? else {
-        return crate::room::wait(cx, run, &Action::Check, crate::slots::WAITING);
-    };
-    // What it served is gone: the next preview serves this round.
-    crate::browse::stop(cx, run);
-    if merge::commit_leftovers(&run.worktree, &run.id)? {
-        cx.log(
-            &run.id,
-            "system",
-            "committed what the agent left uncommitted",
-        )?;
-    }
-    let head = crate::worktree::head(&run.worktree)?;
-    if run.pr.as_ref().is_some_and(|p| p.pushed == head) {
-        cx.log(&run.id, "system", "nothing new for its pull request")?;
-        cx.step(&run.id, &Step::Unchanged)?;
-        return Ok(());
-    }
-    let changed = changed_files(&run.worktree)?;
-    if changed.is_empty() && run.reported {
-        cx.log(
-            &run.id,
-            "system",
-            "finished with its report; no file changed",
-        )?;
-        cx.step(&run.id, &Step::Reported)?;
-        return Ok(());
-    }
-    if changed.is_empty() {
-        let why = "the agent finished without changing anything".to_owned();
-        cx.runner.update(cx.kernel, &run.id, |r| {
-            r.state = RunState::Failed;
-            r.reason = Some(why.clone());
-            r.pending = Some(Action::Release { why: why.clone() });
-            Ok(())
-        })?;
-        cx.runner.poke();
-        return cx.log(&run.id, "error", &why);
-    }
-    // The diff is known: what the run changed is what its task declares now.
-    let mine: Vec<String> = changed.iter().map(|f| run.worktree.to_project(f)).collect();
-    let run = &crate::scope::record(cx.runner, cx.kernel, run, &mine);
-    let dir = run.worktree.dir();
-    let dir = Path::new(&dir);
-    let env = crate::cleanup::cache::env(dir);
-    let slots = &cx.runner.check_slots;
-    let busy = || slots.busy(kernel::now_ms()).is_some();
-    let outcomes = crate::verify::run_all(dir, &cx.config.verify_steps, &env, &busy);
-    let again = crate::verify_clock::run_again(&outcomes, run.check_retried.as_deref(), &head);
-    let failed = crate::checked::report(cx, run, &outcomes, again)?;
-    let checks: Vec<Check> = outcomes.iter().map(crate::checked::check).collect();
-    if again {
-        return crate::checked::run_again(cx, run, checks, &head);
-    }
-    let review = failed.is_none() && crate::pull::wants_review(&cx.config, run, &changed);
-    let security = failed.is_none() && crate::security::wants(&cx.config.security, run, &head);
-    let browse = failed.is_none() && cx.config.preview.is_some();
-    let (_, ()) = cx.runner.update(cx.kernel, &run.id, |r| {
-        r.checks = checks;
-        r.shots.clear();
-        r.reason = failed.as_ref().map(crate::checked::reason);
-        Ok(())
-    })?;
-    cx.step(
-        &run.id,
-        &Step::Checked {
-            ok: failed.is_none(),
-            review,
-            security,
-            browse,
-        },
-    )?;
-    Ok(())
 }
 
 /// Start a reviewer on the run's diff.

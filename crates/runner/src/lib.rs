@@ -9,6 +9,7 @@
 
 pub mod agents;
 mod api;
+mod aside;
 pub mod asked;
 mod browse;
 pub mod browser;
@@ -79,6 +80,7 @@ pub mod text;
 pub mod upstream;
 pub mod verify;
 pub mod verify_clock;
+mod verify_process;
 mod watch;
 pub mod worktree;
 
