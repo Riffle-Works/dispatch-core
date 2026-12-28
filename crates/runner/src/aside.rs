@@ -40,6 +40,8 @@ struct Job {
     head: String,
     /// The files the run changed.
     changed: Vec<String>,
+    /// Nothing else is checked beside it: see [`by_itself`].
+    alone: bool,
 }
 
 /// The checks under way, by run.
@@ -56,6 +58,20 @@ pub(crate) struct Aside {
 /// Whether `run`'s checks run and nothing else happened to it.
 pub(crate) fn is_checking(run: &Run) -> bool {
     run.state == RunState::Checking && run.pending.is_none()
+}
+
+/// Whether `run` is checked with nothing beside it, whatever the slots: a
+/// check of it timed out, and the next says whether it is slow by itself.
+fn by_itself(run: &Run) -> bool {
+    run.check_retried.is_some()
+}
+
+/// `run`'s check was cut short, so what it came to says nothing. A run that
+/// came back to its checks meanwhile is checked afresh.
+fn check_afresh(run: &mut Run) {
+    if is_checking(run) {
+        run.pending = Some(Action::Check);
+    }
 }
 
 impl Aside {
@@ -83,11 +99,16 @@ impl Aside {
                 && run.reason == self.full)
     }
 
-    /// A free slot on a calm machine; `full` says why when there is none.
-    fn room(&mut self, slots: &Slots) -> Result<Option<Slot>, RpcError> {
+    /// A free slot on a calm machine, with no check running beside one that
+    /// is to run `alone`; `full` says why when there is none.
+    fn room(&mut self, slots: &Slots, alone: bool) -> Result<Option<Slot>, RpcError> {
         if self.full.is_none() {
+            let apart =
+                (alone && !self.running.is_empty()) || self.running.values().any(|j| j.alone);
             if let Some(why) = slots.busy(kernel::now_ms()) {
                 self.full = Some(busy_reason(&why));
+            } else if apart {
+                self.full = Some(WAITING.to_owned());
             } else if let Some(slot) = slots.try_take()? {
                 return Ok(Some(slot));
             } else {
@@ -110,7 +131,7 @@ impl Aside {
             })?;
             return Ok(());
         }
-        let Some(slot) = self.room(&cx.runner.check_slots)? else {
+        let Some(slot) = self.room(&cx.runner.check_slots, by_itself(run))? else {
             let reason = self.full.clone().unwrap_or_default();
             if run.reason.as_ref() == Some(&reason) {
                 return Ok(()); // Still pending, and said.
@@ -173,6 +194,7 @@ impl Aside {
             config: cx.config,
             head,
             changed,
+            alone: by_itself(run),
         };
         let dir = run.worktree.dir();
         let steps = job.config.verify_steps.clone();
@@ -258,6 +280,14 @@ fn finish(
     if !is_checking(run) {
         return Ok(());
     }
+    if job.stop.load(Ordering::Relaxed) {
+        runner.update(kernel, id, |r| {
+            check_afresh(r);
+            Ok(())
+        })?;
+        runner.poke();
+        return Ok(());
+    }
     let outcomes = ended.map_err(|_| RpcError::internal("its checks panicked"))?;
     let (head, changed) = (job.head, job.changed);
     let cx = &Ctx {
@@ -300,6 +330,8 @@ fn finish(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn aside(dir: &Path) -> (Aside, Slots) {
@@ -317,7 +349,22 @@ mod tests {
             config: RunnerConfig::read(Path::new("/dispatch-no-such-project")).unwrap(),
             head: String::new(),
             changed: Vec::new(),
+            alone: false,
         }
+    }
+
+    fn run(state: &str, pending: &serde_json::Value) -> Run {
+        serde_json::from_value(json!({
+            "id": "r-1", "project": "p", "task": "t-1", "agent": "claude", "adapter": "claude",
+            "mode": "manual", "state": state, "phase": null, "round": 0, "session": null,
+            "agentSession": null, "costUsd": 0.0, "turns": 0, "tokens": 0,
+            "caps": { "maxUsd": null, "maxTurns": null }, "writes": [], "reason": null,
+            "approvedTools": [], "landed": null, "pending": pending,
+            "worktree": { "path": "/w", "branch": "b", "base": "main", "baseSha": "0" },
+            "usage": serde_json::to_value(crate::model::Usages::default()).unwrap(),
+            "model": null, "createdAtMs": 0, "updatedAtMs": 0
+        }))
+        .unwrap()
     }
 
     /// The slot, once what a forked child of another test held is let go.
@@ -325,7 +372,7 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             aside.new_pass();
-            if let Some(slot) = aside.room(slots).unwrap() {
+            if let Some(slot) = aside.room(slots, false).unwrap() {
                 return slot;
             }
             assert!(std::time::Instant::now() < deadline, "the slot is held");
@@ -355,10 +402,28 @@ mod tests {
         let (mut aside, slots) = aside(tmp.path());
         let held = free(&mut aside, &slots);
         aside.new_pass();
-        assert!(aside.room(&slots).unwrap().is_none());
+        assert!(aside.room(&slots, false).unwrap().is_none());
         drop(held);
-        assert!(aside.room(&slots).unwrap().is_none(), "not to a newer run");
+        assert!(
+            aside.room(&slots, false).unwrap().is_none(),
+            "not to a newer run"
+        );
         free(&mut aside, &slots);
+    }
+
+    #[test]
+    fn a_check_cut_short_is_run_afresh_only_when_its_run_checks_again() {
+        let after = |state, pending| {
+            let mut run = run(state, &pending);
+            check_afresh(&mut run);
+            (run.state, run.pending)
+        };
+        assert_eq!(
+            after("checking", json!(null)),
+            (RunState::Checking, Some(Action::Check))
+        );
+        assert_eq!(after("stopped", json!(null)), (RunState::Stopped, None));
+        assert_eq!(after("ready", json!(null)), (RunState::Ready, None));
     }
 
     #[test]

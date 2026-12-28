@@ -2,6 +2,7 @@
 //! under them: their processes end, their slot is free, what they came to
 //! is ignored, and nothing is done twice.
 
+use std::io::{BufRead, Write as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -59,6 +60,62 @@ fn stopping_a_run_ends_its_check_frees_the_slot_and_ignores_the_result() {
     );
     let said = lab.repo.task_view(&task).to_string();
     assert_eq!(said.matches(&ended).count(), 1, "released once: {said}");
+}
+
+/// What a client is told of a run stopped under its check and of the one
+/// checked after it: every event once and in order, nothing of the stopped
+/// check, and no run done before its checks are.
+#[test]
+fn a_client_sees_a_stopped_check_and_the_next_in_order() {
+    let lab = Lab::new(false, &[]);
+    let (id, pids) = lab.slow();
+    let next = lab.start("next");
+    lab.repo
+        .wait_run(&next, |r| r["reason"] == "waiting for a check slot");
+    let (mut reader, mut writer) = lab.repo.session.operator_socket();
+    writeln!(
+        writer,
+        r#"{{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}}"#
+    )
+    .unwrap();
+    let mut read = || -> Value {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    let mut seq = read()["result"]["seq"].as_u64().unwrap();
+    lab.repo.call("run.stop", &json!({ "run": id }));
+
+    let (mut stopped, mut other) = (Vec::new(), Vec::new());
+    while other.last() != Some(&json!("ready")) {
+        let message = read();
+        if message["method"] != "event" {
+            continue;
+        }
+        let event = &message["params"];
+        seq += 1;
+        assert_eq!(event["seq"], seq);
+        let run = &event["run"];
+        if event["type"] != "run.changed" {
+            continue;
+        }
+        if run["id"] == id.as_str() {
+            assert!(run["checks"].as_array().is_none_or(Vec::is_empty));
+            stopped.push(run["state"].clone());
+        } else if run["id"] == next.as_str() {
+            if run["state"] == "ready" {
+                assert_eq!(run["checks"][0]["ok"], true, "{run:#}");
+                gone(&pids);
+            }
+            other.push(run["state"].clone());
+        }
+    }
+    assert!(
+        !stopped.is_empty() && stopped.iter().all(|s| s == "stopped"),
+        "{stopped:?}"
+    );
+    other.dedup();
+    assert_eq!(other, ["checking", "reviewing", "ready"]);
 }
 
 #[test]

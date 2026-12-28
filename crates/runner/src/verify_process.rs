@@ -15,6 +15,9 @@ use crate::verify_clock::Clock;
 const LOOK: Duration = Duration::from_millis(50);
 /// How often a running step looks at whether the machine is busy.
 const BUSY_LOOK: Duration = Duration::from_secs(1);
+/// How long a killed step is waited for. One the system cannot end is left
+/// to it, so it never keeps its thread and its check slot.
+const REAP: Duration = Duration::from_secs(5);
 
 /// Run `cmd` (its stdin closed, its stdout read) as the step `name`, shown
 /// as `command`, stopping it after `timeout`.
@@ -31,7 +34,10 @@ fn end(child: &mut Child, exited: bool) {
     if !exited {
         terminals::platform::signal_group(child.id(), terminals::frame::Signal::Kill);
         let _ = child.kill();
-        let _ = child.wait();
+        let until = Instant::now() + REAP;
+        while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 

@@ -298,6 +298,33 @@ fn with_more_slots_that_many_checks_run_at_once() {
     assert_eq!(three(2).0, 2);
 }
 
+/// A check that timed out has the machine to itself when it runs again,
+/// however many slots are free, as its log says.
+#[test]
+fn a_check_that_timed_out_runs_again_with_no_other_beside_it() {
+    let limited = "  - name: hang\n    command: 'if [ -f src/hang.txt ]; then echo x >> \
+        \"$ASIDE/tries\"; [ $(wc -l < \"$ASIDE/tries\") -gt 1 ] || sleep 60; fi'\n    \
+        timeoutMinutes: 0.02\n";
+    let lab = Lab::with(
+        &format!("{GATE}{limited}"),
+        false,
+        &[("DISPATCH_CHECK_SLOTS", "3")],
+    );
+    let (slow, pids) = lab.slow();
+    let hung = lab.start("hang");
+    lab.repo
+        .wait_run(&hung, |r| r["reason"] == "waiting for a check slot");
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(lab.text("tries").lines().count(), 1, "not beside another");
+    still_checking(&lab, &slow, &pids);
+
+    lab.go();
+    let done = lab.repo.wait_state(&hung, "ready");
+    assert_eq!(done["checks"][1]["ok"], true, "{done:#}");
+    assert_eq!(lab.text("tries").lines().count(), 2);
+    lab.repo.wait_state(&slow, "ready");
+}
+
 #[test]
 fn a_busy_machine_holds_the_next_check_and_not_the_one_running() {
     let lab = Lab::new(false, &[("DISPATCH_CHECK_SLOTS", "2")]);

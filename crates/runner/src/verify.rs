@@ -303,4 +303,14 @@ mod tests {
         assert_eq!((o.ok, o.output.as_str()), (true, "end"));
         assert_eq!(run("echo 'a b' $#").output, "a b 0");
     }
+
+    /// As a test harness or a supervisor does: it would wait for the watcher
+    /// until its time limit.
+    #[cfg(unix)]
+    #[test]
+    fn a_step_that_waits_for_all_its_children_ends() {
+        let wait = step("exec perl -e 'my $n = 0; $n++ while wait() > 0; print $n'");
+        let o = run_step(&std::env::temp_dir(), &wait, Duration::from_secs(20));
+        assert_eq!((o.ok, o.output.as_str()), (true, "0"), "{o:?}");
+    }
 }

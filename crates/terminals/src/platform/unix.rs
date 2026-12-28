@@ -127,8 +127,10 @@ pub fn kill_now(raw: u32) {
 pub const POSIX_SH: &str = "/bin/sh";
 
 /// Runs `$1` with [`POSIX_SH`] in this same process, beside a watcher that
-/// kills the whole process group when stdin closes before a line came.
-const TIED: &str = "exec 3<&0 </dev/null; { read -r x <&3 || kill -9 0; } >/dev/null 2>&1 & \
+/// kills the whole process group when stdin closes before a line came. The
+/// watcher is in the group but no child of the command, which may wait for
+/// all it has.
+const TIED: &str = "exec 3<&0 </dev/null; ({ read -r x <&3 || kill -9 0; } >/dev/null 2>&1 &); \
                     exec \"$0\" -c \"$1\" 3<&-";
 
 /// `command` run by [`POSIX_SH`] with nothing on its stdin, in a process
