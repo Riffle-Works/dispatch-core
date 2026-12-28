@@ -17,6 +17,7 @@ pub mod export;
 pub mod fake;
 pub mod github;
 pub mod http;
+pub mod initiatives;
 pub mod linear;
 pub mod links;
 pub mod map;

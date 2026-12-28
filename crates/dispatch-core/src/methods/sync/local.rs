@@ -123,7 +123,8 @@ fn local_task(state: &home::Board, id: &str, t: &home::Task) -> LocalTask {
         .iter()
         .map(|(k, f)| (k.clone(), f.value.clone()))
         .collect();
-    if fields.get("kind").and_then(Value::as_str) == Some("project") {
+    let kind = fields.get("kind").and_then(Value::as_str);
+    if matches!(kind, Some("project" | "initiative")) {
         let c = home::containers::container(state, id);
         fields.insert("containerStatus".into(), json!(c.status));
         fields.insert("lead".into(), json!(c.lead));

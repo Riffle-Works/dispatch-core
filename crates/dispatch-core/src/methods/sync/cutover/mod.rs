@@ -64,6 +64,9 @@ pub struct Imported {
     pub skipped: Vec<String>,
     /// Lists Linear stopped paging; what was read came over.
     pub truncated: Vec<String>,
+    /// Initiatives left in Linear, by name: only other teams work on them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others_initiatives: Vec<String>,
     /// Steps a fresh plan still finds afterwards: 0 when all came over.
     pub remaining: usize,
     /// The sync's own import, which pairs each issue with its task.

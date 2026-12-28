@@ -20679,6 +20679,13 @@
                   },
                   "description": "Lists Linear stopped paging; what was read came over."
                 },
+                "othersInitiatives": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Initiatives left in Linear, by name: only other teams work on them."
+                },
                 "remaining": {
                   "type": "integer",
                   "format": "uint",
@@ -20929,6 +20936,7 @@
                 "applied",
                 "skipped",
                 "truncated",
+                "othersInitiatives",
                 "remaining",
                 "sync",
                 "cancelled"
@@ -21608,6 +21616,13 @@
               },
               "description": "Lists Linear stopped paging; what was read came over."
             },
+            "othersInitiatives": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Initiatives left in Linear, by name: only other teams work on them."
+            },
             "remaining": {
               "type": "integer",
               "format": "uint",
@@ -21858,6 +21873,7 @@
             "applied",
             "skipped",
             "truncated",
+            "othersInitiatives",
             "remaining",
             "sync",
             "cancelled"
