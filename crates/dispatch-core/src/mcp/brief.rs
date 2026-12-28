@@ -345,7 +345,7 @@ mod tests {
         assert_eq!(keys("retry"), ["P-1", "P-2"]);
         assert_eq!(keys("stall queue"), ["P-1"], "title and description");
         assert_eq!(keys("p-2"), ["P-2"]);
-        assert!(keys("retry payments").is_empty());
+        assert_eq!(keys("retry payments").len(), 0);
     }
 
     #[test]
