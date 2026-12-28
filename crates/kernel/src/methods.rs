@@ -323,7 +323,8 @@ pub fn event<T: JsonSchema>(
 /// Reads one snapshot part from the store.
 pub type ReadPart = Box<dyn Fn(&rusqlite::Connection) -> Result<Value, RpcError> + Send + Sync>;
 
-/// A named part of the snapshot `events.subscribe` answers with.
+/// A named part of the snapshot `events.subscribe` answers with. Every part
+/// is a list: a client that skips the snapshot gets it empty, unread.
 pub struct SnapshotPart {
     pub name: &'static str,
     /// Makes the part's schema.
