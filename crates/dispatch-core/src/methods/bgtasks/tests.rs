@@ -59,6 +59,12 @@ fn background_commands_and_subagents_are_found_with_where_they_stand() {
         "no description: the command's first line"
     );
     assert_eq!(t[3].exit_code, Some(1));
+
+    // A notice that it was killed, escaped inside a JSON string.
+    let killed = r#"{"type":"queue-operation","content":"<task-notification>\n<task-id>bujt5q0pe</task-id>\n<status>killed</status>\n</task-notification>"}"#;
+    let started: Vec<_> = transcript().lines().take(2).map(str::to_owned).collect();
+    let t = tasks(&format!("{}\n{killed}", started.join("\n")));
+    assert_eq!(t[0].state, "stopped");
 }
 
 #[test]
@@ -89,17 +95,6 @@ fn a_background_subagent_takes_its_own_id_and_its_notice_ends_it() {
         (agent.id.as_str(), agent.state.as_str()),
         ("a-77", "completed")
     );
-}
-
-#[test]
-fn the_real_transcript_shape_parses() {
-    // An escaped notice inside a JSON string, as a raw line search sees it.
-    let raw = r#"{"type":"queue-operation","content":"<task-notification>\n<task-id>bujt5q0pe</task-id>\n<status>killed</status>\n<summary>x</summary>\n</task-notification>"}"#;
-    let t = tasks(&format!(
-        "{}\n{raw}",
-        transcript().lines().take(2).collect::<Vec<_>>().join("\n")
-    ));
-    assert_eq!(t[0].state, "stopped");
 }
 
 #[test]

@@ -144,6 +144,24 @@ fn finishing(dispatch_tools: bool, self_review: bool) -> Vec<String> {
     sections
 }
 
+/// Which commands a run queues through `slot`, and how it waits for one
+/// without spending its own time limit.
+fn slot_section(slot: &str) -> String {
+    format!(
+        "Other runs build on this machine at the same time. Start every command that \
+         compiles or runs tests with `{slot}`, one package or a single test included, while \
+         you are still fixing things too: `{slot} just check`, `{slot} cargo test -p core \
+         one_test`. It waits for a free check slot, and while this machine is busy, saying \
+         so, then runs the command as given, so two runs never build at once. Reading, \
+         searching, formatting and git need no slot. The wait counts against your tool's time \
+         limit, so run it in the background and wait to be told it ended, not with a sleep \
+         loop. If you cannot, put `--wait 60` before the `--`: exit code 75 then means no slot \
+         was free and nothing ran, so try again later. Save a long check's full output to a \
+         file and search that; do not run the check again to see a different part of its \
+         output."
+    )
+}
+
 /// The prompt a run opens with.
 pub fn task_prompt(input: &PromptInput) -> String {
     let task = &input.task;
@@ -222,16 +240,7 @@ pub fn task_prompt(input: &PromptInput) -> String {
                 .into(),
         );
     }
-    if let Some(slot) = &input.slot_command {
-        sections.push(format!(
-            "Other runs build on this machine at the same time. Start every command that \
-             compiles or runs tests with `{slot}`, one package or a single test included, while \
-             you are still fixing things too: `{slot} just check`, `{slot} cargo test -p core \
-             one_test`. It waits for a free check slot, and while this machine is busy, saying \
-             so, then runs the command as given, so two runs never build at once. Reading, \
-             searching, formatting and git need no slot."
-        ));
-    }
+    sections.extend(input.slot_command.as_deref().map(slot_section));
     sections.extend(finishing(input.dispatch_tools, task.self_review));
     sections.join("\n\n")
 }

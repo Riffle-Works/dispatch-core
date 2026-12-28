@@ -34,6 +34,24 @@ pub struct LocalView {
     /// Queued changes the rules already refuse against the home's state;
     /// they will be refused when sent, too.
     pub doomed: Vec<(String, Refusal)>,
+    /// What the rules answered each queued change, in order.
+    pub answers: Vec<Answer>,
+}
+
+/// The rules' answer to a queued change, as this machine shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    pub cid: String,
+    pub ack: Ack,
+    /// Whether it changed the board.
+    pub changed: bool,
+}
+
+impl LocalView {
+    /// The answer to the change `cid`, if it is queued.
+    pub fn answer(&self, cid: &str) -> Option<&Answer> {
+        self.answers.iter().find(|a| a.cid == cid)
+    }
 }
 
 /// The task a command touches; empty for a command about the whole project.
@@ -71,6 +89,7 @@ pub fn local_view(home: &Board, home_head: u64, outbox: &[Queued]) -> LocalView 
     let mut head = home_head;
     let mut pending = BTreeSet::new();
     let mut doomed = Vec::new();
+    let mut answers = Vec::new();
     for queued in outbox {
         let stamp = Stamp {
             seq: head + 1,
@@ -88,14 +107,20 @@ pub fn local_view(home: &Board, home_head: u64, outbox: &[Queued]) -> LocalView 
                 }
             }
         }
-        if let Ack::Refused(refusal) = outcome.ack {
-            doomed.push((queued.cid.clone(), refusal));
+        if let Ack::Refused(refusal) = &outcome.ack {
+            doomed.push((queued.cid.clone(), refusal.clone()));
         }
+        answers.push(Answer {
+            cid: queued.cid.clone(),
+            ack: outcome.ack,
+            changed: outcome.changed,
+        });
     }
     LocalView {
         board,
         pending,
         doomed,
+        answers,
     }
 }
 

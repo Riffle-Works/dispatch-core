@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::config::RunnerConfig;
 use crate::merge;
-use crate::model::{Action, Check, Phase, Run, RunState, Step, advance};
+use crate::model::{Action, Check, Phase, Run, RunState, Step, take};
 use crate::review;
 use crate::runtime::Runner;
 use crate::start::{project, task, text};
@@ -70,7 +70,7 @@ pub fn work(runner: &Weak<Runner>) {
 /// The oldest run with something pending, of those not `waiting`.
 fn next(kernel: &Kernel, waiting: &std::collections::BTreeSet<String>) -> Option<Run> {
     kernel
-        .read(store::list)
+        .read(store::unfinished)
         .ok()?
         .into_iter()
         .find(|r| r.pending.is_some() && !waiting.contains(&r.id))
@@ -108,9 +108,7 @@ impl<'a> Ctx<'a> {
     /// Apply a step's outcome: the new state, and the next pending action.
     pub(crate) fn step(&self, id: &str, step: &Step) -> Result<Run, RpcError> {
         let (run, ()) = self.runner.update(self.kernel, id, |r| {
-            let (state, action) = advance(r, step);
-            r.state = state;
-            r.pending = (action != Action::Nothing).then_some(action);
+            take(r, step);
             Ok(())
         })?;
         self.show(&run);
@@ -135,6 +133,22 @@ impl<'a> Ctx<'a> {
             "task.comment",
             json!({ "project": run.project, "id": run.task, "text": text }),
         );
+    }
+
+    /// Make a stopped run's task ready for another to take, if its status
+    /// still says a run is on it. One a person moved stays where it is.
+    fn requeue(&self, run: &Run) {
+        let roles = &self.config.statuses.roles;
+        let Ok(held) = task(self.runner, self.kernel, &run.project, &run.task) else {
+            return;
+        };
+        let status = text(&held, "status");
+        if status == roles.dispatched || status == roles.review {
+            let _ = self.op(
+                "task.set",
+                json!({ "project": run.project, "id": run.task, "status": roles.ready }),
+            );
+        }
     }
 
     pub(crate) fn release(&self, run: &Run) {
@@ -183,6 +197,10 @@ fn carry_out(runner: &Runner, kernel: &Kernel, run: &Run) -> Result<(), RpcError
         Action::Release { why } => {
             crate::browse::stop(&cx, run);
             cx.comment(run, &format!("Run {} ended: {why}", run.id));
+            // Before the claim goes: a run started next sets its own.
+            if run.state == RunState::Stopped {
+                cx.requeue(run);
+            }
             cx.release(run);
             Ok(())
         }

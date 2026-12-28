@@ -161,7 +161,7 @@ pub fn read<T>(
     match scope {
         Scope::Team => match folder_of(ctx, project)? {
             Some(folder) => super::folder::read(ctx.kernel, &folder, &project.id, |lib, _| f(lib)),
-            None => board.read_replica(project, |log| f(&log.state().docs)),
+            None => board.look(ctx, project, |shown| f(&shown.docs)),
         },
         // A session's listings simply leave personal docs out.
         Scope::Personal if crate::methods::caller::is_session(ctx) => f(&Library::default()),

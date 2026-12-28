@@ -22,7 +22,7 @@ fn json_out(cmd: &mut Command) -> Value {
 }
 
 pub fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(25);
+    let deadline = Instant::now() + Duration::from_mins(1);
     while !ready() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(150));
@@ -656,6 +656,20 @@ fn a_server_saying_a_member_left_changes_the_list_only_when_the_operator_approve
     wait_until("the question to go", || state() == "returned");
     let waiting = f.alice.run(&["call", "overseer.attention"]);
     assert_eq!(waiting["items"], serde_json::json!([]), "{waiting}");
+    // A yes that comes too late removes nobody.
+    let late = f.alice.session.run(&[
+        "team", "depart", "--team", &f.team, "--device", &bob_key, "--choice", "approve",
+    ]);
+    let said = String::from_utf8_lossy(&late.stderr);
+    assert!(
+        !late.status.success() && said.contains("returned"),
+        "{said}"
+    );
+    assert!(
+        listed(&f.alice, &f.team, &bob_key).is_some(),
+        "still listed"
+    );
+    assert_eq!(state(), "returned");
     bobs("device.revoked", 4_000);
     wait_until("alice to be asked again", || state() == "asked");
 

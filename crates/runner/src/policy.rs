@@ -32,6 +32,8 @@ pub struct Call<'a> {
     pub phase: Phase,
     pub mode: Mode,
     pub worktree: &'a Path,
+    /// The scratchpad folder Claude Code named for the session, if it did.
+    pub scratchpad: Option<&'a Path>,
     /// Tools a person approved for the rest of the run.
     pub approved: &'a [String],
     pub rung: u8,
@@ -191,8 +193,10 @@ pub fn decide(c: &Call<'_>) -> Decision {
             .filter(|p| crate::real::inside(c.worktree, p).is_none())
             .collect();
         // The agent's own scratchpad is its to write, like its worktree.
-        let scratch =
-            !outside.is_empty() && outside.iter().all(|p| crate::scratch::mine(c.worktree, p));
+        let scratch = !outside.is_empty()
+            && outside
+                .iter()
+                .all(|p| crate::scratch::mine(c.worktree, c.scratchpad, p));
         if scratch {
             return Decision::Allow;
         }
@@ -240,6 +244,7 @@ mod tests {
             phase: Phase::Work,
             mode: Mode::Manual,
             worktree: Path::new("/w/r-1"),
+            scratchpad: None,
             approved: &[],
             rung: 1,
         }
@@ -309,16 +314,41 @@ mod tests {
 
     #[test]
     fn its_own_scratchpad_is_written_without_asking_anywhere_else_asks() {
-        let pad = "/tmp/claude-501/-w-r-1/0b1c/scratchpad/notes.md";
-        let input = json!({ "file_path": pad, "content": "" });
-        assert_eq!(decide(&call("Write", &input, Stage::Hook)), Decision::Allow);
-        assert_eq!(
-            decide(&call("Write", &input, Stage::Approval)),
-            Decision::Allow
-        );
-        let both = json!({ "paths": [pad, "/tmp/claude-501/-w-r-2/0b1c/scratchpad/x"] });
+        let tmp = tempfile::tempdir().unwrap();
+        let pad = tmp
+            .path()
+            .join("claude")
+            .join("s")
+            .join("1")
+            .join("scratchpad");
+        let other = tmp
+            .path()
+            .join("claude")
+            .join("s")
+            .join("2")
+            .join("scratchpad");
+        let at = |p: &Path| p.to_str().unwrap().to_owned();
+        let notes = at(&pad.join("notes.md"));
+        let input = json!({ "file_path": notes, "content": "" });
+        for stage in [Stage::Hook, Stage::Approval] {
+            let mut c = call("Write", &input, stage);
+            c.scratchpad = Some(&pad);
+            assert_eq!(decide(&c), Decision::Allow);
+            // Without the folder Claude Code reported, it is outside.
+            c.scratchpad = None;
+            assert!(matches!(
+                decide(&c),
+                Decision::Gate {
+                    kind: GateKind::Scope,
+                    ..
+                }
+            ));
+        }
+        let both = json!({ "paths": [notes, at(&other.join("x"))] });
+        let mut c = call("codex.fileChange", &both, Stage::Hook);
+        c.scratchpad = Some(&pad);
         assert!(matches!(
-            decide(&call("codex.fileChange", &both, Stage::Hook)),
+            decide(&c),
             Decision::Gate {
                 kind: GateKind::Scope,
                 ..

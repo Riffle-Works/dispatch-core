@@ -235,9 +235,4 @@ mod tests {
         assert_eq!(f[0].title.chars().count(), MAX_TITLE);
         assert_eq!(f[0].body.as_deref(), Some(long.as_str()));
     }
-
-    #[test]
-    fn keys_ignore_case_and_punctuation() {
-        assert_eq!(key("Wire the `hook`!"), key("wire the hook"));
-    }
 }

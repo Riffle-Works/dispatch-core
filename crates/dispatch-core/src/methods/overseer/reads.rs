@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use home::paths::overlapping;
 use kernel::methods::Ctx;
 use kernel::rpc::RpcError;
+use runner::model::{Run, RunState};
 use serde_json::{Value, json};
 
 use super::{Attention, Item, Items};
@@ -55,22 +56,58 @@ pub(super) fn session_states(ctx: &Ctx<'_>) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Why work held by a session in `state` is stuck, or none when it goes on.
+fn halted(state: &str) -> Option<&'static str> {
+    match state {
+        "stalled" => Some("its holder stalled"),
+        "ended" => Some("its holder ended"),
+        "blocked" => Some("its holder is blocked on a person"),
+        _ => None,
+    }
+}
+
+/// Why a run's task is stuck, or none while the run goes on: an agent at
+/// work, checks, a review, or a pull request or merge that waits its turn.
+fn run_halted(run: &Run, states: &BTreeMap<String, String>) -> Option<&'static str> {
+    if run.state.is_over() {
+        return Some("its run is over");
+    }
+    if run.state == RunState::Waiting {
+        return halted("blocked");
+    }
+    // Between phases no agent works, and the last one's session has ended.
+    run.phase?;
+    let state = states.get(run.session.as_ref()?)?;
+    // An agent that just ended is the runner's to pick up.
+    halted(state).filter(|_| state != "ended")
+}
+
 /// Claimed tasks whose holder is stalled, ended or unknown, and blocked
-/// sessions' tasks.
+/// sessions' tasks. A run holds its task under its own id, so it is judged
+/// by where it stands.
 pub(super) fn stuck(board: &Board, ctx: &Ctx<'_>) -> Result<Items, RpcError> {
     let states = session_states(ctx);
+    let runs: BTreeMap<String, Run> = ctx
+        .kernel
+        .read(runner::store::list)?
+        .into_iter()
+        .map(|r| (r.id.clone(), r))
+        .collect();
     let mut items = Vec::new();
     for p in ctx.kernel.read(project::all)? {
         ctx.kernel.read(|conn| {
             board.read(conn, &p, |state, _| {
                 for (task_id, claim) in &state.claims {
-                    let why = match states.get(&claim.holder).map(String::as_str) {
-                        Some("stalled") => "its holder stalled",
-                        Some("ended") => "its holder ended",
-                        Some("blocked") => "its holder is blocked on a person",
-                        Some(_) => continue,
-                        None => "its holder is no session this core knows",
+                    let holder = &claim.holder;
+                    let why = match (states.get(holder), runs.get(holder)) {
+                        (Some(s), _) => halted(s),
+                        (None, Some(run)) => run_halted(run, &states),
+                        // A teammate's run or session: their core knows how
+                        // it is, and this one does not.
+                        (None, None) if p.home.is_some() => None,
+                        (None, None) => Some("its holder is no session this core knows"),
                     };
+                    let Some(why) = why else { continue };
                     let Some(task) = state.live(task_id) else {
                         continue;
                     };

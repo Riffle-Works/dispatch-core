@@ -6,8 +6,12 @@ use std::io::BufRead;
 /// Run the `PreToolUse` hook: `Some(allow)` when it decided.
 fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
     let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str()?;
-    let payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
+    let mut payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
         "tool_input": input, "tool_use_id": "toolu_fake" });
+    // Claude Code names the session's scratchpad to its hooks.
+    if let Some(pad) = super::script()["scratchpadDir"].as_str() {
+        payload["scratchpad_dir"] = json!(pad);
+    }
     let file = std::env::temp_dir().join(format!("fake-hook-{}.json", std::process::id()));
     std::fs::write(&file, payload.to_string()).ok()?;
     let (ok, out) = sh(&format!("{command} < '{}'", file.display()));
@@ -212,6 +216,7 @@ pub fn run(args: &[String], script: fn() -> Value) {
         return grade(args, &script());
     }
     let mut spent = 0.0;
+    let mut exit_delay = 0;
     let mut line = String::new();
     while std::io::stdin().lock().read_line(&mut line).unwrap_or(0) > 0 {
         let opening: Value = serde_json::from_str(&line).unwrap_or_default();
@@ -224,7 +229,9 @@ pub fn run(args: &[String], script: fn() -> Value) {
         );
         spent += script["cost"].as_f64().unwrap_or(0.01);
         turn(args, &script, &prompt, spent);
+        exit_delay = script["exitDelayMs"].as_u64().unwrap_or(0);
     }
+    std::thread::sleep(std::time::Duration::from_millis(exit_delay));
 }
 
 /// A user message's words, as text or blocks; each image block is shown

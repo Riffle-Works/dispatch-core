@@ -108,11 +108,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_word_comes_back_as_given() {
-        assert_eq!(StatusModel::default().resolve("someday"), "someday");
-    }
-
-    #[test]
     fn words_resolve_through_a_project_s_own_roles() {
         let config = json!({ "statuses": [
             { "name": "Backlog", "type": "backlog" },

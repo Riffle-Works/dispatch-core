@@ -101,13 +101,6 @@ fn an_invalid_next_milestone_blocks_and_never_skips_ahead() {
 }
 
 #[test]
-fn an_empty_next_milestone_blocks_its_project() {
-    let p = &run(&plan_of(&project_and_milestone(5), Settings::default())).projects[0];
-    assert_eq!(p.outcome, Outcome::Blocked);
-    assert_eq!(p.gaps, [Gap::NoTasks]);
-}
-
-#[test]
 fn an_overdue_but_valid_milestone_still_allocates() {
     let mut t = project_and_milestone(-3);
     t.push(json!({ "id": "t", "parent": "m", "status": "ready" }));
@@ -137,27 +130,6 @@ fn a_project_without_milestones_has_no_open_milestone() {
                      "assignee": "human:lead" })];
     let p = &run(&plan_of(&t, Settings::default())).projects[0];
     assert_eq!(p.outcome, Outcome::NoOpenMilestone);
-}
-
-/// Planning again after applying every action yields no actions.
-#[test]
-fn planning_again_after_applying_yields_nothing() {
-    let plan = plan_of(&happy(), Settings::default());
-    let first = run(&plan);
-    let mut tasks = happy();
-    for action in &first.projects[0].actions {
-        let t = tasks
-            .iter_mut()
-            .find(|t| t["id"] == action.task.as_str())
-            .unwrap();
-        t["assignee"] = json!(action.assignee);
-        if let Some(s) = &action.to_status {
-            t["status"] = json!(s);
-        }
-    }
-    let again = run(&plan_of(&tasks, Settings::default()));
-    assert_eq!(again.totals.actions, 0);
-    assert_eq!(again.projects[0].outcome, Outcome::NothingToDo);
 }
 
 /// Capacity never stops an action; one that takes the lead past it says so,

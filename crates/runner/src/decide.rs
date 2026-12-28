@@ -27,6 +27,9 @@ pub(crate) struct DecideParams {
     stage: String,
     /// A gate this call is waiting on: the decision once it is answered.
     gate: Option<String>,
+    /// The session's scratchpad folder, as Claude Code told its hook
+    /// (`scratchpad_dir`): a write inside it needs no one's yes.
+    scratchpad: Option<String>,
 }
 
 /// A decision on one tool call.
@@ -171,6 +174,7 @@ pub(crate) fn decide(
         phase,
         mode: run.mode,
         worktree: &root,
+        scratchpad: p.scratchpad.as_deref().map(Path::new),
         approved: &run.approved_tools,
         rung,
     };

@@ -17,6 +17,7 @@ mod requests;
 mod restart;
 mod routing;
 mod scopes;
+mod stuck;
 mod survey;
 pub(crate) mod talk;
 mod tools;

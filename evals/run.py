@@ -180,7 +180,7 @@ def _run(case_name, vname, n, model, out_dir, tmp):
     git(wt, "checkout", "-q", "-b", "dispatch/run")
     slot = tmp / "bin" / "dispatch-core"
     slot.parent.mkdir()
-    slot.write_text(f'#!/bin/sh\nshift 2\n[ "$1" = "--" ] && shift\necho "$*" >> {tmp}/slot.log\nexec "$@"\n')
+    slot.write_text(f'#!/bin/sh\nshift 2\n[ "$1" = "--wait" ] && shift 2\n[ "$1" = "--" ] && shift\necho "$*" >> {tmp}/slot.log\nexec "$@"\n')
     slot.chmod(0o755)
     values = {"id": getattr(case, "ID", "t-5c1e90ab"), "title": case.TITLE, "round": getattr(case, "ROUND", 0), "base": getattr(case, "BASE", base), "head": git(wt, "rev-parse", "HEAD").strip(),
               "slot": f"{slot} slot run --"}

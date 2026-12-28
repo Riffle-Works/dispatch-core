@@ -81,7 +81,7 @@ fn approve() -> Tool {
         call: Box::new(|_, input| {
             let tool = input["tool_name"].as_str().unwrap_or_default();
             let mut link = Link::new(Paths::from_env()?);
-            let verdict = decide(&mut link, tool, &input["input"], "approval", |_| {})?;
+            let verdict = decide(&mut link, tool, &input["input"], "approval", None, |_| {})?;
             let answer = match verdict {
                 Verdict::Allow => runner::claude::prompt_answer(true, ""),
                 Verdict::Deny(why) => runner::claude::prompt_answer(false, &why),

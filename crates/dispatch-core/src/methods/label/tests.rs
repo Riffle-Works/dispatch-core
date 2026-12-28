@@ -131,8 +131,8 @@ fn merging_and_renaming_relabel_every_task() {
         "label.create",
         json!({ "name": "defect", "color": "#e5484d" }),
     );
-    core.task("t-1", &["defect", "ux"]);
-    core.task("t-2", &["bug", "defect"]);
+    core.task("t-1", &["DEFECT", "ux"]);
+    core.task("t-2", &["Bug", "defect"]);
     core.task("t-3", &["ux"]);
 
     let merged = core.call("label.merge", json!({ "from": "defect", "into": "bug" }));
@@ -146,7 +146,7 @@ fn merging_and_renaming_relabel_every_task() {
     relabeled.sort_unstable();
     assert_eq!(relabeled, ["t-1", "t-2"]);
     assert_eq!(core.labels_of("t-1"), json!(["bug", "ux"]));
-    assert_eq!(core.labels_of("t-2"), json!(["bug"]));
+    assert_eq!(core.labels_of("t-2"), json!(["Bug"]), "once, any case");
     let list = core.call("label.list", json!({}));
     assert_eq!(list["labels"].as_array().unwrap().len(), 1, "{list}");
     assert_eq!(list["labels"][0]["uses"], 2);

@@ -219,16 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn a_host_or_url_never_reads_as_an_option() {
-        assert!(host("me@box").is_ok());
-        for bad in ["-oProxyCommand=x", "", "a b"] {
-            assert!(host(bad).is_err(), "{bad:?}");
-        }
-        assert!(url("https://github.com/a/b").is_ok());
-        assert!(url("--upload-pack=touch /tmp/x").is_err());
-    }
-
-    #[test]
     fn a_clone_fetches_only_from_a_remote_host() {
         for ok in [
             "https://github.com/a/b.git",

@@ -84,6 +84,11 @@ pub const BUILTINS: &[Builtin] = &[
         doc: crate::slot::DOC,
     },
     Builtin {
+        words: &["slot", "guard"],
+        usage: crate::slot_guard::USAGE,
+        doc: crate::slot_guard::DOC,
+    },
+    Builtin {
         words: &["call"],
         usage: "call <method> [<params-json>]",
         doc: "Call any method by name with JSON params, and print the raw result.",

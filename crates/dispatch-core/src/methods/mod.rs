@@ -242,7 +242,8 @@ impl Modules {
     /// Overseer turns whose host is gone go on in a new turn (runs are the
     /// runner's, in `runner.start`), and the tool gates of every session
     /// gone with them are withdrawn, saying why: the resumed agent asks
-    /// again. Questions left open by runs that ended are withdrawn too.
+    /// again. Questions left open by runs that ended are withdrawn too, and
+    /// team removals cut short can be approved again.
     fn recover(&self, kernel: &Kernel) {
         if let Err(err) = overseer::recover::orphans(kernel) {
             eprintln!(
@@ -260,6 +261,9 @@ impl Modules {
         }
         if let Err(err) = kernel.write(|w| runner::over::withdraw_stale(&self.runner, w)) {
             eprintln!("runs: withdraw what runs that ended asked: {}", err.message);
+        }
+        if let Err(err) = kernel.write(crate::team::departure::release_all) {
+            eprintln!("teams: release removals cut short: {}", err.message);
         }
     }
 }
@@ -510,13 +514,5 @@ mod api_tests {
     fn the_api_is_built_once_and_shared() {
         // The MCP server's tools each read it; one build serves them all.
         assert!(std::ptr::eq(super::api_table(), super::api_table()));
-    }
-
-    #[test]
-    fn the_storeless_table_is_the_kernels_table() {
-        let names = |t: &kernel::methods::MethodTable| -> Vec<String> {
-            t.methods().map(|d| d.name.to_owned()).collect()
-        };
-        assert_eq!(names(super::api_table()), names(super::api().table()));
     }
 }

@@ -62,13 +62,25 @@ function Install-DispatchCore {
         }
 
         $expected = ($sum.Trim() -split '\s+')[0].ToLower()
-        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLower()
+        # Hashed and unpacked through .NET: Windows PowerShell started from
+        # PowerShell 7 inherits its module path, and then has no Get-FileHash
+        # and an Expand-Archive that does not run.
+        $archive = (Resolve-Path -LiteralPath $archive).ProviderPath
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead($archive)
+        try {
+            $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLower()
+        } finally {
+            $stream.Dispose()
+            $sha.Dispose()
+        }
         if ($actual -ne $expected) {
             Fail "checksum mismatch: got $actual, the release says $expected; nothing installed"
         }
 
         $unpacked = Join-Path $work 'x'
-        Expand-Archive -LiteralPath $archive -DestinationPath $unpacked -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
         $found = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'dispatch-core.exe' | Select-Object -First 1
         if (-not $found) { Fail 'the archive holds no dispatch-core.exe' }
 

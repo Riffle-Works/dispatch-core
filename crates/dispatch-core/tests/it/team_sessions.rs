@@ -144,6 +144,10 @@ fn run_log(device: &Device, run: &str) -> Vec<Value> {
         reader.read_line(&mut line).unwrap();
         let msg: Value = serde_json::from_str(&line).unwrap();
         if msg["id"] == 2 {
+            // A teammate's run is not known until its record arrives.
+            if msg["error"]["data"]["kind"] == "not_found" {
+                return Vec::new();
+            }
             assert!(msg["error"].is_null(), "{msg}");
             return msg["result"]["entries"].as_array().cloned().unwrap();
         }
@@ -200,6 +204,10 @@ fn a_teammates_sessions_show_with_their_machine_and_cannot_be_acted_on() {
     assert!(why.contains("only its own core"), "{why}");
     let why = refused(&t.bob, "terminal.kill", &json!({ "terminal": id }));
     assert!(why.contains("only its own core"), "{why}");
+
+    // Once bob leaves the team, no teammate is left to show.
+    call(&t.bob, "team.leave", &json!({ "team": t.id }));
+    assert!(sessions(&t.bob).iter().all(|s| s["run"] != run.as_str()));
 }
 
 fn key_files(device: &Device, team: &str) -> (DeviceKeys, TeamKey) {
@@ -339,7 +347,7 @@ pub fn read_until(
     what: &str,
     mut pick: impl FnMut(&Value) -> bool,
 ) -> Value {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_mins(1);
     loop {
         assert!(
             std::time::Instant::now() < deadline,

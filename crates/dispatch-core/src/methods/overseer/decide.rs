@@ -128,6 +128,9 @@ struct DecideParams {
     stage: String,
     /// A gate this call is waiting on: the decision once it is answered.
     gate: Option<String>,
+    /// The session's scratchpad folder, as Claude Code told its hook
+    /// (`scratchpad_dir`): a write inside it needs no one's yes.
+    scratchpad: Option<String>,
 }
 
 /// A decision, in the shape `run.decide` answers.
@@ -262,6 +265,7 @@ fn decide(live: &Live, ctx: &Ctx<'_>, p: &DecideParams) -> Result<Decided, RpcEr
         phase: Phase::Work,
         mode: Mode::Manual,
         worktree: &dir,
+        scratchpad: p.scratchpad.as_deref().map(std::path::Path::new),
         approved: &approved,
         rung: 0,
     };

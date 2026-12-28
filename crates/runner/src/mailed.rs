@@ -127,15 +127,15 @@ fn take(
     Ok(mailed)
 }
 
+/// Whether mail may start `run`'s next turn now.
+pub fn wakes(run: &Run) -> bool {
+    run.state != RunState::Waiting && hearing(turn(run), has_hook(run)) == Hearing::NextTurn
+}
+
 /// Resume every run between turns that has mail waiting which may wake it.
 pub(crate) fn resume_mailed(runner: &Runner, kernel: &Kernel) -> Result<(), RpcError> {
-    let runs: Vec<Run> = kernel.read(store::list)?;
-    for run in &runs {
-        let idle = run.state != RunState::Waiting
-            && hearing(turn(run), has_hook(run)) == Hearing::NextTurn;
-        if !idle {
-            continue;
-        }
+    let runs: Vec<Run> = kernel.read(store::unfinished)?;
+    for run in runs.iter().filter(|r| wakes(r)) {
         let mailed = take(runner, kernel, run, true)?;
         if mailed.is_empty() {
             continue;

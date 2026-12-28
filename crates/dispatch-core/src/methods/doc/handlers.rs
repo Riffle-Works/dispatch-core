@@ -259,8 +259,7 @@ pub fn prompt(
         })?),
         None => None,
     };
-    board.read_replica(project, |log| {
-        let state = log.state();
+    board.look(ctx, project, |state| {
         if state.live(task).is_none() {
             return Err(RpcError::not_found(format!("no task `{task}`")));
         }

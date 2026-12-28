@@ -15,7 +15,7 @@ use sequence::Entry;
 use serde_json::{Value, json};
 
 use super::pipe::Pipe;
-use super::sealed;
+use super::roster::roster;
 use crate::team::departure::{Departure, notice, settle};
 use crate::team::store::Secrets;
 
@@ -175,7 +175,7 @@ async fn act(
             advance(w, machine, entry.n)
         }),
         Fact::Departed { team, why, devices } if holds(kernel, machine, &team)? => {
-            let list = sealed::roster(pipe, &team).await?;
+            let list = roster(pipe, &team).await?;
             let me = secrets.device()?.id();
             // Only a device still on the list asks, and never about itself.
             let asked: Vec<Departure> = if list.device(&me).is_some() {

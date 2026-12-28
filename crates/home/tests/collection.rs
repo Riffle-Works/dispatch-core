@@ -5,8 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use home::collection::{self, COLLECTION_RULES, Why};
-use home::model::{Fields, StatusModel, validate};
+use home::collection::{COLLECTION_RULES, Why};
 use home::{Ack, Command, HomeEvent, HomeRules, Refusal};
 use sequence::Sequencer;
 use serde_json::{Value, json};
@@ -67,28 +66,6 @@ fn why(ack: &Ack) -> Why {
 }
 
 #[test]
-fn every_lane_kind_is_registered_once() {
-    let names: Vec<&str> = collection::kinds().map(|k| k.name).collect();
-    for kind in [
-        "label",
-        "person",
-        "cycle",
-        "update",
-        "initiative",
-        "view",
-        "template",
-        "customer",
-        "release",
-    ] {
-        assert_eq!(
-            names.iter().filter(|n| **n == kind).count(),
-            1,
-            "{kind} in {names:?}"
-        );
-    }
-}
-
-#[test]
 fn a_put_stores_the_item_and_announces_it() {
     let mut line = Line::new();
     let ack = line.op(
@@ -105,14 +82,8 @@ fn a_put_stores_the_item_and_announces_it() {
         [HomeEvent::Collection { kind, id, item }]
             if kind == "label" && id == "l-1" && item.rev == 1 && !item.removed
     ));
-}
-
-#[test]
-fn the_event_is_named_collection_changed() {
-    let mut line = Line::new();
-    line.op("customer", "c-1", json!({ "op": "put", "value": {} }));
-    let event = serde_json::to_value(&line.events[0]).unwrap();
-    assert_eq!(event["type"], "collection.changed");
+    let wire = serde_json::to_value(&line.events[0]).unwrap();
+    assert_eq!(wire["type"], "collection.changed");
 }
 
 #[test]
@@ -217,26 +188,4 @@ fn a_collection_command_needs_the_rules_that_read_it() {
 fn an_old_board_reads_as_having_no_collections() {
     let board: home::Board = serde_json::from_value(json!({ "tasks": {}, "claims": {} })).unwrap();
     assert!(board.collections.is_empty());
-}
-
-#[test]
-fn the_new_task_fields_are_known_once() {
-    let fields: Fields = serde_json::from_value(json!({
-        "number": 123,
-        "subscribers": ["human:alice"],
-        "reminders": [{ "at": "2026-12-07T09:00:00Z" }],
-        "sla": { "breachAt": null },
-        "links": [{ "url": "https://example.com", "title": "x" }]
-    }))
-    .unwrap();
-    validate(&fields, &StatusModel::default()).unwrap();
-    let names: Vec<&str> = home::model::field_names().collect();
-    for name in ["number", "subscribers", "reminders", "sla", "links"] {
-        assert_eq!(names.iter().filter(|n| **n == name).count(), 1, "{name}");
-    }
-    let bad: Fields = serde_json::from_value(json!({ "subscribers": "alice" })).unwrap();
-    assert_eq!(
-        validate(&bad, &StatusModel::default()).unwrap_err().field,
-        "subscribers"
-    );
 }

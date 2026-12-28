@@ -1,8 +1,11 @@
 //! Step 6: the same request gives the same answer over the socket and
 //! through `dispatch-core connect`.
 
-use crate::common::{Session, json_lines};
-use serde_json::json;
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use crate::common::{BIN, Session, json_lines};
 
 const REQUESTS: &[&str] = &[
     r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{}}"#,
@@ -45,22 +48,6 @@ fn connect_answers_requests_in_order_and_ends_when_stdin_does() {
 }
 
 #[test]
-fn plain_line_mode_takes_a_method_and_optional_params() {
-    let session = Session::new();
-    let _core = session.start_foreground();
-    let out = session.run_with_stdin(&["connect"], "events.subscribe\nevents.subscribe {}\n");
-    let answers = json_lines(&out.stdout);
-    let results: Vec<_> = answers
-        .iter()
-        .filter(|m| m.get("result").is_some())
-        .collect();
-    assert_eq!(results.len(), 2, "{answers:?}");
-    assert_eq!(results[0]["id"], 1);
-    assert_eq!(results[0]["result"]["seq"], 0);
-    assert_eq!(results[0]["result"]["projects"], json!([]));
-}
-
-#[test]
 fn the_state_directory_is_private() {
     let session = Session::new();
     let _core = session.start_foreground();
@@ -73,5 +60,39 @@ fn connect_starts_the_core_when_none_runs() {
     let out = session.run_with_stdin(&["connect"], "core.status\n");
     let answers = json_lines(&out.stdout);
     assert_eq!(answers[0]["result"]["session"], "test", "{answers:?}");
+    assert_eq!(answers[0]["id"], 1, "plain lines are numbered: {answers:?}");
     session.run(&["core", "stop"]);
+}
+
+#[test]
+fn connect_lets_go_of_a_pipe_it_was_handed_by_accident() {
+    let session = Session::new();
+    let _core = session.start_foreground();
+    // Someone else's pipe, open as descriptor 9 in a `connect` that lives on.
+    let mut handed = Command::new("/bin/sh");
+    handed.args(["-c", "exec \"$0\" connect 9>&2 2>/dev/null", BIN]);
+    for (name, value) in session.command().get_envs() {
+        match value {
+            Some(value) => handed.env(name, value),
+            None => handed.env_remove(name),
+        };
+    }
+    let mut child = handed
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut pipe = child.stderr.take().unwrap();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tell.send(pipe.read_to_end(&mut Vec::new()).is_ok());
+    });
+    let ended = told.recv_timeout(Duration::from_secs(10));
+
+    // It still carries requests.
+    writeln!(child.stdin.take().unwrap(), "core.status").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(json_lines(&out.stdout)[0]["result"]["session"], "test");
+    assert_eq!(ended, Ok(true), "whoever reads the pipe waits on `connect`");
 }

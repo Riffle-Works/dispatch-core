@@ -35,7 +35,7 @@ def run_prompt():
     want = ["Follow this repository", "The dispatch MCP server", "When the task genuinely",
             "Record verification evidence", "Other runs build", "Commit your work"]
     path = RUNNER / "prompt.rs"
-    found = [s for f in ("task_prompt", "finishing") if f"fn {f}(" in path.read_text() for s in literals(_fn(path, f))]
+    found = [s for f in ("task_prompt", "slot_section", "finishing") if f"fn {f}(" in path.read_text() for s in literals(_fn(path, f))]
     parts = [next(s for s in found if s.startswith(w)) for w in want]
     # Older sources (`EVAL_SOURCE`) have no `record_report`.
     parts += [s for s in found if s.startswith("When the task asks only")]

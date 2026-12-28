@@ -48,13 +48,24 @@ pub struct State {
     pub calls: BTreeMap<String, u32>,
     /// Each run's sealed log chunks, as `runlog.append` stored them.
     pub runlogs: BTreeMap<String, Vec<Value>>,
+    /// Whether it refuses `team.roster` with `have`, as an older one does.
+    pub old_roster: bool,
+    /// Whether it lies that a list a core says it has is still current.
+    pub always_same: bool,
+    /// Each `team.roster` asked: the connection, and the `have` it gave.
+    pub rosters: Vec<(u32, Option<String>)>,
+    /// Connections accepted so far.
+    pub links: u32,
+    /// Connections up to this one drop at their next `team.roster`,
+    /// leaving it unanswered.
+    pub drop_to: u32,
 }
 
 pub struct FakeServer {
     pub url: String,
     pub state: Arc<Mutex<State>>,
     /// The hosting core; stopped when the server is dropped.
-    _host: Session,
+    host: Session,
     _runtime: tokio::runtime::Runtime,
 }
 
@@ -86,13 +97,26 @@ impl FakeServer {
         FakeServer {
             url,
             state,
-            _host: host,
+            host,
             _runtime: runtime,
         }
     }
 
     pub fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
         f(&mut self.state.lock().unwrap())
+    }
+
+    /// Call a method on the hosting core itself.
+    pub fn host_call(&self, method: &str, params: &Value) -> Value {
+        self.host.run_json(&["call", method, &params.to_string()])
+    }
+
+    /// Drop every link at its next `team.roster`. The last link so far.
+    pub fn drop_links(&self) -> u32 {
+        self.with(|s| {
+            s.drop_to = s.links;
+            s.links
+        })
     }
 
     pub fn calls(&self, method: &str) -> u32 {
@@ -173,11 +197,24 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (mut sink, mut source) = socket.split();
     let mut nonce = String::new();
+    let nth = {
+        let mut s = state.lock().unwrap();
+        s.links += 1;
+        s.links
+    };
     loop {
         tokio::select! {
             frame = source.next() => {
                 let Some(Ok(Message::Text(text))) = frame else { return };
                 let request: Value = serde_json::from_str(&text).unwrap_or_default();
+                if request["method"] == "team.roster" {
+                    let have = request["params"]["have"].as_str().map(str::to_owned);
+                    let mut s = state.lock().unwrap();
+                    s.rosters.push((nth, have));
+                    if nth <= s.drop_to {
+                        return;
+                    }
+                }
                 match answer_here(&state, &request, &mut nonce) {
                     Some(answer) => {
                         if sink.send(Message::text(answer.to_string())).await.is_err() {
@@ -227,7 +264,15 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
         let error = kernel::rpc::RpcError::conflict("held back").to_json();
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
+    let have = params.get("have").filter(|_| method == "team.roster");
+    if have.is_some() && s.old_roster {
+        let error = kernel::rpc::RpcError::invalid_params(
+            "team.roster: unknown field `have`, expected `team`",
+        );
+        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error.to_json() }));
+    }
     match method.as_str() {
+        "team.roster" if have.is_some() && s.always_same => ok(json!({ "value": have })),
         "link.challenge" => {
             *nonce = format!("nonce-{}", s.calls["link.challenge"]);
             ok(

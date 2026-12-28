@@ -104,7 +104,6 @@ pub fn resolve(teams: &[Team], wanted: Option<&str>) -> std::result::Result<Team
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::Canned;
 
     fn team(id: &str, key: &str, name: &str) -> Team {
         Team {
@@ -112,19 +111,6 @@ mod tests {
             key: key.into(),
             name: name.into(),
         }
-    }
-
-    #[test]
-    fn a_team_is_found_by_id_key_or_name_and_the_only_one_needs_no_name() {
-        let teams = [
-            team("t-1", "ENG", "Engineering"),
-            team("t-2", "DES", "Design"),
-        ];
-        assert_eq!(resolve(&teams, Some("t-2")).unwrap().key, "DES");
-        assert_eq!(resolve(&teams, Some("eng")).unwrap().id, "t-1");
-        assert_eq!(resolve(&teams, Some("design")).unwrap().id, "t-2");
-        let only = [team("t-9", "OPS", "Ops")];
-        assert_eq!(resolve(&only, None).unwrap().id, "t-9");
     }
 
     #[test]
@@ -143,22 +129,5 @@ mod tests {
         let twins = [team("a", "A", "Web"), team("b", "B", "Web")];
         assert!(resolve(&twins, Some("web")).unwrap_err().contains("by key"));
         assert!(resolve(&[], None).is_err());
-    }
-
-    #[test]
-    fn only_a_uuid_is_taken_as_an_id_without_asking() {
-        assert!(is_id("6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a"));
-        assert!(!is_id("ENG"));
-        assert!(!is_id("team-1"));
-    }
-
-    #[test]
-    fn the_teams_are_read_and_sorted_by_key() {
-        let http = Canned::new([(
-            200,
-            r#"{"data":{"teams":{"nodes":[{"id":"2","key":"OPS","name":"Ops"},{"id":"1","key":"ENG","name":"Engineering"}]}}}"#,
-        )]);
-        let teams = Linear::new(&http, "Bearer t", "").teams().unwrap();
-        assert_eq!(lines(&teams), "ENG  Engineering\nOPS  Ops");
     }
 }

@@ -2,8 +2,8 @@
 
 use std::panic::Location;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use rusqlite::{Connection, Savepoint};
@@ -14,7 +14,7 @@ use tokio::sync::{broadcast, watch};
 
 use crate::events::{self, Event, EventConfig, Subscription};
 use crate::held::{Held, Holder, StoreLock};
-use crate::methods::{Caller, Ctx, MethodTable, method};
+use crate::methods::{Caller, Ctx, MakeSchema, MethodTable, method};
 use crate::rpc::{self, ErrorKind, RpcError};
 use crate::store::{Migration, Store};
 
@@ -391,8 +391,9 @@ fn all_migrations(table: &MethodTable) -> Vec<Migration> {
         .collect()
 }
 
-/// `events.subscribe`, whose result is the snapshot every module declared.
-fn add_subscribe(table: &mut MethodTable) {
+/// The schema of a snapshot made of `parts`: each part's name and its own
+/// schema, after the `seq` they were read at.
+fn snapshot_schema(parts: &[(&'static str, MakeSchema)]) -> Value {
     let mut properties = Map::new();
     properties.insert(
         "seq".into(),
@@ -403,10 +404,24 @@ fn add_subscribe(table: &mut MethodTable) {
         }),
     );
     let mut required = vec![Value::from("seq")];
-    for part in table.snapshot_parts() {
-        properties.insert(part.name.into(), part.schema.clone());
-        required.push(part.name.into());
+    for (name, schema) in parts {
+        properties.insert((*name).into(), schema());
+        required.push((*name).into());
     }
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+    })
+}
+
+/// `events.subscribe`, whose result is the snapshot every module declared.
+fn add_subscribe(table: &mut MethodTable) {
+    let parts: Vec<(&'static str, MakeSchema)> = table
+        .snapshot_parts()
+        .iter()
+        .map(|part| (part.name, part.schema))
+        .collect();
     let mut def = method(
         "events.subscribe",
         "Follow every change: a snapshot now, then each event in order.\n\n\
@@ -437,11 +452,7 @@ fn add_subscribe(table: &mut MethodTable) {
             Ok(snapshot)
         },
     );
-    def.result = json!({
-        "type": "object",
-        "properties": properties,
-        "required": required,
-    });
+    def.result = LazyLock::new(Box::new(move || snapshot_schema(&parts)));
     table.add(def);
     // A phone hears what changed, like any client.
     table.open_to_phone("events.subscribe");

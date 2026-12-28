@@ -1,9 +1,10 @@
 //! A4: a moved task resolves by both keys and keeps its records; its
 //! sub-issues go with it.
 
+use kernel::rpc::ErrorKind;
 use serde_json::json;
 
-use super::Core;
+use super::{Core, kind};
 
 #[test]
 fn a_moved_task_opens_by_both_keys_and_keeps_its_records() {
@@ -50,4 +51,6 @@ fn a_moved_task_opens_by_both_keys_and_keeps_its_records() {
     assert_eq!(moved_child["fields"]["parent"], out["task"]["id"]);
     // What stayed behind is still here.
     assert_eq!(core.get(&stays)["key"], "DEM-3");
+    let never = core.error("task.get", json!({ "id": "DEM-9" }));
+    assert_eq!(kind(&never), ErrorKind::NotFound);
 }

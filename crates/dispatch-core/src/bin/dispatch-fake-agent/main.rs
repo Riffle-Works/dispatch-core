@@ -16,7 +16,9 @@
 //! size, in order: each is reported as that call's own usage, and a
 //! Claude `result` carries their sum, as the real CLIs do), `tokens` (one
 //! call of that size), `echoPrompt` (say the prompt first), `fail`,
-//! `startDelayMs` (Claude Code says nothing at all for that long), `record`
+//! `startDelayMs` (Claude Code says nothing at all for that long),
+//! `exitDelayMs` (Claude Code takes that long to exit after its last turn, as
+//! the real one does while it shuts its servers down), `record`
 //! (a file it writes how it was started to: Claude Code's `argv` and each
 //! `--mcp-config` it read, Codex's `thread/start` `config`). A step is
 //! `{"say"}`, `{"write", "content", "ask"}`, `{"tool", "input", "ask"}`,
@@ -24,6 +26,7 @@
 //! and say what it answered), `{"core", "params"}` (call a core method
 //! with `dispatch-core call` as this session and say what came of it),
 //! `{"commit"}` or `{"sleepMs"}`.
+//! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};

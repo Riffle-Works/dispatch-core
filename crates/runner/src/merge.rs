@@ -3,6 +3,7 @@
 //! merging a branch into its base here. Every git call runs without a
 //! shell, and nothing here force-pushes.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use kernel::rpc::{ErrorKind, RpcError};
@@ -42,17 +43,65 @@ pub fn push(wt: &Worktree, remote: &str) -> Result<String, RpcError> {
     Ok(head)
 }
 
+/// Why [`merge_into`] left the base as it was.
+#[derive(Debug)]
+pub enum NotMerged {
+    /// Both sides changed these files in ways git cannot join by itself.
+    Conflicts { base: String, files: Vec<String> },
+    /// The two join, but the project's checkout is on `base` and cannot
+    /// take it as it stands: its person's own changes are in the way.
+    Blocked(String),
+    /// Anything else that stopped it.
+    Failed(RpcError),
+}
+
+impl From<RpcError> for NotMerged {
+    fn from(err: RpcError) -> Self {
+        Self::Failed(err)
+    }
+}
+
+impl From<NotMerged> for RpcError {
+    fn from(why: NotMerged) -> Self {
+        match why {
+            NotMerged::Conflicts { base, files } => {
+                Self::new(ErrorKind::Conflict, conflict_words(&base, &files))
+            }
+            NotMerged::Blocked(why) => Self::new(ErrorKind::Conflict, why),
+            NotMerged::Failed(err) => err,
+        }
+    }
+}
+
+/// A merge conflict in one line: the base and the files, the first few by
+/// name.
+pub fn conflict_words(base: &str, files: &[String]) -> String {
+    const NAMED: usize = 5;
+    let mut named = files
+        .iter()
+        .take(NAMED)
+        .map(|f| crate::text::inline(f))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > NAMED {
+        let _ = write!(named, " and {} more", files.len() - NAMED);
+    }
+    format!("it conflicts with `{base}` in {named}")
+}
+
 /// Merge `tip` into branch `base` of `repo` as one `--no-ff` merge, made in
 /// a scratch worktree at `scratch`, and move `base` to it: the project's
 /// checkout fast-forwards when it is on `base` and clean; otherwise only
-/// the branch moves. Nothing is pushed. The merge commit.
+/// the branch moves. Nothing is pushed. The merge commit, or why there is
+/// none: a conflict names its files, and a checkout with changes of its own
+/// is left as it is.
 pub fn merge_into(
     repo: &Path,
     scratch: &Path,
     tip: &str,
     base: &str,
     message: &str,
-) -> Result<String, RpcError> {
+) -> Result<String, NotMerged> {
     if let Some(parent) = scratch.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| RpcError::internal(format!("create {}: {e}", parent.display())))?;
@@ -62,10 +111,18 @@ pub fn merge_into(
     let mut args = IDENTITY.to_vec();
     args.extend(["merge", "-q", "--no-ff", "-m", message, tip]);
     let merged = git(scratch, &args).and_then(|_| git(scratch, &["rev-parse", "HEAD"]));
+    let mut files = Vec::new();
     if merged.is_err() {
+        files = git_lines(scratch, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
         let _ = git(scratch, &["merge", "--abort"]);
     }
     let _ = git(repo, &["worktree", "remove", "--force", &at]);
+    if !files.is_empty() {
+        return Err(NotMerged::Conflicts {
+            base: base.to_owned(),
+            files,
+        });
+    }
     let sha = merged?;
     let on_base = git(repo, &["symbolic-ref", "--short", "HEAD"])
         .ok()
@@ -73,12 +130,14 @@ pub fn merge_into(
         == Some(base);
     if on_base {
         if !git_lines(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-            return Err(RpcError::new(
-                ErrorKind::Conflict,
-                format!("{} has uncommitted changes on {base}", repo.display()),
-            ));
+            return Err(NotMerged::Blocked(format!(
+                "{} has uncommitted changes on `{base}`; commit or stash them, then merge again",
+                repo.display()
+            )));
         }
-        git(repo, &["merge", "-q", "--ff-only", &sha])?;
+        // An untracked file where the merge has one stops it here.
+        git(repo, &["merge", "-q", "--ff-only", &sha])
+            .map_err(|e| NotMerged::Blocked(e.message))?;
     } else {
         git(repo, &["branch", "-f", base, &sha])?;
     }

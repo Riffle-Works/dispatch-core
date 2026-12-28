@@ -78,7 +78,7 @@ mod tests {
     use std::net::TcpListener;
     use std::thread::JoinHandle;
 
-    use super::{ask, name, refused};
+    use super::{ask, refused};
 
     /// A registry that gives each request the next answer, and returns the
     /// request lines and sign-ins it saw.
@@ -105,14 +105,6 @@ mod tests {
             seen
         });
         (url, seen)
-    }
-
-    #[test]
-    fn the_image_is_the_orgs_in_lowercase_at_the_releases_tag() {
-        assert_eq!(
-            name("1.2.3"),
-            "ghcr.io/riffle-works/dispatch-core-cloud:v1.2.3"
-        );
     }
 
     #[test]

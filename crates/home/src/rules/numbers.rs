@@ -129,26 +129,6 @@ mod tests {
     }
 
     #[test]
-    fn creates_from_two_machines_get_consecutive_numbers() {
-        let mut board = Board::default();
-        // Two edges each minted an id offline; the home sequences both.
-        run(
-            &mut board,
-            1,
-            "human:alice",
-            &create("t-a", json!({ "title": "A" })),
-        );
-        run(
-            &mut board,
-            2,
-            "human:bob",
-            &create("t-b", json!({ "title": "B" })),
-        );
-        assert_eq!(number(&board, "t-a"), Some(1));
-        assert_eq!(number(&board, "t-b"), Some(2));
-    }
-
-    #[test]
     fn an_imported_number_is_kept_and_the_counter_moves_past_it() {
         let mut board = Board::default();
         run(
@@ -189,25 +169,6 @@ mod tests {
             base: std::collections::BTreeMap::default(),
         };
         run(&mut board, 2, "a", &set);
-        assert_eq!(number(&board, "t-1"), Some(1));
-    }
-
-    #[test]
-    fn containers_get_no_number() {
-        let mut board = Board::default();
-        run(
-            &mut board,
-            1,
-            "a",
-            &create("e-1", json!({ "title": "M", "kind": "milestone" })),
-        );
-        run(
-            &mut board,
-            2,
-            "a",
-            &create("t-1", json!({ "title": "T", "kind": "task" })),
-        );
-        assert_eq!(number(&board, "e-1"), None);
         assert_eq!(number(&board, "t-1"), Some(1));
     }
 

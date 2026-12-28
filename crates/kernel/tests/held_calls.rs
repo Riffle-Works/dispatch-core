@@ -23,11 +23,13 @@ struct Done {
     done: bool,
 }
 
-/// `hold` blocks its thread until `release` is sent; `ping` answers at once.
-fn kernel(release: mpsc::Receiver<()>) -> Arc<Kernel> {
+/// `hold` says it `started`, then blocks its thread until `release` is sent;
+/// `ping` answers at once.
+fn kernel(started: mpsc::Sender<()>, release: mpsc::Receiver<()>) -> Arc<Kernel> {
     let release = Arc::new(Mutex::new(release));
     let mut table = MethodTable::new();
     table.add(method("test.hold", "Hold.", move |_, _: NoParams| {
+        let _ = started.send(());
         let _ = release
             .lock()
             .unwrap()
@@ -75,10 +77,13 @@ fn a_blocked_call_never_stalls_another_connection() {
         .build()
         .unwrap();
     let (release, released) = mpsc::channel();
-    let kernel = kernel(released);
+    let (started, has_started) = mpsc::channel();
+    let kernel = kernel(started, released);
 
     let held = runtime.spawn(call(kernel.clone(), "test.hold"));
-    std::thread::sleep(Duration::from_millis(300));
+    has_started
+        .recv_timeout(Duration::from_secs(20))
+        .expect("hold never started");
     let (answered, answer) = mpsc::channel();
     runtime.spawn(async move {
         let _ = answered.send(call(kernel, "test.ping").await);
