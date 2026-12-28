@@ -58,8 +58,8 @@ fn run_list_answers_in_brief_when_asked() {
     let repo = Repo::new("landing:\n  local: true\n");
     let task = repo.task("Do it", &[]);
     let run = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
-    repo.call("run.stop", &json!({ "run": run }));
-    let whole = repo.run(&run);
+    // It ends by itself: an agent that changes nothing has failed.
+    let whole = repo.wait_state(&run, "failed");
 
     let brief = repo.call("run.list", &json!({ "all": true, "brief": true }));
     assert_eq!(brief["runs"], json!([]));
@@ -89,7 +89,7 @@ fn run_list_answers_in_brief_when_asked() {
     let printed = repo.session.run(&["run", "list", "--all", "--brief"]);
     let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
     assert!(
-        printed.contains(&format!("{run}  stopped  {task}  claude")),
+        printed.contains(&format!("{run}  failed  {task}  claude")),
         "{printed}"
     );
 }
