@@ -407,6 +407,25 @@ impl<R: Rules> Sequencer<R> {
             .transpose()
     }
 
+    /// The answers to the newest `limit` commands in this log, oldest first.
+    pub fn acks(&self, limit: usize) -> Result<Vec<(String, R::Ack)>, RpcError> {
+        let mut stmt = self
+            .store
+            .conn()
+            .prepare("SELECT cid, ack FROM commands ORDER BY n DESC LIMIT ?1")?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map([limit], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (cid, ack) = row?;
+            out.push((cid, serde_json::from_str(&ack).map_err(|e| json_err(&e))?));
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     /// Hold the commands submitted from now until [`Sequencer::commit`] in
     /// one transaction: a page of an import writes once, not per command.
     /// Already holding, nothing changes.

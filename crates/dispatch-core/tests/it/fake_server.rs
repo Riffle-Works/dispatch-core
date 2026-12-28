@@ -40,6 +40,19 @@ pub struct State {
     /// A key device whose sealed changes `sealed.submit` refuses (as if its
     /// link were down), while every other device's go through.
     pub hold_device: Option<String>,
+    /// Whether it knows `sealed.submitMany`; an older server does not.
+    pub takes_many: bool,
+    /// How many changes each `sealed.submitMany` carried.
+    pub runs: Vec<usize>,
+    /// Drop the link, unanswered, at the `sealed.submitMany` that makes
+    /// `runs` this long.
+    pub cut_at_run: Option<usize>,
+    /// Keep this key device from reading the line once `runs` is this long:
+    /// its link drops at each `sealed.hello`.
+    pub keep_out: Option<(String, usize)>,
+    /// Messages a connection may send at once and then per second, as a
+    /// real server allows 200 and 50. No limit when unset.
+    pub limit: Option<(f64, f64)>,
     /// A machine id to claim when asked `machine.whoami`.
     pub whoami: Option<String>,
     /// Each `presence.willing`: the team and whether the core was willing.
@@ -197,6 +210,9 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (mut sink, mut source) = socket.split();
     let mut nonce = String::new();
+    let mut device = Value::Null;
+    let mut spent = 0.0;
+    let mut last = std::time::Instant::now();
     let nth = {
         let mut s = state.lock().unwrap();
         s.links += 1;
@@ -215,7 +231,38 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
                         return;
                     }
                 }
-                match answer_here(&state, &request, &mut nonce) {
+                if request["method"] == "link.prove" {
+                    device = request["params"]["device"].clone();
+                }
+                if request["method"] == "sealed.hello" {
+                    let s = state.lock().unwrap();
+                    if let Some((out, from)) = &s.keep_out
+                        && device == out.as_str()
+                        && s.runs.len() >= *from
+                    {
+                        return;
+                    }
+                }
+                if request["method"] == "sealed.submitMany" {
+                    let mut s = state.lock().unwrap();
+                    let changes = request["params"]["changes"].as_array();
+                    s.runs.push(changes.map_or(0, Vec::len));
+                    if s.cut_at_run == Some(s.runs.len()) {
+                        return;
+                    }
+                }
+                let limit = state.lock().unwrap().limit;
+                let mut over = None;
+                if let Some((burst, per_s)) = limit {
+                    spent = f64::max(0.0, spent - last.elapsed().as_secs_f64() * per_s);
+                    last = std::time::Instant::now();
+                    if spent + 1.0 > burst {
+                        over = Some(too_many(&request, &state));
+                    } else {
+                        spent += 1.0;
+                    }
+                }
+                match over.or_else(|| answer_here(&state, &request, &mut nonce)) {
                     Some(answer) => {
                         if sink.send(Message::text(answer.to_string())).await.is_err() {
                             return;
@@ -238,6 +285,42 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>, host: (String, Strin
     }
 }
 
+/// A real server's answer to a message over the limit.
+fn too_many(request: &Value, state: &Mutex<State>) -> Value {
+    let slow = kernel::rpc::RpcError::new(
+        kernel::rpc::ErrorKind::Unavailable,
+        "too many messages; slow down",
+    );
+    *state
+        .lock()
+        .unwrap()
+        .calls
+        .entry("over the limit".into())
+        .or_default() += 1;
+    json!({ "jsonrpc": "2.0", "id": request["id"], "error": slow.to_json() })
+}
+
+/// Why a server like this one turns a call down: it is older than the
+/// method or a field, or it holds the device back.
+fn turned_down(s: &State, method: &str, params: &Value) -> Option<Value> {
+    use kernel::rpc::{ErrorKind, RpcError};
+    if method == "sealed.submitMany" && !s.takes_many {
+        let error = RpcError::new(ErrorKind::MethodNotFound, "no method `sealed.submitMany`");
+        return Some(error.to_json());
+    }
+    if method == "sealed.submit"
+        && s.hold_device.is_some()
+        && params["sealed"]["header"]["device"].as_str() == s.hold_device.as_deref()
+    {
+        return Some(RpcError::conflict("held back").to_json());
+    }
+    if method == "team.roster" && params.get("have").is_some() && s.old_roster {
+        let error = RpcError::invalid_params("team.roster: unknown field `have`, expected `team`");
+        return Some(error.to_json());
+    }
+    None
+}
+
 /// The answer to a method the server makes itself; `None` to relay it.
 fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Option<Value> {
     let method = request["method"].as_str().unwrap_or_default().to_owned();
@@ -257,20 +340,10 @@ fn answer_here(state: &Mutex<State>, request: &Value, nonce: &mut String) -> Opt
     {
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
-    if method == "sealed.submit"
-        && s.hold_device.is_some()
-        && params["sealed"]["header"]["device"].as_str() == s.hold_device.as_deref()
-    {
-        let error = kernel::rpc::RpcError::conflict("held back").to_json();
+    if let Some(error) = turned_down(&s, &method, params) {
         return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
     }
     let have = params.get("have").filter(|_| method == "team.roster");
-    if have.is_some() && s.old_roster {
-        let error = kernel::rpc::RpcError::invalid_params(
-            "team.roster: unknown field `have`, expected `team`",
-        );
-        return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error.to_json() }));
-    }
     match method.as_str() {
         "team.roster" if have.is_some() && s.always_same => ok(json!({ "value": have })),
         "link.challenge" => {
