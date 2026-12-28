@@ -348,6 +348,8 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                             p.provider.word()
                         ))
                     })?;
+                // Asked for now: look at Linear's initiatives again too.
+                linked.state.initiatives_at_ms = None;
                 run::pass(&b, ctx, &project, &mut linked, p.import)
             },
         )

@@ -134,6 +134,7 @@ Commands:
   dispatch-core link handover               For a core taking a project over: move the project's home there.
   dispatch-core link hello                  For a linked core: the entries of a project's log after `after`, or a snapshot.
   dispatch-core link submit                 For a linked core: sequence one of its changes to a project here.
+  dispatch-core link submitMany             For a linked core: `link.submit` for several changes, in order.
   dispatch-core machine add                 Add one of your other machines, or a Dispatch server.
   dispatch-core machine call                Call a method on one of your other machines and return its answer.
   dispatch-core machine list                List your machines and whether each is reachable.
@@ -295,6 +296,7 @@ Commands:
   dispatch-core sealed putAbout             Keep what a sealed project is (its name and repo), sealed.
   dispatch-core sealed putSnapshot          Keep a sealed snapshot of a project at entry `n`.
   dispatch-core sealed submit               Line up one sealed change.
+  dispatch-core sealed submitMany           Line up several sealed changes, in order. Stops at the first that fails.
   dispatch-core search                      Search tasks, docs, projects and people in every project you can read, in one ranked list.
   dispatch-core server login poll           Whether the person has approved a `server.login.start` code yet. On approval the core keeps the device token (never returned) and reconnects its servers.
   dispatch-core server login start          Start signing this core in to a Dispatch server: a code the person approves on its website. Then `server.login.poll` until it is approved. The app's way to do what `server login` does in a terminal.
@@ -2445,6 +2447,21 @@ Inputs:
 Calls `link.submit`. Add --json for the raw result.
 ```
 
+## `dispatch-core link submitMany`
+
+```text
+Usage: dispatch-core link submitMany --changes <array>
+
+For a linked core: `link.submit` for several changes, in order.
+
+Stops at the first that fails, or that is refused in a way the sender leaves a note about.
+
+Inputs:
+  --changes        required. The changes in order, each as the single method takes it.
+
+Calls `link.submitMany`. Add --json for the raw result.
+```
+
 ## `dispatch-core machine add`
 
 ```text
@@ -4271,6 +4288,8 @@ Usage: dispatch-core planning week [<person>] [--project <string>] [--today <str
 
 One person's week: their open tasks by milestone, in display order, which are due this week, what the allocation gave them lately, and their capacity.
 
+Yours by default: you are the project's person whose Linear account is signed in here, or who writes as this machine's user. A person's tasks count under every name the board has for them.
+
 Inputs:
   --project        optional. 
   <person>         optional. Whose week, as tasks name them (`human:wyat`); yours by default.
@@ -4971,6 +4990,19 @@ Inputs:
   --sealed         required. 
 
 Calls `sealed.submit`. Add --json for the raw result.
+```
+
+## `dispatch-core sealed submitMany`
+
+```text
+Usage: dispatch-core sealed submitMany --changes <array>
+
+Line up several sealed changes, in order. Stops at the first that fails.
+
+Inputs:
+  --changes        required. The changes in order, each as the single method takes it.
+
+Calls `sealed.submitMany`. Add --json for the raw result.
 ```
 
 ## `dispatch-core search`

@@ -11,7 +11,11 @@ use super::{Repo, git};
 
 /// `timeoutMinutes: 0.02` is 1.2 seconds.
 fn config(command: &str) -> String {
-    format!("verifySteps:\n  - name: slow\n    command: {command}\n    timeoutMinutes: 0.02\n")
+    config_within(command, "0.02")
+}
+
+fn config_within(command: &str, minutes: &str) -> String {
+    format!("verifySteps:\n  - name: slow\n    command: {command}\n    timeoutMinutes: {minutes}\n")
 }
 
 fn start(repo: &Repo) -> String {
@@ -67,16 +71,22 @@ fn a_check_that_times_out_twice_is_reported_timed_out_not_failed() {
 
 /// The step itself marks the machine busy, as a loaded machine would be,
 /// and runs past its limit: the busy time is not counted, so it finishes.
+/// The runner looks at the mark once a second, so up to a second counts as
+/// calm at each end; the limit (2.4 seconds) leaves room for both.
 #[test]
 fn a_slow_check_on_a_busy_machine_is_not_stopped() {
     let repo = Repo::new("");
     let busy = repo.session.home.path().join("check-slots").join("busy");
     let command = format!(
         "\"printf '{{\\\"why\\\":\\\"load\\\",\\\"atMs\\\":%s000}}' $(date +%s) > '{0}'; \
-         sleep 3; rm '{0}'\"",
+         sleep 5; rm '{0}'\"",
         busy.display()
     );
-    std::fs::write(repo.dir.join(".dispatch/config.yml"), config(&command)).unwrap();
+    std::fs::write(
+        repo.dir.join(".dispatch/config.yml"),
+        config_within(&command, "0.04"),
+    )
+    .unwrap();
     git(&repo.dir, &["commit", "-qam", "A slow check"]);
     let id = start(&repo);
     let ready = repo.wait_state(&id, "ready");
