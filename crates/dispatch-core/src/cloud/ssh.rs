@@ -125,7 +125,7 @@ pub fn setup(
         format!("{host} is {} {}", probe.os, probe.arch),
     ));
     let wanted = format!("dispatch-core {version}");
-    let stop = format!("\"$HOME/{BIN}\" core stop >/dev/null 2>&1 || true\n");
+    let end = format!("\"$HOME/{BIN}\" core stop >/dev/null 2>&1 || true\n");
     if probe.core.as_deref() == Some(wanted.as_str()) {
         steps.push(Step::done("install", format!("{wanted} is already there")));
     } else {
@@ -133,7 +133,7 @@ pub fn setup(
         // its agents keep running.
         let install = ssh(host)
             .arg(format!("env DISPATCH_VERSION=v{version} sh -s"))
-            .stdin(format!("{INSTALLER}\n{stop}"));
+            .stdin(format!("{INSTALLER}\n{end}"));
         let out = shell.run(&install);
         if !out.ok {
             return Err(failed(
@@ -149,7 +149,7 @@ pub fn setup(
     }
     if !secrets.is_empty() {
         // Restart its core so it starts again with the sign-ins loaded.
-        let script = format!("{}{stop}", ssh_script(secrets));
+        let script = format!("{}{end}", ssh_script(secrets));
         let out = shell.run(&ssh(host).arg("sh -s").stdin(script));
         if !out.ok {
             return Err(failed(
