@@ -44,6 +44,7 @@ only the sign-ins you name with `--sign-ins`.
      core up: it starts with the box and again if it crashes, with nobody
      connected. It needs no root. If the box will not let your services
      outlive your sign-in, setup says so with the one command that allows it.
+     Agents are looked for in `~/.local/bin` and on your login's PATH.
 5. **Tests.** It waits for the core there to answer, then asks its `claude`
    for one word.
 6. **Joins the teams you pick.** For each of your teams the terminal asks

@@ -12,6 +12,12 @@ use super::{Setup, Step};
 const BIN: &str = ".local/bin/dispatch-core";
 /// The release installer, fed to `sh -s` there.
 const INSTALLER: &str = include_str!("../../../../install.sh");
+/// Finds the box's tools as its person's own terminal does. A command over
+/// SSH gets a shorter PATH than a login: without `~/.local/bin`, where Claude
+/// Code installs itself, and whatever their profile adds.
+const TOOLS: &str = "p=$(\"${SHELL:-/bin/sh}\" -lc env 2>/dev/null </dev/null \
+    | sed -n \"s/^PATH=//p\" | tail -n 1); \
+    PATH=\"$HOME/.local/bin:$PATH${p:+:$p}\"; export PATH";
 /// What the probe asks of the box.
 const PROBE: &str = "echo \"os=$(uname -s)\"\necho \"arch=$(uname -m)\"\n\
     echo \"core=$(\"$HOME/.local/bin/dispatch-core\" --version 2>/dev/null)\"\n\
@@ -78,7 +84,7 @@ fn ssh(host: &str) -> Cmd {
 /// The program that reaches the core there, with the sign-ins loaded first.
 pub fn reach(host: &str) -> Vec<String> {
     let inner = format!(
-        "[ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; exec \"$HOME/{BIN}\" connect"
+        "{TOOLS}; [ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; exec \"$HOME/{BIN}\" connect"
     );
     ssh(host).arg(format!("sh -c {}", quote(&inner))).argv
 }
@@ -86,7 +92,7 @@ pub fn reach(host: &str) -> Vec<String> {
 /// Asking the agent there for one word, with the sign-ins loaded.
 pub fn agent_test(host: &str) -> Cmd {
     let inner = format!(
-        "[ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; claude -p 'Reply with the one word: ready'"
+        "{TOOLS}; [ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; claude -p 'Reply with the one word: ready'"
     );
     ssh(host).arg(format!("sh -c {}", quote(&inner)))
 }
@@ -104,7 +110,7 @@ pub fn setup(
 ) -> Result<Setup, RpcError> {
     super::check::host(host)?;
     let mut steps = Vec::new();
-    let out = shell.run(&ssh(host).arg("sh -s").stdin(PROBE));
+    let out = shell.run(&ssh(host).arg("sh -s").stdin(format!("{TOOLS}\n{PROBE}")));
     if !out.ok {
         return Err(failed(
             &format!("could not reach `{host}` over SSH"),
@@ -169,7 +175,11 @@ pub fn setup(
     }
     let mut notes = Vec::new();
     // After the sign-ins, so the service starts its core with them.
-    let out = shell.run(&ssh(host).arg("sh -s").stdin(super::keep::SCRIPT));
+    let out = shell.run(
+        &ssh(host)
+            .arg("sh -s")
+            .stdin(format!("{TOOLS}\n{}", super::keep::SCRIPT)),
+    );
     match super::keep::read(&out, host) {
         Ok(step) => steps.push(step),
         Err(note) => notes.push(note),
