@@ -114,6 +114,9 @@ fn check_kept(home: &std::path::Path) {
         unit.contains(&format!("PATH={local}:")) && unit.contains(":/opt/my-tools"),
         "{unit}"
     );
+    // A person is the same `me` there, whatever its login is called.
+    let me = std::env::var("USER").unwrap_or_else(|_| "me".into());
+    assert!(unit.contains(&format!("DISPATCH_OPERATOR={me}")), "{unit}");
     let asked = std::fs::read_to_string(home.join("services.log")).unwrap();
     assert!(asked.contains("loginctl enable-linger"), "{asked}");
     assert!(

@@ -77,7 +77,7 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
         "CLAUDE_CODE_OAUTH_TOKEN",
         "sk-ant-oat01-x",
     )];
-    let setup = ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap();
+    let setup = ssh::setup(&fake, "box", "1.2.3", &secrets, "ada").unwrap();
     let calls = fake.calls();
     assert_eq!(
         calls.len(),
@@ -123,7 +123,9 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
     assert!(!keep.contains("sk-ant"));
     let reach = setup.reach.join(" ");
     assert!(
-        reach.contains("cloud.env") && reach.ends_with("connect'"),
+        reach.contains("cloud.env")
+            && reach.contains("DISPATCH_OPERATOR=")
+            && reach.ends_with("connect'"),
         "{reach}"
     );
     let names: Vec<&str> = setup.steps.iter().map(|s| s.name.as_str()).collect();
@@ -142,7 +144,7 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
 fn ssh_skips_the_install_when_the_version_is_there_and_copies_nothing_unasked() {
     let probe = "os=Darwin\narch=arm64\ncore=dispatch-core 1.2.3\n";
     let fake = Fake::default().on(&["ssh"], Out::ok(probe));
-    let setup = ssh::setup(&fake, "mac-mini", "1.2.3", &[]).unwrap();
+    let setup = ssh::setup(&fake, "mac-mini", "1.2.3", &[], "ada").unwrap();
     assert_eq!(fake.calls().len(), 2, "probe, keep: {:?}", fake.lines());
     assert!(setup.steps[1].said.contains("already there"));
     assert!(setup.agent_test.is_none(), "no claude there");
@@ -154,13 +156,13 @@ fn ssh_that_needs_a_password_or_is_unsupported_says_so_and_does_nothing_else() {
         &["ssh"],
         Out::failed("me@box: Permission denied (publickey)."),
     );
-    let err = ssh::setup(&fake, "box", "1.2.3", &[]).unwrap_err();
+    let err = ssh::setup(&fake, "box", "1.2.3", &[], "ada").unwrap_err();
     assert!(err.message.contains("Permission denied"), "{}", err.message);
     assert!(err.hint.contains("without a password"));
     assert_eq!(fake.calls().len(), 1);
 
     let fake = Fake::default().on(&["ssh"], Out::ok("os=FreeBSD\narch=amd64\n"));
-    let err = ssh::setup(&fake, "bsd", "1.2.3", &[]).unwrap_err();
+    let err = ssh::setup(&fake, "bsd", "1.2.3", &[], "ada").unwrap_err();
     assert!(err.message.contains("FreeBSD"), "{}", err.message);
     assert_eq!(fake.calls().len(), 1, "nothing installed");
 }
@@ -188,7 +190,7 @@ fn a_failed_install_stops_before_any_sign_in_is_written() {
         )
         .on(&["ssh"], Out::failed("install: could not download"));
     let secrets = [secret("github", "GH_TOKEN", "ghp_x")];
-    let err = ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap_err();
+    let err = ssh::setup(&fake, "box", "1.2.3", &secrets, "ada").unwrap_err();
     assert!(err.message.contains("could not download"));
     assert_eq!(fake.calls().len(), 2, "{:?}", fake.lines());
 }
@@ -210,7 +212,7 @@ fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
         .on(&["railway"], Out::ok("{}"));
     let dir = Path::new("/scratch/cloud/cloud");
     let secrets = [secret("github", "GH_TOKEN", "ghp_secret")];
-    let err = railway::setup(&fake, dir, "cloud", "w1", "1.2.3", &secrets).unwrap_err();
+    let err = railway::setup(&fake, dir, "cloud", "w1", "1.2.3", &secrets, "ada").unwrap_err();
     // The fake never links, so the project id cannot be read: said as seen.
     assert!(
         err.message.contains("could not read the project"),
@@ -234,11 +236,16 @@ fn railway_makes_a_project_service_and_volume_then_sets_sign_ins_on_stdin() {
     );
     assert_eq!(
         lines[5],
+        "railway variable set DISPATCH_OPERATOR --stdin --service dispatch-core --skip-deploys"
+    );
+    assert_eq!(
+        lines[6],
         "railway variable set GH_TOKEN --stdin --service dispatch-core --skip-deploys"
     );
-    assert_eq!(lines[6], "railway redeploy --service dispatch-core --yes");
+    assert_eq!(lines[7], "railway redeploy --service dispatch-core --yes");
     let calls = fake.calls();
-    assert_eq!(calls[5].stdin.as_deref(), Some("ghp_secret"));
+    assert_eq!(calls[5].stdin.as_deref(), Some("ada"));
+    assert_eq!(calls[6].stdin.as_deref(), Some("ghp_secret"));
     assert!(lines.iter().all(|l| !l.contains("ghp_secret")));
     // Every call runs in this machine's own folder, linked to nothing else.
     assert!(calls.iter().all(|c| c.dir.as_deref() == Some(dir)));
@@ -259,7 +266,7 @@ fn railway_set_up_again_reuses_the_project_and_reaches_the_core_by_railway_ssh()
             ),
         )
         .on(&["railway"], Out::ok("{}"));
-    let setup = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[]).unwrap();
+    let setup = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[], "ada").unwrap();
     assert!(
         !fake.lines().iter().any(|l| l.contains("init")),
         "{:?}",
@@ -295,7 +302,8 @@ fn a_railway_step_that_fails_stops_there_and_says_what_railway_said() {
     let fake = Fake::default()
         .on(&["railway", "status"], Out::ok(STATUS))
         .on(&["railway", "add"], Out::failed("Unauthorized"));
-    let err = railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[]).unwrap_err();
+    let err =
+        railway::setup(&fake, Path::new("/d"), "cloud", "w1", "1.2.3", &[], "ada").unwrap_err();
     assert!(
         err.message
             .contains("adding the service failed: Unauthorized"),
@@ -328,17 +336,17 @@ fn the_railway_workspace_is_the_only_one_or_must_be_named() {
 #[test]
 fn an_ssh_host_that_reads_as_an_option_never_runs_and_every_host_follows_a_double_dash() {
     let fake = Fake::default().on(&["ssh"], Out::ok(PROBE_LINUX));
-    let err = ssh::setup(&fake, "-oProxyCommand=x", "1.2.3", &[]).unwrap_err();
+    let err = ssh::setup(&fake, "-oProxyCommand=x", "1.2.3", &[], "ada").unwrap_err();
     assert!(err.message.contains("not an SSH host"), "{}", err.message);
     assert_eq!(fake.calls().len(), 0, "nothing ran");
 
     let secrets = [secret("github", "GH_TOKEN", "ghp_x")];
-    ssh::setup(&fake, "box", "1.2.3", &secrets).unwrap();
+    ssh::setup(&fake, "box", "1.2.3", &secrets, "ada").unwrap();
     for call in fake.calls() {
         let at = call.argv.iter().position(|w| w == "box").unwrap();
         assert_eq!(call.argv[at - 1], "--", "{:?}", call.argv);
     }
-    let reach = ssh::reach("box");
+    let reach = ssh::reach("box", "ada");
     let at = reach.iter().position(|w| w == "box").unwrap();
     assert_eq!(reach[at - 1], "--");
 }

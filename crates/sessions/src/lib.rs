@@ -34,12 +34,23 @@ pub fn register(
     terminals.set_identify(sessions.clone());
 }
 
-/// The operator's handle in addresses: the OS user name, lowercased, with
+/// The variable naming the person a core belongs to, where the OS user is
+/// someone else: on a server, `root` or `ubuntu`. `cloud add` sets it, so a
+/// person is the same `me` on every machine of theirs.
+pub const OPERATOR_VAR: &str = "DISPATCH_OPERATOR";
+
+/// The person this core belongs to, as they named themselves.
+pub fn operator_name() -> Option<String> {
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    var(OPERATOR_VAR).or_else(|| var("USER"))
+}
+
+/// The operator's handle in addresses: their name, lowercased, with
 /// anything outside `a-z 0-9 . _ -` turned into `-`.
 pub fn operator_from_env() -> String {
-    let raw = std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .unwrap_or_else(|_| "me".into());
+    let raw = operator_name()
+        .or_else(|| std::env::var("USERNAME").ok())
+        .unwrap_or_else(|| "me".into());
     let handle: String = raw
         .to_lowercase()
         .chars()
