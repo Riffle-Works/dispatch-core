@@ -17,7 +17,7 @@ use home::{Command, HomeAt};
 use kernel::methods::{Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
-use sequence::Snapshot;
+use sequence::{Kept, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -94,6 +94,25 @@ struct FileParams {
 struct FileHeld {
     held: bool,
 }
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LogParams {
+    project: String,
+    /// Entries of the project's log from before it came here, newest first.
+    #[serde(default)]
+    entries: Vec<Value>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct LogHeld {
+    /// The oldest entry here; everything before it is still missing.
+    oldest: u64,
+}
+
+/// Entries of a log sent at once.
+const LOG_PAGE: u32 = 200;
 
 /// Whether a core of `mine` can take a board from one of `theirs`: an older
 /// one could drop what it does not know.
@@ -239,6 +258,30 @@ fn file(board: &Board, ctx: &Ctx<'_>, p: &FileParams) -> Result<FileHeld, RpcErr
     Ok(FileHeld { held: true })
 }
 
+/// On the new home: take what the log held before the move, so a task's
+/// history is all here.
+fn log(board: &Board, ctx: &Ctx<'_>, p: LogParams) -> Result<LogHeld, RpcError> {
+    let project = ctx.kernel.read(|conn| project::resolve(conn, &p.project))?;
+    if project.home.is_some() {
+        return Err(RpcError::conflict("this machine is not the project's home"));
+    }
+    let entries = p
+        .entries
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<Result<Vec<Kept>, _>>()
+        .map_err(|e| RpcError::invalid_params(format!("entries: {e}")))?;
+    // Inside a write, so nothing else changes the log meanwhile.
+    ctx.kernel.write(|_| {
+        board.homes.with(&project.id, |log| {
+            log.fill(&entries)?;
+            Ok(LogHeld {
+                oldest: log.oldest()?,
+            })
+        })
+    })
+}
+
 /// The machine named `to`, as the id its core reported, if it is up.
 fn reached(links: &Links, to: &str) -> Result<String, RpcError> {
     if links.servers().contains_key(to) {
@@ -348,6 +391,23 @@ fn send_files(board: &Board, links: &Links, to: &str, project: &str) -> (usize, 
     (sent, lost)
 }
 
+/// Send what the new home's log lacks from before the move, newest first, so
+/// what is there is never missing a middle.
+fn send_log(board: &Board, links: &Links, to: &str, project: &str) -> Result<(), RpcError> {
+    let oldest = |v: &Value| v["oldest"].as_u64().unwrap_or(0);
+    let mut before = oldest(&links.call(to, "link.log", json!({ "project": project }))?);
+    loop {
+        let page = board
+            .homes
+            .with(project, |log| log.kept_before(before, LOG_PAGE))?;
+        if page.is_empty() {
+            return Ok(());
+        }
+        let ask = json!({ "project": project, "entries": page });
+        before = oldest(&links.call(to, "link.log", ask)?);
+    }
+}
+
 /// Commits here that no remote has: the clone there will not have them.
 fn unpushed(project: &Project) -> Option<String> {
     let ahead = runner::git::git(
@@ -411,6 +471,12 @@ fn move_to(board: &Board, links: &Links, ctx: &Ctx<'_>, p: &MoveParams) -> Resul
     links.poke(&p.to);
     let (files, lost) = send_files(board, links, &p.to, &project.id);
     let mut notes: Vec<String> = unpushed(&project).into_iter().collect();
+    if let Err(e) = send_log(board, links, &p.to, &project.id) {
+        notes.push(format!(
+            "The tasks' older history could not be copied ({}). Move it again to finish.",
+            e.message
+        ));
+    }
     if lost > 0 {
         notes.push(format!(
             "{lost} attached files could not be copied. Move it again to try them again."
@@ -465,6 +531,13 @@ pub fn register(table: &mut MethodTable, board: &Board, links: &Arc<Links>) {
         "For a core moving a project here: take it, with its whole board. Without the board, \
          say whether it could be taken.",
         move |ctx, p: ReceiveParams| receive(&b, ctx, &p),
+    ));
+    let b = board.clone();
+    table.add(method(
+        "link.log",
+        "For a core moving a project here: take its log from before the move, newest first, and \
+         say how far back it goes.",
+        move |ctx, p: LogParams| log(&b, ctx, p),
     ));
     let b = board.clone();
     table.add(method(

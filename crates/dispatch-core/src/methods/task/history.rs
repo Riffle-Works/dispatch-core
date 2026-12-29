@@ -76,7 +76,8 @@ fn task_history(board: &Board, ctx: &Ctx<'_>, p: &HistoryParams) -> Result<Histo
     let id = board.resolve(ctx, &project, &p.id)?;
     let (all, partial) = changes(board, &project)?;
     let changes: Vec<Change> = all.into_iter().filter(|c| c.task == id).collect();
-    if changes.is_empty() {
+    // A partial log may lack a task that is older than what it holds.
+    if changes.is_empty() && !partial {
         return Err(RpcError::not_found(format!("no history for task `{id}`")));
     }
     let time_in_status = history::time_in_status(&changes, kernel::now_ms());

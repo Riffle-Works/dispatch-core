@@ -23280,6 +23280,50 @@
       }
     },
     {
+      "name": "link.log",
+      "summary": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "description": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entries",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "Entries of the project's log from before it came here, newest first.",
+            "default": []
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "oldest": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The oldest entry here; everything before it is still missing."
+            }
+          },
+          "required": [
+            "oldest"
+          ],
+          "title": "LogHeld"
+        }
+      }
+    },
+    {
       "name": "link.receive",
       "summary": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",
       "description": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",

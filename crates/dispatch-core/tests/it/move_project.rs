@@ -122,6 +122,13 @@ fn a_moved_project_lives_on_the_other_machine_and_comes_back_whole() {
     let config = std::fs::read_to_string(clone.join(".dispatch/config.yml")).unwrap();
     assert_eq!(config, "key: APP\n");
 
+    // The task's history came along, who and when included.
+    let told = |v: Value| (v["changes"].clone(), v["partial"].clone());
+    let mine = told(m.here(&["task", "history", "--project", "app", &first]));
+    assert!(mine.0.as_array().is_some_and(|c| c.len() > 1), "{mine:?}");
+    assert_eq!(mine.1, false, "{mine:?}");
+    assert_eq!(told(m.there("task.history", json!({ "id": first }))), mine);
+
     // Both sides go on changing one board.
     m.here(&["task", "create", "--project", "app", "from here"]);
     m.there("task.create", json!({ "title": "from there" }));

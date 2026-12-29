@@ -134,6 +134,7 @@ Commands:
   dispatch-core link file                   For a core moving a project here: hold one of its attached files, or say whether it is held.
   dispatch-core link handover               For a core taking a project over: move the project's home there.
   dispatch-core link hello                  For a linked core: the entries of a project's log after `after`, or a snapshot.
+  dispatch-core link log                    For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.
   dispatch-core link receive                For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.
   dispatch-core link submit                 For a linked core: sequence one of its changes to a project here.
   dispatch-core link submitMany             For a linked core: `link.submit` for several changes, in order.
@@ -2448,6 +2449,20 @@ Inputs:
   --after          required. The last log entry the caller holds.
 
 Calls `link.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core link log`
+
+```text
+Usage: dispatch-core link log --project <string> [--entries <array>]
+
+For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.
+
+Inputs:
+  --project        required. 
+  --entries        optional. Entries of the project's log from before it came here, newest first.
+
+Calls `link.log`. Add --json for the raw result.
 ```
 
 ## `dispatch-core link receive`
