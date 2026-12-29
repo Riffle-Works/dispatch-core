@@ -98,6 +98,30 @@ fn cloud_check_finds_ssh_hosts_and_sign_ins_without_asking_anything() {
     );
 }
 
+/// The box's own service starts its core, with nobody connected.
+fn check_kept(home: &std::path::Path) {
+    let unit = std::fs::read_to_string(home.join(".config/systemd/user/dispatch-core.service"));
+    let unit = unit.unwrap();
+    assert!(
+        unit.contains("core run") && unit.contains("cloud.env"),
+        "{unit}"
+    );
+    assert!(!unit.contains("ghp_fake_token"), "no secret in it: {unit}");
+    // Agents are found where a login finds them, not only where a
+    // command over SSH does.
+    let local = home.join(".local/bin").display().to_string();
+    assert!(
+        unit.contains(&format!("PATH={local}:")) && unit.contains(":/opt/my-tools"),
+        "{unit}"
+    );
+    let asked = std::fs::read_to_string(home.join("services.log")).unwrap();
+    assert!(asked.contains("loginctl enable-linger"), "{asked}");
+    assert!(
+        asked.contains("systemctl --user enable --now dispatch-core.service"),
+        "{asked}"
+    );
+}
+
 #[test]
 fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
     let s = setup();
@@ -127,28 +151,7 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
         "{added}"
     );
     if linux {
-        // The box's own service starts its core, with nobody connected.
-        let home = s.remote_home.path();
-        let unit = std::fs::read_to_string(home.join(".config/systemd/user/dispatch-core.service"));
-        let unit = unit.unwrap();
-        assert!(
-            unit.contains("core run") && unit.contains("cloud.env"),
-            "{unit}"
-        );
-        assert!(!unit.contains("ghp_fake_token"), "no secret in it: {unit}");
-        // Agents are found where a login finds them, not only where a
-        // command over SSH does.
-        let local = home.join(".local/bin").display().to_string();
-        assert!(
-            unit.contains(&format!("PATH={local}:")) && unit.contains(":/opt/my-tools"),
-            "{unit}"
-        );
-        let asked = std::fs::read_to_string(home.join("services.log")).unwrap();
-        assert!(asked.contains("loginctl enable-linger"), "{asked}");
-        assert!(
-            asked.contains("systemctl --user enable --now dispatch-core.service"),
-            "{asked}"
-        );
+        check_kept(s.remote_home.path());
     }
     assert!(
         added["steps"][1]["said"]
