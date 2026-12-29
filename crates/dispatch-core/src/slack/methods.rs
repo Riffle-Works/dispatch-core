@@ -184,7 +184,7 @@ fn look(config: &Config) -> Result<Option<InChannels>, RpcError> {
         )));
     }
     Ok(Some(InChannels {
-        channels: slack.channels().map_err(|e| asked(&e))?,
+        channels: slack.channels(&whose).map_err(|e| asked(&e))?,
         workspace: whose.workspace,
     }))
 }

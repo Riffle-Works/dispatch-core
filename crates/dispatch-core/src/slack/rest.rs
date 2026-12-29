@@ -112,9 +112,25 @@ impl<H: Http> Rest<H> {
     }
 
     /// The channels the bot is in: only their messages reach the gateway.
-    pub fn channels(&self) -> Result<Vec<Channel>, Failed> {
+    /// Slack refuses the whole call for a kind the token may not list, so it
+    /// is asked only for those `whose` may.
+    pub fn channels(&self, whose: &Whose) -> Result<Vec<Channel>, Failed> {
+        let kinds: Vec<&str> = [
+            ("channels:read", "public_channel"),
+            ("groups:read", "private_channel"),
+        ]
+        .iter()
+        .filter(|(scope, _)| {
+            let may = whose.scopes.as_ref();
+            may.is_none_or(|all| all.iter().any(|s| s == scope))
+        })
+        .map(|(_, kind)| *kind)
+        .collect();
         let found = self.pages(
-            "users.conversations?types=public_channel,private_channel&exclude_archived=true&limit=200",
+            &format!(
+                "users.conversations?types={}&exclude_archived=true&limit=200",
+                kinds.join(",")
+            ),
             "channels",
         )?;
         let mut out: Vec<Channel> = found
@@ -252,6 +268,31 @@ mod tests {
         assert_eq!(say(), Failed::Later(WAIT_S));
         assert!(matches!(say(), Failed::Unsure(_)));
         assert!(matches!(say(), Failed::Unsure(_)), "no answer at all");
+    }
+
+    #[test]
+    fn only_the_kinds_of_channel_the_token_may_list_are_asked_for() {
+        let canned = Canned::new([
+            (200, r#"{"ok":true,"channels":[]}"#),
+            (200, r#"{"ok":true,"channels":[]}"#),
+        ]);
+        let mut whose = Whose {
+            workspace: Workspace {
+                name: "Acme".into(),
+                url: String::new(),
+            },
+            scopes: Some(vec!["channels:read".into()]),
+        };
+        rest(&canned).channels(&whose).unwrap();
+        whose.scopes = None;
+        rest(&canned).channels(&whose).unwrap();
+        let sent = canned.sent.borrow();
+        assert!(sent[0].url.contains("types=public_channel&"));
+        assert!(
+            sent[1]
+                .url
+                .contains("types=public_channel,private_channel&")
+        );
     }
 
     #[test]
