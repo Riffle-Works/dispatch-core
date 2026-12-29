@@ -39,7 +39,7 @@ pub(crate) mod cycle;
 mod favorite;
 mod label;
 mod notification;
-mod person;
+pub mod person;
 mod query;
 pub(crate) mod template;
 mod triage;
