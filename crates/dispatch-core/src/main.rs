@@ -246,14 +246,7 @@ fn run_on(def: &MethodDef, machine: &str, params: Value, out: Output) -> Result<
     let mut client = lifecycle::connect_or_start(&paths)?;
     if def.name == "terminal.attach" {
         let machines = client.call("machine.list", &json!({}))?;
-        let found = machines["machines"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|m| m["name"] == machine);
-        let argv: Vec<String> = found
-            .and_then(|m| serde_json::from_value(m["command"].clone()).ok())
-            .ok_or_else(|| RpcError::not_found(format!("no machine `{machine}`")))?;
+        let argv = connect::machine_command(&machines, machine)?;
         drop(client);
         return attach::run_remote(&argv, params);
     }
@@ -331,6 +324,10 @@ fn run_builtin(words: &[&str], args: &[&str], out: Output) -> Result<(), RpcErro
         (["connect"], ["--no-start"]) => {
             platform::close_inherited_fds();
             connect::run(&Paths::from_env()?)
+        }
+        (["connect"], ["--on", machine]) => {
+            platform::close_inherited_fds();
+            connect::run_on(&Paths::from_env()?, machine)
         }
         (["discord", "connect"], rest) => discord::connect::run(rest, out),
         (["update"], []) => update::run(false, out),

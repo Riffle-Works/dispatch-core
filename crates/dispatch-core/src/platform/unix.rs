@@ -331,6 +331,16 @@ pub fn canonical(path: &Path) -> io::Result<std::path::PathBuf> {
     path.canonicalize()
 }
 
+/// Become `argv`, keeping stdin, stdout and stderr. Returns only when it
+/// could not start.
+pub fn become_program(argv: &[String]) -> RpcError {
+    let Some((program, rest)) = argv.split_first() else {
+        return RpcError::internal("nothing to run");
+    };
+    let err = Command::new(program).args(rest).exec();
+    RpcError::new(ErrorKind::Unavailable, format!("start `{program}`: {err}"))
+}
+
 /// Ask process `pid` to end (`SIGTERM`). Whether it was asked.
 pub fn terminate(pid: i32) -> bool {
     nix::sys::signal::kill(

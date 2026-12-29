@@ -81,8 +81,8 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
     let calls = fake.calls();
     assert_eq!(
         calls.len(),
-        3,
-        "probe, install, sign-ins: {:?}",
+        4,
+        "probe, install, sign-ins, keep: {:?}",
         fake.lines()
     );
     // Never a password prompt: the core has no terminal.
@@ -114,6 +114,13 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
             .unwrap()
             .contains("sk-ant-oat01-x")
     );
+    // The service starts last, so its core has the sign-ins.
+    let keep = calls[3].stdin.as_deref().unwrap();
+    assert!(
+        keep.contains("KillMode=process"),
+        "agents outlive a restart"
+    );
+    assert!(!keep.contains("sk-ant"));
     let reach = setup.reach.join(" ");
     assert!(
         reach.contains("cloud.env") && reach.ends_with("connect'"),
@@ -122,7 +129,13 @@ fn ssh_installs_writes_sign_ins_then_reaches_the_core_with_them_loaded() {
     let names: Vec<&str> = setup.steps.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["reach", "install", "sign-ins"]);
     assert!(setup.agent_test.is_some(), "it has claude");
-    assert!(setup.notes[0].contains("codex, gh"), "{:?}", setup.notes);
+    // This fake never says it kept the core up, so it is a note.
+    assert!(
+        setup.notes[0].contains("after it restarts"),
+        "{:?}",
+        setup.notes
+    );
+    assert!(setup.notes[1].contains("codex, gh"), "{:?}", setup.notes);
 }
 
 #[test]
@@ -130,7 +143,7 @@ fn ssh_skips_the_install_when_the_version_is_there_and_copies_nothing_unasked() 
     let probe = "os=Darwin\narch=arm64\ncore=dispatch-core 1.2.3\n";
     let fake = Fake::default().on(&["ssh"], Out::ok(probe));
     let setup = ssh::setup(&fake, "mac-mini", "1.2.3", &[]).unwrap();
-    assert_eq!(fake.calls().len(), 1, "{:?}", fake.lines());
+    assert_eq!(fake.calls().len(), 2, "probe, keep: {:?}", fake.lines());
     assert!(setup.steps[1].said.contains("already there"));
     assert!(setup.agent_test.is_none(), "no claude there");
 }
@@ -163,6 +176,10 @@ fn a_failed_install_stops_before_any_sign_in_is_written() {
                 "BatchMode=yes",
                 "-o",
                 "ConnectTimeout=15",
+                "-o",
+                "ServerAliveInterval=15",
+                "-o",
+                "ServerAliveCountMax=3",
                 "--",
                 "box",
                 "sh -s",

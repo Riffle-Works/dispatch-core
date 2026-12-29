@@ -31,6 +31,9 @@ this core's API, through the remote relay.
 [linear-parity](2026-12-06-linear-parity.md) maps every Linear feature against
 the core and the app, for a team moving off Linear, and splits the work into
 lanes.
+[always-on](2026-12-29-always-on.md) keeps Dispatch working with the Mac
+closed: the core on a server of yours, with the window and the phone as its
+clients.
 
 ## What can run at the same time
 

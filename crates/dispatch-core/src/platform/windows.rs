@@ -338,6 +338,19 @@ fn plain(path: std::path::PathBuf) -> std::path::PathBuf {
     }
 }
 
+/// Run `argv` in this process's place, with its stdin, stdout and stderr:
+/// Windows has no exec, so this waits and exits as it did. Returns only when
+/// it could not start.
+pub fn become_program(argv: &[String]) -> RpcError {
+    let Some((program, rest)) = argv.split_first() else {
+        return RpcError::internal("nothing to run");
+    };
+    match Command::new(program).args(rest).status() {
+        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Err(err) => RpcError::new(ErrorKind::Unavailable, format!("start `{program}`: {err}")),
+    }
+}
+
 /// Ask process `pid` to end, as `taskkill` without `/F` does. Whether it
 /// was asked.
 pub fn terminate(pid: i32) -> bool {

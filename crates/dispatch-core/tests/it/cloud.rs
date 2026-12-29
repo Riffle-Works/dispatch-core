@@ -57,6 +57,13 @@ fn setup() -> Setup {
     );
     script(&bin.join("gh"), "#!/bin/sh\necho ghp_fake_token\n");
     script(&bin.join("claude"), "#!/bin/sh\necho ready\n");
+    // Never this machine's own services: these only note what was asked.
+    for program in ["systemctl", "loginctl"] {
+        script(
+            &bin.join(program),
+            &format!("#!/bin/sh\necho \"{program} $*\" >> \"$HOME/services.log\"\n"),
+        );
+    }
     let mut here = Session::new();
     let path = format!("{}:/usr/bin:/bin", bin.display());
     here.env.push(("PATH".into(), path));
@@ -109,7 +116,31 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
         .iter()
         .map(|st| st["name"].as_str().unwrap())
         .collect();
-    assert_eq!(steps, ["reach", "install", "sign-ins"], "{added}");
+    // A Mac has no systemd: there it is a note, not a step.
+    let linux = std::env::consts::OS == "linux";
+    let kept: &[&str] = if linux { &["keep"] } else { &[] };
+    assert_eq!(
+        steps,
+        [&["reach", "install", "sign-ins"], kept].concat(),
+        "{added}"
+    );
+    if linux {
+        // The box's own service starts its core, with nobody connected.
+        let home = s.remote_home.path();
+        let unit = std::fs::read_to_string(home.join(".config/systemd/user/dispatch-core.service"));
+        let unit = unit.unwrap();
+        assert!(
+            unit.contains("core run") && unit.contains("cloud.env"),
+            "{unit}"
+        );
+        assert!(!unit.contains("ghp_fake_token"), "no secret in it: {unit}");
+        let asked = std::fs::read_to_string(home.join("services.log")).unwrap();
+        assert!(asked.contains("loginctl enable-linger"), "{asked}");
+        assert!(
+            asked.contains("systemctl --user enable --now dispatch-core.service"),
+            "{asked}"
+        );
+    }
     assert!(
         added["steps"][1]["said"]
             .as_str()
@@ -150,6 +181,19 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
     assert!(there["id"].as_str().unwrap().starts_with("m-"), "{there}");
     let everywhere = s.here.run_json(&["run", "list", "--everywhere"]);
     assert!(everywhere.get("unreachable").is_none(), "{everywhere}");
+
+    // The app's way in: that machine's core on this one's stdin and stdout.
+    let out = s
+        .here
+        .run_with_stdin(&["connect", "--on", "cloud"], "machine.whoami\n");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains(there["id"].as_str().unwrap()), "{said}");
+    let out = s.here.run_with_stdin(&["connect", "--on", "nowhere"], "");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && said.contains("no machine `nowhere`"),
+        "{said}"
+    );
 
     // Set up again: the same machine, pointed at the same place, not a second one.
     s.here.run_json(&["cloud", "add", "ssh", "box"]);

@@ -446,7 +446,7 @@ Also:
   dispatch-core core run                                                                      Run the core in this terminal instead of the background.
   dispatch-core core restart                                                                  Stop the core if it runs, start a new one, and show its status.
   dispatch-core core logs [--lines <n>]                                                       Show the end of the background core's log (default 50 lines).
-  dispatch-core connect [--no-start]                                                          Carry the API over stdin and stdout, starting the core if needed.
+  dispatch-core connect [--no-start | --on <machine>]                                         Carry the API over stdin and stdout, starting the core if needed.
   dispatch-core server login <url> [--client <name>]                                          Sign this core in to a Dispatch server, such as https://app.dispatch.foo.
   dispatch-core discord connect --channel <id|name> --person <name>=<discord id>... [--wake]  Reach people in Discord from this core: one command, nothing else to run.
   dispatch-core update [--check]                                                              Move this program to the newest release, then restart the core if it runs.
@@ -902,11 +902,11 @@ Calls `comment.resolve`. Add --json for the raw result.
 ## `dispatch-core connect`
 
 ```text
-Usage: dispatch-core connect [--no-start]
+Usage: dispatch-core connect [--no-start | --on <machine>]
 
 Carry the API over stdin and stdout, starting the core if needed.
 
-One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running.
+One JSON-RPC message per line. A line that is not JSON is plain mode: `project.list` or `project.add {"path":"/src/app"}`. `ssh box dispatch-core connect` reaches another machine's core. With --no-start, fail instead of starting a core that is not running. With --on, carry it to the core on one of your machines (`machine list`) the way this one reaches it.
 ```
 
 ## `dispatch-core connection answer`

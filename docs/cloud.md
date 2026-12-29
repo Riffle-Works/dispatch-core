@@ -40,6 +40,10 @@ only the sign-ins you name with `--sign-ins`.
    - Over SSH the link is `ssh <host> … dispatch-core connect`, with the
      sign-ins loaded.
    - On Railway it is `railway ssh … dispatch-core connect`.
+   - Over SSH to a Linux box, a systemd service of your own user keeps the
+     core up: it starts with the box and again if it crashes, with nobody
+     connected. It needs no root. If the box will not let your services
+     outlive your sign-in, setup says so with the one command that allows it.
 5. **Tests.** It waits for the core there to answer, then asks its `claude`
    for one word.
 6. **Joins the teams you pick.** For each of your teams the terminal asks
@@ -98,6 +102,16 @@ words it adds for the run.
 
 While this machine is busy, `machine status` names the cloud machines that are
 up. The Overseer offers to run new work there and waits for your yes.
+
+## Work with that core directly
+
+```bash
+dispatch-core connect --on cloud   # its API on stdin and stdout
+```
+
+This is how the Dispatch window uses a core on another machine, so it keeps
+working with your Mac closed. [The plan](plans/2026-12-29-always-on.md) says
+what lives where.
 
 ## Not verified yet
 

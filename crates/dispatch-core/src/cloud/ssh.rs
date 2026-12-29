@@ -1,6 +1,6 @@
 //! Setting up your own box over SSH: look at it, install the release build
-//! there when it lacks this version, write the sign-ins, and say how to
-//! reach its core.
+//! there when it lacks this version, write the sign-ins, keep its core up,
+//! and say how to reach it.
 
 use kernel::rpc::{ErrorKind, RpcError};
 
@@ -64,6 +64,12 @@ fn ssh(host: &str) -> Cmd {
         "BatchMode=yes",
         "-o",
         "ConnectTimeout=15",
+        // A connection that died quietly (this machine slept, the network
+        // changed) ends within a minute instead of hanging.
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
         "--",
         host,
     ])
@@ -119,12 +125,15 @@ pub fn setup(
         format!("{host} is {} {}", probe.os, probe.arch),
     ));
     let wanted = format!("dispatch-core {version}");
+    let stop = format!("\"$HOME/{BIN}\" core stop >/dev/null 2>&1 || true\n");
     if probe.core.as_deref() == Some(wanted.as_str()) {
         steps.push(Step::done("install", format!("{wanted} is already there")));
     } else {
+        // A core of an older version still up there makes way for this one;
+        // its agents keep running.
         let install = ssh(host)
             .arg(format!("env DISPATCH_VERSION=v{version} sh -s"))
-            .stdin(INSTALLER);
+            .stdin(format!("{INSTALLER}\n{stop}"));
         let out = shell.run(&install);
         if !out.ok {
             return Err(failed(
@@ -140,10 +149,7 @@ pub fn setup(
     }
     if !secrets.is_empty() {
         // Restart its core so it starts again with the sign-ins loaded.
-        let script = format!(
-            "{}\"$HOME/{BIN}\" core stop >/dev/null 2>&1 || true\n",
-            ssh_script(secrets)
-        );
+        let script = format!("{}{stop}", ssh_script(secrets));
         let out = shell.run(&ssh(host).arg("sh -s").stdin(script));
         if !out.ok {
             return Err(failed(
@@ -162,6 +168,12 @@ pub fn setup(
         ));
     }
     let mut notes = Vec::new();
+    // After the sign-ins, so the service starts its core with them.
+    let out = shell.run(&ssh(host).arg("sh -s").stdin(super::keep::SCRIPT));
+    match super::keep::read(&out, host) {
+        Ok(step) => steps.push(step),
+        Err(note) => notes.push(note),
+    }
     let missing: Vec<&str> = ["git", "claude", "codex", "gh"]
         .into_iter()
         .filter(|t| !probe.has.iter().any(|h| h == t))
