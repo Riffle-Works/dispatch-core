@@ -45,6 +45,8 @@ only the sign-ins you name with `--sign-ins`.
      connected. It needs no root. If the box will not let your services
      outlive your sign-in, setup says so with the one command that allows it.
      Agents are looked for in `~/.local/bin` and on your login's PATH.
+   - The core there is yours by name, not its login's (`DISPATCH_OPERATOR`), so
+     tasks assigned to you stay yours on every machine.
 5. **Tests.** It waits for the core there to answer, then asks its `claude`
    for one word.
 6. **Joins the teams you pick.** For each of your teams the terminal asks

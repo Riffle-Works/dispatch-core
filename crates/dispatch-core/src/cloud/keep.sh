@@ -30,8 +30,8 @@ KillMode=process
 Restart=on-failure
 RestartSec=5
 UNIT
-    # The same tools and folders as over SSH, where setup looked for them.
-    for name in PATH XDG_DATA_HOME DISPATCH_CORE_HOME; do
+    # The same tools, folders and person as over SSH.
+    for name in PATH XDG_DATA_HOME DISPATCH_CORE_HOME DISPATCH_OPERATOR; do
         eval "value=\${$name:-}"
         [ -z "$value" ] || printf 'Environment="%s=%s"\n' "$name" "$(printf '%s' "$value" | sed 's/[\\"]/\\&/g; s/%/%%/g')"
     done

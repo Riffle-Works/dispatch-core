@@ -198,7 +198,7 @@ mod tests {
             ]
         );
         // Over SSH: the remote shell reads `sh -c '<inner>'`; the URL is one word in it.
-        let ssh = super::super::ssh::reach("box");
+        let ssh = super::super::ssh::reach("box", "ada");
         let last = login_argv(&ssh, url).unwrap().pop().unwrap();
         let sh = |script: String| {
             let out = std::process::Command::new("sh")

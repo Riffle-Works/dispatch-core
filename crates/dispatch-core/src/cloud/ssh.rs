@@ -81,10 +81,18 @@ fn ssh(host: &str) -> Cmd {
     ])
 }
 
+/// Tells the core there whose it is: its OS user is `root` or `ubuntu`, and
+/// tasks assigned to the person would not be theirs.
+fn as_person(person: &str) -> String {
+    let var = sessions::OPERATOR_VAR;
+    format!("{var}={}; export {var}", quote(person))
+}
+
 /// The program that reaches the core there, with the sign-ins loaded first.
-pub fn reach(host: &str) -> Vec<String> {
+pub fn reach(host: &str, person: &str) -> Vec<String> {
+    let me = as_person(person);
     let inner = format!(
-        "{TOOLS}; [ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; exec \"$HOME/{BIN}\" connect"
+        "{TOOLS}; {me}; [ -f \"$HOME/{ENV_FILE}\" ] && . \"$HOME/{ENV_FILE}\"; exec \"$HOME/{BIN}\" connect"
     );
     ssh(host).arg(format!("sh -c {}", quote(&inner))).argv
 }
@@ -107,6 +115,7 @@ pub fn setup(
     host: &str,
     version: &str,
     secrets: &[Secret],
+    person: &str,
 ) -> Result<Setup, RpcError> {
     super::check::host(host)?;
     let mut steps = Vec::new();
@@ -175,11 +184,11 @@ pub fn setup(
     }
     let mut notes = Vec::new();
     // After the sign-ins, so the service starts its core with them.
-    let out = shell.run(
-        &ssh(host)
-            .arg("sh -s")
-            .stdin(format!("{TOOLS}\n{}", super::keep::SCRIPT)),
-    );
+    let out = shell.run(&ssh(host).arg("sh -s").stdin(format!(
+        "{TOOLS}\n{}\n{}",
+        as_person(person),
+        super::keep::SCRIPT
+    )));
     match super::keep::read(&out, host) {
         Ok(step) => steps.push(step),
         Err(note) => notes.push(note),
@@ -196,7 +205,7 @@ pub fn setup(
     }
     let has_claude = probe.has.iter().any(|h| h == "claude");
     Ok(Setup {
-        reach: reach(host),
+        reach: reach(host, person),
         steps,
         agent_test: has_claude.then(|| agent_test(host)),
         notes,
