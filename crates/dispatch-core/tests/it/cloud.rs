@@ -51,7 +51,7 @@ pub fn setup() -> Setup {
         &bin.join("ssh"),
         &format!(
             "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -T) shift;; -o) shift 2;; --) shift; break;; *) break;; esac; done\n\
-             shift\nexport HOME='{}'\nexec sh -c \"$*\"\n",
+             shift\nexport HOME='{}' SHELL=/bin/sh\nexec sh -c \"$*\"\n",
             remote_home.path().display()
         ),
     );
@@ -101,6 +101,8 @@ fn cloud_check_finds_ssh_hosts_and_sign_ins_without_asking_anything() {
 #[test]
 fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
     let s = setup();
+    let profile = s.remote_home.path().join(".profile");
+    std::fs::write(profile, "PATH=\"$PATH:/opt/my-tools\"\nexport PATH\n").unwrap();
     // Left loose from before: tightened, not trusted.
     let dir = s.remote_home.path().join(".config/dispatch");
     std::fs::create_dir_all(&dir).unwrap();
@@ -134,6 +136,13 @@ fn cloud_add_over_ssh_installs_links_copies_the_agreed_sign_in_and_tests() {
             "{unit}"
         );
         assert!(!unit.contains("ghp_fake_token"), "no secret in it: {unit}");
+        // Agents are found where a login finds them, not only where a
+        // command over SSH does.
+        let local = home.join(".local/bin").display().to_string();
+        assert!(
+            unit.contains(&format!("PATH={local}:")) && unit.contains(":/opt/my-tools"),
+            "{unit}"
+        );
         let asked = std::fs::read_to_string(home.join("services.log")).unwrap();
         assert!(asked.contains("loginctl enable-linger"), "{asked}");
         assert!(
