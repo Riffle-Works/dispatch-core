@@ -45,6 +45,16 @@ pub fn machine_id(conn: &rusqlite::Connection) -> Result<String, RpcError> {
     )?)
 }
 
+/// Whether `cloud add` set up the machine named `name`.
+pub fn is_cloud(conn: &rusqlite::Connection, name: &str) -> Result<bool, RpcError> {
+    let cloud: Option<Option<String>> = conn
+        .query_row("SELECT cloud FROM machines WHERE name = ?1", [name], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    Ok(cloud.flatten().is_some())
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct WhoAmI {

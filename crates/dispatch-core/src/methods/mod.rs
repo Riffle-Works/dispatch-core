@@ -19,6 +19,8 @@ mod memory;
 pub(crate) mod overseer;
 pub(crate) mod planning;
 pub mod project;
+mod project_home;
+mod project_move;
 mod project_parent;
 mod remote;
 pub mod repo;
@@ -325,6 +327,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     run_diff::register(&mut table, &modules.sessions);
     session_remove::register(&mut table, modules);
     link::register(&mut table, &board, &modules.links);
+    project_move::register(&mut table, &board, &modules.links);
     crate::team::blind::register(&mut table, &modules.blind);
     crate::links::batch::register(&mut table);
     let member = crate::team::member::Member {

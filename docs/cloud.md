@@ -88,7 +88,9 @@ team's board is the same on every device, so the task is the same task there.
 3. It runs the task. The run belongs to that machine.
 
 A project that is only on this machine is refused with the one command that
-shares it: `dispatch-core project share <name> --team <team>`.
+shares it: `dispatch-core project share <name> --team <team>`. Without a team,
+move it there first (next section); its runs can then start `--on` that
+machine too.
 
 Here, `run list --everywhere` shows the run with its `machine`. A machine out
 of reach is listed as unreachable, and its runs show as last seen, never as
@@ -102,6 +104,29 @@ words it adds for the run.
 
 While this machine is busy, `machine status` names the cloud machines that are
 up. The Overseer offers to run new work there and waits for your yes.
+
+## Move a project there
+
+```bash
+dispatch-core project move app --to cloud    # from here on it lives there
+dispatch-core project home app --here        # and back
+```
+
+For a project of yours alone. (A team's board is on every device already: use
+`cloud join`.) The machine clones the repo from `origin` and becomes the
+project's home. It gets the tasks, docs, memory, attached files, and the
+project's `.dispatch/config.yml` if the clone has none. Schedules and
+automations fire there, so they go on with this machine off. This machine
+keeps a linked copy and queues changes while the other is out of reach.
+
+- Commits that are on no remote stay here; the answer counts them.
+- Runs under way here finish here. Their logs stay here too.
+- A Linear or GitHub connection stays with the core that has it, so those
+  syncs still wait for this machine. Connect them there to change that.
+- Moving again finishes a move that was cut short. It never puts an older
+  board over a newer one.
+- Coming back is refused while runs there are still open. After it, that
+  machine forgets the project; its clone stays on disk.
 
 ## Work with that core directly
 

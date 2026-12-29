@@ -131,8 +131,10 @@ Commands:
   dispatch-core linear teams                The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
   dispatch-core linear watch                Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
   dispatch-core linear whoami               Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
+  dispatch-core link file                   For a core moving a project here: hold one of its attached files, or say whether it is held.
   dispatch-core link handover               For a core taking a project over: move the project's home there.
   dispatch-core link hello                  For a linked core: the entries of a project's log after `after`, or a snapshot.
+  dispatch-core link receive                For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.
   dispatch-core link submit                 For a linked core: sequence one of its changes to a project here.
   dispatch-core link submitMany             For a linked core: `link.submit` for several changes, in order.
   dispatch-core machine add                 Add one of your other machines, or a Dispatch server.
@@ -262,6 +264,7 @@ Commands:
   dispatch-core project import              Copy a project's board from today's Dispatch.
   dispatch-core project link                Add a project whose home is on another of your machines.
   dispatch-core project list                List registered projects.
+  dispatch-core project move                Make another of your machines a project's home, so it goes on there with this one off.
   dispatch-core project remove              Unregister a project. Its folder is left untouched; its open follow-ups are dropped.
   dispatch-core project scripts             The commands a person would run in a project: package.json scripts (run with the package manager its lockfile names), justfile recipes, Makefile targets, mise and moon tasks, and executable files in `scripts/` and `bin/`. Each workspace member lists its own. Nothing is run: pass an entry's `command` and `cwd` to `terminal.run`.
   dispatch-core project set                 Nest a project under another, or put it back at the top.
@@ -2402,10 +2405,25 @@ Who you are signed in to Linear as, if anyone, and whether a browser sign-in is 
 Calls `linear.whoami`. Add --json for the raw result.
 ```
 
+## `dispatch-core link file`
+
+```text
+Usage: dispatch-core link file --project <string> --name <string> [--data <string>]
+
+For a core moving a project here: hold one of its attached files, or say whether it is held.
+
+Inputs:
+  --project        required. 
+  --name           required. The file's name: its SHA-256 and extension.
+  --data           optional. Its bytes, base64. Without them, only say whether it is here.
+
+Calls `link.file`. Add --json for the raw result.
+```
+
 ## `dispatch-core link handover`
 
 ```text
-Usage: dispatch-core link handover --project <string> --to <string> --project-there <string>
+Usage: dispatch-core link handover --project <string> --to <string> --project-there <string> [--leave]
 
 For a core taking a project over: move the project's home there.
 
@@ -2413,6 +2431,7 @@ Inputs:
   --project        required. The project, by its id here.
   --to             required. The machine id of the core taking it over.
   --project-there  required. The project's id on that core.
+  --leave          optional. The core taking over comes here but cannot be reached from here (a Mac and its server): hand over all the same. This core serves its log until the other has it, and is then told to forget the project.
 
 Calls `link.handover`. Add --json for the raw result.
 ```
@@ -2429,6 +2448,24 @@ Inputs:
   --after          required. The last log entry the caller holds.
 
 Calls `link.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core link receive`
+
+```text
+Usage: dispatch-core link receive --project <string> --name <string> --path <string> --version <string> [--snapshot <json>] [--config <string>]
+
+For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.
+
+Inputs:
+  --project        required. The project's id, which it keeps.
+  --name           required. 
+  --path           required. Its folder on this machine.
+  --version        required. The version of the core sending it: a board is only taken from one this core is at least as new as.
+  --snapshot       optional. The whole board, its move here included. Without it, only say whether the project could be taken.
+  --config         optional. `.dispatch/config.yml`, written when its folder here has none.
+
+Calls `link.receive`. Add --json for the raw result.
 ```
 
 ## `dispatch-core link submit`
@@ -4469,6 +4506,22 @@ Usage: dispatch-core project list
 List registered projects.
 
 Calls `project.list`. Add --json for the raw result.
+```
+
+## `dispatch-core project move`
+
+```text
+Usage: dispatch-core project move [<project>] --to <string>
+
+Make another of your machines a project's home, so it goes on there with this one off.
+
+That machine clones the repo and takes the board, docs and memory; schedules and automations fire there. This machine keeps a linked copy that queues changes while it is out of reach. `project home <project> --here` brings it back.
+
+Inputs:
+  <project>        optional. The project: its id, name or folder here.
+  --to             required. The machine that becomes its home, as `machine list` names it.
+
+Calls `project.move`. Add --json for the raw result.
 ```
 
 ## `dispatch-core project remove`

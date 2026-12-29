@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{PersonView, view};
 use crate::methods::caller;
-use crate::methods::project::Project;
+use crate::methods::project::{Project, is_project_id};
 use crate::methods::task::board::Board;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -43,13 +43,6 @@ pub struct MeView {
     pub managed: bool,
     /// Whether the project is private: shut to anyone not one of its people.
     pub private: bool,
-}
-
-/// Whether `id` is a project id this core makes (`p-` and hex), so it is
-/// safe as a file name.
-fn is_project_id(id: &str) -> bool {
-    id.strip_prefix("p-")
-        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, RpcError> {

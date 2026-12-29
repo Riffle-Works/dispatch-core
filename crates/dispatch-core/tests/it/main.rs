@@ -27,6 +27,7 @@ mod mail_wait;
 mod mcp;
 mod mcp_install;
 mod memory;
+mod move_project;
 mod overseer;
 mod parents;
 mod phone;

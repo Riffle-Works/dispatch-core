@@ -35,9 +35,16 @@ fn with_team(kernel: &Kernel, key: &str) -> Result<(Project, Option<String>), Rp
 /// The refusal for a project not in a team: the one command that shares it.
 pub fn share_first(name: &str, machine: &str, teams: &[String]) -> RpcError {
     let hint = match teams {
-        [team] => format!("Share it: `dispatch-core project share {name} --team {team}`, then start it again."),
-        [] => "Found a team first (`dispatch-core team found --machine <host>`), then `project share`.".into(),
-        many => format!("Share it into one of {}: `dispatch-core project share {name} --team <team>`.", many.join(", ")),
+        [team] => format!(
+            "Share it: `dispatch-core project share {name} --team {team}`, then start it again."
+        ),
+        [] => format!(
+            "Move it there: `dispatch-core project move {name} --to {machine}`, then start it again."
+        ),
+        many => format!(
+            "Share it into one of {}: `dispatch-core project share {name} --team <team>`.",
+            many.join(", ")
+        ),
     };
     RpcError::conflict(format!(
         "`{name}` is only on this machine; `{machine}` can work on it once it is shared into your team"
@@ -97,6 +104,12 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
         )));
     }
     let (project, team) = with_team(kernel, key)?;
+    // A project of yours alone that was moved there is at home there.
+    if team.is_none()
+        && let Some(home) = project.home.as_ref().filter(|h| h.machine == machine)
+    {
+        return Ok(home.project.clone());
+    }
     let (Some(team), Some(home)) = (team, project.home.clone()) else {
         let teams: Vec<String> = super::team::teams(kernel)?
             .into_iter()
@@ -118,7 +131,17 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
         }
         other => other.map(|_| ())?,
     }
-    let (repo, subdir) = super::super::methods::repo::locate(Path::new(&project.path))
+    let path = clone_there(links, machine, &project)?;
+    let link = json!({ "machine": home.machine, "project": home.project, "team": team,
+                       "path": path, "name": project.name });
+    let linked = links.call(machine, "project.link", link)?;
+    Ok(linked["id"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Clone `project`'s repo on `machine` from its origin (once); the
+/// project's folder there.
+pub fn clone_there(links: &Links, machine: &str, project: &Project) -> Result<PathBuf, RpcError> {
+    let (repo, subdir) = crate::methods::repo::locate(Path::new(&project.path))
         .ok_or_else(|| RpcError::conflict(format!("`{}` is not in a git repo", project.name)))?;
     let url = crate::links::blocking(|| {
         std::process::Command::new("git")
@@ -136,10 +159,7 @@ fn copy(kernel: &Kernel, links: &Links, machine: &str, key: &str) -> Result<Stri
     if let Some(sub) = subdir {
         path = path.join(sub);
     }
-    let link = json!({ "machine": home.machine, "project": home.project, "team": team,
-                       "path": path, "name": project.name });
-    let linked = links.call(machine, "project.link", link)?;
-    Ok(linked["id"].as_str().unwrap_or_default().to_owned())
+    Ok(path)
 }
 
 /// What `cloud.clone` is sent: a checked name, and the origin without any
@@ -224,7 +244,12 @@ mod tests {
             "{}",
             one.hint
         );
-        assert!(share_first("app", "cloud", &[]).hint.contains("team found"));
+        let alone = share_first("app", "cloud", &[]);
+        assert!(
+            alone.hint.contains("project move app --to cloud"),
+            "{}",
+            alone.hint
+        );
     }
 
     #[test]

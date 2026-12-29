@@ -335,6 +335,19 @@ pub fn insert(
     name: &str,
     home: Option<Home>,
 ) -> Result<Project, RpcError> {
+    let id = new_id(w.conn())?;
+    insert_as(w, id, path, name, home)
+}
+
+/// The same, under an id another core made: a project keeps its id when it
+/// moves.
+pub fn insert_as(
+    w: &mut Write<'_>,
+    id: String,
+    path: &Path,
+    name: &str,
+    home: Option<Home>,
+) -> Result<Project, RpcError> {
     let path = path_text(path)?;
     if let Some(existing) = find(w.conn(), &path)? {
         return Err(
@@ -350,7 +363,7 @@ pub fn insert(
         .hint("Pass --name to choose another."));
     }
     let project = Project {
-        id: new_id(w.conn())?,
+        id,
         name: name.to_owned(),
         path,
         added_at_ms: kernel::now_ms(),
@@ -398,6 +411,13 @@ fn remove(w: &mut Write<'_>, key: &str) -> Result<Project, RpcError> {
         },
     )?;
     Ok(project)
+}
+
+/// Whether `id` is a project id a core makes (`p-` and hex), so it is safe
+/// as a file name.
+pub fn is_project_id(id: &str) -> bool {
+    id.strip_prefix("p-")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// `p-` and six hex digits, from SQLite's random source, retried on the
