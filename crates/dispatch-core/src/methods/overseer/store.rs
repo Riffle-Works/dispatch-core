@@ -207,8 +207,9 @@ pub struct Line {
     /// Its place in the conversation, from 1.
     pub n: u64,
     /// `user` (the person), `assistant` (the Overseer), `tool`, `error`,
-    /// `system`, `notice` (Dispatch telling both of them something), or
-    /// `report` (what care saw of a session, which the agent gets as data).
+    /// `system`, `notice` (Dispatch telling both of them something),
+    /// `report` (what care saw of a session, which the agent gets as data),
+    /// or `brief` (the morning brief: `refs.brief` holds it as data).
     pub role: String,
     pub text: String,
     /// Whether the agent has been given it.

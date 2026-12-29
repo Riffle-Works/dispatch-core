@@ -269,7 +269,8 @@ fn prepare(
         .into_iter()
         .filter(|l| !l.delivered)
         .collect();
-    if pending.is_empty() {
+    // A morning brief is nothing to answer: it waits for something that is.
+    if pending.iter().all(|l| l.role == super::brief::ROLE) {
         return Ok(false);
     }
     let rollover = talk::rolls_over(c.context_tokens);

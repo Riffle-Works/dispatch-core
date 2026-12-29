@@ -56,10 +56,13 @@ pub(super) fn session_states(ctx: &Ctx<'_>) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Why work is stuck when whoever holds it went quiet.
+pub(super) const STALLED: &str = "its holder stalled";
+
 /// Why work held by a session in `state` is stuck, or none when it goes on.
 fn halted(state: &str) -> Option<&'static str> {
     match state {
-        "stalled" => Some("its holder stalled"),
+        "stalled" => Some(STALLED),
         "ended" => Some("its holder ended"),
         "blocked" => Some("its holder is blocked on a person"),
         _ => None,

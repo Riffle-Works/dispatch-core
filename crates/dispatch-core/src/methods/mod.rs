@@ -400,6 +400,7 @@ fn open_to_phones(table: &mut MethodTable) {
         "overseer.attention",
         "overseer.actions",
         "overseer.status",
+        "overseer.brief.get",
         "machine.status",
         "overseer.conversation",
         "overseer.conversations",
