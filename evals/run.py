@@ -165,7 +165,7 @@ def _run(case_name, vname, n, model, out_dir, tmp):
     wt = worktree(tmp, case_name, n)
     wt.mkdir(parents=True)
     role = case.ROLE
-    model = model or getattr(case, "MODEL", "claude-opus-5-5")
+    model = model or getattr(case, "MODEL", "claude-opus-5-6")
     if hasattr(case, "REPO"):
         checkout(case.REPO, case.HEAD, wt)
     else:

@@ -13,7 +13,7 @@ RUN apt-get update \
     && apt-get update && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/*
 # Exact versions, so an image is what it was when built; bump them on purpose.
-ARG CLAUDE_CODE_VERSION=2.1.348
+ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_VERSION=0.178.0
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
     && npm cache clean --force
