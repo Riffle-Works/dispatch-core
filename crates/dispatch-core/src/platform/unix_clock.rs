@@ -1,4 +1,5 @@
-//! The time zones a Unix system knows, for when an agent's usage resets.
+//! The time zones a Unix system knows, for when an agent's usage resets and
+//! when the morning brief comes.
 
 use std::path::Path;
 use std::process::Command;
@@ -20,6 +21,26 @@ pub fn utc_offset(zone: Option<&str>) -> Option<i32> {
     parse_utc_offset(String::from_utf8_lossy(&out.stdout).trim())
 }
 
+/// The name of this machine's time zone, such as `America/Detroit`, when
+/// the system keeps one: `TZ`, which `date` goes by too, or else what
+/// `/etc/localtime` points to.
+pub fn zone_name() -> Option<String> {
+    let tz = std::env::var("TZ").ok();
+    let link = std::fs::read_link("/etc/localtime").ok();
+    named(tz.as_deref(), link.as_deref())
+}
+
+fn named(tz: Option<&str>, localtime: Option<&Path>) -> Option<String> {
+    if let Some(tz) = tz {
+        // `EST5EDT,M3.2.0,M11.1.0` and the like are rules, not names.
+        let name = tz.trim_start_matches(':');
+        return (!name.is_empty() && !name.contains(',')).then(|| name.to_owned());
+    }
+    let path = localtime?.to_str()?;
+    let (_, name) = path.rsplit_once("zoneinfo/")?;
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// `+0530` or `-0800`, in seconds.
 fn parse_utc_offset(text: &str) -> Option<i32> {
     let (sign, digits) = match text.split_at_checked(1)? {
@@ -37,7 +58,9 @@ fn parse_utc_offset(text: &str) -> Option<i32> {
 
 #[cfg(test)]
 mod utc_offset_tests {
-    use super::{parse_utc_offset, utc_offset};
+    use std::path::Path;
+
+    use super::{named, parse_utc_offset, utc_offset};
 
     #[test]
     fn a_zone_offset_is_read_from_the_system() {
@@ -50,5 +73,19 @@ mod utc_offset_tests {
         assert_eq!(utc_offset(Some("Mars/Olympus_Mons")), None);
         assert_eq!(utc_offset(Some("../../etc/passwd")), None);
         assert!(utc_offset(None).is_some());
+    }
+
+    #[test]
+    fn a_zone_is_named_as_the_system_names_it() {
+        let mac = Path::new("/var/db/timezone/zoneinfo/America/Detroit");
+        let linux = Path::new("/usr/share/zoneinfo/Etc/UTC");
+        assert_eq!(named(None, Some(mac)).as_deref(), Some("America/Detroit"));
+        assert_eq!(named(None, Some(linux)).as_deref(), Some("Etc/UTC"));
+        // `date` goes by TZ first, so its name does too.
+        let tz = Some(":Europe/Berlin");
+        assert_eq!(named(tz, Some(mac)).as_deref(), Some("Europe/Berlin"));
+        assert_eq!(named(Some("EST5EDT,M3.2.0,M11.1.0"), Some(mac)), None);
+        assert_eq!(named(None, Some(Path::new("/etc/local"))), None);
+        assert_eq!(named(None, None), None);
     }
 }

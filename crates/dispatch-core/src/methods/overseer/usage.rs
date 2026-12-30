@@ -4,8 +4,6 @@
 //! theirs), or, once, the core does when the agent said its usage resets
 //! and its person turned that on (`usage.configure`).
 
-use std::sync::Mutex;
-
 use kernel::Kernel;
 use kernel::methods::Caller;
 use kernel::rpc::RpcError;
@@ -49,22 +47,6 @@ pub fn out_of_usage(error: &str, now_ms: i64, retry: bool) -> Option<OutOfUsage>
 /// runs out of usage now.
 pub fn retry_wanted(conn: &rusqlite::Connection, c: &Conversation) -> Result<bool, RpcError> {
     Ok(runner::retry::settings::read(conn)?.retry_at_reset && !c.retried_at_reset)
-}
-
-/// This machine's offset from UTC, read at most every ten minutes.
-pub fn local_offset(now_ms: i64) -> Option<i32> {
-    static SEEN: Mutex<Option<(i64, Option<i32>)>> = Mutex::new(None);
-    let mut seen = SEEN
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match *seen {
-        Some((at, offset)) if now_ms - at < 600_000 => offset,
-        _ => {
-            let offset = crate::platform::utc_offset(None);
-            *seen = Some((now_ms, offset));
-            offset
-        }
-    }
 }
 
 /// Try again, once, each conversation whose usage reset and whose person

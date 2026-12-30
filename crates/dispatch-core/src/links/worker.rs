@@ -231,7 +231,15 @@ async fn serve(
     let server = links.servers().contains_key(machine);
     // What this pipe last told the server of the Overseer's willingness.
     let mut said = BTreeMap::new();
+    // What it last told a machine `cloud add` set up of the clock here.
+    let theirs = kernel
+        .read(|conn| crate::methods::machine::is_cloud(conn, machine))
+        .unwrap_or(false);
+    let mut clock = None;
     loop {
+        if theirs && let Err(err) = super::clock::tell(pipe, &mut clock).await {
+            return err;
+        }
         if let Err(err) = sync_machine(links, kernel, homes, machine, pipe).await
             && err.kind == ErrorKind::Unavailable
         {

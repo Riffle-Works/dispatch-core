@@ -25,7 +25,7 @@ pub use unix::*;
 #[cfg(unix)]
 mod unix_clock;
 #[cfg(unix)]
-pub use unix_clock::utc_offset;
+pub use unix_clock::{utc_offset, zone_name};
 #[cfg(unix)]
 mod beneath_unix;
 #[cfg(unix)]

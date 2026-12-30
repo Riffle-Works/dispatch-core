@@ -20,7 +20,7 @@ use super::brief_when::{self as when, Awake, Due, State};
 use super::line_refs::LineRefs;
 use super::live::say_with;
 use super::scope::{Scope, manager_for};
-use super::usage::local_offset;
+use crate::methods::clock;
 use crate::methods::task::board::Board;
 
 /// Where the state is kept. Made when first written and not a migration, so
@@ -67,7 +67,7 @@ struct NoParams {}
 struct SetParams {
     /// Whether it comes at all.
     on: Option<bool>,
-    /// The time of day it comes, on this machine's 24-hour clock, such as
+    /// The time of day it comes, on its person's 24-hour clock, such as
     /// `08:00`.
     at: Option<String>,
 }
@@ -77,8 +77,12 @@ struct SetParams {
 #[serde(rename_all = "camelCase")]
 struct Briefs {
     on: bool,
-    /// Its time of day on this machine's 24-hour clock, such as `08:00`.
+    /// Its time of day on its person's 24-hour clock, such as `08:00`.
     at: String,
+    /// The time zone that is in, on a server that goes by the clock of the
+    /// machine that set it up; none where it is this machine's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zone: Option<String>,
     /// When the next one comes, if there is anything to say then; none
     /// while it is off, or while the Overseer is.
     next_at_ms: Option<i64>,
@@ -93,21 +97,23 @@ struct Posted {
     brief: Option<Brief>,
 }
 
-fn show(s: &State, willing: bool, now: i64, offset: i32) -> Briefs {
-    Briefs {
+fn show(conn: &Connection, s: &State, now: i64, offset: i32) -> Result<Briefs, RpcError> {
+    let willing = super::grants::willing(conn)?;
+    Ok(Briefs {
         on: s.on,
         at: when::clock(s.at),
+        zone: clock::told(conn)?.and_then(|c| c.zone),
         next_at_ms: when::next(s, now, offset).filter(|_| willing),
         latest: s.latest.clone(),
-    }
+    })
 }
 
 fn get(ctx: &Ctx<'_>) -> Result<Briefs, RpcError> {
     let now = kernel::now_ms();
-    let offset = local_offset(now).unwrap_or(0);
     ctx.kernel.read(|conn| {
+        let offset = clock::offset(conn, now)?.unwrap_or(0);
         let s = read(conn)?.unwrap_or_else(|| when::first(now, offset));
-        Ok(show(&s, super::grants::willing(conn)?, now, offset))
+        show(conn, &s, now, offset)
     })
 }
 
@@ -120,12 +126,12 @@ fn set(ctx: &Ctx<'_>, p: &SetParams) -> Result<Briefs, RpcError> {
         None => None,
     };
     let now = kernel::now_ms();
-    let offset = local_offset(now).unwrap_or(0);
     ctx.kernel.write(|w| {
+        let offset = clock::offset(w.conn(), now)?.unwrap_or(0);
         let had = read(w.conn())?.unwrap_or_else(|| when::first(now, offset));
         let s = when::changed(&had, p.on, at, now, offset);
         write(w.conn(), &s)?;
-        Ok(show(&s, super::grants::willing(w.conn())?, now, offset))
+        show(w.conn(), &s, now, offset)
     })
 }
 
@@ -194,7 +200,7 @@ fn settle_ms() -> i64 {
 pub fn tick(kernel: &Kernel, board: &Board, awake: &mut Awake) -> Result<(), RpcError> {
     let now = kernel::now_ms();
     let settled = awake.look(now, settle_ms());
-    match local_offset(now) {
+    match kernel.read(|conn| clock::offset(conn, now))? {
         Some(offset) => at(kernel, board, now, offset, settled).inspect_err(|_| awake.again()),
         None => Ok(()),
     }
@@ -234,7 +240,10 @@ fn at(
 
 /// The settings as a person reads them in a terminal.
 fn render(v: &Value) -> String {
-    let at = v["at"].as_str().unwrap_or("");
+    let mut at = v["at"].as_str().unwrap_or("").to_owned();
+    if let Some(zone) = v["zone"].as_str() {
+        at = format!("{at} ({zone})");
+    }
     let mut out = if v["on"] == false {
         "The morning brief is off. `overseer brief set --on true` turns it on.".to_owned()
     } else {
@@ -278,11 +287,11 @@ pub fn register(table: &mut MethodTable, board: &Board) {
          comes. Answers no `brief` when there is nothing to say.",
         move |ctx, _: NoParams| {
             let now = kernel::now_ms();
-            let offset = local_offset(now).unwrap_or(0);
-            let s = ctx
-                .kernel
-                .read(read)?
-                .unwrap_or_else(|| when::first(now, offset));
+            let (s, offset) = ctx.kernel.read(|conn| {
+                let offset = clock::offset(conn, now)?.unwrap_or(0);
+                let s = read(conn)?.unwrap_or_else(|| when::first(now, offset));
+                Ok((s, offset))
+            })?;
             Ok(Posted {
                 brief: post(ctx.kernel, &b, &s, now, offset, false)?,
             })
