@@ -42,7 +42,8 @@ impl<H: Http + ?Sized> Http for &H {
     }
 }
 
-/// HTTP over the network, with rustls and a 60-second timeout.
+/// HTTP over the network, with rustls and a 60-second timeout unless given
+/// another.
 #[derive(Debug)]
 pub struct Network {
     agent: ureq::Agent,
@@ -50,8 +51,15 @@ pub struct Network {
 
 impl Default for Network {
     fn default() -> Self {
+        Network::with_timeout(Duration::from_secs(60))
+    }
+}
+
+impl Network {
+    /// The same, giving up on an answer after `timeout`.
+    pub fn with_timeout(timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(timeout))
             .http_status_as_error(false)
             .build();
         Network {

@@ -2,12 +2,17 @@
 //!
 //! A person is added to the project's line first; the device invite comes
 //! after, from the team's own `team.invite`, so a project with no team
-//! still takes people. Removing a person takes each device they hold off
-//! the team's list, and says which it could not.
+//! still takes people. The device that joins with a person's link is put on
+//! that person ([`settle_invites`]): it is how their computer is known to be
+//! theirs whatever its user name, and what removing them takes off the team.
+//! Removing a person takes each device they hold off the team's list, and
+//! says which it could not.
 
 use home::people;
-use kernel::methods::Ctx;
-use kernel::rpc::RpcError;
+use kernel::Kernel;
+use kernel::methods::{Caller, Ctx, Transport};
+use kernel::rpc::{ErrorKind, RpcError};
+use keys::invite::InviteSecret;
 use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -108,7 +113,12 @@ pub(super) fn invite(board: &Board, ctx: &Ctx<'_>, p: InviteParams) -> Result<In
     let (mut link, mut invite_error) = (None, None);
     if let Some(team) = &team {
         match call(ctx, "team.invite", json!({ "team": team, "hours": hours })) {
-            Ok(v) => link = v["link"].as_str().map(str::to_owned),
+            Ok(v) => {
+                link = v["link"].as_str().map(str::to_owned);
+                if let Some(link) = &link {
+                    remember_invite(ctx, &project, &handle, link, v["expiresMs"].as_i64())?;
+                }
+            }
             Err(e) => invite_error = Some(e.message),
         }
     }
@@ -120,9 +130,120 @@ pub(super) fn invite(board: &Board, ctx: &Ctx<'_>, p: InviteParams) -> Result<In
     })
 }
 
+/// Keep whose link this is, by its invite's id: never the link's secret.
+fn remember_invite(
+    ctx: &Ctx<'_>,
+    project: &Project,
+    handle: &str,
+    link: &str,
+    expires_ms: Option<i64>,
+) -> Result<(), RpcError> {
+    let (team, _, secret) = InviteSecret::parse(link).map_err(|e| RpcError::internal(e.0))?;
+    ctx.kernel.write(|w| {
+        w.conn().execute(
+            "INSERT INTO person_invites (team, invite, project, handle, expires_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            (
+                &team,
+                secret.id(),
+                &project.id,
+                handle,
+                expires_ms.unwrap_or_default(),
+            ),
+        )?;
+        Ok(())
+    })
+}
+
+/// A person whose link was used, and the device that used it.
+struct Joined {
+    team: String,
+    invite: String,
+    project: String,
+    handle: String,
+    device: String,
+}
+
+/// Put each device that joined with a person's link on that person. The
+/// core that made the link does it: the team's signed list says which device
+/// used it, so nobody's word is taken for whose computer it is.
+pub(super) fn settle_invites(board: &Board, ctx: &Ctx<'_>) -> Result<(), RpcError> {
+    let joined: Vec<Joined> = ctx.kernel.read(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT team, invite, project, handle, device FROM person_invites
+             WHERE device IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Joined {
+                team: r.get(0)?,
+                invite: r.get(1)?,
+                project: r.get(2)?,
+                handle: r.get(3)?,
+                device: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    })?;
+    for j in joined {
+        match add_device(board, ctx, &j) {
+            Ok(()) => {}
+            // The person or project is gone, or the device is another's.
+            Err(e) if matches!(e.kind, ErrorKind::NotFound | ErrorKind::Conflict) => {
+                crate::server::log(&format!("invite of {}: {}", j.handle, e.message));
+            }
+            // Out of reach for now: the next pass tries again.
+            Err(e) => return Err(e),
+        }
+        ctx.kernel.write(|w| {
+            w.conn().execute(
+                "DELETE FROM person_invites WHERE team = ?1 AND invite = ?2",
+                (&j.team, &j.invite),
+            )?;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+fn add_device(board: &Board, ctx: &Ctx<'_>, j: &Joined) -> Result<(), RpcError> {
+    let project = Board::project(ctx, &j.project)?;
+    let mut devices = resolve(board, ctx, &project, &j.handle)?.person.devices;
+    if devices.contains(&j.device) {
+        return Ok(());
+    }
+    devices.push(j.device.clone());
+    put(
+        board,
+        ctx,
+        &project,
+        &j.handle,
+        json!({ "op": "patch", "fields": { "devices": devices } }),
+    )?;
+    Ok(())
+}
+
+/// The timer's pass. A failure is logged, never fatal.
+pub fn run_due(kernel: &Kernel, board: &Board) {
+    let ctx = Ctx {
+        caller: Caller::new(Transport::InProcess),
+        kernel,
+        stream: None,
+    };
+    if let Err(e) = settle_invites(board, &ctx) {
+        crate::server::log(&format!("invited people: {}", e.message));
+    }
+}
+
 pub(super) fn remove(board: &Board, ctx: &Ctx<'_>, p: &WhoParams) -> Result<Removed, RpcError> {
     let project = Board::project(ctx, &p.project)?;
     caller::check_manage(ctx, &project)?;
+    let team = team_of(ctx, &project)?;
+    if let Some(team) = &team {
+        // Someone who joined a moment ago is removed whole. With the team
+        // out of reach this only finds what is already known.
+        let _ = call(ctx, "team.devices", json!({ "team": team }));
+        settle_invites(board, ctx)?;
+    }
     let person = resolve(board, ctx, &project, &p.who)?.person;
     crate::methods::collection::write(
         board,
@@ -132,7 +253,6 @@ pub(super) fn remove(board: &Board, ctx: &Ctx<'_>, p: &WhoParams) -> Result<Remo
         &person.handle,
         json!({ "op": "remove" }),
     )?;
-    let team = team_of(ctx, &project)?;
     let devices = person
         .devices
         .iter()
