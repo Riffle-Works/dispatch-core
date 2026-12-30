@@ -14,7 +14,7 @@ use tokio::sync::{broadcast, watch};
 
 use crate::events::{self, Event, EventConfig, Subscription};
 use crate::held::{Held, Holder, StoreLock};
-use crate::methods::{Caller, Ctx, MakeSchema, MethodTable, method};
+use crate::methods::{Caller, Ctx, MakeSchema, MethodTable, SnapshotPart, method};
 use crate::rpc::{self, ErrorKind, RpcError};
 use crate::store::{Migration, Store};
 
@@ -219,13 +219,27 @@ impl Kernel {
     /// The current snapshot and a receiver for every event after it, taken
     /// under one lock so nothing falls between them.
     pub fn subscribe(&self) -> Result<Subscription, RpcError> {
+        self.subscribe_reading(|part, conn| (part.read)(conn))
+    }
+
+    /// [`Kernel::subscribe`] with every part named and empty: nothing is
+    /// read but `seq`, so its cost does not grow with what the core holds.
+    fn subscribe_without_parts(&self) -> Result<Subscription, RpcError> {
+        self.subscribe_reading(|_, _| Ok(Value::Array(Vec::new())))
+    }
+
+    #[track_caller]
+    fn subscribe_reading(
+        &self,
+        read: impl Fn(&SnapshotPart, &Connection) -> Result<Value, RpcError>,
+    ) -> Result<Subscription, RpcError> {
         let store = self.lock()?;
         let conn = store.conn();
         let seq = last_seq(conn)?;
         let mut snapshot = Map::new();
         snapshot.insert("seq".into(), seq.into());
         for part in self.table.snapshot_parts() {
-            snapshot.insert(part.name.into(), (part.read)(conn)?);
+            snapshot.insert(part.name.into(), read(part, conn)?);
         }
         let rx = self.bus.subscribe();
         drop(store);
@@ -436,18 +450,16 @@ fn add_subscribe(table: &mut MethodTable) {
                 )
                 .hint("Subscribe over the socket, `dispatch-core connect`, or a WebSocket.")
             })?;
-            let sub = ctx.kernel.subscribe()?;
-            let mut snapshot = sub.snapshot.clone();
             // A phone never gets the snapshot: it reads what it shows with
             // calls opened to it, and the snapshot holds everything else too.
             let phone = matches!(ctx.caller.tier, crate::methods::Tier::Phone(_));
-            if (p.snapshot == Some(false) || phone)
-                && let Some(parts) = snapshot.as_object_mut()
-            {
-                for part in parts.values_mut().filter(|p| p.is_array()) {
-                    *part = Value::Array(Vec::new());
-                }
-            }
+            let mut sub = if p.snapshot == Some(false) || phone {
+                ctx.kernel.subscribe_without_parts()?
+            } else {
+                ctx.kernel.subscribe()?
+            };
+            // Only the answer needs it: the stream reads `seq` and `rx`.
+            let snapshot = sub.snapshot.take();
             slot.put(sub);
             Ok(snapshot)
         },

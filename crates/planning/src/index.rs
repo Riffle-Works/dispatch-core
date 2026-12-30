@@ -22,10 +22,13 @@ pub struct Item {
     /// `task`, `milestone`, `project` or `initiative`.
     pub kind: String,
     pub status: String,
-    /// The status's workflow type (`backlog`, `unstarted`, `started`, …).
+    /// The status's workflow type (`backlog`, `unstarted`, `started`, …): of
+    /// a project's or initiative's own status when it has one, as those from
+    /// Linear do.
     pub state: String,
     pub priority: String,
-    /// Who it is assigned to; `None` for nobody. A project's is its lead.
+    /// Who it is assigned to; `None` for nobody. A project's is its lead,
+    /// also when only its own fields name one.
     pub assignee: Option<String>,
     pub estimate: Option<f64>,
     /// `startDate` and `dueDate` as calendar days.
@@ -35,6 +38,9 @@ pub struct Item {
     pub updated: String,
     pub body: String,
     pub parent: Option<String>,
+    /// The milestone its `milestone` field names, whatever its parent: an
+    /// issue from Linear has its place there and no parent.
+    pub named_milestone: Option<String>,
     pub blocked_by: Vec<String>,
     /// A project's initiatives besides the one above it.
     pub initiatives: Vec<String>,
@@ -48,6 +54,12 @@ pub struct Item {
 impl Item {
     pub fn is_task(&self) -> bool {
         self.kind == "task"
+    }
+
+    /// What it sits directly in: its parent, or with none the milestone it
+    /// names.
+    pub fn holder(&self) -> Option<&str> {
+        self.parent.as_deref().or(self.named_milestone.as_deref())
     }
 
     pub fn is_open(&self) -> bool {
@@ -93,6 +105,18 @@ fn set(task: &home::Task, field: &str) -> bool {
     task.value(field).is_some_and(|v| !v.is_null())
 }
 
+/// The workflow type of a project's or initiative's own status.
+fn state_of(status: &str) -> Option<&'static str> {
+    Some(match status {
+        "planned" | "proposed" => "unstarted",
+        "started" | "active" => "started",
+        "paused" => "backlog",
+        "completed" => "completed",
+        "canceled" => "canceled",
+        _ => return None,
+    })
+}
+
 impl Plan {
     /// The plan of `board` on `today`: live, not archived tasks only.
     pub fn new(
@@ -108,14 +132,22 @@ impl Plan {
             .filter(|(_, t)| !t.removed && !set(t, "archivedAt"))
             .map(|(id, t)| {
                 let status = text(t, "status");
-                let assignee = Some(text(t, "assignee")).filter(|a| !a.is_empty() && a != "none");
+                let own = home::containers::container(board, id);
+                let assignee = Some(text(t, "assignee"))
+                    .filter(|a| !a.is_empty() && a != "none")
+                    .or(own.lead);
                 let item = Item {
                     id: id.clone(),
                     title: text(t, "title"),
                     kind: Some(text(t, "kind"))
                         .filter(|k| !k.is_empty())
                         .unwrap_or_else(|| "task".into()),
-                    state: model.kind_of(&status).to_owned(),
+                    state: own
+                        .status
+                        .as_deref()
+                        .and_then(state_of)
+                        .unwrap_or_else(|| model.kind_of(&status))
+                        .to_owned(),
                     status,
                     priority: Some(text(t, "priority"))
                         .filter(|p| !p.is_empty())
@@ -128,6 +160,7 @@ impl Plan {
                     updated: text(t, "updated"),
                     body: text(t, "body"),
                     parent: Some(text(t, "parent")).filter(|p| !p.is_empty()),
+                    named_milestone: Some(text(t, "milestone")).filter(|m| !m.is_empty()),
                     blocked_by: texts(t, "blockedBy"),
                     initiatives: texts(t, "initiatives"),
                     sort_order: t.value("sortOrder").and_then(Value::as_f64),
@@ -224,12 +257,17 @@ impl Plan {
     }
 }
 
-/// The nearest milestone, project and initiative above `id`, walking
-/// `parent` until it leaves the board or loops.
-pub(crate) fn containers_above(items: &BTreeMap<String, Item>, id: &str) -> [Option<String>; 3] {
-    let mut found: [Option<String>; 3] = [None, None, None];
-    let mut seen = BTreeSet::from([id]);
-    let mut cursor = items.get(id).and_then(|i| i.parent.as_deref());
+/// Fill the empty slots of `found` with the nearest milestone, project and
+/// initiative from `start` up, walking `parent` until it leaves the board
+/// or loops. A task on the way that names a milestone is in that one, and
+/// in what the milestone is in, before anything further up.
+fn walk<'a>(
+    items: &'a BTreeMap<String, Item>,
+    start: Option<&'a str>,
+    seen: &mut BTreeSet<&'a str>,
+    found: &mut [Option<String>; 3],
+) {
+    let mut cursor = start;
     while let Some(next) = cursor {
         if !seen.insert(next) {
             break;
@@ -246,7 +284,29 @@ pub(crate) fn containers_above(items: &BTreeMap<String, Item>, id: &str) -> [Opt
         {
             found[slot] = Some(next.to_owned());
         }
+        if let Some(m) = named(items, item).filter(|_| found[0].is_none()) {
+            walk(items, Some(m), seen, found);
+        }
         cursor = item.parent.as_deref();
+    }
+}
+
+/// The milestone a task's `milestone` field names, when it is one here.
+fn named<'a>(items: &'a BTreeMap<String, Item>, item: &'a Item) -> Option<&'a str> {
+    item.named_milestone
+        .as_deref()
+        .filter(|_| item.is_task())
+        .filter(|m| items.get(*m).is_some_and(|m| m.kind == "milestone"))
+}
+
+/// The nearest milestone, project and initiative above `id`: through the
+/// milestone it names first, then up its parents.
+pub(crate) fn containers_above(items: &BTreeMap<String, Item>, id: &str) -> [Option<String>; 3] {
+    let mut found: [Option<String>; 3] = [None, None, None];
+    if let Some((id, item)) = items.get_key_value(id) {
+        let mut seen = BTreeSet::from([id.as_str()]);
+        walk(items, named(items, item), &mut seen, &mut found);
+        walk(items, item.parent.as_deref(), &mut seen, &mut found);
     }
     // A project names its initiatives too; the first one known counts.
     if found[2].is_none() && found[1].is_none() {
@@ -308,4 +368,94 @@ pub fn priority_rank(priority: &str) -> usize {
 /// A count as a float, exactly (counts here are far below `u32::MAX`).
 pub fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use home::collection::Item;
+    use home::model::StatusModel;
+    use serde_json::json;
+
+    use crate::Plan;
+    use crate::fixture::{NOW_MS, TODAY, board, plan};
+
+    #[test]
+    fn a_projects_own_status_and_lead_count_as_a_linear_import_leaves_them() {
+        let mut board = board(&[
+            json!({ "id": "p", "kind": "project" }),
+            json!({ "id": "q", "kind": "project", "status": "working", "assignee": "bob" }),
+        ]);
+        let own = |status: &str| Item {
+            value: json!({ "status": status, "lead": "ada" }),
+            rev: 1,
+            actor: "test".into(),
+            created_ms: 0,
+            updated_ms: 0,
+            removed: false,
+        };
+        let held = board.collections.entry("container".into()).or_default();
+        held.insert("p".into(), own("started"));
+        held.insert("q".into(), own("paused"));
+        let plan = Plan::new(
+            &board,
+            &StatusModel::default(),
+            crate::Settings::default(),
+            TODAY.into(),
+            NOW_MS,
+        );
+        let of = |id: &str| {
+            let i = plan.get(id).unwrap();
+            (
+                i.state.as_str(),
+                i.assignee.as_deref(),
+                plan.is_active_project(id),
+            )
+        };
+        assert_eq!(of("p"), ("started", Some("ada"), true));
+        assert_eq!(of("q"), ("backlog", Some("bob"), false));
+    }
+
+    #[test]
+    fn a_task_is_in_the_milestone_it_names_and_that_ones_project() {
+        let plan = plan(&[
+            json!({ "id": "i", "kind": "initiative" }),
+            json!({ "id": "p", "kind": "project", "initiatives": ["i"] }),
+            json!({ "id": "q", "kind": "project" }),
+            json!({ "id": "m", "kind": "milestone", "parent": "p" }),
+            json!({ "id": "n", "kind": "milestone", "parent": "q" }),
+            // As an import from Linear leaves them: no parent.
+            json!({ "id": "a", "milestone": "m" }),
+            // A sub-issue goes where its parent issue is, unless it says.
+            json!({ "id": "a1", "parent": "a" }),
+            json!({ "id": "a2", "parent": "a", "milestone": "n" }),
+            // Named on top of the project it is under.
+            json!({ "id": "b", "parent": "p", "milestone": "m" }),
+            // One not on the board, and one that is no milestone, count for nothing.
+            json!({ "id": "c", "parent": "p", "milestone": "gone" }),
+            json!({ "id": "d", "milestone": "p" }),
+        ]);
+        let of = |id: &str| {
+            let i = plan.get(id).unwrap();
+            [&i.milestone, &i.project, &i.initiative]
+                .map(|x| x.as_deref().unwrap_or("-").to_owned())
+        };
+        assert_eq!(of("a"), ["m", "p", "i"]);
+        assert_eq!(of("a1"), ["m", "p", "i"]);
+        assert_eq!(of("a2"), ["n", "q", "-"], "its own milestone's project");
+        assert_eq!(of("b"), ["m", "p", "i"]);
+        assert_eq!(of("c"), ["-", "p", "i"]);
+        assert_eq!(of("d"), ["-", "-", "-"]);
+        let ids: Vec<&str> = plan.tasks_in("m").iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["a", "a1", "b"]);
+    }
+
+    #[test]
+    fn a_loop_through_a_named_milestone_ends() {
+        let plan = plan(&[
+            json!({ "id": "a", "parent": "b" }),
+            json!({ "id": "b", "parent": "a", "milestone": "m" }),
+            json!({ "id": "m", "kind": "milestone", "parent": "a" }),
+        ]);
+        assert_eq!(plan.get("a").unwrap().milestone.as_deref(), Some("m"));
+    }
 }

@@ -2,19 +2,15 @@
 //! the run's worktree. A step that fails blocks the merge, and what it
 //! printed is kept as evidence on the task.
 
-use std::fmt::Write as _;
-use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use serde::Serialize;
 
 use crate::config::VerifyStep;
-use crate::verify_clock::Clock;
+use crate::verify_process::run_paced;
 
-/// How often a running step looks at whether the machine is busy.
-const BUSY_LOOK: Duration = Duration::from_secs(1);
 /// How many of a step's last lines are kept.
 const TAIL_LINES: usize = 200;
 /// How many earlier lines that name a failure are kept beside them.
@@ -77,6 +73,43 @@ pub fn excerpt(text: &str) -> String {
     out.join("\n")
 }
 
+/// How many last lines, and earlier lines that name a failure, [`brief`]
+/// keeps.
+const BRIEF_TAIL: usize = 15;
+const BRIEF_MARKED: usize = 20;
+
+/// An [`excerpt`] cut down to what names the failure, for a list of many: its
+/// last lines and the earlier lines that name one, with how many were cut. A
+/// passing test with `error` in its name is not one.
+pub fn brief(kept: &str) -> String {
+    let lines: Vec<&str> = kept.lines().collect();
+    let start = lines.len().saturating_sub(BRIEF_TAIL);
+    let mut marked = 0;
+    let mut cut = 0;
+    let mut out = Vec::new();
+    let note = |out: &mut Vec<String>, cut: &mut usize| {
+        if *cut > 0 {
+            out.push(format!("({cut} lines cut)"));
+            *cut = 0;
+        }
+    };
+    for (i, line) in lines.iter().enumerate() {
+        let fails = marked < BRIEF_MARKED && names_failure(line) && !line.contains("... ok");
+        if i >= start || fails {
+            note(&mut out, &mut cut);
+            out.push((*line).to_owned());
+            marked += usize::from(i < start);
+            continue;
+        }
+        let before = line
+            .strip_prefix('(')
+            .and_then(|l| l.strip_suffix(" lines cut)"))
+            .and_then(|n| n.parse::<usize>().ok());
+        cut += before.unwrap_or(1);
+    }
+    out.join("\n")
+}
+
 /// Run one step with `sh -c` in `dir`, on a calm machine.
 pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
     run_step_in(
@@ -85,20 +118,23 @@ pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
         timeout,
         &std::collections::BTreeMap::new(),
         &|| false,
+        &|| false,
     )
 }
 
 /// The same, with `env` added to the step's environment; time while `busy`
-/// says the machine is busy does not count against `timeout`.
+/// says the machine is busy does not count against `timeout`, and once
+/// `halt` says so the step and all it started are ended.
 pub fn run_step_in(
     dir: &Path,
     step: &VerifyStep,
     timeout: Duration,
     env: &std::collections::BTreeMap<String, String>,
     busy: &dyn Fn() -> bool,
+    halt: &dyn Fn() -> bool,
 ) -> Outcome {
     let cmd = step_command(dir, step, env);
-    run_paced(cmd, &step.name, &step.command, timeout, busy)
+    run_paced(cmd, &step.name, &step.command, timeout, busy, halt)
 }
 
 /// What names a core or a session of it. A check never runs with them: a
@@ -121,10 +157,8 @@ fn step_command(
     env: &std::collections::BTreeMap<String, String>,
 ) -> Command {
     // Both streams into one pipe, in the order they were written.
-    let mut cmd = Command::new(terminals::platform::POSIX_SH);
-    cmd.arg("-c")
-        .arg(format!("exec 2>&1; {}", step.command))
-        .current_dir(dir);
+    let mut cmd = terminals::platform::tied_shell(&format!("exec 2>&1; {}", step.command));
+    cmd.current_dir(dir);
     for name in SESSION_VARS {
         cmd.env_remove(name);
     }
@@ -132,113 +166,19 @@ fn step_command(
     cmd
 }
 
-/// Run `cmd` (its stdin closed, its stdout read) as the step `name`, shown
-/// as `command`, stopping it after `timeout`.
-pub fn run_command(cmd: Command, name: &str, command: &str, timeout: Duration) -> Outcome {
-    run_paced(cmd, name, command, timeout, &|| false)
-}
-
-/// The same, counting against `timeout` only the time `busy` says the
-/// machine was calm (see [`crate::verify_clock`]).
-pub fn run_paced(
-    mut cmd: Command,
-    name: &str,
-    command: &str,
-    timeout: Duration,
-    busy: &dyn Fn() -> bool,
-) -> Outcome {
-    let outcome = |ok, code, output: String| Outcome {
-        name: name.to_owned(),
-        command: command.to_owned(),
-        ok,
-        code,
-        timed_out: false,
-        output: excerpt(&output),
-    };
-    let spawned = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn();
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(err) => return outcome(false, None, format!("could not start: {err}")),
-    };
-    // Read into a shared buffer: a step's own children can hold the pipe
-    // open after it is stopped, so the reader is never waited on then.
-    let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut stdout = child.stdout.take();
-    let sink = buffer.clone();
-    let reader = std::thread::spawn(move || {
-        let mut chunk = [0u8; 8192];
-        while let Some(Ok(n @ 1..)) = stdout.as_mut().map(|o| o.read(&mut chunk)) {
-            sink.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .extend_from_slice(&chunk[..n]);
-        }
-    });
-    let mut clock = Clock::new(timeout);
-    let mut last = Instant::now();
-    let mut looked = last;
-    let mut busy_now = busy();
-    let mut timed_out = false;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => {
-                let now = Instant::now();
-                if now.duration_since(looked) >= BUSY_LOOK {
-                    busy_now = busy();
-                    looked = now;
-                }
-                if clock.pass(now.duration_since(last), busy_now) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    timed_out = true;
-                    break None;
-                }
-                last = now;
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(_) => break None,
-        }
-    };
-    if status.is_some() {
-        let _ = reader.join();
-    }
-    let mut output = String::from_utf8_lossy(
-        &buffer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-    )
-    .into_owned();
-    if let Some(status) = status {
-        return outcome(status.success(), status.code(), output);
-    }
-    if !timed_out {
-        return outcome(false, None, output);
-    }
-    let _ = write!(
-        output,
-        "\n(timed out: stopped after {}s of calm machine time, {}s in all; its limit is {}s)",
-        clock.counted().as_secs(),
-        clock.wall().as_secs(),
-        timeout.as_secs()
-    );
-    Outcome {
-        timed_out: true,
-        ..outcome(false, None, output)
-    }
-}
-
 /// Run every step in order, each under its own limit, stopping at the first
-/// that fails or times out.
+/// that fails or times out, or once `halt` says so.
 pub fn run_all(
     dir: &Path,
     steps: &[VerifyStep],
     env: &std::collections::BTreeMap<String, String>,
     busy: &dyn Fn() -> bool,
+    halt: &dyn Fn() -> bool,
 ) -> Vec<Outcome> {
     let mut out = Vec::new();
     for step in steps {
         let limit = crate::verify_clock::limit(step);
-        let o = run_step_in(dir, step, limit, env, busy);
+        let o = run_step_in(dir, step, limit, env, busy, halt);
         let ok = o.ok;
         out.push(o);
         if !ok {
@@ -250,6 +190,9 @@ pub fn run_all(
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+    use std::time::Instant;
+
     use super::*;
 
     fn step(command: &str) -> VerifyStep {
@@ -271,6 +214,7 @@ mod tests {
                 step("true"),
             ],
             &[("SHARED".to_owned(), "yes".to_owned())].into(),
+            &|| false,
             &|| false,
         );
         assert_eq!(out.len(), 2);
@@ -335,6 +279,35 @@ mod tests {
     }
 
     #[test]
+    fn the_brief_keeps_each_failure_the_end_and_how_much_was_cut() {
+        let mut text = String::from("test a::early ... FAILED\n(1000 lines cut)\n");
+        for n in 0..180 {
+            let _ = writeln!(text, "test rpc::error_{n} ... ok");
+        }
+        text.push_str("thread 'x' panicked at a.rs:1\n");
+        for n in 0..19 {
+            let _ = writeln!(text, "line {n}");
+        }
+        text.push_str("test result: FAILED");
+        let kept = brief(&text);
+        let lines: Vec<&str> = kept.lines().collect();
+        assert_eq!(
+            lines[..5],
+            [
+                "test a::early ... FAILED",
+                "(1180 lines cut)",
+                "thread 'x' panicked at a.rs:1",
+                "(5 lines cut)",
+                "line 5"
+            ]
+        );
+        assert_eq!(lines.last(), Some(&"test result: FAILED"));
+        assert_eq!(brief("short\nerror"), "short\nerror", "short is whole");
+        let many = "error: x\n".repeat(200);
+        assert_eq!(brief(&many).lines().count(), BRIEF_MARKED + 1 + BRIEF_TAIL);
+    }
+
+    #[test]
     fn a_step_that_runs_too_long_is_stopped() {
         let o = run_step(
             &std::env::temp_dir(),
@@ -357,8 +330,53 @@ mod tests {
             Duration::from_millis(900),
             &std::collections::BTreeMap::new(),
             &|| true,
+            &|| false,
         );
         assert!(o.ok && !o.timed_out, "{o:?}");
         assert!(o.output.contains("done"));
+    }
+
+    #[test]
+    fn a_stopped_step_ends_at_once_and_the_next_never_runs() {
+        let began = Instant::now();
+        let out = run_all(
+            &std::env::temp_dir(),
+            &[step("echo on; sleep 60"), step("true")],
+            &std::collections::BTreeMap::new(),
+            &|| false,
+            &|| began.elapsed() > Duration::from_millis(500),
+        );
+        assert!(began.elapsed() < Duration::from_secs(30));
+        assert_eq!(out.len(), 1);
+        assert!(!out[0].ok && out[0].code.is_none() && !out[0].timed_out);
+    }
+
+    #[test]
+    fn a_step_that_cannot_start_says_so() {
+        let nowhere = std::env::temp_dir().join("dispatch-no-such-folder");
+        let o = run_step(&nowhere, &step("true"), Duration::from_secs(5));
+        assert!(!o.ok && o.code.is_none() && !o.timed_out, "{o:?}");
+        assert!(o.output.starts_with("could not start: "), "{}", o.output);
+    }
+
+    /// Its exit code is its own, and it has no job to wait for, nothing on
+    /// stdin and no arguments.
+    #[test]
+    fn a_step_sees_nothing_of_what_ties_it_to_the_core() {
+        let run = |c: &str| run_step(&std::env::temp_dir(), &step(c), Duration::from_secs(20));
+        assert_eq!(run("exit 7").code, Some(7));
+        let o = run("wait; jobs; cat; echo end");
+        assert_eq!((o.ok, o.output.as_str()), (true, "end"));
+        assert_eq!(run("echo 'a b' $#").output, "a b 0");
+    }
+
+    /// As a test harness or a supervisor does: it would wait for the watcher
+    /// until its time limit.
+    #[cfg(unix)]
+    #[test]
+    fn a_step_that_waits_for_all_its_children_ends() {
+        let wait = step("exec perl -e 'my $n = 0; $n++ while wait() > 0; print $n'");
+        let o = run_step(&std::env::temp_dir(), &wait, Duration::from_secs(20));
+        assert_eq!((o.ok, o.output.as_str()), (true, "0"), "{o:?}");
     }
 }

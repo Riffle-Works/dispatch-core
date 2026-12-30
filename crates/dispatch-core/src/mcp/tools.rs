@@ -47,6 +47,19 @@ pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
     }
 }
 
+/// `tool` with its answer put through `cut`, and `more` said of it after the
+/// method's own words: what a list leaves out, and which tool has it.
+pub fn briefed(tool: Tool, more: &str, cut: fn(Value) -> Value) -> Tool {
+    let Tool {
+        description, call, ..
+    } = tool;
+    Tool {
+        description: format!("{description}\n\n{more}"),
+        call: Box::new(move |client, input| call(client, input).map(cut)),
+        ..tool
+    }
+}
+
 /// Whether a session may call `method`, as the method table declares it.
 pub fn session_may(method: &str) -> bool {
     crate::methods::api_table().get(method).is_some_and(|def| {

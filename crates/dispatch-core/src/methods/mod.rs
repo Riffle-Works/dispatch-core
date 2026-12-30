@@ -326,6 +326,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     session_remove::register(&mut table, modules);
     link::register(&mut table, &board, &modules.links);
     crate::team::blind::register(&mut table, &modules.blind);
+    crate::links::batch::register(&mut table);
     let member = crate::team::member::Member {
         links: modules.links.clone(),
         secrets: modules.links.secrets(),
@@ -497,6 +498,9 @@ pub fn api() -> &'static Kernel {
 pub fn openrpc() -> serde_json::Value {
     kernel::schema::openrpc("Dispatch core", api_table())
 }
+
+#[cfg(test)]
+mod subscribe_tests;
 
 #[cfg(test)]
 mod api_tests {

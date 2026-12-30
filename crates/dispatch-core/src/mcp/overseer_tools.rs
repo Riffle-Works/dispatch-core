@@ -3,7 +3,8 @@
 //! whose terminal says so (`DISPATCH_OVERSEER`); the core refuses them to
 //! every other session anyway.
 
-use super::tools::{Tool, method_tool};
+use super::brief;
+use super::tools::{Tool, briefed, method_tool};
 
 /// Whether this MCP serves the Overseer's agent.
 pub fn serving_overseer() -> bool {
@@ -25,7 +26,12 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_files", "overseer.files"),
         method_tool("overseer_stuck", "overseer.stuck"),
         method_tool("overseer_collisions", "overseer.collisions"),
-        method_tool("overseer_attention", "overseer.attention"),
+        briefed(
+            method_tool("overseer_attention", "overseer.attention"),
+            "All `count` items are here. What a failed check printed is cut to the lines that \
+             name the failure and its last ones; `run_outcome` has all that was kept.",
+            brief::attention,
+        ),
         method_tool("overseer_status", "overseer.status"),
         method_tool("overseer_grants", "overseer.grants"),
         method_tool("overseer_cost", "overseer.cost"),

@@ -5,7 +5,7 @@
 //! or `linear-milestone:<id>`. Its `title` and `body` merge like an
 //! issue's fields (same base, same echo rule). Like issues, the first look
 //! only links; containers made after it cross both ways, and an import
-//! brings every one in. Initiatives are not synced.
+//! brings every one in. Initiatives come over in `initiatives`.
 //!
 //! An issue's place is the `container` value: the project and milestone
 //! its task sits under. Locally that is the task's `milestone` (when it is
@@ -210,6 +210,7 @@ impl<L: Local> Containers<'_, L> {
             local_updated: &t.updated,
             remote_updated: &c.updated_at,
             local_dirty: dirty,
+            unseen: !self.state.pushed.contains_key(&t.id),
             pull_only: BTreeSet::new(),
             unknown: BTreeSet::new(),
             refresh: BTreeSet::new(),

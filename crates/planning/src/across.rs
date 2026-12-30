@@ -11,8 +11,8 @@ use crate::index::{Item, Plan, containers_above};
 
 impl Plan {
     /// Take from `other` (another board's plan) the items under one of
-    /// this plan's containers: those whose `parent` or `initiatives` names
-    /// one (and that `other` does not have itself), with everything under
+    /// this plan's containers: those whose `parent`, `milestone` or
+    /// `initiatives` names one (and that `other` does not have itself), with everything under
     /// them there. An id this plan has already keeps its own item.
     pub fn adopt_under(&mut self, other: &Plan) {
         let ours = |id: &String| {
@@ -21,7 +21,13 @@ impl Plan {
         let anchors: BTreeSet<&str> = other
             .items
             .values()
-            .filter(|i| i.parent.iter().chain(&i.initiatives).any(ours))
+            .filter(|i| {
+                i.parent
+                    .iter()
+                    .chain(&i.named_milestone)
+                    .chain(&i.initiatives)
+                    .any(ours)
+            })
             .map(|i| i.id.as_str())
             .collect();
         if anchors.is_empty() {
@@ -37,7 +43,7 @@ impl Plan {
                 if !seen.insert(i.id.as_str()) {
                     return false;
                 }
-                cursor = i.parent.as_deref().and_then(|p| other.items.get(p));
+                cursor = i.holder().and_then(|p| other.items.get(p));
             }
             false
         };

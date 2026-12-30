@@ -98,11 +98,23 @@ pub fn state_for(mapping: &Mapping, status: &str) -> Option<String> {
     })
 }
 
-/// The Linear state a status maps to, by name ([`state_for`]) or else by
+/// The state a status names: [`state_for`]'s, else one of the team's.
+fn named(mapping: &Mapping, status: &str) -> Option<String> {
+    state_for(mapping, status).or_else(|| {
+        mapping
+            .state_types
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(status))
+            .map(|s| s.name.clone())
+    })
+}
+
+/// The Linear state a status maps to, by name ([`state_for`], or a state
+/// the team has now, whether or not the connection lists it) or else by
 /// type: `draft` (backlog) to the team's first backlog state, `working`
 /// (started) to its first started one.
 pub fn state_of(mapping: &Mapping, model: &StatusModel, status: &str) -> Option<String> {
-    state_for(mapping, status).or_else(|| {
+    named(mapping, status).or_else(|| {
         let kind = model
             .statuses
             .iter()
@@ -152,6 +164,31 @@ pub fn status_for(mapping: &Mapping, model: &StatusModel, state: &str) -> Option
                         .map(|s| s.name.clone())
                 })
         })
+}
+
+/// Whether a task's status already says what a Linear state says, so there
+/// is nothing to send: the state reads as that status, or neither has a
+/// name on the other side and the two are of one type. A board has fewer
+/// words than a team, and sending its nearest one would lose the team's.
+pub fn same_status(mapping: &Mapping, model: &StatusModel, status: &str, state: &str) -> bool {
+    if status_for(mapping, model, state).as_deref() == Some(status) {
+        return true;
+    }
+    named(mapping, status).is_none()
+        && model.has(status)
+        && !model
+            .statuses
+            .iter()
+            .any(|s| s.name.eq_ignore_ascii_case(state))
+        && same_type(mapping, model, status, state)
+}
+
+/// Whether a status and a Linear state are of one workflow type.
+pub fn same_type(mapping: &Mapping, model: &StatusModel, status: &str, state: &str) -> bool {
+    mapping
+        .state_types
+        .iter()
+        .any(|s| s.name.eq_ignore_ascii_case(state) && s.kind == model.kind_of(status))
 }
 
 /// A number as Linear keeps it: whole numbers as integers, none as null.

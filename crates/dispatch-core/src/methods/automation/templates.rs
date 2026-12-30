@@ -45,8 +45,9 @@ pub fn all() -> Vec<Template> {
             "Autopilot: triage new tasks",
             "Each night, makes the tasks waiting in triage ready to work on, or says why not.",
             json!({ "on": "schedule", "cron": "0 2 * * *" }),
-            "Look at this project's tasks whose status is of kind triage. For each, decide \
-             whether it is clear enough to work on. If it is, give it a clear title, a \
+            "Look at this project's tasks whose status is of kind triage. For each, read its \
+             whole description (task_get), look for one it duplicates (task_list with `text`), \
+             and decide whether it is clear enough to work on. If it is, give it a clear title, a \
              priority and labels and move it to the project's ready status, all with \
              overseer_edit_task. If it duplicates another task or cannot be acted on, leave it \
              in triage and say why in your account. Never start a run.",
@@ -80,4 +81,18 @@ pub fn all() -> Vec<Template> {
 /// The built-in automation `key`.
 pub fn find(key: &str) -> Option<Template> {
     all().into_iter().find(|t| t.key == key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `task_list` only starts the descriptions of a long list.
+    #[test]
+    fn triage_reads_whole_descriptions_before_it_judges() {
+        let said = find("triage").unwrap().instructions;
+        let reads = said.find("task_get").expect("reads each task");
+        assert!(reads < said.find("clear enough").unwrap(), "{said}");
+        assert!(said.contains("task_list with `text`"), "{said}");
+    }
 }
