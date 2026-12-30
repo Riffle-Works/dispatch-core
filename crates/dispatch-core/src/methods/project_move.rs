@@ -408,6 +408,36 @@ fn send_log(board: &Board, links: &Links, to: &str, project: &str) -> Result<(),
     }
 }
 
+/// Approve there what the person approved here, so that what fired here fires
+/// there: each machine keeps its own approvals, by the exact version it was
+/// shown, and that version just went over with the board. How many of them
+/// could not be.
+fn send_approvals(
+    ctx: &Ctx<'_>,
+    links: &Links,
+    to: &str,
+    project: &str,
+) -> Result<usize, RpcError> {
+    let listed = ctx
+        .kernel
+        .table()
+        .call(ctx, "automation.list", json!({ "project": project }))?;
+    let approved = listed["automations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|a| a["approved"] == true);
+    let mut left = 0;
+    for a in approved {
+        let ask = json!({ "project": project, "automation": a["id"],
+                          "fingerprint": a["fingerprint"] });
+        if links.call(to, "automation.approve", ask).is_err() {
+            left += 1;
+        }
+    }
+    Ok(left)
+}
+
 /// Commits here that no remote has: the clone there will not have them.
 fn unpushed(project: &Project) -> Option<String> {
     let ahead = runner::git::git(
@@ -475,6 +505,12 @@ fn move_to(board: &Board, links: &Links, ctx: &Ctx<'_>, p: &MoveParams) -> Resul
         notes.push(format!(
             "The tasks' older history could not be copied ({}). Move it again to finish.",
             e.message
+        ));
+    }
+    let unapproved = send_approvals(ctx, links, &p.to, &project.id)?;
+    if unapproved > 0 {
+        notes.push(format!(
+            "{unapproved} automations will not fire there until you approve them there. Move it again to try them again."
         ));
     }
     if lost > 0 {

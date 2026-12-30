@@ -12,6 +12,7 @@ use kernel::methods::{Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::link::home_here;
 use super::machine::machine_id;
@@ -125,6 +126,45 @@ fn handover(
     Ok(HandedOver { machine: name })
 }
 
+/// Ask the home to hand the project over to this machine. Whether it cannot
+/// reach this one, so the copy left there would hear no more.
+fn hand_over(
+    links: &Links,
+    ctx: &Ctx<'_>,
+    current: &project::Home,
+    me: &str,
+    here: &str,
+) -> Result<bool, RpcError> {
+    let mut params = json!({ "project": current.project, "to": me, "projectThere": here });
+    let ask = |params: &Value| links.call(&current.machine, "link.handover", params.clone());
+    // A machine `cloud add` set up is reached from here, never the other way.
+    let cloud = ctx
+        .kernel
+        .read(|conn| super::machine::is_cloud(conn, &current.machine))?;
+    if cloud {
+        params["leave"] = true.into();
+        ask(&params)?;
+        return Ok(true);
+    }
+    // Any other may reach this one or not. One this project was moved to has
+    // it under the same id, and gives it back all the same; one that has a
+    // project of its own keeps it until it can follow it here.
+    let sent = current.project == here;
+    match ask(&params) {
+        Ok(_) => Ok(false),
+        Err(why) if sent && why.kind == ErrorKind::Conflict => {
+            params["leave"] = true.into();
+            match ask(&params) {
+                Ok(_) => Ok(true),
+                // An older core there refuses to be asked this way.
+                Err(e) if e.kind == ErrorKind::InvalidParams => Err(why),
+                Err(e) => Err(e),
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Show where a project's home is, or (with `here`) move it to this
 /// machine and wait until this machine has taken over.
 fn home(links: &Links, ctx: &Ctx<'_>, p: &HomeParams) -> Result<HomeShown, RpcError> {
@@ -146,16 +186,7 @@ fn home(links: &Links, ctx: &Ctx<'_>, p: &HomeParams) -> Result<HomeShown, RpcEr
         );
     }
     let me = ctx.kernel.read(machine_id)?;
-    // A machine `cloud add` set up is reached from here, never the other way.
-    let leaves = ctx
-        .kernel
-        .read(|conn| super::machine::is_cloud(conn, &current.machine))?;
-    let mut params =
-        serde_json::json!({ "project": current.project, "to": me, "projectThere": project.id });
-    if leaves {
-        params["leave"] = true.into();
-    }
-    links.call(&current.machine, "link.handover", params)?;
+    let leaves = hand_over(links, ctx, &current, &me, &project.id)?;
     links.poke(&current.machine);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     let shown = crate::links::blocking(|| {
@@ -182,7 +213,7 @@ fn home(links: &Links, ctx: &Ctx<'_>, p: &HomeParams) -> Result<HomeShown, RpcEr
     if leaves {
         // Everything is here: what is left there is a copy nobody can reach
         // from there. A failure leaves that copy, and nothing else.
-        let gone = serde_json::json!({ "project": current.project });
+        let gone = json!({ "project": current.project });
         let _ = links.call(&current.machine, "project.remove", gone);
     }
     Ok(shown)
