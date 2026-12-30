@@ -163,6 +163,32 @@ fn a_moved_project_lives_on_the_other_machine_and_comes_back_whole() {
 }
 
 #[test]
+fn an_automation_approved_here_still_fires_after_the_move_and_no_other_does() {
+    let m = Moving::new();
+    let set = |name: &str| {
+        let made = json!({ "project": "app", "name": name, "instructions": "Look around.",
+                           "trigger": { "on": "schedule", "cron": "0 2 * * *" } });
+        let made = m.here(&["call", "automation.set", &made.to_string()]);
+        (made["id"].clone(), made["fingerprint"].clone())
+    };
+    let (id, print) = set("nightly");
+    set("never approved");
+    let yes = json!({ "project": "app", "automation": id, "fingerprint": print });
+    m.here(&["call", "automation.approve", &yes.to_string()]);
+    let moved = m.here(&["project", "move", "app", "--to", "cloud"]);
+    assert_eq!(moved["notes"], json!([]), "{moved}");
+    let there = m.there("automation.list", json!({}));
+    let approved: Vec<_> = there["automations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["approved"] == true)
+        .map(|a| a["name"].clone())
+        .collect();
+    assert_eq!(approved, ["nightly"], "{there}");
+}
+
+#[test]
 fn a_move_that_cannot_work_changes_nothing() {
     let m = Moving::new();
     m.here(&["task", "create", "--project", "app", "stays"]);
