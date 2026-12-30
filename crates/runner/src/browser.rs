@@ -199,7 +199,7 @@ pub fn run(
         .env_clear()
         .envs(node_env(std::env::vars(), &home, Path::exists))
         .stderr(Stdio::null());
-    let mut o = crate::verify::run_command(cmd, CHECK, COMMAND, RUN_TIMEOUT);
+    let mut o = crate::verify_process::run_command(cmd, CHECK, COMMAND, RUN_TIMEOUT);
     match browser_steps::verdict(&o.output, steps) {
         Ok(()) if o.ok => o.output.clear(),
         Ok(()) => o.output = format!("the browser runner exited {:?}", o.code),

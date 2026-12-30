@@ -380,6 +380,14 @@ pub fn make_executable(_path: &Path) -> io::Result<()> {
 /// Windows' `sh`, found on `PATH`.
 pub const POSIX_SH: &str = "sh";
 
+/// `command` run by [`POSIX_SH`] with nothing on its stdin. Nothing here
+/// ends it when this process dies; [`signal_group`] ends it and its children.
+pub fn tied_shell(command: &str) -> Command {
+    let mut cmd = Command::new(POSIX_SH);
+    cmd.arg("-c").arg(command).stdin(Stdio::null());
+    cmd
+}
+
 /// Remove the symbolic link at `link`. A link to a folder is a directory
 /// entry here, which only `remove_dir` takes.
 pub fn remove_link(link: &Path) -> io::Result<()> {

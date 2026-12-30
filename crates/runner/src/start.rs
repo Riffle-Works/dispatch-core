@@ -215,6 +215,7 @@ fn new_run(
         asked: Vec::new(),
         approved_tools: Vec::new(),
         waiting_on: Vec::new(),
+        reported: false,
         landed: None,
         landed_base: None,
         pending: None,

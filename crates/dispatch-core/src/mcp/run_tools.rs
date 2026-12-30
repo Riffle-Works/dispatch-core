@@ -125,6 +125,23 @@ pub fn all() -> Vec<Tool> {
                 "failed": { "type": "integer" },
             }),
         ),
+        Tool {
+            input_schema: object(
+                &json!({
+                    "text": { "type": "string",
+                              "description": "The whole answer, as its reader needs it." },
+                }),
+                &["text"],
+            ),
+            ..record(
+                "record_report",
+                "report",
+                "Finish a task that asked for an answer, not a change: record what you found, \
+                 in full, as this run's result. A run that changes no file and records no report \
+                 is marked failed.",
+                &json!({}),
+            )
+        },
         approve(),
     ]
 }

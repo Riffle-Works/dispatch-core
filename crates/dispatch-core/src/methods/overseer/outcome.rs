@@ -22,6 +22,7 @@ const SETTLED: &[&str] = &[
     "failed",
     "pr",
     "landed",
+    "reported",
     "closed",
 ];
 
@@ -71,6 +72,7 @@ mod tests {
             "failed",
             "pr",
             "landed",
+            "reported",
             "closed",
         ] {
             assert!(wants(kind), "{kind}");
