@@ -368,7 +368,9 @@ mod tests {
             &from("claude-desktop", "/w/shop/.claude/worktrees/x"),
         );
         write(dir.path(), "c.jsonl", 2, &from("sdk-cli", "/w/shop"));
-        write(dir.path(), "d.jsonl", 1, &from("cli", "/w/shop-two"));
+        let [by_hand] = from("cli", "/w/shop-two");
+        let [by_script] = from("sdk-cli", "/w/shop-two");
+        write(dir.path(), "d.jsonl", 1, &[by_hand, by_script]);
         let ids = |folder: Option<&str>, mine| -> Vec<String> {
             let want = Want {
                 query: "",

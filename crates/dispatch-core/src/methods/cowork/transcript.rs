@@ -101,20 +101,18 @@ pub fn chat(path: &Path, updated_at_ms: i64) -> Option<Chat> {
     let id = path.file_stem()?.to_str()?.to_owned();
     let lines = ends(path);
     // Only a line that names what is looked for is worth parsing.
-    let last = |key: &str| {
-        let named = format!("\"{key}\"");
-        lines
-            .iter()
-            .rev()
-            .filter(|l| l.contains(&named))
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .find_map(|l| {
-                l[key]
-                    .as_str()
-                    .filter(|t| !t.trim().is_empty())
-                    .map(str::to_owned)
-            })
+    let named = |key: &str, l: &String| -> Option<String> {
+        let line: Value = l
+            .contains(&format!("\"{key}\""))
+            .then(|| serde_json::from_str(l).ok())??;
+        let text = line[key].as_str().filter(|t| !t.trim().is_empty())?;
+        Some(text.to_owned())
     };
+    let last = |key: &str| lines.iter().rev().find_map(|l| named(key, l));
+    // A person's chat stays theirs when a script adds to it, and a script's
+    // becomes theirs once they carry it on.
+    let program = |app: Option<String>| app.is_some_and(|a| a.starts_with("sdk"));
+    let opened = lines.iter().find_map(|l| named("entrypoint", l));
     let first = || {
         lines
             .iter()
@@ -132,7 +130,7 @@ pub fn chat(path: &Path, updated_at_ms: i64) -> Option<Chat> {
         updated_at_ms,
         snippet: None,
         imported: false,
-        scripted: last("entrypoint").is_some_and(|e| e.starts_with("sdk")),
+        scripted: program(opened) && program(last("entrypoint")),
     })
 }
 
