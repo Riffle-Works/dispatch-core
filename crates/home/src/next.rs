@@ -78,6 +78,13 @@ fn is_set(task: &Task, field: &str) -> bool {
     task.value(field).is_some_and(|v| !v.is_null())
 }
 
+/// Whether a task only follows something else, such as the review of a pull
+/// request, and is not work to hand out. A Slack message's task is work:
+/// its origin says where it was reported.
+fn derived(task: &Task) -> bool {
+    is_set(task, "derivedFrom") && !text(task, "derivedFrom").starts_with("slack:")
+}
+
 fn priority_rank(task: &Task) -> usize {
     PRIORITY_LEVELS
         .iter()
@@ -123,7 +130,7 @@ pub fn dispatchable<'b>(board: &'b Board, model: &StatusModel) -> Vec<(&'b str, 
         .filter(|(_, t)| !t.removed)
         .filter(|(id, t)| text(t, "kind") == "task" && !parents.contains(id.as_str()))
         .filter(|(_, t)| model.is_unstarted(text(t, "status")))
-        .filter(|(_, t)| !is_set(t, "archivedAt") && !is_set(t, "derivedFrom"))
+        .filter(|(_, t)| !is_set(t, "archivedAt") && !derived(t))
         .filter(|(_, t)| {
             texts(t, "blockedBy").iter().all(|dep| {
                 board
@@ -152,9 +159,8 @@ fn dependents(
     let mut blocks: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut frees: HashMap<&str, usize> = HashMap::new();
     for (id, task) in board.tasks.iter().filter(|(_, t)| !t.removed) {
-        let freed_work = text(task, "kind") == "task"
-            && !is_set(task, "derivedFrom")
-            && !model.is_done(text(task, "status"));
+        let freed_work =
+            text(task, "kind") == "task" && !derived(task) && !model.is_done(text(task, "status"));
         if !freed_work {
             continue;
         }

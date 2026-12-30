@@ -1,6 +1,7 @@
 //! The connection to Slack's Socket Mode: ask for a socket URL, connect,
 //! ack every event at once and hand each person's post on. Reconnects on
-//! its own; stops for good only when Slack refuses the token.
+//! its own, also when the connection went quiet (the machine slept); stops
+//! for good only when Slack refuses the token.
 
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -10,24 +11,28 @@ use serde_json::Value;
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::intake::{self, Frame, Posted};
+use super::filing::Heard;
+use super::intake::{self, Frame};
+use super::rest::api_base;
 
-/// Slack's Web API, unless `DISPATCH_SLACK_API` names another (tests do).
-fn api() -> String {
-    std::env::var("DISPATCH_SLACK_API")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "https://slack.com/api".into())
-}
+/// How often Slack is pinged while nothing else comes.
+const PING_EVERY: Duration = Duration::from_secs(30);
+/// Hearing nothing for this long, not even an answer to a ping, means the
+/// connection is gone though nothing closed it.
+const QUIET: Duration = Duration::from_secs(90);
+/// A connection that lasted this long worked.
+const HELD: Duration = Duration::from_mins(1);
 
 enum Ended {
     Fatal(String),
     Again(String),
+    /// Slack replaces connections every few hours: open the next.
+    Refresh,
 }
 
 /// Ask Slack for a Socket Mode URL with the app token.
 fn open(token: &str) -> Result<String, Ended> {
-    let answer = ureq::post(&format!("{}/apps.connections.open", api()))
+    let answer = ureq::post(&format!("{}/apps.connections.open", api_base()))
         .header("authorization", &format!("Bearer {token}"))
         .send_empty()
         .map_err(|e| Ended::Again(format!("could not reach Slack: {e}")))?
@@ -48,26 +53,41 @@ fn open(token: &str) -> Result<String, Ended> {
     })
 }
 
+/// Whether Slack takes this app token, or why not.
+pub fn check(token: &str) -> Result<(), String> {
+    match open(token) {
+        Ok(_) | Err(Ended::Refresh) => Ok(()),
+        Err(Ended::Fatal(why) | Ended::Again(why)) => Err(why),
+    }
+}
+
 /// Run until `stop`, reporting how it stands through `up`.
 pub async fn run(
     token: String,
-    posted: Sender<Posted>,
+    heard: Sender<Heard>,
     mut stop: watch::Receiver<bool>,
     up: impl Fn(String) + Send,
 ) {
     let mut failures = 0u32;
     loop {
+        let began = tokio::time::Instant::now();
         let t = token.clone();
         let opened = tokio::task::spawn_blocking(move || open(&t))
             .await
             .unwrap_or_else(|e| Err(Ended::Again(e.to_string())));
         let ended = match opened {
             Ok(url) => tokio::select! {
-                e = session(&url, &posted, &up) => e,
+                e = session(&url, &heard, &up) => e,
                 _ = stop.changed() => return,
             },
             Err(e) => e,
         };
+        // Slack takes only a few new connections a minute, so one that ends
+        // as soon as it began is not opened again at once.
+        let held = began.elapsed() >= HELD;
+        if held {
+            failures = 0;
+        }
         match ended {
             Ended::Fatal(why) => {
                 up(format!("stopped: {why}"));
@@ -76,6 +96,11 @@ pub async fn run(
             Ended::Again(why) => {
                 failures += 1;
                 up(format!("reconnecting: {why}"));
+            }
+            Ended::Refresh if held => continue,
+            Ended::Refresh => {
+                failures += 1;
+                up("reconnecting: Slack asked to".into());
             }
         }
         let wait = Duration::from_secs(2u64.saturating_pow(failures.min(5)).min(60));
@@ -86,39 +111,58 @@ pub async fn run(
     }
 }
 
-async fn session(url: &str, posted: &Sender<Posted>, up: &(impl Fn(String) + Send)) -> Ended {
-    let (mut ws, _) = match tokio_tungstenite::connect_async(url).await {
-        Ok(c) => c,
-        Err(e) => return Ended::Again(format!("could not connect to Slack: {e}")),
+/// One connection, until it ends.
+async fn session(url: &str, heard: &Sender<Heard>, up: &(impl Fn(String) + Send)) -> Ended {
+    let mut ws = match tokio::time::timeout(QUIET, tokio_tungstenite::connect_async(url)).await {
+        Ok(Ok((ws, _))) => ws,
+        Ok(Err(e)) => return Ended::Again(format!("could not connect to Slack: {e}")),
+        Err(_) => return Ended::Again("Slack did not answer".into()),
     };
-    while let Some(frame) = ws.next().await {
+    let mut ping = tokio::time::interval(PING_EVERY);
+    let mut last = tokio::time::Instant::now();
+    loop {
+        let frame = tokio::select! {
+            frame = ws.next() => frame,
+            _ = ping.tick() => {
+                if last.elapsed() >= QUIET {
+                    return Ended::Again("the connection went quiet".into());
+                }
+                if let Err(e) = ws.send(Message::Ping(Vec::new().into())).await {
+                    return Ended::Again(format!("the socket broke: {e}"));
+                }
+                continue;
+            }
+        };
+        last = tokio::time::Instant::now();
         let text = match frame {
-            Ok(Message::Text(t)) => t.to_string(),
-            Ok(Message::Close(_)) => return Ended::Again("Slack closed the socket".into()),
-            Ok(_) => continue,
-            Err(e) => return Ended::Again(format!("the socket broke: {e}")),
+            Some(Ok(Message::Text(t))) => t.to_string(),
+            None | Some(Ok(Message::Close(_))) => {
+                return Ended::Again("Slack closed the socket".into());
+            }
+            Some(Ok(_)) => continue,
+            Some(Err(e)) => return Ended::Again(format!("the socket broke: {e}")),
         };
         let Ok(frame) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
-        match intake::read(&frame) {
-            Frame::Hello => up("connected".into()),
-            Frame::Disconnect => return Ended::Again("Slack asked to reconnect".into()),
-            Frame::Event {
-                envelope,
-                posted: p,
-            } => {
+        let what = match intake::read(&frame) {
+            Frame::Hello => {
+                up("connected".into());
+                Some(Heard::Connected)
+            }
+            Frame::Disconnect => return Ended::Refresh,
+            Frame::Event { envelope, posted } => {
                 if let Err(e) = ws.send(Message::text(intake::ack(&envelope))).await {
                     return Ended::Again(format!("could not ack: {e}"));
                 }
-                if let Some(p) = p
-                    && posted.send(p).is_err()
-                {
-                    return Ended::Fatal("the gateway stopped".into());
-                }
+                posted.map(Heard::Post)
             }
-            Frame::Other => {}
+            Frame::Other => None,
+        };
+        if let Some(what) = what
+            && heard.send(what).is_err()
+        {
+            return Ended::Fatal("the gateway stopped".into());
         }
     }
-    Ended::Again("the socket ended".into())
 }
