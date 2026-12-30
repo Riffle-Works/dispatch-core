@@ -1,13 +1,14 @@
 //! The person's past Claude Code chats on this machine, whichever app they
 //! were in (`~/.claude/projects/<folder>/<id>.jsonl`): find one by what was
-//! said in it, and read it. The app continues one with `claude --resume`.
+//! said in it, and read it.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use kernel::methods::{Access, MethodTable, method};
 use kernel::rpc::RpcError;
@@ -16,20 +17,25 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::chat_text::{Said, cut, holds, said, snippet, words};
+use super::imports::Imports;
+use super::transcript::{Chat, chat, projects, transcripts};
 
 /// How long one search looks before it answers with what it has.
 const BUDGET: Duration = Duration::from_secs(10);
 const THREADS: usize = 4;
-/// How much of each end of a transcript is read for its title and folder.
-const END: u64 = 128 * 1024;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SearchParams {
     /// Words one message must all hold. Left out: the latest chats.
     query: Option<String>,
-    /// At most this many (default 20, at most 100).
+    /// At most this many (default 20, at most 500).
     limit: Option<usize>,
+    /// Only chats that worked in this folder or one inside it.
+    folder: Option<String>,
+    /// Only chats a person had: none a script or a Dispatch run did.
+    #[serde(default)]
+    mine: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -39,21 +45,6 @@ struct ReadParams {
     chat: String,
     /// The last this many messages (default 40, at most 400).
     limit: Option<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Chat {
-    /// Claude Code's session id: `claude --resume <id>` continues it.
-    pub id: String,
-    pub title: String,
-    /// The folder it worked in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub folder: Option<String>,
-    pub updated_at_ms: i64,
-    /// Where the words were found.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub snippet: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -69,98 +60,6 @@ pub struct ChatText {
     pub chat: Chat,
     /// Oldest first.
     pub messages: Vec<Said>,
-}
-
-fn projects() -> Result<PathBuf, RpcError> {
-    std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join(".claude/projects"))
-        .ok_or_else(|| RpcError::internal("no HOME"))
-}
-
-fn updated(path: &Path) -> i64 {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .unwrap_or_default()
-}
-
-/// Every chat's transcript, newest first. Subagents' are in folders below
-/// and are not chats.
-fn transcripts(root: &Path) -> Vec<(PathBuf, i64)> {
-    let folders = std::fs::read_dir(root).into_iter().flatten().flatten();
-    let mut all: Vec<(PathBuf, i64)> = folders
-        .filter_map(|d| std::fs::read_dir(d.path()).ok())
-        .flat_map(|files| files.flatten().map(|f| f.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
-        .map(|p| {
-            let at = updated(&p);
-            (p, at)
-        })
-        .collect();
-    all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    all
-}
-
-/// The whole lines in the first and last `END` bytes.
-fn ends(path: &Path) -> Vec<String> {
-    let read = || -> std::io::Result<String> {
-        let mut f = File::open(path)?;
-        let len = f.metadata()?.len();
-        let mut bytes = Vec::new();
-        (&mut f).take(END).read_to_end(&mut bytes)?;
-        if len > END {
-            bytes.push(b'\n');
-            f.seek(SeekFrom::Start(len.saturating_sub(END).max(END)))?;
-            f.read_to_end(&mut bytes)?;
-        }
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
-    };
-    read()
-        .unwrap_or_default()
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
-/// A chat's row: its title is the one given it, else the one Claude Code
-/// made, else its first prompt. `None` for a file nobody said anything in.
-fn chat(path: &Path, updated_at_ms: i64) -> Option<Chat> {
-    let id = path.file_stem()?.to_str()?.to_owned();
-    let lines = ends(path);
-    // Only a line that names what is looked for is worth parsing.
-    let last = |key: &str| {
-        let named = format!("\"{key}\"");
-        lines
-            .iter()
-            .rev()
-            .filter(|l| l.contains(&named))
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .find_map(|l| {
-                l[key]
-                    .as_str()
-                    .filter(|t| !t.trim().is_empty())
-                    .map(str::to_owned)
-            })
-    };
-    let first = || {
-        lines
-            .iter()
-            .filter_map(|l| said(&serde_json::from_str(l).ok()?))
-            .find(|s| s.who == "person")
-            .map(|s| s.text)
-    };
-    let title = last("customTitle")
-        .or_else(|| last("aiTitle"))
-        .or_else(first)?;
-    Some(Chat {
-        id,
-        title: cut(title.lines().next().unwrap_or_default().trim(), 120),
-        folder: last("cwd"),
-        updated_at_ms,
-        snippet: None,
-    })
 }
 
 /// What a line must hold to be worth parsing: the longest word that JSON
@@ -205,8 +104,28 @@ fn found(
     }
 }
 
-fn search_in(root: &Path, query: &str, limit: usize, budget: Duration) -> ChatList {
-    let words = words(query);
+/// Which chats a search wants.
+#[derive(Debug, Default)]
+struct Want<'a> {
+    query: &'a str,
+    folder: Option<&'a Path>,
+    mine: bool,
+}
+
+impl Want<'_> {
+    /// Whether a chat is one of them, going by all but what was said.
+    fn takes(&self, c: &Chat) -> bool {
+        let inside = |f: &Path| {
+            c.folder
+                .as_deref()
+                .is_some_and(|c| Path::new(c).starts_with(f))
+        };
+        !(self.mine && c.scripted) && self.folder.is_none_or(inside)
+    }
+}
+
+fn search_in(root: &Path, want: &Want<'_>, limit: usize, budget: Duration) -> ChatList {
+    let words = words(want.query);
     let sieve = sieve(&words);
     let all = transcripts(root);
     let until = Instant::now() + budget;
@@ -225,7 +144,7 @@ fn search_in(root: &Path, query: &str, limit: usize, budget: Duration) -> ChatLi
                 stop.store(true, Ordering::Relaxed);
                 return;
             }
-            let Some(mut c) = chat(path, *at) else {
+            let Some(mut c) = chat(path, *at).filter(|c| want.takes(c)) else {
                 continue;
             };
             if !words.is_empty() {
@@ -253,16 +172,11 @@ fn search_in(root: &Path, query: &str, limit: usize, budget: Duration) -> ChatLi
     }
 }
 
-fn read_in(root: &Path, id: &str, limit: usize) -> Result<ChatText, RpcError> {
-    let missing = || RpcError::not_found(format!("no chat `{id}`"));
-    // The id is matched against the files there are, never made a path.
-    let (path, at) = transcripts(root)
-        .into_iter()
-        .find(|(p, _)| p.file_stem().is_some_and(|s| s == id))
-        .ok_or_else(missing)?;
-    let chat = chat(&path, at).ok_or_else(missing)?;
+/// The last `limit` things said in the transcript at `path`.
+fn read(path: &Path, at: i64, limit: usize) -> Result<ChatText, RpcError> {
+    let chat = chat(path, at).ok_or_else(|| RpcError::not_found("nobody said anything in it"))?;
     let mut messages = std::collections::VecDeque::with_capacity(limit);
-    let file = File::open(&path).map_err(|e| RpcError::internal(e.to_string()))?;
+    let file = File::open(path).map_err(|e| RpcError::internal(e.to_string()))?;
     for line in BufReader::new(file).split(b'\n').map_while(Result::ok) {
         if let Some(mut s) = serde_json::from_slice(&line).ok().as_ref().and_then(said) {
             s.text = cut(&s.text, 6000);
@@ -278,7 +192,7 @@ fn read_in(root: &Path, id: &str, limit: usize) -> Result<ChatText, RpcError> {
     })
 }
 
-pub(super) fn register(table: &mut MethodTable) {
+pub(super) fn register(table: &mut MethodTable, imports: &Arc<Imports>) {
     table.add(
         method(
             "chat.search",
@@ -287,23 +201,41 @@ pub(super) fn register(table: &mut MethodTable) {
             |ctx, p: SearchParams| {
                 super::attended(ctx)?;
                 let root = projects()?;
-                let limit = p.limit.unwrap_or(20).clamp(1, 100);
-                let query = p.query.unwrap_or_default();
-                Ok(kernel::blocking(|| search_in(&root, &query, limit, BUDGET)))
+                let limit = p.limit.unwrap_or(20).clamp(1, 500);
+                let want = Want {
+                    query: p.query.as_deref().unwrap_or_default(),
+                    folder: p.folder.as_deref().map(Path::new),
+                    mine: p.mine,
+                };
+                let mut found = kernel::blocking(|| search_in(&root, &want, limit, BUDGET));
+                let ids = ctx.kernel.read(Imports::ids)?;
+                for c in &mut found.chats {
+                    c.imported = ids.contains(&c.id);
+                }
+                Ok(found)
             },
         )
         .positional(&["query"])
+        .paths(&["folder"])
         .access(Access::Session),
     );
+    let kept = imports.clone();
     table.add(
         method(
             "chat.read",
             "What was said in a past Claude Code chat: its last messages, without tool calls.",
-            |ctx, p: ReadParams| {
+            move |ctx, p: ReadParams| {
                 super::attended(ctx)?;
-                let root = projects()?;
                 let limit = p.limit.unwrap_or(40).clamp(1, 400);
-                kernel::blocking(|| read_in(&root, &p.chat, limit))
+                let imported = ctx.kernel.read(Imports::ids)?.contains(&p.chat);
+                kernel::blocking(|| {
+                    let (path, at) = kept
+                        .locate(&projects()?, &p.chat, imported)
+                        .ok_or_else(|| RpcError::not_found(format!("no chat `{}`", p.chat)))?;
+                    let mut text = read(&path, at, limit)?;
+                    text.chat.imported = imported;
+                    Ok(text)
+                })
             },
         )
         .positional(&["chat"])
@@ -315,7 +247,15 @@ pub(super) fn register(table: &mut MethodTable) {
 mod tests {
     use serde_json::json;
 
+    use super::super::transcript::find;
     use super::*;
+
+    fn said(query: &str) -> Want<'_> {
+        Want {
+            query,
+            ..Want::default()
+        }
+    }
 
     fn write(root: &Path, name: &str, age_s: u64, lines: &[Value]) {
         let path = root.join("-Users-me-x").join(name);
@@ -360,7 +300,7 @@ mod tests {
         );
         write(root, "empty.jsonl", 0, &[json!({ "type": "mode" })]);
         let ids = |q: &str| -> Vec<String> {
-            search_in(root, q, 10, BUDGET)
+            search_in(root, &said(q), 10, BUDGET)
                 .chats
                 .into_iter()
                 .map(|c| c.id)
@@ -372,16 +312,17 @@ mod tests {
         assert_eq!(ids("login work"), ["new"], "a title counts");
         assert_eq!(ids("nowhere"), [""; 0]);
 
-        let old = &search_in(root, "dropped", 1, BUDGET).chats[0];
+        let old = &search_in(root, &said("dropped"), 1, BUDGET).chats[0];
         assert_eq!(old.title, "Why does the login loop?");
         assert_eq!(old.folder.as_deref(), Some("/Users/me/x"));
         assert_eq!(old.snippet.as_deref(), Some("The cookie is dropped."));
 
-        let read = read_in(root, "old", 1).unwrap();
+        let (path, at) = find(root, "old").unwrap();
+        let read = read(&path, at, 1).unwrap();
         assert_eq!(read.messages.len(), 1);
         assert_eq!(read.messages[0].text, "The cookie is dropped.");
         for bad in ["../old", "nope", ""] {
-            assert!(read_in(root, bad, 1).is_err(), "{bad}");
+            assert_eq!(find(root, bad), None, "{bad}");
         }
     }
 
@@ -395,7 +336,11 @@ mod tests {
             &[say("user", r#"the "odd\path" thing"#)],
         );
         for q in [r#""odd\path""#, r#"THING "odd\path""#, "Thing"] {
-            assert_eq!(search_in(dir.path(), q, 9, BUDGET).chats.len(), 1, "{q}");
+            assert_eq!(
+                search_in(dir.path(), &said(q), 9, BUDGET).chats.len(),
+                1,
+                "{q}"
+            );
         }
     }
 
@@ -403,6 +348,38 @@ mod tests {
     fn a_search_out_of_time_says_so() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "a.jsonl", 0, &[say("user", "hi")]);
-        assert!(search_in(dir.path(), "hi", 10, Duration::ZERO).partial);
+        assert!(search_in(dir.path(), &said("hi"), 10, Duration::ZERO).partial);
+    }
+
+    #[test]
+    fn a_search_can_keep_to_a_folder_and_to_chats_a_person_had() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = |app: &str, folder: &str| {
+            let mut line = say("user", "hi");
+            line["entrypoint"] = json!(app);
+            line["cwd"] = json!(folder);
+            [line]
+        };
+        write(dir.path(), "a.jsonl", 4, &from("cli", "/w/shop"));
+        write(
+            dir.path(),
+            "b.jsonl",
+            3,
+            &from("claude-desktop", "/w/shop/.claude/worktrees/x"),
+        );
+        write(dir.path(), "c.jsonl", 2, &from("sdk-cli", "/w/shop"));
+        write(dir.path(), "d.jsonl", 1, &from("cli", "/w/shop-two"));
+        let ids = |folder: Option<&str>, mine| -> Vec<String> {
+            let want = Want {
+                query: "",
+                folder: folder.map(Path::new),
+                mine,
+            };
+            let found = search_in(dir.path(), &want, 9, BUDGET);
+            found.chats.into_iter().map(|c| c.id).collect()
+        };
+        assert_eq!(ids(None, false), ["d", "c", "b", "a"]);
+        assert_eq!(ids(None, true), ["d", "b", "a"]);
+        assert_eq!(ids(Some("/w/shop"), true), ["b", "a"]);
     }
 }

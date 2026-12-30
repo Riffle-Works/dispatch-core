@@ -23,6 +23,10 @@ Commands:
   dispatch-core channel join                Join a channel, creating it if it is new.
   dispatch-core channel leave               Leave a channel.
   dispatch-core channel list                List channels and their members.
+  dispatch-core chat continue               Carry on a past Claude Code chat in a terminal, in the folder it worked in.
+  dispatch-core chat forget                 Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.
+  dispatch-core chat import                 Bring past Claude Code chats into Dispatch, to read and carry on here.
+  dispatch-core chat imported               The Claude Code chats brought into Dispatch, the latest first.
   dispatch-core chat read                   What was said in a past Claude Code chat: its last messages, without tool calls.
   dispatch-core chat search                 Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones.
   dispatch-core cloud add                   Set up a machine for runs: your own box over SSH, or a service in your Railway account.
@@ -715,6 +719,60 @@ List channels and their members.
 Calls `channel.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core chat continue`
+
+```text
+Usage: dispatch-core chat continue <chat> [--fork]
+
+Carry on a past Claude Code chat in a terminal, in the folder it worked in.
+
+A chat Dispatch already has open answers with its terminal, and one open in another program is not started a second time: two at once lose messages. `fork` carries on a copy instead.
+
+Inputs:
+  <chat>           required. The chat's id, from `chat.search` or `chat.imported`.
+  --fork           optional. Carry on a copy of it, and leave the chat itself as it is.
+
+Calls `chat.continue`. Add --json for the raw result.
+```
+
+## `dispatch-core chat forget`
+
+```text
+Usage: dispatch-core chat forget <chat>
+
+Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.
+
+Inputs:
+  <chat>           required. The chat's id.
+
+Calls `chat.forget`. Add --json for the raw result.
+```
+
+## `dispatch-core chat import`
+
+```text
+Usage: dispatch-core chat import <chats>
+
+Bring past Claude Code chats into Dispatch, to read and carry on here.
+
+They stay on this machine: nothing of them is shared with a team. Dispatch keeps a copy, because Claude Code deletes its own after 30 days. A chat already here is not imported twice.
+
+Inputs:
+  <chats>          required. Chats' ids, from `chat.search`.
+
+Calls `chat.import`. Add --json for the raw result.
+```
+
+## `dispatch-core chat imported`
+
+```text
+Usage: dispatch-core chat imported
+
+The Claude Code chats brought into Dispatch, the latest first.
+
+Calls `chat.imported`. Add --json for the raw result.
+```
+
 ## `dispatch-core chat read`
 
 ```text
@@ -732,13 +790,15 @@ Calls `chat.read`. Add --json for the raw result.
 ## `dispatch-core chat search`
 
 ```text
-Usage: dispatch-core chat search [<query>] [--limit <integer>]
+Usage: dispatch-core chat search [<query>] [--limit <integer>] [--folder <string>] [--mine]
 
 Find your past Claude Code chats on this machine by what was said in them, from any app. With no query, the latest ones.
 
 Inputs:
   <query>          optional. Words one message must all hold. Left out: the latest chats.
-  --limit          optional. At most this many (default 20, at most 100).
+  --limit          optional. At most this many (default 20, at most 500).
+  --folder         optional. Only chats that worked in this folder or one inside it.
+  --mine           optional. Only chats a person had: none a script or a Dispatch run did.
 
 Calls `chat.search`. Add --json for the raw result.
 ```

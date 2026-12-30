@@ -97,6 +97,12 @@ impl Homes {
         self.dir.join(format!("{project}.attachments"))
     }
 
+    /// Where copies of the person's imported Claude Code chats are kept,
+    /// beside the projects and part of none.
+    pub fn chats(&self) -> PathBuf {
+        self.dir.with_file_name("chats")
+    }
+
     /// Close a project's log (its file stays, so nothing is lost).
     pub fn close(&self, project: &str) {
         if let Some(log) = self.lock().remove(project) {

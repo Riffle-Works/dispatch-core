@@ -57,7 +57,10 @@ fn drain(p: Option<impl std::io::Read + Send + 'static>) -> std::thread::JoinHan
 }
 
 /// What a program printed, or its own words when it failed.
-fn output(cmd: &mut Command, limit: Duration) -> Result<Result<String, String>, RpcError> {
+pub(super) fn output(
+    cmd: &mut Command,
+    limit: Duration,
+) -> Result<Result<String, String>, RpcError> {
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
