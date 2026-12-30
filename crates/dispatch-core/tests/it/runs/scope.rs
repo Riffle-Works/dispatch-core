@@ -59,7 +59,8 @@ fn run_list_answers_in_brief_when_asked() {
     let task = repo.task("Do it", &[]);
     let run = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
     // It ends by itself: an agent that changes nothing has failed.
-    let whole = repo.wait_state(&run, "failed");
+    // Then it gives its task back, which writes the run once more.
+    let whole = repo.wait_run(&run, |r| r["state"] == "failed" && r["pending"].is_null());
 
     let brief = repo.call("run.list", &json!({ "all": true, "brief": true }));
     assert_eq!(brief["runs"], json!([]));
