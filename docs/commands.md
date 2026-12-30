@@ -187,6 +187,9 @@ Commands:
   dispatch-core overseer answerRequest      Answer a task request: `create` it (what was asked, with any changes you pass), point to the `existing` task that covers it, or `decline` it with `why`. The agent that asked gets the answer in the request's thread.
   dispatch-core overseer ask                Ask another manager to do or answer something: what the Main Overseer calls to give a project or board container its work, and what every other manager calls to ask the one above it. Its words land in that manager's conversation (opened when there is none), its turn runs, and its reply comes back: held until then by default, else later as an `answer` line.
   dispatch-core overseer attention          What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
+  dispatch-core overseer brief get          The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing.
+  dispatch-core overseer brief now          Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say.
+  dispatch-core overseer brief set          Move the morning brief to another time, or turn it off or on.
   dispatch-core overseer cap                Warn once the Overseer has spent this much. Past it, it says so once in the conversation and keeps thinking; nothing stops it.
   dispatch-core overseer care               Look at this machine's sessions now, and report what is new: a session that stalled, waits on a person, or finished. Each is reported once.
   dispatch-core overseer chain              Record who a board container's manager answers to: `above`, or what the board says now. Managers escalate along what is recorded, never along task fields as edited since; with nothing recorded a milestone answers to its workspace, and a board project or initiative to Main. Yours alone to call.
@@ -3344,6 +3347,42 @@ Usage: dispatch-core overseer attention
 What needs a person: open gates, tasks in review, and every item waiting on them with what to do and how to answer it.
 
 Calls `overseer.attention`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer brief get`
+
+```text
+Usage: dispatch-core overseer brief get
+
+The morning brief: whether it comes and at what time, when the next one does, and the last one posted. It says what needs you, what failed or got stuck and what merged overnight, as a line in Main's conversation. The core writes it, so it costs nothing.
+
+Calls `overseer.brief.get`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer brief now`
+
+```text
+Usage: dispatch-core overseer brief now
+
+Post a brief now, whatever the time and whether it is on. The morning's still comes. Answers no `brief` when there is nothing to say.
+
+Calls `overseer.brief.now`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer brief set`
+
+```text
+Usage: dispatch-core overseer brief set [--on] [--at <string>]
+
+Move the morning brief to another time, or turn it off or on.
+
+It comes once a day at that time, and not at all on a morning with nothing to say. A machine asleep then posts it on waking, up to six hours late; after that the next one covers the day. When the new time has passed today, it starts tomorrow.
+
+Inputs:
+  --on             optional. Whether it comes at all.
+  --at             optional. The time of day it comes, on this machine's 24-hour clock, such as `08:00`.
+
+Calls `overseer.brief.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer cap`

@@ -54,4 +54,8 @@ pub struct LineRefs {
     /// ("the manager of the milestone …"); none when it is Main.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manager: Option<String>,
+    /// For a `brief` line: the morning brief, as data, so a screen can draw
+    /// it and open what it names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<Box<super::brief::Brief>>,
 }

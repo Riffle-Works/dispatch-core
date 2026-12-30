@@ -15,6 +15,10 @@ mod add_api;
 mod answer;
 mod attach;
 pub(crate) mod automate;
+mod brief;
+mod brief_api;
+mod brief_gather;
+mod brief_when;
 mod care;
 mod care_api;
 mod chain;
@@ -338,14 +342,15 @@ fn register_grants(table: &mut MethodTable) {
 
 /// Start the Overseer's worker: every few seconds it looks after this
 /// machine's sessions, settles the actions people have answered, flags
-/// down what newly waits on the person, and wakes the Overseer to tell
-/// them when that is due.
+/// down what newly waits on the person, wakes the Overseer to tell them
+/// when that is due, and posts the morning brief.
 pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) {
     if let Err(err) = crate::methods::automation::begin(kernel) {
         crate::server::log(&format!("automations: {}", err.message));
     }
     let kernel = Arc::downgrade(kernel);
     std::thread::spawn(move || {
+        let mut awake = brief_when::Awake::default();
         loop {
             std::thread::sleep(TICK);
             let Some(kernel) = kernel.upgrade() else {
@@ -356,6 +361,9 @@ pub fn start(kernel: &Arc<kernel::Kernel>, board: Board, live: Arc<live::Live>) 
             let _ = request_api::settle(&kernel);
             let _ = flag_api::sweep(&kernel, &board);
             let _ = wake::tick(&kernel, &live);
+            if let Err(err) = brief_api::tick(&kernel, &board, &mut awake) {
+                crate::server::log(&format!("morning brief: {}", err.message));
+            }
             let _ = recover::resume_due(&kernel, &live);
             let _ = usage::at_reset(&kernel, &live);
             let _ = crate::methods::followup::scan::sweep(&kernel);
@@ -398,6 +406,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     add_api::register(table, board);
     answer::register(table);
     policy_api::register(table, board);
+    brief_api::register(table, board);
     table.add_migrations(flag_api::MIGRATIONS);
     table.add_migrations(route::MIGRATIONS);
     table.add_event(event::<flag_api::FlaggedEvent>(

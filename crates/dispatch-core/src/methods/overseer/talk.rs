@@ -263,6 +263,15 @@ fn said_with_files(l: &Line) -> String {
     }
 }
 
+/// A morning brief as the agent hears of it: never its words, which name
+/// tasks by titles others wrote.
+fn briefed(l: &Line) -> String {
+    match l.refs.as_ref().and_then(|r| r.brief.as_deref()) {
+        Some(b) => super::brief::for_agent(b),
+        None => "Your person was shown the morning brief.".into(),
+    }
+}
+
 /// What one turn says to the agent: on a fresh session the instructions
 /// and this core's `projects` (and, after a rollover, the recap) first, then every line it has not
 /// been given yet. Dispatch's own notices are marked as such; care reports
@@ -292,6 +301,7 @@ pub fn turn_prompt(
             "report" => format!("{REPORT} {}", l.text),
             "ask" | "answer" => framed(l),
             "watch" => format!("{WATCH} {}", l.text),
+            super::brief::ROLE => format!("[Dispatch] {}", briefed(l)),
             _ => format!("[Dispatch] {}", l.text),
         })
         .collect();

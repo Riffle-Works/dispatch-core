@@ -417,6 +417,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "terminals",
+ "time",
  "tokio",
  "tokio-tungstenite",
  "toml_edit",
