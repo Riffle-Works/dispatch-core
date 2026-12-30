@@ -60,6 +60,11 @@ fn claude_out_of_usage_is_read_with_when_it_resets() {
         resets("Weekly limit reached ∙ resets Mon 9am"),
         Some(at(21, 14, 0))
     );
+    // One model's own limit.
+    assert_eq!(
+        resets("You've hit your Fable limit · resets 4pm (America/New_York)"),
+        Some(at(16, 21, 0))
+    );
     // A time already past today is tomorrow's.
     assert_eq!(
         resets("Session limit reached ∙ resets 6am"),
