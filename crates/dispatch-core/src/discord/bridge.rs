@@ -88,15 +88,13 @@ pub fn post_text(mail: &Mail) -> String {
         (true, true) => "asks, and is waiting for the answer",
         (true, false) => "asks",
     };
-    let body = if mail.body.chars().count() > MAX_BODY {
-        let kept: String = mail
-            .body
-            .chars()
-            .take(MAX_BODY - CUT.chars().count())
-            .collect();
+    // Nobody can open a link into Dispatch from Discord.
+    let body = home::linked::plain(&mail.body);
+    let body = if body.chars().count() > MAX_BODY {
+        let kept: String = body.chars().take(MAX_BODY - CUT.chars().count()).collect();
         format!("{kept}{CUT}")
     } else {
-        mail.body.clone()
+        body
     };
     let offered = match mail.choices.as_deref() {
         Some(c) if !c.is_empty() => {
@@ -252,6 +250,14 @@ mod tests {
         let mut nobody = mail();
         nobody.to = vec!["ext:discord/zed".into()];
         assert!(outgoing(&nobody, &people()).is_none());
+    }
+
+    #[test]
+    fn a_link_reads_as_its_words() {
+        let mut linked = mail();
+        linked.body = "See [APP-3 · Fix login](dispatch:task/p-1/t-1).".into();
+        let post = outgoing(&linked, &people()).unwrap();
+        assert!(post.chunks.concat().contains("See APP-3 · Fix login."));
     }
 
     #[test]

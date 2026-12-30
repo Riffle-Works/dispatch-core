@@ -98,7 +98,7 @@ fn approve() -> Tool {
 fn task_list() -> Tool {
     let mut tool = task_tool("task_list", "task.list", false);
     tool.description.push_str(
-        "\n\nAll `count` tasks are here, each with what choosing one needs: its title, \
+        "\n\nAll `count` tasks of `project` are here, each with what choosing one needs: its title, \
          status, assignee, blockers (`blockedBy`, `blocks`), declared `writes` and other set \
          fields. Unsaid, `kind` is `task`, `priority` and `assignee` `none`. A short list has \
          each description whole (`body`), a long one how it starts (`about`): judge a task \
