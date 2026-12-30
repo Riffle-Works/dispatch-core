@@ -19,6 +19,7 @@ const OUT_OF_USAGE: &[&str] = &[
     "hour limit",
     "opus limit",
     "sonnet limit",
+    "fable limit",
     "rate limit",
     "rate_limit",
     "ratelimit",
