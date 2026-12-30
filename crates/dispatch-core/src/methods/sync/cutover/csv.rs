@@ -38,7 +38,7 @@ struct CsvImported {
     /// many the file has, how many the board held, and how many came over.
     counts: BTreeMap<String, Count>,
     applied: Applied,
-    /// Rows, and due dates, left out, and why.
+    /// Rows, due dates and parents left out, and why.
     skipped: Vec<String>,
     /// Steps a fresh plan still finds afterwards: 0 when all came over.
     remaining: usize,

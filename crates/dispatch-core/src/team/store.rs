@@ -64,6 +64,19 @@ impl Secrets {
         Ok(keys)
     }
 
+    /// This device's id, if its keys were ever made: asking makes none.
+    pub fn device_id(&self) -> Option<String> {
+        let held = self
+            .device
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some();
+        if !held && !self.dir.join("device.key").exists() {
+            return None;
+        }
+        self.device().ok().map(|keys| keys.id())
+    }
+
     /// A team's key file. Team ids come over the network (an invite link),
     /// so only the form `team.found` makes reaches a path.
     fn team_path(&self, team: &str) -> Result<PathBuf, RpcError> {

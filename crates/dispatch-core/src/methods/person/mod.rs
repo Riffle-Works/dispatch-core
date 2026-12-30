@@ -10,6 +10,8 @@
 
 mod me;
 mod team;
+
+pub use team::run_due;
 #[cfg(test)]
 mod tests;
 
@@ -244,10 +246,11 @@ pub fn resolve(
     } else {
         None
     };
+    let device = board.links.secrets().device_id();
     let found = ctx.kernel.read(|conn| {
         board.read(conn, project, |state, _| {
             let hit = match &actor {
-                Some(actor) => people::me(state, actor),
+                Some(actor) => people::operator(state, actor, device.as_deref()),
                 None => people::find(state, who),
             };
             Ok(hit.and_then(|(id, _)| {

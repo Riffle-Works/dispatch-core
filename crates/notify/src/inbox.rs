@@ -160,8 +160,17 @@ pub fn inbox(board: &Board, me: &Me, at: &At<'_>) -> Vec<Notification> {
             .and_then(Value::as_str)
             .unwrap_or_default();
 
+        // Work that was already finished when it was assigned asks nothing of
+        // anyone: an import brings a tracker's whole past this way.
+        let past = !(at.open)(status)
+            && task
+                .fields
+                .get("status")
+                .zip(task.fields.get("assignee"))
+                .is_some_and(|(s, a)| s.rev <= a.rev);
         if let Some(f) = task.fields.get("assignee")
             && mine
+            && !past
             && !me.is(board, &f.actor)
         {
             note(
