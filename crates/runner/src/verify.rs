@@ -73,6 +73,43 @@ pub fn excerpt(text: &str) -> String {
     out.join("\n")
 }
 
+/// How many last lines, and earlier lines that name a failure, [`brief`]
+/// keeps.
+const BRIEF_TAIL: usize = 15;
+const BRIEF_MARKED: usize = 20;
+
+/// An [`excerpt`] cut down to what names the failure, for a list of many: its
+/// last lines and the earlier lines that name one, with how many were cut. A
+/// passing test with `error` in its name is not one.
+pub fn brief(kept: &str) -> String {
+    let lines: Vec<&str> = kept.lines().collect();
+    let start = lines.len().saturating_sub(BRIEF_TAIL);
+    let mut marked = 0;
+    let mut cut = 0;
+    let mut out = Vec::new();
+    let note = |out: &mut Vec<String>, cut: &mut usize| {
+        if *cut > 0 {
+            out.push(format!("({cut} lines cut)"));
+            *cut = 0;
+        }
+    };
+    for (i, line) in lines.iter().enumerate() {
+        let fails = marked < BRIEF_MARKED && names_failure(line) && !line.contains("... ok");
+        if i >= start || fails {
+            note(&mut out, &mut cut);
+            out.push((*line).to_owned());
+            marked += usize::from(i < start);
+            continue;
+        }
+        let before = line
+            .strip_prefix('(')
+            .and_then(|l| l.strip_suffix(" lines cut)"))
+            .and_then(|n| n.parse::<usize>().ok());
+        cut += before.unwrap_or(1);
+    }
+    out.join("\n")
+}
+
 /// Run one step with `sh -c` in `dir`, on a calm machine.
 pub fn run_step(dir: &Path, step: &VerifyStep, timeout: Duration) -> Outcome {
     run_step_in(
@@ -239,6 +276,35 @@ mod tests {
         );
         let long = "x".repeat(LINE_CHARS * 2);
         assert_eq!(excerpt(&long).chars().count(), LINE_CHARS + 1);
+    }
+
+    #[test]
+    fn the_brief_keeps_each_failure_the_end_and_how_much_was_cut() {
+        let mut text = String::from("test a::early ... FAILED\n(1000 lines cut)\n");
+        for n in 0..180 {
+            let _ = writeln!(text, "test rpc::error_{n} ... ok");
+        }
+        text.push_str("thread 'x' panicked at a.rs:1\n");
+        for n in 0..19 {
+            let _ = writeln!(text, "line {n}");
+        }
+        text.push_str("test result: FAILED");
+        let kept = brief(&text);
+        let lines: Vec<&str> = kept.lines().collect();
+        assert_eq!(
+            lines[..5],
+            [
+                "test a::early ... FAILED",
+                "(1180 lines cut)",
+                "thread 'x' panicked at a.rs:1",
+                "(5 lines cut)",
+                "line 5"
+            ]
+        );
+        assert_eq!(lines.last(), Some(&"test result: FAILED"));
+        assert_eq!(brief("short\nerror"), "short\nerror", "short is whole");
+        let many = "error: x\n".repeat(200);
+        assert_eq!(brief(&many).lines().count(), BRIEF_MARKED + 1 + BRIEF_TAIL);
     }
 
     #[test]

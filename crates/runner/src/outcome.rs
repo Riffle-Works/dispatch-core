@@ -228,3 +228,32 @@ impl Outcome {
         out
     }
 }
+
+/// A report ([`Outcome::text`]) with each failed check's output cut to what
+/// names the failure ([`crate::verify::brief`]), still between its fences.
+/// Everything else in it stays as it was.
+pub fn brief(report: &str) -> String {
+    let mut out = Vec::new();
+    let mut lines = report.split('\n');
+    while let Some(line) = lines.next() {
+        out.push(line.to_owned());
+        // Only a fence starts a line so: what it holds is escaped.
+        if !(line.starts_with("~~~~~~~~") && line.contains(OUTPUT_LABEL)) {
+            continue;
+        }
+        let mut printed = Vec::new();
+        let mut end = None;
+        for inside in lines.by_ref() {
+            if inside == line {
+                end = Some(inside);
+                break;
+            }
+            printed.push(inside);
+        }
+        match end {
+            Some(end) => out.extend([crate::verify::brief(&printed.join("\n")), end.to_owned()]),
+            None => out.extend(printed.into_iter().map(str::to_owned)),
+        }
+    }
+    out.join("\n")
+}

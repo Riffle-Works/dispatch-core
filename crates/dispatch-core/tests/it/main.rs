@@ -27,6 +27,7 @@ mod mail_loop;
 mod mail_wait;
 mod mcp;
 mod mcp_install;
+mod mcp_lists;
 mod memory;
 mod overseer;
 mod parents;

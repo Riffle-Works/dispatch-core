@@ -8,6 +8,7 @@
 
 mod agents;
 mod ask;
+mod brief;
 mod final_message;
 pub mod install;
 pub(crate) mod overseer_tools;

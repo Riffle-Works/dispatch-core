@@ -66,6 +66,10 @@ fn change(stamp: &Stamp, task: &str, what: &str) -> Change {
 /// board.
 pub fn fold(log: impl IntoIterator<Item = Logged>) -> Vec<Change> {
     let mut board = Board::default();
+    // The same board one command behind: what a change's old values are read
+    // from. The rules are deterministic, so applying each command to it too
+    // keeps it exact without copying the board for every command.
+    let mut before = Board::default();
     let mut head = 0;
     let mut out = Vec::new();
     for entry in log {
@@ -75,15 +79,14 @@ pub fn fold(log: impl IntoIterator<Item = Logged>) -> Vec<Change> {
             actor: entry.actor,
             cid: entry.cid,
         };
-        let before = board.clone();
         let outcome = HomeRules::apply(&mut board, &stamp, &entry.command);
-        if !outcome.changed {
-            continue;
+        if outcome.changed {
+            head = stamp.seq;
+            for event in outcome.events {
+                changes_of(&before, &stamp, event, &mut out);
+            }
         }
-        head = stamp.seq;
-        for event in outcome.events {
-            changes_of(&before, &stamp, event, &mut out);
-        }
+        HomeRules::apply(&mut before, &stamp, &entry.command);
     }
     out
 }

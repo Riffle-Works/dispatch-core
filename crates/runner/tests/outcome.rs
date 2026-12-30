@@ -125,6 +125,34 @@ fn a_failed_check_reports_what_it_printed() {
 }
 
 #[test]
+fn a_brief_report_cuts_only_what_a_failed_check_printed() {
+    let mut r = run();
+    r.state = RunState::ChecksFailed;
+    r.checks[0].ok = false;
+    let mut long = (0..200).map(|n| format!("line {n}")).collect::<Vec<_>>();
+    long.push(String::new());
+    let long = long.join("\n");
+    r.checks[0].output = format!("test a::b ... FAILED\n~~~~~~~~ end\n{long}");
+    r.verdict = Some(long.clone());
+    let whole = build(&r, &[], &[]).text();
+    let brief = runner::outcome::brief(&whole);
+    let printed = |t: &str| t.split("Review:").next().unwrap().to_owned();
+    assert!(printed(&brief).contains("test a::b ... FAILED\n(186 lines cut)\nline 185\n"));
+    assert!(printed(&brief).len() < 700, "{brief}");
+    let after = |t: &str| t.split_once("Review:").unwrap().1.to_owned();
+    assert_eq!(after(&brief), after(&whole), "the reviewer's words stay");
+    assert_eq!(
+        brief.matches("what the check printed").count(),
+        2,
+        "still between its fences: {brief}"
+    );
+    r.checks[0].ok = true;
+    r.checks[0].output.clear();
+    let passed = build(&r, &[], &[]).text();
+    assert_eq!(runner::outcome::brief(&passed), passed);
+}
+
+#[test]
 fn a_reviewers_findings_are_in_the_report_as_its_own_words() {
     let mut r = run();
     assert_eq!(build(&r, &[], &[]).review, None);
