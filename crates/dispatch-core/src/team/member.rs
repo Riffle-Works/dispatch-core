@@ -637,6 +637,7 @@ fn forget_team(member: &Member, ctx: &Ctx<'_>, team: &str) -> Result<(), RpcErro
             "team_members",
             "team_seen",
             "team_departures",
+            "person_invites",
         ] {
             let column = if table == "teams" { "id" } else { "team" };
             w.conn()

@@ -126,7 +126,8 @@ pub struct Roster {
     pub started_ms: Vec<i64>,
     /// The hash of the last entry.
     pub head: String,
-    used_invites: BTreeSet<String>,
+    /// Each invite used so far, and the device that admitted itself with it.
+    used_invites: BTreeMap<String, String>,
 }
 
 impl Roster {
@@ -145,6 +146,11 @@ impl Roster {
             return None;
         }
         self.ever.get(id).filter(|_| self.in_epoch(id, epoch))
+    }
+
+    /// The device that joined with `invite`, on the list still or not.
+    pub fn joined_with(&self, invite: &str) -> Option<&str> {
+        self.used_invites.get(invite).map(String::as_str)
     }
 
     /// Whether `device` was on the list at some time during `epoch`, so may
@@ -188,7 +194,7 @@ pub fn verify(chain: &[Stored]) -> Result<Roster, KeyError> {
         ]),
         started_ms: vec![first.at_ms],
         head: hash(&first.entry)?,
-        used_invites: BTreeSet::new(),
+        used_invites: BTreeMap::new(),
     };
     roster.epochs.push(roster.devices.keys().cloned().collect());
     for stored in rest {
@@ -249,9 +255,12 @@ fn apply(roster: &mut Roster, stored: &Stored) -> Result<(), KeyError> {
             if stored.at_ms > cred.expires_ms {
                 return Err(fail("the invite had expired"));
             }
-            if !roster.used_invites.insert(cred.invite.clone()) {
+            if roster.used_invites.contains_key(&cred.invite) {
                 return Err(fail("the invite was already used"));
             }
+            roster
+                .used_invites
+                .insert(cred.invite.clone(), device.id.clone());
             admit(roster, device);
         }
         Body::Remove { device } => {
