@@ -222,6 +222,7 @@ pub fn task_prompt(input: &PromptInput) -> String {
              lists anything you missed. A message to another task reaches its live run, or \
              waits for its next one."
         ));
+        sections.push(home::linked::TOLD.into());
         sections.push(
             "Record verification evidence with the `record_evidence` MCP tool instead of \
              describing test results in prose — one call per command load-bearing to your \

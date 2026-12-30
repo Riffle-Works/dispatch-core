@@ -6,6 +6,13 @@
 
 use std::ops::Range;
 
+/// How an agent links its person to something, told to every session and run.
+pub const TOLD: &str = "When you name a task, milestone, board project or initiative to your \
+    person, link it, whether or not they named it first: `[Beta](dispatch:task/<project \
+    id>/<its id>)`, or `[web](dispatch:project/<project id>)` for a whole workspace project. \
+    A task's key alone (`APP-4`) is a link too. `task_list` has the ids, each container with \
+    its `kind`. Link only what a tool showed you.";
+
 /// The start of every address.
 const SCHEME: &str = "](dispatch:";
 

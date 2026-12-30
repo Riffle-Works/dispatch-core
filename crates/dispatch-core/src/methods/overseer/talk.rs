@@ -114,8 +114,9 @@ const OWN_TOOLS: &str = "You work through your Dispatch tools. You cannot run co
 
 /// How the Overseer links to what it names, and hears what its person did.
 const LINKS: &str = "A task's key in your words (`APP-4`) is a link your person can open. A \
-    milestone, board project or initiative has no key, so link it where you first name it: \
-    `[Beta](dispatch:task/<project id>/<its id>)`. Link a task that way too when another \
+    milestone, board project or initiative has no key, so link it where you first name it, \
+    whether or not your person named it before: `[Beta](dispatch:task/<project id>/<its id>)`, \
+    its ids from `task_list`. Link a task that way too when another \
     project's keys start the same, and a workspace project, `[web](dispatch:project/<project \
     id>)`, when they ask for a link to it. An id goes inside such an address and nowhere else \
     in your words. What your person links reaches you as its id, and what each one is comes \
