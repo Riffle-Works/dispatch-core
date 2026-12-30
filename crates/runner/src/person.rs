@@ -176,7 +176,8 @@ fn queued(conn: &Connection, run: &str) -> Result<Vec<(String, Said)>, RpcError>
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Mark every queued message to `run` delivered and log it; what was said.
+/// Mark every queued message to `run` delivered and log it; what was said,
+/// a person's links spelled out for the agent.
 fn deliver(runner: &Runner, kernel: &Kernel, run: &str) -> Result<Vec<Said>, RpcError> {
     let taken = kernel.write(|w| {
         let taken = queued(w.conn(), run)?;
@@ -192,7 +193,13 @@ fn deliver(runner: &Runner, kernel: &Kernel, run: &str) -> Result<Vec<Said>, Rpc
         let kind = if said.watch { "watch" } else { "person" };
         runner.log(kernel, run, kind, &format!("delivered {id}"))?;
     }
-    Ok(taken.into_iter().map(|(_, said)| said).collect())
+    let spelled = |mut said: Said| {
+        if !said.watch {
+            said.text = crate::linked::for_agent(kernel, &said.text);
+        }
+        said
+    };
+    Ok(taken.into_iter().map(|(_, said)| spelled(said)).collect())
 }
 
 /// Resume a run between turns with what its person said.

@@ -185,8 +185,9 @@ fn talk(live: &Live, ctx: &Ctx<'_>, p: &SayParams) -> Result<Said, RpcError> {
         let mut c = store::find(w.conn(), &c.id)?;
         if c.title.is_none() {
             let first = files.first().map_or("", |f| f.name.as_str());
+            let said = home::linked::plain(text);
             c.title = Some(super::words::one_line(
-                if text.is_empty() { first } else { text },
+                if said.is_empty() { first } else { &said },
                 TITLE_CHARS,
             ));
             save(w, &mut c)?;

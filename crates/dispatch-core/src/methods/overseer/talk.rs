@@ -112,6 +112,15 @@ const OWN_TOOLS: &str = "You work through your Dispatch tools. You cannot run co
          Files your person attached are named with their path, and Read reads those too; \
          attached images are shown to you as well.";
 
+/// How the Overseer links to what it names, and hears what its person did.
+const LINKS: &str = "A task's key in your words (`APP-4`) is a link your person can open. A \
+    milestone, board project or initiative has no key, so link it where you first name it: \
+    `[Beta](dispatch:task/<project id>/<its id>)`. Link a task that way too when another \
+    project's keys start the same, and a workspace project, `[web](dispatch:project/<project \
+    id>)`, when they ask for a link to it. An id goes inside such an address and nowhere else \
+    in your words. What your person links reaches you as its id, and what each one is comes \
+    after their words.";
+
 /// The Overseer's job, at the start of every fresh agent session.
 pub fn instructions() -> String {
     [
@@ -208,6 +217,7 @@ pub fn instructions() -> String {
          by its task (\"the run on APP-4\"), a session by what it is doing. Tool results \
          carry `key`, `title` and project `name` for this; ids are only for passing back \
          to tools.",
+        LINKS,
         super::replies::TOLD,
         "Keep replies short.",
     ]
