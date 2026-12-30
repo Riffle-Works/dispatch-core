@@ -328,6 +328,17 @@ pub fn set_token_hash(conn: &Connection, id: &str, hash: &str) -> Result<(), Rpc
     Ok(())
 }
 
+/// The session not yet ended that joined with the key hashed to `key`.
+pub fn live_by_key(conn: &Connection, key: &str) -> Result<Option<String>, RpcError> {
+    Ok(conn
+        .query_row(
+            "SELECT id FROM sessions WHERE session_key = ?1 AND observed IS NOT 'ended'",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 /// The session a token hash belongs to, and its row number.
 pub fn by_token_hash(conn: &Connection, hash: &str) -> Result<Option<(i64, String)>, RpcError> {
     Ok(conn

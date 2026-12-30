@@ -79,6 +79,7 @@ phases add rows, never a second mechanism.
 | `board.reset` | `project` | Drop every task and claim of `project`, then subscribe again for a fresh snapshot. |
 | `browser.asked` | `ask`, `session` | Nothing in the snapshot changes. |
 | `channel.changed` | `channel` | Replace the channel whose `name` matches with `channel`, or append it. |
+| `chat.importsChanged` | `chats` | Nothing in the snapshot changes; `chat.imported` has them. |
 | `claim.granted` | `project`, `claim`, `overlaps` | Put `claim` in `claims`, replacing any for {project, claim.task}. |
 | `claim.released` | `project`, `task`, `holder`, `reason`, `rev` | Remove the claim for {project, task} from `claims`. |
 | `collection.changed` | `project`, `kind`, `id`, `item` | Replace the item {project, kind, id} in `collections` with `item`; drop it when `item.removed`. |

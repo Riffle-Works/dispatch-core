@@ -1,6 +1,7 @@
 //! Tests that run the real binary, each in an isolated session.
 
 mod attach;
+mod chats;
 mod cli;
 mod cloud;
 mod common;
