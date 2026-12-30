@@ -51503,6 +51503,15 @@
             "description": "Your other machines' runs too, each with its `machine`. A machine\nout of reach is named in `unreachable`, its runs as last seen.",
             "default": false
           }
+        },
+        {
+          "name": "brief",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Answer with `briefs` in place of `runs`: each run's id, project,\ntask, agent, state, reason, pull request, check results, security\nseverities and last change. This machine's runs only.",
+            "default": false
+          }
         }
       ],
       "result": {
@@ -52719,6 +52728,221 @@
                 ]
               },
               "description": "With `everywhere`: the machines that could not be asked, and since when."
+            },
+            "briefs": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "description": "A run in brief. `run.get` gives the whole run.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "description": "The agent's name.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`.",
+                    "oneOf": [
+                      {
+                        "description": "Its worktree and terminal are being set up.",
+                        "type": "string",
+                        "const": "starting"
+                      },
+                      {
+                        "description": "The agent is working on the task.",
+                        "type": "string",
+                        "const": "working"
+                      },
+                      {
+                        "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback.",
+                        "type": "string",
+                        "const": "fixing"
+                      },
+                      {
+                        "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered.",
+                        "type": "string",
+                        "const": "waiting"
+                      },
+                      {
+                        "description": "The project's checks (`verifySteps`) are running in the worktree.",
+                        "type": "string",
+                        "const": "checking"
+                      },
+                      {
+                        "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks.",
+                        "type": "string",
+                        "const": "browsing"
+                      },
+                      {
+                        "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone.",
+                        "type": "string",
+                        "const": "checks-failed"
+                      },
+                      {
+                        "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks.",
+                        "type": "string",
+                        "const": "reviewing"
+                      },
+                      {
+                        "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which).",
+                        "type": "string",
+                        "const": "ready"
+                      },
+                      {
+                        "description": "Its pull request is open; the core watches it.",
+                        "type": "string",
+                        "const": "pr-open"
+                      },
+                      {
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
+                        "type": "string",
+                        "const": "landed"
+                      },
+                      {
+                        "description": "Its pull request closed without merging; the task is ready again.",
+                        "type": "string",
+                        "const": "closed"
+                      },
+                      {
+                        "description": "The agent failed, or a step could not run.",
+                        "type": "string",
+                        "const": "failed"
+                      },
+                      {
+                        "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it.",
+                        "type": "string",
+                        "const": "interrupted"
+                      },
+                      {
+                        "description": "Stopped by a person.",
+                        "type": "string",
+                        "const": "stopped"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why the run stopped, failed, went to a person or is waiting.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "pr": {
+                    "description": "Its pull request, once opened.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "number": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "url": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "url"
+                    ]
+                  },
+                  "checks": {
+                    "description": "What the project's checks found the last time they ran, without what\nthey printed.",
+                    "type": "array",
+                    "items": {
+                      "description": "One check's outcome in brief.",
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "ok"
+                      ]
+                    }
+                  },
+                  "security": {
+                    "description": "The last security pass on it: how bad each finding is, not what.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "status": {
+                        "description": "Where a run's pass is.",
+                        "oneOf": [
+                          {
+                            "description": "Its reviewer is reading the diff.",
+                            "type": "string",
+                            "const": "running"
+                          },
+                          {
+                            "description": "It finished and its findings were read.",
+                            "type": "string",
+                            "const": "done"
+                          },
+                          {
+                            "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at.",
+                            "type": "string",
+                            "const": "failed"
+                          }
+                        ]
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "description": "One security finding in brief.",
+                          "type": "object",
+                          "properties": {
+                            "severity": {
+                              "description": "`critical`, `high`, `medium` or `low`.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "severity"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "findings"
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "id",
+                  "project",
+                  "task",
+                  "agent",
+                  "state",
+                  "updatedAtMs"
+                ]
+              },
+              "description": "With `brief`: the runs, oldest first, and `runs` is empty."
             }
           },
           "required": [
