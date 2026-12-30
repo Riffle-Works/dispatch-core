@@ -2,27 +2,38 @@
 //! does: the agent's task list (`plan`), the files it hands its person
 //! (`files`), the pull request of its branch (`pull`), the browser it drives
 //! in the app's Browser pane (`browser`), and the person's past Claude Code
-//! chats (`chats`).
+//! chats (`chats`), which they can bring in (`imports`) and carry on
+//! (`resume`).
 
 mod browser;
 mod chat_text;
 mod chats;
 mod files;
+mod imports;
 mod plan;
 mod pull;
 mod pull_read;
+mod resume;
 #[cfg(test)]
 mod tests;
+mod transcript;
+
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use kernel::methods::{Ctx, MethodTable};
 use kernel::rpc::{ErrorKind, RpcError};
 use rusqlite::{Connection, OptionalExtension};
 
-pub fn register(table: &mut MethodTable) {
+/// `dir` is where copies of imported chats are kept.
+pub fn register(table: &mut MethodTable, terminals: &Arc<terminals::Terminals>, dir: PathBuf) {
+    let imports = imports::Imports::new(terminals.clone(), dir);
     plan::register(table);
     files::register(table);
     pull::register(table);
-    chats::register(table);
+    chats::register(table, &imports);
+    imports::register(table, &imports);
+    resume::register(table, &imports);
     browser::register(table);
 }
 

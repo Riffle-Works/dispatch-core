@@ -352,7 +352,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     collection::register(&mut table, &board);
     followup::register(&mut table);
     bgtasks::register(&mut table);
-    cowork::register(&mut table);
+    cowork::register(&mut table, &modules.terminals, modules.homes.chats());
     sim::register(&mut table);
     skill::register(&mut table);
     watch::register(&mut table, &board);
