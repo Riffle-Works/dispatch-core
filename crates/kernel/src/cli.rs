@@ -171,6 +171,8 @@ pub fn parse_args<S: AsRef<str>>(def: &MethodDef, args: &[S]) -> Result<Value, R
     };
     let mut params = Map::new();
     let mut positional = def.positional.iter();
+    let is_list = |name: &&&str| types(&def.params["properties"][**name]) == ["array"];
+    let list = def.positional.last().filter(is_list);
     let mut words = args.iter().map(AsRef::as_ref);
 
     while let Some(word) = words.next() {
@@ -202,12 +204,14 @@ pub fn parse_args<S: AsRef<str>>(def: &MethodDef, args: &[S]) -> Result<Value, R
                 insert(&mut params, name, schema, value);
             }
         } else {
-            let name = positional.next().ok_or_else(|| {
+            // A list that comes last takes every word that is left.
+            let name = positional.next().or(list).ok_or_else(|| {
                 RpcError::invalid_params(format!("unexpected argument `{word}`")).hint(usage_hint())
             })?;
             let schema = &def.params["properties"][*name];
-            let value = parse_value(name, schema, word)?;
-            insert(&mut params, name, schema, value);
+            for value in parse_values(name, schema, word)? {
+                insert(&mut params, name, schema, value);
+            }
         }
     }
 
@@ -251,7 +255,8 @@ pub fn usage(def: &MethodDef, bin: &str) -> String {
     let mut out = format!("{bin} {}", def.command_words().join(" "));
     let required = cli_required(def);
     for name in def.positional {
-        let shown = format!("<{}>", flag_name(name));
+        let many = types(&def.params["properties"][*name]) == ["array"];
+        let shown = format!("<{}>{}", flag_name(name), if many { "..." } else { "" });
         if required.contains(name) {
             let _ = write!(out, " {shown}");
         } else {
