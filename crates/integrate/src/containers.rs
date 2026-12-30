@@ -210,6 +210,7 @@ impl<L: Local> Containers<'_, L> {
             local_updated: &t.updated,
             remote_updated: &c.updated_at,
             local_dirty: dirty,
+            unseen: !self.state.pushed.contains_key(&t.id),
             pull_only: BTreeSet::new(),
             unknown: BTreeSet::new(),
             refresh: BTreeSet::new(),

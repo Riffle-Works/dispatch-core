@@ -86,13 +86,19 @@ pub(crate) fn run_again(
         .find(|c| c.timed_out)
         .map_or_else(String::new, |c| c.name.clone());
     let why = format!("check `{step}` timed out: it runs again by itself once the machine is calm");
-    cx.runner.update(cx.kernel, &run.id, |r| {
+    let (_, still) = cx.runner.update(cx.kernel, &run.id, |r| {
+        if !crate::aside::is_checking(r) {
+            return Ok(false);
+        }
         r.checks = checks;
         r.check_retried = Some(head.to_owned());
         r.pending = Some(Action::Check);
         r.reason = Some(why.clone());
-        Ok(())
+        Ok(true)
     })?;
+    if !still {
+        return Ok(());
+    }
     cx.runner.poke();
     cx.log(&run.id, "system", &why)
 }

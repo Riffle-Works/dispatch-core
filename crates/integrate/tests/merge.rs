@@ -27,6 +27,7 @@ struct Opts {
     local_updated: Option<&'static str>,
     remote_updated: Option<&'static str>,
     dirty: bool,
+    unseen: bool,
     /// Which of the sets `pull_only`, `unknown` and `refresh` hold `f`.
     sets: &'static [&'static str],
     no_base_push: Option<&'static str>,
@@ -53,6 +54,7 @@ fn decide(l: &str, r: &str, b: Option<&Base>, o: &Opts) -> Vec<(Action, bool)> {
         local_updated: o.local_updated.unwrap_or(EARLY),
         remote_updated: o.remote_updated.unwrap_or(LATE),
         local_dirty: o.dirty,
+        unseen: o.unseen,
         pull_only: set(o, "pull_only"),
         unknown: set(o, "unknown"),
         refresh: set(o, "refresh"),
@@ -157,6 +159,15 @@ fn with_no_base_a_dirty_newer_task_wins_and_says_so() {
     assert_eq!(
         decide("mine", "theirs", None, &dirty_newer),
         [(Action::Push, true)]
+    );
+    let unseen = Opts {
+        unseen: true,
+        ..dirty_newer
+    };
+    assert_eq!(
+        decide("mine", "theirs", None, &unseen),
+        [(Action::Pull, true)],
+        "a task the sync never accounted for is not an edit here"
     );
     let dirty_older = Opts {
         dirty: true,

@@ -18,12 +18,16 @@ pub(crate) fn wait(cx: &Ctx<'_>, run: &Run, action: &Action, reason: &str) -> Re
         WAITING
     };
     let first = !run.reason.as_deref().is_some_and(|r| r.starts_with(kind));
-    cx.runner.update(cx.kernel, &run.id, |r| {
+    let (_, waits) = cx.runner.update(cx.kernel, &run.id, |r| {
+        // Stopped meanwhile: what ends it stays pending.
+        if r.state.is_over() {
+            return Ok(false);
+        }
         r.pending = Some(action.clone());
         r.reason = Some(reason.to_owned());
-        Ok(())
+        Ok(true)
     })?;
-    if first {
+    if first && waits {
         cx.log(&run.id, "system", reason)?;
     }
     Ok(())

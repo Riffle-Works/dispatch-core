@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::engine::{Halt, Local, LocalTask, Pass, Summary, outstanding};
-use crate::map::{Unmapped, to_local};
+use crate::engine::{Halt, Local, LocalTask, Pass, Summary};
+use crate::map::{Unmapped, same_status, same_type, to_local};
 use crate::merge::{Action, Decision, Input, UNMAPPED, Values, merge_fields, next_base, seed};
 use crate::state::Conflict;
 use crate::structure;
-use crate::tracker::{Issue, Tracker};
+use crate::tracker::{Issue, Provider, Tracker};
 
 /// Linear fields synced since bases were first made.
 const ADDED: &[&str] = &[
@@ -38,11 +38,14 @@ struct Plan {
 impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// Merge one linked pair, field by field. `board` is every task as
     /// the pass last read it: the pair's own task is kept fresh in it, so
-    /// a pass reads the whole board once, not once per issue.
+    /// a pass reads the whole board once, not once per issue. `dirty` says
+    /// the task was edited since the sync last accounted for it, as it stood
+    /// when the pass began: linking another task may have touched it since,
+    /// and the pass's own writes are no edit.
     pub(crate) fn reconcile(
         &mut self,
         board: &mut Vec<LocalTask>,
-        task: &LocalTask,
+        (task, dirty): (&LocalTask, bool),
         issue: &Issue,
         s: &mut Summary,
         done: &mut BTreeSet<String>,
@@ -52,21 +55,28 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         let provider = self.tracker.provider();
         let fields = self.fields();
         let tasks: &[LocalTask] = board;
-        let local = self.values_in(tasks, task, s);
+        let mut local = self.values_in(tasks, task, s);
         let remote = structure::known(tasks, &issue.values);
+        let word = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_owned();
+        let (status, state) = (word(task.fields.get("status")), word(remote.get("status")));
+        if provider == Provider::Linear && same_status(self.mapping, self.model, &status, &state) {
+            local.insert("status".into(), Value::from(state.as_str()));
+        }
+        let unseen = !self.state.pushed.contains_key(&task.id);
         let base = self
             .state
             .bases
             .get(&task.id)
             .map(|b| seed(b, ADDED, &local, &remote));
-        let decisions = merge_fields(&Input {
+        let mut decisions = merge_fields(&Input {
             fields: &fields,
             local: &local,
             remote: &remote,
             base: base.as_ref(),
             local_updated: &task.updated,
             remote_updated: &issue.updated_at,
-            local_dirty: outstanding(&task.updated, self.state.pushed.get(&task.id)),
+            local_dirty: dirty,
+            unseen,
             pull_only: BTreeSet::new(),
             unknown: issue.truncated.iter().cloned().collect(),
             refresh: BTreeSet::new(),
@@ -78,6 +88,13 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                     .collect(),
             ),
         });
+        // Taking the team's own word for the same type of status is no
+        // conflict to tell anyone of.
+        if unseen && same_type(self.mapping, self.model, &status, &state) {
+            for d in decisions.iter_mut().filter(|d| d.field == "status") {
+                d.conflict = false;
+            }
+        }
         let mut plan = self.plan(tasks, task, issue, (&remote, &local), &decisions, s);
         plan.keep.extend(issue.truncated.iter().cloned());
         if !plan.patch.is_empty() {

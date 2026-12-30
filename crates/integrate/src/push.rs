@@ -84,14 +84,13 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             let Some(issue_id) = self.linked(task).map(str::to_owned) else {
                 continue;
             };
-            if !outstanding(&task.updated, self.state.pushed.get(&task.id))
-                && !self.stale(&tasks, task)
-            {
+            let dirty = outstanding(&task.updated, self.state.pushed.get(&task.id));
+            if !dirty && !self.stale(&tasks, task) {
                 continue;
             }
             match self.tracker.get(std::slice::from_ref(&issue_id)) {
                 Ok(found) => match found.first() {
-                    Some(issue) => self.reconcile(&mut board, task, issue, s, seen)?,
+                    Some(issue) => self.reconcile(&mut board, (task, dirty), issue, s, seen)?,
                     None => s
                         .errors
                         .push(format!("{}: its issue {issue_id} is gone", task.id)),
