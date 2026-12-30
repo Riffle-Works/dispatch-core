@@ -372,8 +372,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
         };
         for (issue, task) in pairs {
             let before = s.pulled;
+            let dirty = outstanding(&task.updated, self.state.pushed.get(&task.id));
             let task = self.task(&task.id, s)?.unwrap_or(task);
-            self.reconcile(&mut board, &task, issue, s, done)?;
+            self.reconcile(&mut board, (&task, dirty), issue, s, done)?;
             if s.pulled > before && !s.changed.contains(&issue.id) {
                 s.changed.push(issue.id.clone());
             }
