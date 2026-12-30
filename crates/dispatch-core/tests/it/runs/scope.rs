@@ -54,6 +54,47 @@ fn run_list_takes_a_project() {
 }
 
 #[test]
+fn run_list_answers_in_brief_when_asked() {
+    let repo = Repo::new("landing:\n  local: true\n");
+    let task = repo.task("Do it", &[]);
+    let run = repo.start(&task, "claude", &json!({ "work": [] }), &json!({}));
+    // It ends by itself: an agent that changes nothing has failed.
+    let whole = repo.wait_state(&run, "failed");
+
+    let brief = repo.call("run.list", &json!({ "all": true, "brief": true }));
+    assert_eq!(brief["runs"], json!([]));
+    let one = &brief["briefs"][0];
+    for key in [
+        "id",
+        "project",
+        "task",
+        "agent",
+        "state",
+        "reason",
+        "updatedAtMs",
+    ] {
+        assert_eq!(one[key], whole[key], "{key}");
+    }
+    assert!(one.get("worktree").is_none(), "{one:#}");
+    // Over, so left out unless asked for; and only of the project asked for.
+    let live = repo.call("run.list", &json!({ "brief": true }));
+    assert_eq!(live, json!({ "runs": [], "briefs": [] }));
+    let refused = repo.refused("run.list", &json!({ "brief": true, "project": "nope" }));
+    assert!(refused.contains("no project `nope`"), "{refused}");
+    let refused = repo.refused("run.list", &json!({ "brief": true, "everywhere": true }));
+    assert!(refused.contains("leave out `everywhere`"), "{refused}");
+    // Not asked for, the answer is what it was: whole runs and nothing new.
+    let plain = repo.call("run.list", &json!({ "all": true }));
+    assert_eq!(plain, json!({ "runs": [whole] }));
+    let printed = repo.session.run(&["run", "list", "--all", "--brief"]);
+    let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
+    assert!(
+        printed.contains(&format!("{run}  failed  {task}  claude")),
+        "{printed}"
+    );
+}
+
+#[test]
 fn a_projects_first_run_without_a_config_says_how_to_add_one() {
     let repo = Repo::new("");
     std::fs::remove_file(repo.dir.join(".dispatch/config.yml")).unwrap();

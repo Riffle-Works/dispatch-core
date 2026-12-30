@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use kernel::methods::{Access, MethodTable, Tier, Transport, event, method, snapshot};
+use kernel::methods::{Access, Ctx, MethodTable, Tier, Transport, event, method, snapshot};
 use kernel::rpc::{ErrorKind, RpcError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::brief::RunBrief;
 use crate::model::{Action, Run, RunState};
 use crate::runtime::{EntryEvent, RunEvent, Runner};
 use crate::start::{StartParams, start};
@@ -25,6 +26,11 @@ struct ListParams {
     /// out of reach is named in `unreachable`, its runs as last seen.
     #[serde(default)]
     everywhere: bool,
+    /// Answer with `briefs` in place of `runs`: each run's id, project,
+    /// task, agent, state, reason, pull request, check results, security
+    /// severities and last change. This machine's runs only.
+    #[serde(default)]
+    brief: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -33,6 +39,9 @@ struct RunList {
     /// With `everywhere`: the machines that could not be asked, and since when.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unreachable: Vec<crate::elsewhere::Unreachable>,
+    /// With `brief`: the runs, oldest first, and `runs` is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    briefs: Option<Vec<RunBrief>>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -139,6 +148,8 @@ fn render_list(v: &Value) -> String {
             None => line(r),
         })
         .collect();
+    let briefs = v["briefs"].as_array().into_iter().flatten();
+    lines.extend(briefs.map(crate::brief::line));
     if lines.is_empty() {
         lines.push("No runs.".into());
     }
@@ -189,6 +200,57 @@ fn register_events(table: &mut MethodTable) {
     table.add_snapshot(snapshot("runs", store::list));
 }
 
+/// `run.list`'s answer.
+fn list(runner: &Runner, ctx: &Ctx<'_>, p: &ListParams) -> Result<RunList, RpcError> {
+    let project = match &p.project {
+        // A folder is matched as registered: absolute, links resolved.
+        Some(key) => {
+            let key = std::fs::canonicalize(key)
+                .map_or_else(|_| key.clone(), |p| p.to_string_lossy().into_owned());
+            Some(crate::start::project(runner, ctx.kernel, &key)?)
+        }
+        None => None,
+    };
+    let wanted = |state: RunState, of: &str| {
+        (p.all || !state.is_over()) && project.as_ref().is_none_or(|pr| of == pr.id)
+    };
+    if p.brief {
+        if p.everywhere {
+            return Err(RpcError::invalid_params(
+                "`brief` lists this machine's runs: leave out `everywhere`",
+            ));
+        }
+        let mut briefs = ctx.kernel.read(crate::brief::list)?;
+        briefs.retain(|run| wanted(run.state, &run.project));
+        return Ok(RunList {
+            runs: Vec::new(),
+            unreachable: Vec::new(),
+            briefs: Some(briefs),
+        });
+    }
+    let mut runs = ctx.kernel.read(store::list)?;
+    runs.retain(|run| wanted(run.state, &run.project));
+    let mut unreachable = Vec::new();
+    // Other machines answer the operator: a session or phone asks this core only.
+    if p.everywhere && ctx.caller.tier != Tier::Operator {
+        return Err(RpcError::new(
+            ErrorKind::Forbidden,
+            "`everywhere` needs the operator",
+        ));
+    }
+    if p.everywhere {
+        let name = project.as_ref().map(|pr| pr.name.as_str());
+        let (theirs, away) = crate::elsewhere::gather(runner, ctx.kernel, p.all, name)?;
+        runs.extend(theirs);
+        unreachable = away;
+    }
+    Ok(RunList {
+        runs,
+        unreachable,
+        briefs: None,
+    })
+}
+
 fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
     let r = runner.clone();
     table.add(
@@ -236,37 +298,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "run.list",
             "List runs: live ones unless --all, of every project unless --project.",
-            move |ctx, p: ListParams| {
-                let project = match &p.project {
-                    // A folder is matched as registered: absolute, links resolved.
-                    Some(key) => {
-                        let key = std::fs::canonicalize(key)
-                            .map_or_else(|_| key.clone(), |p| p.to_string_lossy().into_owned());
-                        Some(crate::start::project(&r, ctx.kernel, &key)?)
-                    }
-                    None => None,
-                };
-                let mut runs = ctx.kernel.read(store::list)?;
-                runs.retain(|run| {
-                    (p.all || !run.state.is_over())
-                        && project.as_ref().is_none_or(|pr| run.project == pr.id)
-                });
-                let mut unreachable = Vec::new();
-                // Other machines answer the operator: a session or phone asks this core only.
-                if p.everywhere && ctx.caller.tier != Tier::Operator {
-                    return Err(RpcError::new(
-                        ErrorKind::Forbidden,
-                        "`everywhere` needs the operator",
-                    ));
-                }
-                if p.everywhere {
-                    let name = project.as_ref().map(|pr| pr.name.as_str());
-                    let (theirs, away) = crate::elsewhere::gather(&r, ctx.kernel, p.all, name)?;
-                    runs.extend(theirs);
-                    unreachable = away;
-                }
-                Ok(RunList { runs, unreachable })
-            },
+            move |ctx, p: ListParams| list(&r, ctx, &p),
         )
         .access(Access::Session)
         .render(render_list),
