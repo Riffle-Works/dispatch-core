@@ -102,20 +102,30 @@ async fn serve(paths: &Paths) -> Result<(), RpcError> {
     Ok(())
 }
 
-/// How often the core looks for sync passes that are due.
+/// How often the core looks for sync passes that are due, unless
+/// `DISPATCH_SYNC_TICK_MS` says otherwise (tests do).
 const SYNC_TICK: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn sync_tick() -> std::time::Duration {
+    std::env::var("DISPATCH_SYNC_TICK_MS")
+        .ok()
+        .and_then(|ms| ms.parse().ok())
+        .filter(|ms| *ms > 0)
+        .map_or(SYNC_TICK, std::time::Duration::from_millis)
+}
 
 /// Run due sync passes on a timer, off the async threads (they block on
 /// HTTP). Each connection keeps its own interval; only projects whose line
 /// names this core as syncer are synced. The daily allocation rides the same
 /// timer.
 async fn sync_timer(kernel: Arc<Kernel>, board: crate::methods::task::board::Board) {
-    let mut tick = tokio::time::interval(SYNC_TICK);
+    let mut tick = tokio::time::interval(sync_tick());
     loop {
         tick.tick().await;
         let (k, b) = (kernel.clone(), board.clone());
         let _ = tokio::task::spawn_blocking(move || {
             methods::sync::run_due(&k, &b);
+            methods::person::run_due(&k, &b);
             methods::planning::run_daily(&k, &b);
             methods::task::run_daily(&k, &b);
             methods::cycle::run_daily(&k, &b);
