@@ -25,6 +25,8 @@ a plan in `docs/plans/`.
   what it assumed.
 - **Keep files small.** One concern per file; split a file before it passes
   about 400 lines.
+- **Write in blood.** In anything people see, write as little as possible and
+  let the UI and design do the talking.
 - **OS-specific code lives in `platform`.** Nothing outside it uses
   `#[cfg(unix)]` or `#[cfg(windows)]`.
 
