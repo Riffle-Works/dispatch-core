@@ -50,6 +50,7 @@ mod team_mail_fence;
 mod team_mail_guards;
 mod team_purpose;
 mod team_sessions;
+mod team_timers;
 mod terminals;
 mod tiers;
 mod tokens;
