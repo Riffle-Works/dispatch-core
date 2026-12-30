@@ -38,6 +38,8 @@ pub struct Client {
 enum Missing {
     /// Nothing arrived in time.
     Silence,
+    /// The connection ended first.
+    Lost(RpcError),
     Failed(RpcError),
 }
 
@@ -49,6 +51,10 @@ impl From<RpcError> for Missing {
 
 fn lost(err: &std::io::Error) -> RpcError {
     RpcError::new(ErrorKind::Unavailable, format!("lost the core: {err}"))
+}
+
+fn dropped(err: &std::io::Error) -> Missing {
+    Missing::Lost(lost(err))
 }
 
 /// How long to wait for a word from the core before checking on it, from
@@ -139,17 +145,26 @@ impl Client {
     /// Call a method and wait for its answer, skipping notifications.
     pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
         let patience = call_patience(self.patience, params);
-        match self.exchange(method, params, patience) {
-            Ok(value) => Ok(value),
-            Err(Missing::Failed(err)) => Err(err),
-            Err(Missing::Silence) => {
+        self.exchange(method, params, patience)
+            .map_err(|missing| self.explain(missing, patience))
+    }
+
+    /// Ask the core to stop. A stopping core may be gone before its answer
+    /// is here, so a connection that ends instead means it heard.
+    pub fn stop(&mut self) -> Result<(), RpcError> {
+        match self.exchange("core.stop", &json!({}), self.patience) {
+            Ok(_) | Err(Missing::Lost(_)) => Ok(()),
+            Err(missing) => Err(self.explain(missing, self.patience)),
+        }
+    }
+
+    fn explain(&self, missing: Missing, patience: Option<Duration>) -> RpcError {
+        match missing {
+            Missing::Failed(err) | Missing::Lost(err) => err,
+            Missing::Silence => {
                 let waited = patience.unwrap_or_default();
                 let pid = std::fs::read_to_string(&self.paths.pid).ok();
-                Err(not_answering(
-                    &self.paths,
-                    waited,
-                    pid.as_deref().map(str::trim),
-                ))
+                not_answering(&self.paths, waited, pid.as_deref().map(str::trim))
             }
         }
     }
@@ -164,11 +179,11 @@ impl Client {
         self.next_id += 1;
         let id = self.next_id;
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        writeln!(self.writer, "{request}").map_err(|e| lost(&e))?;
+        writeln!(self.writer, "{request}").map_err(|e| dropped(&e))?;
         self.reader
             .get_ref()
             .set_read_timeout(patience)
-            .map_err(|e| lost(&e))?;
+            .map_err(|e| dropped(&e))?;
         loop {
             let message = match self.read_message() {
                 Err(Missing::Silence) if self.probes && core_answers(&self.paths, patience) => {
@@ -195,7 +210,7 @@ impl Client {
             .map_err(|e| lost(&e))?;
         match self.read_message() {
             Ok(message) => Ok(message),
-            Err(Missing::Failed(err)) => Err(err),
+            Err(Missing::Failed(err) | Missing::Lost(err)) => Err(err),
             Err(Missing::Silence) => Err(RpcError::new(
                 ErrorKind::Unavailable,
                 "the core stopped answering",
@@ -207,13 +222,14 @@ impl Client {
         let read = match self.reader.read_line(&mut self.partial) {
             Ok(read) => read,
             Err(err) if is_timeout(&err) => return Err(Missing::Silence),
-            Err(err) => return Err(lost(&err).into()),
+            Err(err) => return Err(dropped(&err)),
         };
         let line = std::mem::take(&mut self.partial);
         if read == 0 {
-            return Err(
-                RpcError::new(ErrorKind::Unavailable, "the core closed the connection").into(),
-            );
+            return Err(Missing::Lost(RpcError::new(
+                ErrorKind::Unavailable,
+                "the core closed the connection",
+            )));
         }
         serde_json::from_str(&line)
             .map_err(|err| RpcError::internal(format!("the core sent bad JSON: {err}")).into())
@@ -236,20 +252,14 @@ fn core_answers(paths: &Paths, patience: Option<Duration>) -> bool {
     if let Some((method, token)) = credentials(paths) {
         match probe.exchange(method, &json!({ "token": token }), patience) {
             Ok(_) => {}
-            Err(Missing::Silence) => return false,
-            Err(Missing::Failed(err)) => return !is_lost(&err),
+            Err(Missing::Silence | Missing::Lost(_)) => return false,
+            Err(Missing::Failed(_)) => return true,
         }
     }
     match probe.exchange("core.status", &json!({}), patience) {
-        Ok(_) => true,
-        Err(Missing::Silence) => false,
-        Err(Missing::Failed(err)) => !is_lost(&err),
+        Ok(_) | Err(Missing::Failed(_)) => true,
+        Err(Missing::Silence | Missing::Lost(_)) => false,
     }
-}
-
-/// An error from losing the connection, not an answer from the core.
-fn is_lost(err: &RpcError) -> bool {
-    err.kind == ErrorKind::Unavailable
 }
 
 /// The token of the session this process runs in, when the core started it:

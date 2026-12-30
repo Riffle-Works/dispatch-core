@@ -116,6 +116,7 @@ async fn sync_timer(kernel: Arc<Kernel>, board: crate::methods::task::board::Boa
         let (k, b) = (kernel.clone(), board.clone());
         let _ = tokio::task::spawn_blocking(move || {
             methods::sync::run_due(&k, &b);
+            methods::person::run_due(&k, &b);
             methods::planning::run_daily(&k, &b);
             methods::task::run_daily(&k, &b);
             methods::cycle::run_daily(&k, &b);
