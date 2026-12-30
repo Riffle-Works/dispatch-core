@@ -294,7 +294,7 @@ fn conflicted(cx: &Ctx<'_>, run: &Run, base: &str, files: &[String]) -> Result<(
     Ok(())
 }
 
-/// The run landed: close and archive its task, free it, remove its worktree
+/// The run landed, or finished with its report: close and archive its task, free it, remove its worktree
 /// and branch, and see whether its milestone is now complete.
 pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     crate::browse::stop(cx, run);
@@ -313,6 +313,10 @@ pub(crate) fn close(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         Some(p) => format!(
             "Pull request #{} of run {} merged; the task landed.",
             p.number, run.id
+        ),
+        None if crate::reported::finished(run) => format!(
+            "Run {} finished with its report; it changed no file.",
+            run.id
         ),
         None => format!(
             "Landed by run {} as {}.",

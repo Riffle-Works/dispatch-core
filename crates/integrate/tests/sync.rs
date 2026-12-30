@@ -8,7 +8,7 @@ use integrate::fake::{FakeBoard, FakeTracker};
 use integrate::map::Mapping;
 use integrate::merge::Values;
 use integrate::state::SyncState;
-use integrate::tracker::Provider;
+use integrate::tracker::{Provider, State};
 use serde_json::{Value, json};
 
 const T0: i64 = 1_794_416_400_000;
@@ -436,4 +436,143 @@ fn a_malformed_issue_id_on_a_task_is_never_requested() {
             .iter()
             .any(|c| c == "get" || c == "comments")
     );
+}
+
+/// A team with more states than the board has statuses, and an issue in
+/// each; no status is mapped by name.
+fn wide_team() -> (World, Vec<(String, &'static str)>) {
+    let mut w = World::new(Provider::Linear);
+    w.mapping.statuses.clear();
+    w.mapping.states.clear();
+    w.mapping.state_types = [
+        ("Backlog", "backlog"),
+        ("Meeting", "unstarted"),
+        ("Todo", "unstarted"),
+        ("In Progress", "started"),
+        ("In Review", "started"),
+        ("Blocked", "started"),
+        ("Canceled", "canceled"),
+        ("Duplicate", "canceled"),
+    ]
+    .iter()
+    .map(|(name, kind)| State {
+        name: (*name).into(),
+        kind: (*kind).into(),
+    })
+    .collect();
+    w.tracker_later();
+    let issues = ["Meeting", "In Review", "Blocked", "Duplicate"]
+        .map(|state| {
+            let values = json!({
+                "title": state, "body": "", "status": state, "priority": 2,
+                "labels": [], "assignee": null
+            });
+            let id = w.tracker.open(serde_json::from_value(values).unwrap());
+            (id, state)
+        })
+        .to_vec();
+    (w, issues)
+}
+
+fn untouched(w: &World, issues: &[(String, &'static str)], when: &str) {
+    for (id, state) in issues {
+        assert_eq!(w.tracker.value(id, "status"), *state, "{when}");
+    }
+}
+
+#[test]
+fn an_import_after_a_reconnect_sends_no_status() {
+    let (mut w, issues) = wide_team();
+    assert_eq!(w.pass(true).pushed, 0);
+    untouched(&w, &issues, "the first import");
+    // A disconnect forgets what the sync knew; the tasks stay, and are
+    // edited here before the next connection.
+    w.state = SyncState::default();
+    w.board_later();
+    let ids: Vec<String> = w.board.tasks.keys().cloned().collect();
+    for id in &ids {
+        w.board.edit(id, "priority", json!("high"));
+    }
+    // One in review here, as a word import makes it.
+    let review = ids
+        .iter()
+        .find(|id| w.board.value(id, "title") == "In Review")
+        .unwrap();
+    w.board.edit(review, "status", json!("review"));
+    let s = w.pass(true);
+    assert_eq!((s.pushed, s.conflicts.len()), (0, 0), "{s:?}");
+    untouched(&w, &issues, "an import after a reconnect");
+    assert_eq!(w.board.value(review, "status"), "review");
+    w.board_later();
+    for id in &ids {
+        w.board.edit(id, "title", json!("Renamed"));
+    }
+    assert_eq!(w.pass(false).pushed, 4, "an edit here still crosses");
+    untouched(&w, &issues, "an edit of another field");
+}
+
+#[test]
+fn naming_statuses_later_sends_no_status_the_team_already_says() {
+    let (mut w, issues) = wide_team();
+    w.pass(true);
+    w.mapping.statuses = [("ready", "Todo"), ("working", "In Progress")]
+        .map(|(l, r)| (l.to_owned(), r.to_owned()))
+        .into();
+    assert_eq!(w.pass(false).pushed, 0);
+    untouched(&w, &issues, "the statuses were named");
+}
+
+#[test]
+fn a_status_changed_here_still_goes_to_a_team_with_more_states() {
+    let (mut w, issues) = wide_team();
+    w.pass(true);
+    w.board_later();
+    let task = w
+        .board
+        .tasks
+        .iter()
+        .find(|(_, t)| t.fields["title"] == "Blocked")
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    w.board.edit(&task, "status", json!("dropped"));
+    assert_eq!(w.pass(false).pushed, 1);
+    let blocked = &issues.iter().find(|(_, s)| *s == "Blocked").unwrap().0;
+    assert_eq!(w.tracker.value(blocked, "status"), "Canceled");
+}
+
+#[test]
+fn a_status_of_the_same_name_goes_to_that_state_not_the_first_of_its_type() {
+    // The board has the team's own words, as an import gives it, and the
+    // connection was made without listing them.
+    let (mut w, issues) = wide_team();
+    w.model.statuses = w
+        .mapping
+        .state_types
+        .iter()
+        .map(|s| home::model::Status {
+            name: s.name.clone(),
+            kind: s.kind.clone(),
+        })
+        .collect();
+    w.pass(true);
+    let task = w
+        .board
+        .tasks
+        .iter()
+        .find(|(_, t)| t.fields["title"] == "Blocked")
+        .map(|(id, _)| id.clone())
+        .unwrap();
+    let blocked = &issues.iter().find(|(_, s)| *s == "Blocked").unwrap().0;
+    for state in [
+        "In Review",
+        "In Progress",
+        "Blocked",
+        "Duplicate",
+        "Canceled",
+    ] {
+        w.board_later();
+        w.board.edit(&task, "status", json!(state));
+        assert_eq!(w.pass(false).pushed, 1, "{state}");
+        assert_eq!(w.tracker.value(blocked, "status"), state);
+    }
 }

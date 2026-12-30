@@ -2,6 +2,8 @@
 
 mod agents;
 mod approvals;
+mod aside;
+mod aside_same_run;
 mod asking;
 mod connectors;
 mod diff;
@@ -13,6 +15,7 @@ mod milestones;
 mod monorepo;
 mod outcome;
 mod preview;
+mod report;
 mod reports;
 mod restart;
 mod retry;

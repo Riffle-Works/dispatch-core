@@ -87,6 +87,7 @@ impl Default for EventConfig {
 /// that carries every event after it.
 #[derive(Debug)]
 pub struct Subscription {
+    /// Null once `events.subscribe` has moved it into its answer.
     pub snapshot: Value,
     pub seq: u64,
     pub rx: broadcast::Receiver<Arc<Event>>,

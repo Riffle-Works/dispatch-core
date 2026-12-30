@@ -126,6 +126,25 @@ pub fn kill_now(raw: u32) {
 /// The POSIX shell that runs a command line written for `sh -c`.
 pub const POSIX_SH: &str = "/bin/sh";
 
+/// Runs `$1` with [`POSIX_SH`] in this same process, beside a watcher that
+/// kills the whole process group when stdin closes before a line came. The
+/// watcher is in the group but no child of the command, which may wait for
+/// all it has.
+const TIED: &str = "exec 3<&0 </dev/null; ({ read -r x <&3 || kill -9 0; } >/dev/null 2>&1 &); \
+                    exec \"$0\" -c \"$1\" 3<&-";
+
+/// `command` run by [`POSIX_SH`] with nothing on its stdin, in a process
+/// group of its own that never outlives this process: the group is killed
+/// once the child's stdin closes, however that comes. Write a line to that
+/// stdin first to let go of what the command left running.
+pub fn tied_shell(command: &str) -> Command {
+    let mut cmd = Command::new(POSIX_SH);
+    cmd.args(["-c", TIED, POSIX_SH, command])
+        .stdin(std::process::Stdio::piped());
+    detach(&mut cmd);
+    cmd
+}
+
 /// Remove the symbolic link at `link`, whether it leads to a file or a
 /// folder.
 pub fn remove_link(link: &Path) -> io::Result<()> {

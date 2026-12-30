@@ -17,6 +17,7 @@ fn about(w: &Waiting) -> String {
         "pr-feedback" => "has review comments its agent is fixing".to_owned(),
         "pr-moved" => "has a pull request that changed under a merge".to_owned(),
         "landed" => "merged and landed".to_owned(),
+        "reported" => "finished with a report".to_owned(),
         "closed" => "had its pull request closed unmerged".to_owned(),
         "review" => "is ready to merge".to_owned(),
         "security" => "has high security findings".to_owned(),
