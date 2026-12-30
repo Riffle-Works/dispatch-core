@@ -121,6 +121,10 @@ pub struct Input<'a> {
     pub remote_updated: &'a str,
     /// The task changed since the sync last accounted for it.
     pub local_dirty: bool,
+    /// The sync has never accounted for this task (an import just made it,
+    /// or the link is new), so with no base nothing says the task was
+    /// edited here: the remote wins, whichever side is newer.
+    pub unseen: bool,
     /// Never pushed: the remote owns them.
     pub pull_only: BTreeSet<String>,
     /// Untrustworthy this time (a list the fetch cut short): left alone.
@@ -166,7 +170,7 @@ pub fn merge_fields(input: &Input<'_>) -> Vec<Decision> {
                 .as_ref()
                 .is_none_or(|s| s.contains(field));
             let contested = !unmapped && input.local_dirty && may;
-            let action = if contested && winner == Winner::Local {
+            let action = if contested && !input.unseen && winner == Winner::Local {
                 Action::Push
             } else {
                 Action::Pull
