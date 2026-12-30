@@ -22,6 +22,7 @@ use super::keys::project_key;
 use super::types::TaskView;
 use crate::homes::{project_config, status_model};
 use crate::methods::project::{self, Project};
+use crate::methods::timed;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -137,7 +138,7 @@ pub fn tidy(
     })
 }
 
-/// Tidy every project this core is home to, once a day each. Called from
+/// Tidy every project this core keeps (`timed`), once a day each. Called from
 /// the core's timer.
 pub fn run_daily(kernel: &Kernel, board: &Board) {
     static DONE: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
@@ -151,7 +152,7 @@ pub fn run_daily(kernel: &Kernel, board: &Board) {
         kernel,
         stream: None,
     };
-    for project in projects.into_iter().filter(|p| p.home.is_none()) {
+    for project in projects.into_iter().filter(|p| timed::here(&ctx, board, p)) {
         {
             let mut done = DONE
                 .lock()

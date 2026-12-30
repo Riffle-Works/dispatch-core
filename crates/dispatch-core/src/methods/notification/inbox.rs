@@ -102,6 +102,7 @@ pub(super) fn derive(
     let model = crate::homes::status_model(std::path::Path::new(&project.path)).or_else(|_| {
         home::model::StatusModel::from_config(&Value::Null).map_err(RpcError::internal)
     })?;
+    let device = board.links.secrets().device_id();
     board.read_replica(project, |log| {
         let time_of = |seq: u64| {
             log.entries_after(seq.saturating_sub(1), 1)
@@ -114,7 +115,7 @@ pub(super) fn derive(
         let state = log.state();
         Ok(inbox(
             state,
-            &Me::of(state, actor),
+            &Me::at(state, actor, device.as_deref()),
             &At {
                 now_ms,
                 time_of: &time_of,

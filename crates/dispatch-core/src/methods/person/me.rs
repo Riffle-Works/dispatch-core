@@ -83,6 +83,7 @@ pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, R
         });
     }
     let actor = caller::operator_actor();
+    let device = board.links.secrets().device_id();
     let held = Project {
         id: id.clone(),
         name: id.clone(),
@@ -96,7 +97,7 @@ pub(super) fn me(board: &Board, ctx: &Ctx<'_>, p: &MeParams) -> Result<MeView, R
     board.read_replica(&held, |log| {
         let state = log.state();
         let all = people::people(state);
-        let person = people::me(state, &actor).and_then(|(handle, _)| {
+        let person = people::operator(state, &actor, device.as_deref()).and_then(|(handle, _)| {
             let item = state.collections.get(people::PERSON)?.get(&handle)?;
             view(&held, &handle, item)
         });

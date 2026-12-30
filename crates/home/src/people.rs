@@ -153,6 +153,19 @@ pub fn me(board: &Board, actor: &str) -> Option<(String, Person)> {
     people(board).into_iter().find(|(_, p)| p.is(actor))
 }
 
+/// The person at the core whose key is `device` and whose log actor is
+/// `actor`. The key names one person and is proved to the team; a user name
+/// is only what their computer calls them, so the key is asked first.
+pub fn operator(board: &Board, actor: &str, device: Option<&str>) -> Option<(String, Person)> {
+    device
+        .and_then(|d| {
+            people(board).into_iter().find(|(_, p)| {
+                p.kind == PersonKind::Human && p.devices.iter().any(|held| held == d)
+            })
+        })
+        .or_else(|| me(board, actor))
+}
+
 fn same(held: Option<&str>, who: &str) -> bool {
     held.is_some_and(|h| h.eq_ignore_ascii_case(who))
 }
