@@ -1,6 +1,7 @@
 //! Step 5: the event log, snapshots, heartbeats and `missed`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use kernel::events::{EventConfig, StreamSlot, forward};
@@ -32,6 +33,13 @@ struct NoteAdded {
 
 /// A tiny module: notes, with one method, one event and one snapshot part.
 fn kernel(config: EventConfig) -> Arc<Kernel> {
+    counted_kernel(config).0
+}
+
+/// [`kernel`], and how often its snapshot part was read.
+fn counted_kernel(config: EventConfig) -> (Arc<Kernel>, Arc<AtomicUsize>) {
+    let reads = Arc::new(AtomicUsize::new(0));
+    let counted = reads.clone();
     let mut table = MethodTable::new();
     table.add_migrations(&[Migration {
         id: "notes/0001",
@@ -42,7 +50,8 @@ fn kernel(config: EventConfig) -> Arc<Kernel> {
         "A note was added.",
         "Append `note`.",
     ));
-    table.add_snapshot(snapshot("notes", |conn| {
+    table.add_snapshot(snapshot("notes", move |conn| {
+        counted.fetch_add(1, Ordering::Relaxed);
         let mut stmt = conn.prepare("SELECT id, text FROM notes ORDER BY id")?;
         let notes = stmt
             .query_map([], |r| {
@@ -71,7 +80,8 @@ fn kernel(config: EventConfig) -> Arc<Kernel> {
         version: "0".into(),
         session: "t".into(),
     };
-    Arc::new(Kernel::in_memory(info, table, config).unwrap())
+    let kernel = Arc::new(Kernel::in_memory(info, table, config).unwrap());
+    (kernel, reads)
 }
 
 fn add(k: &Kernel, text: &str) {
@@ -244,4 +254,110 @@ async fn a_subscriber_may_skip_the_snapshot_and_still_hear_every_event() {
     add(&k, "after");
     let event = parse(&rx.recv().await.unwrap());
     assert_eq!(event["params"]["seq"], 2);
+}
+
+const NO_SNAPSHOT: &str =
+    r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{"snapshot":false}}"#;
+
+#[test]
+fn a_part_nobody_gets_is_not_read() {
+    let (k, reads) = counted_kernel(EventConfig::default());
+    add(&k, "one");
+    let slot = StreamSlot::default();
+    let socket = Caller::new(Transport::Socket);
+    let phone = Caller::phone(Transport::Socket, 1);
+    let with_it = NO_SNAPSHOT.replace("false", "true");
+    let plain = r#"{"jsonrpc":"2.0","id":1,"method":"events.subscribe"}"#;
+    for (caller, text) in [
+        (socket, NO_SNAPSHOT),
+        (phone, NO_SNAPSHOT),
+        (phone, plain),
+        (phone, &with_it),
+    ] {
+        let out = k.handle(caller, text, Some(&slot)).unwrap();
+        assert_eq!(
+            out.to_string(),
+            r#"{"jsonrpc":"2.0","id":1,"result":{"seq":1,"notes":[]}}"#
+        );
+    }
+    assert_eq!(reads.load(Ordering::Relaxed), 0);
+    for text in [plain, &with_it] {
+        let out = k.handle(socket, text, Some(&slot)).unwrap();
+        assert_eq!(out["result"]["notes"][0]["text"], "one");
+    }
+    assert_eq!(reads.load(Ordering::Relaxed), 2);
+}
+
+/// Subscribers join while others write, alone and in batches: each hears
+/// every event after the `seq` it was answered with, once and in order.
+#[test]
+fn nothing_is_lost_or_doubled_when_subscribing_while_others_write() {
+    const WRITERS: usize = 4;
+    const EACH: usize = 300;
+    const TOTAL: u64 = (WRITERS * EACH) as u64;
+    let k = kernel(EventConfig {
+        buffer: 2 * WRITERS * EACH,
+        heartbeat: Duration::from_secs(60),
+    });
+    let plain = NO_SNAPSHOT.replace("false", "true");
+    let start = std::sync::Barrier::new(WRITERS + 2);
+    let joined: Vec<(u64, kernel::events::Subscription)> = std::thread::scope(|s| {
+        for w in 0..WRITERS {
+            let (k, start) = (&k, &start);
+            s.spawn(move || {
+                start.wait();
+                if w % 2 == 0 {
+                    (0..EACH).for_each(|i| add(k, &format!("{w}-{i}")));
+                    return;
+                }
+                for b in 0..EACH / 10 {
+                    k.batch(
+                        |_| false,
+                        || {
+                            (0..10).for_each(|i| add(k, &format!("{w}-{b}-{i}")));
+                            Ok(())
+                        },
+                    )
+                    .unwrap();
+                }
+            });
+        }
+        let readers: Vec<_> = [NO_SNAPSHOT, &plain]
+            .into_iter()
+            .map(|text| {
+                let (k, start) = (&k, &start);
+                s.spawn(move || {
+                    start.wait();
+                    let mut subs = Vec::new();
+                    loop {
+                        let slot = StreamSlot::default();
+                        let out = k
+                            .handle(Caller::new(Transport::Socket), text, Some(&slot))
+                            .unwrap();
+                        let seq = out["result"]["seq"].as_u64().unwrap();
+                        subs.push((seq, slot.take().unwrap()));
+                        if seq == TOTAL {
+                            return subs;
+                        }
+                        std::thread::sleep(Duration::from_micros(200));
+                    }
+                })
+            })
+            .collect();
+        readers
+            .into_iter()
+            .flat_map(|r| r.join().unwrap())
+            .collect()
+    });
+    let midway = joined.iter().filter(|(s, _)| (1..TOTAL).contains(s));
+    assert!(midway.count() > 5, "they really joined while others wrote");
+    for (seq, mut sub) in joined {
+        assert_eq!(sub.seq, seq);
+        // Read straight off the bus: the forwarder would hide a double.
+        let mut heard = Vec::new();
+        while let Ok(event) = sub.rx.try_recv() {
+            heard.push(event.seq);
+        }
+        assert_eq!(heard, (seq + 1..=TOTAL).collect::<Vec<_>>());
+    }
 }

@@ -501,6 +501,9 @@ pub fn openrpc() -> serde_json::Value {
 }
 
 #[cfg(test)]
+mod subscribe_tests;
+
+#[cfg(test)]
 mod api_tests {
     #[test]
     fn a_phone_may_talk_to_a_runs_agent_but_never_reach_this_machine() {
