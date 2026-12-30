@@ -51,6 +51,7 @@ mod team_mail_guards;
 mod team_people;
 mod team_purpose;
 mod team_sessions;
+mod team_timers;
 mod terminals;
 mod tiers;
 mod tokens;

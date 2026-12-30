@@ -42,6 +42,7 @@ mod notification;
 pub mod person;
 mod query;
 pub(crate) mod template;
+mod timed;
 mod triage;
 mod update;
 mod view;
