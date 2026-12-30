@@ -301,16 +301,28 @@ fn nothing_is_lost_or_doubled_when_subscribing_while_others_write() {
     });
     let plain = NO_SNAPSHOT.replace("false", "true");
     let start = std::sync::Barrier::new(WRITERS + 2);
+    // How many joined midway. Writers wait for one more every 30 events, so
+    // they cannot finish before the subscribers get a turn.
+    let midway = std::sync::atomic::AtomicUsize::new(0);
+    let paced = |written: usize| {
+        while midway.load(Ordering::Relaxed) < written / 30 {
+            std::thread::yield_now();
+        }
+    };
     let joined: Vec<(u64, kernel::events::Subscription)> = std::thread::scope(|s| {
         for w in 0..WRITERS {
-            let (k, start) = (&k, &start);
+            let (k, start, paced) = (&k, &start, &paced);
             s.spawn(move || {
                 start.wait();
                 if w % 2 == 0 {
-                    (0..EACH).for_each(|i| add(k, &format!("{w}-{i}")));
+                    for i in 0..EACH {
+                        paced(i);
+                        add(k, &format!("{w}-{i}"));
+                    }
                     return;
                 }
                 for b in 0..EACH / 10 {
+                    paced(b * 10);
                     k.batch(
                         |_| false,
                         || {
@@ -325,7 +337,7 @@ fn nothing_is_lost_or_doubled_when_subscribing_while_others_write() {
         let readers: Vec<_> = [NO_SNAPSHOT, &plain]
             .into_iter()
             .map(|text| {
-                let (k, start) = (&k, &start);
+                let (k, start, midway) = (&k, &start, &midway);
                 s.spawn(move || {
                     start.wait();
                     let mut subs = Vec::new();
@@ -339,6 +351,9 @@ fn nothing_is_lost_or_doubled_when_subscribing_while_others_write() {
                         if seq == TOTAL {
                             return subs;
                         }
+                        if seq > 0 {
+                            midway.fetch_add(1, Ordering::Relaxed);
+                        }
                         std::thread::sleep(Duration::from_micros(200));
                     }
                 })
@@ -349,8 +364,11 @@ fn nothing_is_lost_or_doubled_when_subscribing_while_others_write() {
             .flat_map(|r| r.join().unwrap())
             .collect()
     });
-    let midway = joined.iter().filter(|(s, _)| (1..TOTAL).contains(s));
-    assert!(midway.count() > 5, "they really joined while others wrote");
+    let while_writing = joined.iter().filter(|(s, _)| (1..TOTAL).contains(s));
+    assert!(
+        while_writing.count() > 5,
+        "they really joined while others wrote"
+    );
     for (seq, mut sub) in joined {
         assert_eq!(sub.seq, seq);
         // Read straight off the bus: the forwarder would hide a double.
