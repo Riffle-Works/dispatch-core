@@ -64742,9 +64742,80 @@
       "x-phone": true
     },
     {
+      "name": "slack.channels",
+      "summary": "The Slack channels the app's bot is in: those it can watch.",
+      "description": "The Slack channels the app's bot is in: those it can watch.\n\nInvite it to a channel in Slack to add one.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "botToken",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A bot token to ask with before connecting; the saved one when left\nout."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "workspace": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": [
+            "workspace",
+            "channels"
+          ],
+          "description": "The channels a bot is in.",
+          "title": "InChannels"
+        }
+      }
+    },
+    {
       "name": "slack.connect",
       "summary": "Turn messages in Slack channels into triage tasks in a project.",
-      "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.",
+      "description": "Turn messages in Slack channels into triage tasks in a project.\n\nUse a Slack app with Socket Mode on, subscribed to message events, its app-level token and its bot token. The writer's words are fenced as from outside, and no agent starts on them by itself. When the fix for a message merges, its thread hears so once. The tokens are kept in a private file.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
@@ -64772,6 +64843,28 @@
               "type": "string"
             },
             "description": "The channel ids (`C…`) whose messages become triage tasks."
+          }
+        },
+        {
+          "name": "botToken",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The app's bot token (`xoxb-…`): needed to reply, to name channels\nand to read what was posted while this core was away. Without it the\ngateway only listens."
+          }
+        },
+        {
+          "name": "replies",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message's thread hears when its fix merged. True when left\nout."
           }
         }
       ],
@@ -64801,11 +64894,113 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }
@@ -64813,8 +65008,8 @@
     },
     {
       "name": "slack.disconnect",
-      "summary": "Stop the Slack gateway and forget its token.",
-      "description": "Stop the Slack gateway and forget its token.",
+      "summary": "Stop the Slack gateway and forget its tokens.",
+      "description": "Stop the Slack gateway and forget its tokens.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -64844,11 +65039,294 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
+          ],
+          "title": "Status"
+        }
+      }
+    },
+    {
+      "name": "slack.set",
+      "summary": "Change which channels are watched, where their messages go, or whether threads hear about merges.",
+      "description": "Change which channels are watched, where their messages go, or whether threads hear about merges.\n\nWhat is left out stays as it is.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "channels",
+          "required": false,
+          "schema": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The channel ids (`C…`) to watch from now on."
+          }
+        },
+        {
+          "name": "replies",
+          "required": false,
+          "schema": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message's thread hears when its fix merged."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
+            }
+          },
+          "required": [
+            "connected",
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }
@@ -64856,8 +65334,8 @@
     },
     {
       "name": "slack.status",
-      "summary": "Whether the Slack gateway is set up, and how its connection stands.",
-      "description": "Whether the Slack gateway is set up, and how its connection stands.",
+      "summary": "Whether the Slack gateway is set up, how its connection stands, and its latest replies.",
+      "description": "Whether the Slack gateway is set up, how its connection stands, and its latest replies.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [],
@@ -64887,11 +65365,113 @@
                 "null"
               ],
               "description": "How the connection stands, as it last said."
+            },
+            "workspace": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Its address, such as `https://acme.slack.com/`."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "description": "The Slack workspace the bot token belongs to, as Slack names it."
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "description": "A channel by its id, with its name when Slack said it.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Slack's id for it (`C…`).",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              "description": "Slack's names for the channels it was asked about."
+            },
+            "canReply": {
+              "type": "boolean",
+              "description": "Whether it has a bot token, so it can reply."
+            },
+            "replies": {
+              "type": "boolean",
+              "description": "Whether a message's thread hears when its fix merged."
+            },
+            "replied": {
+              "type": "array",
+              "items": {
+                "description": "A reply as `slack.status` shows it.",
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "description": "The task whose fix merged.",
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "The channel's Slack id.",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "`sent`, `failed`, or `waiting` when Slack could not take it yet.",
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "atMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "task",
+                  "project",
+                  "channel",
+                  "state",
+                  "atMs"
+                ]
+              },
+              "description": "The latest replies, newest first."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What is wrong with taking messages, until it is mended."
             }
           },
           "required": [
             "connected",
-            "channels"
+            "channels",
+            "names",
+            "canReply",
+            "replies",
+            "replied"
           ],
           "title": "Status"
         }
