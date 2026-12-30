@@ -22,7 +22,7 @@ pub mod teammail;
 pub mod teammates;
 pub mod worker;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -125,6 +125,9 @@ pub struct Links {
     /// does not send them all again. Lost on a restart, which is safe: a
     /// change sent twice applies once.
     taken: Mutex<BTreeMap<String, Vec<i64>>>,
+    /// The sealed projects read to the end of their log over the link that
+    /// is up now, by machine.
+    caught_up: Mutex<BTreeMap<String, BTreeSet<String>>>,
 }
 
 impl Links {
@@ -140,6 +143,7 @@ impl Links {
             servers: Mutex::new(BTreeMap::new()),
             holds: Mutex::new(BTreeMap::new()),
             taken: Mutex::new(BTreeMap::new()),
+            caught_up: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -265,6 +269,29 @@ impl Links {
             .remove(project);
     }
 
+    /// Whether this core has read `project`, sealed on `machine`, to the end
+    /// of its log and the link has stayed up since.
+    pub fn caught_up(&self, machine: &str, project: &str) -> bool {
+        self.caught_up
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(machine)
+            .is_some_and(|read| read.contains(project))
+    }
+
+    fn set_caught_up(&self, machine: &str, project: &str, read: bool) {
+        let mut all = self
+            .caught_up
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let projects = all.entry(machine.to_owned()).or_default();
+        if read {
+            projects.insert(project.to_owned());
+        } else {
+            projects.remove(project);
+        }
+    }
+
     /// The name this core gives the core whose machine id is `id`, if it
     /// has reached it. A server is never one: it could claim any id.
     pub fn machine_with_id(&self, id: &str) -> Option<String> {
@@ -302,6 +329,11 @@ impl Links {
     }
 
     fn set_status(&self, machine: &str, status: Status) {
+        // Whatever was read, was read over the link before this one.
+        self.caught_up
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(machine);
         self.status
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

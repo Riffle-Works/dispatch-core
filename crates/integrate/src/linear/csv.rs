@@ -8,9 +8,10 @@
 //! is still found again. A key such as `ENG-12` also keeps its number
 //! (decision 5). Issues are linked as `csv:<id>`, never as Linear's, and
 //! their people (by email when the cell holds one, else by name) carry no
-//! Linear id.
+//! Linear id. Jira names a parent by its `Issue id`, a number of its own,
+//! so a parent is looked up by that column as well as by the key.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use sha2::{Digest, Sha256};
@@ -30,6 +31,8 @@ pub const MAX_ROWS: usize = 50_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Col {
     Id,
+    /// Jira's own number for the issue, which its `Parent` column names.
+    JiraId,
     Title,
     Description,
     Status,
@@ -49,6 +52,7 @@ fn column(header: &str) -> Option<Col> {
     let h = header.trim().trim_start_matches('\u{feff}').to_lowercase();
     Some(match h.as_str() {
         "id" | "issue key" | "key" | "identifier" => Col::Id,
+        "issue id" => Col::JiraId,
         "title" | "summary" | "name" => Col::Title,
         "description" | "body" => Col::Description,
         "status" | "state" => Col::Status,
@@ -60,7 +64,7 @@ fn column(header: &str) -> Option<Col> {
         "due date" | "due" | "duedate" => Col::Due,
         "created" | "created at" | "created date" => Col::Created,
         "archived" | "archived at" => Col::Archived,
-        "parent issue" | "parent" | "parent key" => Col::Parent,
+        "parent issue" | "parent" | "parent key" | "parent id" => Col::Parent,
         "url" | "link" => Col::Url,
         _ => return None,
     })
@@ -173,8 +177,11 @@ pub fn read(text: &str) -> Result<Export, String> {
     let mut people: BTreeMap<String, Person> = BTreeMap::new();
     let mut labels: BTreeMap<String, String> = BTreeMap::new();
     let mut statuses: Vec<String> = Vec::new();
+    // Each issue's row, and the issue each of Jira's own numbers is.
+    let (mut lines, mut jira) = (Vec::new(), BTreeMap::new());
     for (n, row) in all.enumerate() {
         let mut issue = Issue::default();
+        let mut jira_id = None;
         for (col, cell) in cols.iter().zip(&row) {
             let Some(col) = col else { continue };
             let text = cell.trim();
@@ -189,6 +196,7 @@ pub fn read(text: &str) -> Result<Export, String> {
             };
             match col {
                 Col::Id => text.clone_into(&mut issue.id),
+                Col::JiraId => jira_id = Some(text.to_owned()),
                 Col::Title => text.clone_into(&mut issue.title),
                 Col::Description => text.clone_into(&mut issue.description),
                 Col::Status => text.clone_into(&mut issue.state),
@@ -239,8 +247,13 @@ pub fn read(text: &str) -> Result<Export, String> {
         if !issue.state.is_empty() && !statuses.contains(&issue.state) {
             statuses.push(issue.state.clone());
         }
+        if let Some(id) = jira_id {
+            jira.insert(id, issue.id.clone());
+        }
+        lines.push(n + 2);
         out.issues.push(issue);
     }
+    parents(&mut out, &jira, &lines);
     out.people = people.into_values().collect();
     out.labels = labels
         .into_iter()
@@ -252,6 +265,27 @@ pub fn read(text: &str) -> Result<Export, String> {
         .collect();
     out.states = states(statuses);
     Ok(out)
+}
+
+/// Point each parent at its row's id, by key or by Jira's own number, and
+/// say which parents the file does not hold.
+fn parents(out: &mut Export, jira: &BTreeMap<String, String>, lines: &[usize]) {
+    let ids: BTreeSet<String> = out.issues.iter().map(|i| i.id.clone()).collect();
+    for (issue, line) in out.issues.iter_mut().zip(lines) {
+        let Some(parent) = issue.parent.take() else {
+            continue;
+        };
+        issue.parent = match jira.get(&parent) {
+            _ if ids.contains(&parent) => Some(parent),
+            Some(id) => Some(id.clone()),
+            None => {
+                out.truncated.push(format!(
+                    "row {line}: parent `{parent}` left out: it is not in the file"
+                ));
+                None
+            }
+        };
+    }
 }
 
 /// The file's status words as workflow states, in the order work moves.

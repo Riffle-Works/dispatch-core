@@ -130,7 +130,7 @@ pub fn stop(paths: &Paths) -> Result<bool, RpcError> {
         Err(err) if err.kind == ErrorKind::Unavailable => return Ok(false),
         Err(err) => return Err(err),
     };
-    client.call("core.stop", &serde_json::json!({}))?;
+    client.stop()?;
     wait_until_stopped(paths)?;
     Ok(true)
 }
@@ -149,4 +149,32 @@ pub fn log_tail(paths: &Paths, lines: usize) -> Result<String, RpcError> {
     };
     let all: Vec<&str> = text.lines().collect();
     Ok(all[all.len().saturating_sub(lines)..].join("\n"))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    /// A core whose answer to `core.stop` never makes it out: it hears the
+    /// call, then ends its connections and lets go of the lock.
+    #[test]
+    fn a_core_gone_before_it_answers_is_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path(), "s").unwrap();
+        std::fs::create_dir_all(&paths.dir).unwrap();
+        let lock = try_lock(&paths).unwrap().unwrap();
+        let listener = UnixListener::bind(&paths.socket).unwrap();
+        let core = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut heard = String::new();
+            BufReader::new(stream).read_line(&mut heard).unwrap();
+            drop(lock);
+            heard
+        });
+        assert_eq!(stop(&paths), Ok(true));
+        assert!(core.join().unwrap().contains("core.stop"));
+    }
 }
