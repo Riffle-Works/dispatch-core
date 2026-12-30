@@ -335,9 +335,11 @@ Commands:
   dispatch-core sim tap                     Tap a booted simulator's screen at a point (needs `idb`).
   dispatch-core sim type                    Type text into the focused field (needs `idb`).
   dispatch-core skill list                  List the skills an agent here would load (user, project and enabled plugin skills): each one's name, description and source, and whether runs and the Overseer get it. Never a skill's body.
+  dispatch-core slack channels              The Slack channels the app's bot is in: those it can watch.
   dispatch-core slack connect               Turn messages in Slack channels into triage tasks in a project.
-  dispatch-core slack disconnect            Stop the Slack gateway and forget its token.
-  dispatch-core slack status                Whether the Slack gateway is set up, and how its connection stands.
+  dispatch-core slack disconnect            Stop the Slack gateway and forget its tokens.
+  dispatch-core slack set                   Change which channels are watched, where their messages go, or whether threads hear about merges.
+  dispatch-core slack status                Whether the Slack gateway is set up, how its connection stands, and its latest replies.
   dispatch-core sync release                Stop this core syncing the project.
   dispatch-core sync role                   Which core syncs this project with Linear or GitHub.
   dispatch-core sync take                   Make this core the one that syncs the project.
@@ -5564,19 +5566,36 @@ Inputs:
 Calls `skill.list`. Add --json for the raw result.
 ```
 
+## `dispatch-core slack channels`
+
+```text
+Usage: dispatch-core slack channels [--bot-token <string>]
+
+The Slack channels the app's bot is in: those it can watch.
+
+Invite it to a channel in Slack to add one.
+
+Inputs:
+  --bot-token      optional. A bot token to ask with before connecting; the saved one when left out.
+
+Calls `slack.channels`. Add --json for the raw result.
+```
+
 ## `dispatch-core slack connect`
 
 ```text
-Usage: dispatch-core slack connect [--project <string>] --app-token <string> --channels <array>
+Usage: dispatch-core slack connect [--project <string>] --app-token <string> --channels <array> [--bot-token <string>] [--replies]
 
 Turn messages in Slack channels into triage tasks in a project.
 
-Use a Slack app with Socket Mode on, subscribed to message events, and its app-level token. The writer's words are fenced as from outside. The token is kept in a private file.
+Use a Slack app with Socket Mode on, subscribed to message events, its app-level token and its bot token. The writer's words are fenced as from outside, and no agent starts on them by itself. When the fix for a message merges, its thread hears so once. The tokens are kept in a private file.
 
 Inputs:
   --project        optional. 
   --app-token      required. The Slack app's app-level token (`xapp-…`), with `connections:write`.
   --channels       required. The channel ids (`C…`) whose messages become triage tasks.
+  --bot-token      optional. The app's bot token (`xoxb-…`): needed to reply, to name channels and to read what was posted while this core was away. Without it the gateway only listens.
+  --replies        optional. Whether a message's thread hears when its fix merged. True when left out.
 
 Calls `slack.connect`. Add --json for the raw result.
 ```
@@ -5586,9 +5605,26 @@ Calls `slack.connect`. Add --json for the raw result.
 ```text
 Usage: dispatch-core slack disconnect
 
-Stop the Slack gateway and forget its token.
+Stop the Slack gateway and forget its tokens.
 
 Calls `slack.disconnect`. Add --json for the raw result.
+```
+
+## `dispatch-core slack set`
+
+```text
+Usage: dispatch-core slack set [--project <string>] [--channels <array>] [--replies]
+
+Change which channels are watched, where their messages go, or whether threads hear about merges.
+
+What is left out stays as it is.
+
+Inputs:
+  --project        optional. 
+  --channels       optional. The channel ids (`C…`) to watch from now on.
+  --replies        optional. Whether a message's thread hears when its fix merged.
+
+Calls `slack.set`. Add --json for the raw result.
 ```
 
 ## `dispatch-core slack status`
@@ -5596,7 +5632,7 @@ Calls `slack.disconnect`. Add --json for the raw result.
 ```text
 Usage: dispatch-core slack status
 
-Whether the Slack gateway is set up, and how its connection stands.
+Whether the Slack gateway is set up, how its connection stands, and its latest replies.
 
 Calls `slack.status`. Add --json for the raw result.
 ```
