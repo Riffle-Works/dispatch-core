@@ -122,6 +122,11 @@ project's `.dispatch/config.yml` if the clone has none. Schedules and
 automations fire there, so they go on with this machine off. This machine
 keeps a linked copy and queues changes while the other is out of reach.
 
+Its Overseer lives there too, and writes a morning brief of its own. That
+comes at eight on your clock, not the machine's: this machine says its time
+zone each time it connects (`link.clock`), and the other goes by the last it
+heard. When usage resets is told on the same clock.
+
 - Commits that are on no remote stay here; the answer counts them.
 - Runs under way here finish here. Their logs stay here too.
 - A Linear or GitHub connection stays with the core that has it, so those

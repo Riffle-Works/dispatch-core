@@ -135,6 +135,7 @@ Commands:
   dispatch-core linear teams                The Linear teams your sign-in can see, as `KEY  Name` lines: what `integrate connect --team` takes (a key, a name or an id).
   dispatch-core linear watch                Watch a Linear issue: each time a sync pass sees it change, you get a notice. --stop to stop.
   dispatch-core linear whoami               Who you are signed in to Linear as, if anyone, and whether a browser sign-in is still waiting. Never shows the token.
+  dispatch-core link clock                  For the machine that set this one up: the time zone its person is in.
   dispatch-core link file                   For a core moving a project here: hold one of its attached files, or say whether it is held.
   dispatch-core link handover               For a core taking a project over: move the project's home there.
   dispatch-core link hello                  For a linked core: the entries of a project's log after `after`, or a snapshot.
@@ -2471,6 +2472,22 @@ Who you are signed in to Linear as, if anyone, and whether a browser sign-in is 
 Calls `linear.whoami`. Add --json for the raw result.
 ```
 
+## `dispatch-core link clock`
+
+```text
+Usage: dispatch-core link clock [--zone <string>] --offset-seconds <integer>
+
+For the machine that set this one up: the time zone its person is in.
+
+This core then goes by that clock, not its own, for the morning brief and for when usage resets. It keeps the last one it was told.
+
+Inputs:
+  --zone           optional. Its time zone, such as `America/Detroit`, when it knows the name.
+  --offset-seconds required. How far it is from UTC now, in seconds: for a machine that does not know the zone.
+
+Calls `link.clock`. Add --json for the raw result.
+```
+
 ## `dispatch-core link file`
 
 ```text
@@ -3492,7 +3509,7 @@ It comes once a day at that time, and not at all on a morning with nothing to sa
 
 Inputs:
   --on             optional. Whether it comes at all.
-  --at             optional. The time of day it comes, on this machine's 24-hour clock, such as `08:00`.
+  --at             optional. The time of day it comes, on its person's 24-hour clock, such as `08:00`.
 
 Calls `overseer.brief.set`. Add --json for the raw result.
 ```

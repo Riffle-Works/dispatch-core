@@ -101,7 +101,7 @@ fn any_agent_is_told_how_to_link_and_reads_the_ids_of_all_four() {
     let task = repo.task("Look around", &[]);
     let run = repo.start(&task, "claude", &script, &json!({}));
     repo.wait_run(&run, |r| {
-        !["starting", "running"].contains(&r["state"].as_str().unwrap_or_default())
+        !["starting", "working"].contains(&r["state"].as_str().unwrap_or_default())
     });
     let ran = repo.log_text(&run);
     assert!(ran.contains(home::linked::TOLD), "{ran}");

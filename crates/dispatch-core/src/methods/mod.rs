@@ -5,6 +5,7 @@ pub mod auth;
 pub(crate) mod automation;
 mod bgtasks;
 pub(crate) mod caller;
+pub(crate) mod clock;
 pub(crate) mod collection;
 mod cowork;
 mod doc;
@@ -328,6 +329,7 @@ pub fn table_for(modules: &Modules) -> MethodTable {
     run_diff::register(&mut table, &modules.sessions);
     session_remove::register(&mut table, modules);
     link::register(&mut table, &board, &modules.links);
+    clock::register(&mut table);
     project_move::register(&mut table, &board, &modules.links);
     crate::team::blind::register(&mut table, &modules.blind);
     crate::links::batch::register(&mut table);

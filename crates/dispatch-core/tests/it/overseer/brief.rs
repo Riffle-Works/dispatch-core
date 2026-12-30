@@ -79,3 +79,16 @@ fn a_brief_tells_the_night_and_the_overseer_hears_only_keys() {
     assert!(heard.contains("(pull request #2)"), "{heard}");
     assert!(!heard.contains("webhooks"), "no title: {heard}");
 }
+
+/// `--on` names a machine for most commands; here it is the brief's switch.
+#[test]
+fn the_brief_is_turned_off_and_on_from_a_terminal() {
+    let s = crate::common::Session::new();
+    let off = s.run_json(&["overseer", "brief", "set", "--on", "false"]);
+    assert_eq!(off["on"], false, "{off}");
+    assert!(off["nextAtMs"].is_null(), "{off}");
+    let on = s.run_json(&["overseer", "brief", "set", "--on=true"]);
+    assert_eq!(on["on"], true, "{on}");
+    let to = s.run_json(&["overseer", "brief", "set", "--on", "true", "--at", "07:30"]);
+    assert_eq!((&to["on"], &to["at"]), (&true.into(), &"07:30".into()));
+}

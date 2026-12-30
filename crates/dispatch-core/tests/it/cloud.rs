@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::common::{BIN, Session};
+use crate::link::wait_until;
 
 fn script(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
@@ -341,4 +342,35 @@ fn names_and_hosts_that_read_as_paths_or_options_are_refused_before_anything_run
         !s.remote_home.path().join(".config").exists(),
         "nothing ran there"
     );
+}
+
+/// The person is in Kolkata, which has no summer time; their server keeps UTC.
+#[test]
+fn a_server_goes_by_the_clock_of_the_mac_that_set_it_up() {
+    const DAY: i64 = 86_400_000;
+    let mut s = setup();
+    s.here.env.push(("TZ".into(), "Asia/Kolkata".into()));
+    s.remote.env.push(("TZ".into(), "UTC".into()));
+    let brief = || s.remote.run_json(&["overseer", "brief", "get"]);
+    let minute = |b: &Value| b["nextAtMs"].as_i64().unwrap().rem_euclid(DAY) / 60_000;
+    let before = brief();
+    assert_eq!(minute(&before), 8 * 60, "its own eight o'clock: {before}");
+    assert!(before.get("zone").is_none(), "{before}");
+
+    s.here.run_json(&["cloud", "add", "ssh", "box"]);
+    wait_until("the server to hear", || {
+        brief().get("zone").is_some_and(|z| z == "Asia/Kolkata")
+    });
+    // Turned off and on: one due by now would be next this minute.
+    s.remote
+        .run_json(&["overseer", "brief", "set", "--on", "false"]);
+    let after = s
+        .remote
+        .run_json(&["overseer", "brief", "set", "--on", "true"]);
+    assert_eq!(after["at"], "08:00");
+    assert_eq!(minute(&after), 2 * 60 + 30, "eight in Kolkata: {after}");
+    // The Mac keeps its own.
+    let mine = s.here.run_json(&["overseer", "brief", "get"]);
+    assert_eq!(minute(&mine), 2 * 60 + 30, "{mine}");
+    assert!(mine.get("zone").is_none(), "{mine}");
 }

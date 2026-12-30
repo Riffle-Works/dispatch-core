@@ -22,7 +22,7 @@ use super::flag::{self, RunRef, Waiting, Who};
 use super::live::say_with;
 use super::names::Index;
 use super::route::{self, Route};
-use super::{store, usage, wake};
+use super::{store, wake};
 use crate::methods::task::board::Board;
 
 pub const MIGRATIONS: &[Migration] = &[
@@ -185,6 +185,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
     let mut out = blocking(conn, names)?;
     let dismissed_at = dismissals(conn)?;
     let now = kernel::now_ms();
+    let offset = crate::methods::clock::offset(conn, now)?;
     let since = now - FAILED_FOR_MS;
     for r in &candidates(conn, &dismissed_at, since)? {
         let state = word(&r.state);
@@ -230,7 +231,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
             out_of_usage: usage.is_some(),
             resets: usage
                 .and_then(|f| f.resets_at_ms)
-                .and_then(|at| runner::limit::resets_words(at, now, usage::local_offset(now))),
+                .and_then(|at| runner::limit::resets_words(at, now, offset)),
         };
         out.extend(flag::run(&run_ref(r, names), &view));
     }
@@ -242,7 +243,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
         {
             let resets = o
                 .resets_at_ms
-                .and_then(|at| runner::limit::resets_words(at, now, usage::local_offset(now)));
+                .and_then(|at| runner::limit::resets_words(at, now, offset));
             out.push(super::flag_usage::overseer(
                 &c.id,
                 resets.as_deref(),

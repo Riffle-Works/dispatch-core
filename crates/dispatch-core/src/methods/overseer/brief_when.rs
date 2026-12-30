@@ -1,5 +1,5 @@
 //! When the morning brief comes, decided from values: once a day at its
-//! time on this machine's clock.
+//! time on its person's clock (`methods::clock`).
 //!
 //! - A Mac asleep then gets it when it wakes, up to [`LATE_MS`] late.
 //!   Later than that the day has moved on: it is left out, and the next

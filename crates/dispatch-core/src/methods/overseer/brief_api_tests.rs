@@ -219,3 +219,58 @@ fn a_time_it_cannot_read_is_refused_and_a_good_one_is_kept() {
     assert_eq!(set["at"], "07:30");
     assert_eq!(set["on"], true);
 }
+
+/// A server keeps UTC; its person's Mac, in Detroit, set it up.
+#[test]
+fn on_a_server_it_comes_by_the_clock_of_the_mac_that_set_it_up() {
+    let core = Core::new();
+    // Turned off and on: one due by now would be next this minute.
+    let brief = || {
+        core.call("overseer.brief.set", json!({ "on": false }))
+            .unwrap();
+        core.call("overseer.brief.set", json!({ "on": true }))
+            .unwrap()
+    };
+    let hour_of = |b: &Value| b["nextAtMs"].as_i64().unwrap().rem_euclid(24 * HOUR) / HOUR;
+    // A server that does not know the zone goes by the offset it was told.
+    let told = json!({ "zone": "Nowhere/Known", "offsetSeconds": -5 * 3600 });
+    let heard = core.call("link.clock", told.clone()).unwrap();
+    assert_eq!(heard["changed"], true);
+    assert_eq!(core.call("link.clock", told).unwrap()["changed"], false);
+    let b = brief();
+    assert_eq!((b["at"].as_str(), hour_of(&b)), (Some("08:00"), 13), "{b}");
+    assert_eq!(b["zone"], "Nowhere/Known");
+    assert!(render(&b).contains("08:00 (Nowhere/Known)"), "{b}");
+
+    // The Mac travels: the last it says holds.
+    let moved = json!({ "offsetSeconds": 3600 });
+    core.call("link.clock", moved).unwrap();
+    let b = brief();
+    assert_eq!(hour_of(&b), 7, "{b}");
+    assert!(b.get("zone").is_none(), "{b}");
+
+    for bad in [
+        json!({ "zone": "/etc/passwd", "offsetSeconds": 0 }),
+        json!({ "offsetSeconds": 90_000 }),
+    ] {
+        assert!(core.call("link.clock", bad.clone()).is_err(), "{bad}");
+    }
+    let still = brief();
+    assert_eq!(hour_of(&still), 7, "a refused clock changes nothing");
+}
+
+/// Hearing of another clock never brings the same day's brief twice.
+#[test]
+fn a_server_told_its_clock_after_todays_brief_waits_for_tomorrows() {
+    let core = Core::new();
+    let (utc, detroit) = (0, -5 * 3600);
+    at(&core.kernel, &core.board, core.eight, utc, true).unwrap();
+    let settled = core.state();
+    assert_eq!(settled.day, Some(when::day(core.eight, utc)));
+    // Eight in Detroit, the same day by the calendar there.
+    let theirs = core.eight + 5 * HOUR;
+    assert_eq!(when::due(&settled, theirs, detroit), Due::Not);
+    let next = theirs + 24 * HOUR;
+    assert_eq!(when::due(&settled, next - 1, detroit), Due::Not);
+    assert_eq!(when::due(&settled, next, detroit), Due::Now);
+}

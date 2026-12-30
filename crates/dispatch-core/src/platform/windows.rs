@@ -381,3 +381,9 @@ pub fn make_executable(_path: &Path) -> io::Result<()> {
 pub fn utc_offset(_zone: Option<&str>) -> Option<i32> {
     None
 }
+
+/// The name of this machine's time zone. Not read on Windows, which names
+/// zones its own way.
+pub fn zone_name() -> Option<String> {
+    None
+}

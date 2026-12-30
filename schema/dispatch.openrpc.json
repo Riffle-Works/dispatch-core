@@ -23440,6 +23440,51 @@
       }
     },
     {
+      "name": "link.clock",
+      "summary": "For the machine that set this one up: the time zone its person is in.",
+      "description": "For the machine that set this one up: the time zone its person is in.\n\nThis core then goes by that clock, not its own, for the morning brief and for when usage resets. It keeps the last one it was told.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "zone",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its time zone, such as `America/Detroit`, when it knows the name."
+          }
+        },
+        {
+          "name": "offsetSeconds",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far it is from UTC now, in seconds: for a machine that does not\nknow the zone."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "changed": {
+              "type": "boolean",
+              "description": "Whether this core went by another clock until now."
+            }
+          },
+          "required": [
+            "changed"
+          ],
+          "title": "Heard"
+        }
+      }
+    },
+    {
       "name": "link.file",
       "summary": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
       "description": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
@@ -32712,7 +32757,14 @@
             },
             "at": {
               "type": "string",
-              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+              "description": "Its time of day on its person's 24-hour clock, such as `08:00`."
+            },
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The time zone that is in, on a server that goes by the clock of the\nmachine that set it up; none where it is this machine's own."
             },
             "nextAtMs": {
               "type": [
@@ -33158,7 +33210,7 @@
               "string",
               "null"
             ],
-            "description": "The time of day it comes, on this machine's 24-hour clock, such as\n`08:00`."
+            "description": "The time of day it comes, on its person's 24-hour clock, such as\n`08:00`."
           }
         }
       ],
@@ -33172,7 +33224,14 @@
             },
             "at": {
               "type": "string",
-              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+              "description": "Its time of day on its person's 24-hour clock, such as `08:00`."
+            },
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The time zone that is in, on a server that goes by the clock of the\nmachine that set it up; none where it is this machine's own."
             },
             "nextAtMs": {
               "type": [
