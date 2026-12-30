@@ -17650,7 +17650,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Rows, and due dates, left out, and why."
+              "description": "Rows, due dates and parents left out, and why."
             },
             "remaining": {
               "type": "integer",

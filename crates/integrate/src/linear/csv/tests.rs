@@ -63,6 +63,23 @@ fn a_jira_csv_reads_repeated_label_columns() {
 }
 
 #[test]
+fn a_jira_csv_finds_parents_by_jiras_own_number_and_says_which_are_missing() {
+    // Jira's `Parent` holds the parent's `Issue id`, not its key.
+    let text = "Summary,Issue key,Issue id,Parent\n\
+        Find the cause,PROJ-6,10002,10001\n\
+        Crash on start,PROJ-5,10001,\n\
+        Write it up,PROJ-7,10003,PROJ-5\n\
+        Left behind,PROJ-8,10004,9000\n";
+    let e = read(text).unwrap();
+    let parents: Vec<Option<&str>> = e.issues.iter().map(|i| i.parent.as_deref()).collect();
+    assert_eq!(parents, [Some("PROJ-5"), None, Some("PROJ-5"), None]);
+    assert_eq!(
+        e.truncated,
+        ["row 5: parent `9000` left out: it is not in the file"]
+    );
+}
+
+#[test]
 fn a_jira_csv_keeps_its_due_dates_and_says_which_it_cannot_read() {
     let text = "Summary,Issue key,Due date\n\
         Crash on start,PROJ-5,30/Dec/26 12:00 AM\n\

@@ -46,11 +46,20 @@ pub struct Me {
 impl Me {
     /// The operator writing as `actor`, in the project `board` holds.
     pub fn of(board: &Board, actor: &str) -> Me {
-        match people::me(board, actor) {
+        Me::at(board, actor, None)
+    }
+
+    /// The operator writing as `actor` on the core whose key is `device`.
+    pub fn at(board: &Board, actor: &str, device: Option<&str>) -> Me {
+        match people::operator(board, actor, device) {
             Some((handle, person)) => {
                 let mut actors = person.aliases.clone();
                 actors.push(format!("human:{handle}"));
-                actors.push(actor.to_owned());
+                // A user name another person writes as is theirs, though
+                // this computer has the same one.
+                if people::me(board, actor).is_none_or(|(id, _)| id == person.handle) {
+                    actors.push(actor.to_owned());
+                }
                 Me {
                     key: handle,
                     actors,

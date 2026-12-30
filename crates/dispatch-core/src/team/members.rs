@@ -36,6 +36,20 @@ pub const MIGRATIONS: &[Migration] = &[
                   PRIMARY KEY (team, device)
               );",
     },
+    Migration {
+        // The person each invite link made here is for, until the device
+        // that joins with it is on that person.
+        id: "team/0008-person-invites",
+        sql: "CREATE TABLE person_invites (
+                  team TEXT NOT NULL,
+                  invite TEXT NOT NULL,
+                  project TEXT NOT NULL,
+                  handle TEXT NOT NULL,
+                  expires_ms INTEGER NOT NULL,
+                  device TEXT,
+                  PRIMARY KEY (team, invite)
+              );",
+    },
 ];
 
 /// How recently a device must have been seen at work to count as online.
@@ -78,6 +92,7 @@ fn presence_of(
 pub fn remember(w: &mut kernel::Write<'_>, list: &Roster) -> Result<(), RpcError> {
     super::member::remember_names(w.conn(), list)?;
     remember_members(w.conn(), list)?;
+    remember_invited(w.conn(), list)?;
     super::connection::end_departed(w, &list.team)
 }
 
@@ -88,6 +103,24 @@ fn remember_members(conn: &Connection, list: &Roster) -> rusqlite::Result<()> {
     let mut stmt = conn.prepare("INSERT INTO team_members (team, device) VALUES (?1, ?2)")?;
     for d in list.devices.values().filter(|d| d.id != list.recovery) {
         stmt.execute((&list.team, &d.id))?;
+    }
+    Ok(())
+}
+
+/// Fill in the device each person invited from here joined with, once the
+/// list shows their invite used.
+fn remember_invited(conn: &Connection, list: &Roster) -> rusqlite::Result<()> {
+    let waiting: Vec<String> = conn
+        .prepare("SELECT invite FROM person_invites WHERE team = ?1 AND device IS NULL")?
+        .query_map([&list.team], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for invite in waiting {
+        if let Some(device) = list.joined_with(&invite) {
+            conn.execute(
+                "UPDATE person_invites SET device = ?3 WHERE team = ?1 AND invite = ?2",
+                (&list.team, &invite, device),
+            )?;
+        }
     }
     Ok(())
 }
