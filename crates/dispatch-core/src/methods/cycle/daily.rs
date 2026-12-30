@@ -18,6 +18,7 @@ use crate::homes::{project_config, status_model};
 use crate::methods::collection;
 use crate::methods::project::{self, Project};
 use crate::methods::task::board::Board;
+use crate::methods::timed;
 
 #[derive(Debug, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -125,7 +126,7 @@ pub fn advance(
     Ok(out)
 }
 
-/// The timer's pass: every project this core is home to. A failure is
+/// The timer's pass: every project this core keeps (`timed`). A failure is
 /// logged, never fatal.
 pub fn run_daily(kernel: &Kernel, board: &Board) {
     let ctx = Ctx {
@@ -137,7 +138,7 @@ pub fn run_daily(kernel: &Kernel, board: &Board) {
         return;
     };
     let today = cycles::today(kernel::now_ms());
-    for project in projects.iter().filter(|p| p.home.is_none()) {
+    for project in projects.iter().filter(|p| timed::here(&ctx, board, p)) {
         // Cheap check first: the timer calls this every few seconds.
         let on = project_config(Path::new(&project.path))
             .is_ok_and(|c| Schedule::from_config(&c).is_ok_and(|s| s.is_some()));

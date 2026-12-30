@@ -175,6 +175,32 @@ fn a_due_date_comes_due_then_overdue_for_open_work_only() {
     assert_eq!(line.kinds("human:bob", 3 * DAY), Vec::<Kind>::new());
 }
 
+// An import makes each task whole, its status and assignee together.
+#[test]
+fn being_given_finished_work_is_not_news() {
+    let mut line = Line::new();
+    for (id, status) in [("t-000002", "done"), ("t-000003", "ready")] {
+        line.send(
+            "human:alice",
+            json!({ "type": "create", "id": id, "fields": {
+                "title": "Moved in", "status": status, "assignee": "human:bob",
+            } }),
+        );
+    }
+    let told = |line: &Line| -> Vec<String> {
+        let all = line.inbox("human:bob", 0);
+        all.into_iter().map(|n| n.task).collect()
+    };
+    assert_eq!(told(&line), ["t-000003"], "only the open one");
+
+    // Assigned while open stays in the inbox once it is done.
+    line.send(
+        "human:bob",
+        json!({ "type": "set", "id": "t-000003", "fields": { "status": "done" } }),
+    );
+    assert_eq!(told(&line), ["t-000003"]);
+}
+
 // E3, test first: settings decide which notifications produce a push.
 #[test]
 fn settings_decide_what_reaches_the_phone() {

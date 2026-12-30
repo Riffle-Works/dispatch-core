@@ -115,7 +115,15 @@ fn parse_value(param: &str, schema: &Value, raw: &str) -> Result<Value, RpcError
             "false" => Ok(Value::Bool(false)),
             _ => Err(bad("true or false")),
         },
-        _ => serde_json::from_str(raw).map_err(|_| bad("JSON")),
+        // A word where a number or a word fits (`--cycle current`) is that
+        // word; what starts like JSON was meant as JSON.
+        many => serde_json::from_str(raw).or_else(|_| {
+            if many.contains(&"string") && !raw.trim_start().starts_with(['{', '[', '"']) {
+                Ok(Value::String(raw.to_owned()))
+            } else {
+                Err(bad("JSON"))
+            }
+        }),
     }
 }
 
@@ -379,6 +387,22 @@ mod tests {
             parse_value("body", &text, "\"hi\"").unwrap(),
             json!("\"hi\"")
         );
+    }
+
+    #[test]
+    fn a_number_or_a_word_takes_either_as_typed() {
+        for cycle in [
+            json!({ "type": ["integer", "string"] }),
+            json!({ "anyOf": [{ "type": "integer" }, { "type": "string" }, { "type": "null" }] }),
+        ] {
+            let of = |raw: &str| parse_value("cycle", &cycle, raw);
+            assert_eq!(of("current").unwrap(), json!("current"));
+            assert_eq!(of("\"current\"").unwrap(), json!("current"));
+            assert_eq!(of("3").unwrap(), json!(3));
+            assert!(of("{\"n\":").is_err(), "broken JSON is refused as JSON");
+        }
+        let object = json!({ "type": ["integer", "object"] });
+        assert!(parse_value("x", &object, "current").is_err());
     }
 
     #[test]
