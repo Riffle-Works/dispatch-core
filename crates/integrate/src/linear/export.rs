@@ -233,7 +233,7 @@ impl<H: Http> Linear<H> {
             .iter()
             .map(|s| State {
                 name: text(&s["name"]),
-                kind: text(&s["type"]),
+                kind: super::state_type(&text(&s["type"])).to_owned(),
                 color: opt(&s["color"]),
                 description: opt(&s["description"]),
                 position: s["position"].as_f64().unwrap_or(0.0),

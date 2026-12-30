@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn states_come_in_linears_order_with_their_types() {
-        let states = r#"{"data":{"workflowStates":{"nodes":[{"name":"Done","type":"completed","position":3},{"name":"Backlog","type":"backlog","position":0},{"name":"In Progress","type":"started","position":2},{"name":"Todo","type":"unstarted","position":1}]}}}"#;
+        let states = r#"{"data":{"workflowStates":{"nodes":[{"name":"Duplicate","type":"duplicate","position":-1},{"name":"Done","type":"completed","position":3},{"name":"Backlog","type":"backlog","position":0},{"name":"In Progress","type":"started","position":2},{"name":"Todo","type":"unstarted","position":1}]}}}"#;
         let client = Linear::new(Canned::new([(200, states)]), "k", "team-1");
         let got: Vec<(String, String)> = client
             .states()
@@ -298,6 +298,8 @@ mod tests {
                 ("Todo", "unstarted"),
                 ("In Progress", "started"),
                 ("Done", "completed"),
+                // Linear's own type for it, as the one the board has.
+                ("Duplicate", "canceled"),
             ]
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
         );
