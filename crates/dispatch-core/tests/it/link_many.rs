@@ -322,7 +322,16 @@ fn sealed_queue(server: &FakeServer, takes_many: bool, count: usize) -> (u32, u3
         .unwrap()
         .to_owned();
     let busy = kernel::rpc::RpcError::conflict("not now").to_json();
-    server.with(|s| s.refuse.insert("team.roster".into(), busy));
+    let asked = server.with(|s| {
+        s.refuse.insert("team.roster".into(), busy);
+        s.rosters.len()
+    });
+    // A sync that had its list already would still send: once each link has
+    // been turned away, none does.
+    wait_until("both links to be held", || {
+        let links = server.with(|s| s.rosters[asked..].iter().map(|r| r.0).collect::<Vec<_>>());
+        links.iter().any(|l| *l != links[0])
+    });
     let calls = || {
         (
             server.calls("sealed.submitMany"),
