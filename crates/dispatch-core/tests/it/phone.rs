@@ -342,6 +342,10 @@ async fn a_paired_phone_reaches_only_what_phones_may_and_revoking_cuts_it_off() 
     let pair_again = phone.call(&mut socket, 3, "phone.pair").await;
     assert_eq!(pair_again["error"]["data"]["kind"], "forbidden");
     refuses_what_a_phone_may_not_set(&mut phone, &mut socket).await;
+    // Its runs, without what only a run's own page shows.
+    let briefs = json!({ "all": true, "brief": true });
+    let runs = phone.call_with(&mut socket, 8, "run.list", briefs).await;
+    assert_eq!(runs["result"], json!({ "runs": [], "briefs": [] }));
     // No snapshot for a phone, whatever it asks for.
     let subscribed = phone.call(&mut socket, 5, "events.subscribe").await;
     assert_eq!(subscribed["result"]["runs"], json!([]));

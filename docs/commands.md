@@ -4705,7 +4705,7 @@ Calls `run.hello`. Add --json for the raw result.
 ## `dispatch-core run list`
 
 ```text
-Usage: dispatch-core run list [--all] [--project <string>] [--everywhere]
+Usage: dispatch-core run list [--all] [--project <string>] [--everywhere] [--brief]
 
 List runs: live ones unless --all, of every project unless --project.
 
@@ -4713,6 +4713,7 @@ Inputs:
   --all            optional. Include runs that are over (landed, closed, failed, stopped).
   --project        optional. Only this project's runs: its id, name or folder.
   --everywhere     optional. Your other machines' runs too, each with its `machine`. A machine out of reach is named in `unreachable`, its runs as last seen.
+  --brief          optional. Answer with `briefs` in place of `runs`: each run's id, project, task, agent, state, reason, pull request, check results, security severities and last change. This machine's runs only.
 
 Calls `run.list`. Add --json for the raw result.
 ```
