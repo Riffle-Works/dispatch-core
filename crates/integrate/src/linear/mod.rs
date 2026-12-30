@@ -48,6 +48,16 @@ pub(crate) fn api(message: impl Into<String>) -> TrackerError {
     TrackerError::new(ErrorKind::Api, message)
 }
 
+/// A workflow state's type as the board has them. Linear gives its
+/// `Duplicate` state a type of its own; here it is one more canceled one,
+/// since a board that refused it would refuse all the team's statuses.
+pub(crate) fn state_type(kind: &str) -> &str {
+    match kind {
+        "duplicate" => "canceled",
+        k => k,
+    }
+}
+
 /// An issue node as the sync sees it.
 pub(crate) fn issue(node: &Value) -> Issue {
     let mut labels: Vec<String> = node["labels"]["nodes"]
@@ -367,15 +377,20 @@ impl<H: Http> Tracker for Linear<H> {
             .flatten()
             .collect();
         nodes.sort_by(|a, b| {
-            let p = |n: &Value| n["position"].as_f64().unwrap_or(0.0);
-            p(a).total_cmp(&p(b))
+            // `Duplicate` last, so a canceled task never maps to it by type.
+            let p = |n: &Value| {
+                let last = n["type"].as_str() == Some("duplicate");
+                (last, n["position"].as_f64().unwrap_or(0.0))
+            };
+            let ((la, a), (lb, b)) = (p(a), p(b));
+            la.cmp(&lb).then(a.total_cmp(&b))
         });
         Ok(nodes
             .into_iter()
             .filter_map(|n| {
                 Some(State {
                     name: n["name"].as_str()?.to_owned(),
-                    kind: n["type"].as_str()?.to_owned(),
+                    kind: state_type(n["type"].as_str()?).to_owned(),
                 })
             })
             .collect())
