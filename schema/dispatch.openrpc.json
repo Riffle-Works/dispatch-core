@@ -51926,7 +51926,7 @@
                         "const": "pr-open"
                       },
                       {
-                        "description": "Merged; the task is closed.",
+                        "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed.",
                         "type": "string",
                         "const": "landed"
                       },
