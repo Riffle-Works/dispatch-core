@@ -48,18 +48,32 @@ fn names_of(p: &Person) -> impl Iterator<Item = String> + '_ {
 /// the Linear one names them: it is the one the imported work is under. An
 /// entry with another Linear account is another human who only shares this
 /// machine's user name, and is left out.
-fn operator(board: &home::rules::Board, actors: &[&str], linear: Option<&str>) -> Named {
+///
+/// The person holding this core's own key (`device`) is them whatever the
+/// user name, so a user name is asked only when nobody holds it.
+fn operator(
+    board: &home::rules::Board,
+    actors: &[&str],
+    device: Option<&str>,
+    linear: Option<&str>,
+) -> Named {
     let all = people::people(board);
     let signed_in = linear.and_then(|id| {
         all.iter()
             .map(|(_, p)| p)
             .find(|p| p.linear.as_deref() == Some(id))
     });
-    let here = all
+    let keyed = all
         .iter()
         .map(|(_, p)| p)
-        .find(|p| actors.iter().any(|a| p.is(a)));
-    let namesake = signed_in.is_some()
+        .find(|p| device.is_some_and(|d| p.devices.iter().any(|held| held == d)));
+    let here = keyed.or_else(|| {
+        all.iter()
+            .map(|(_, p)| p)
+            .find(|p| actors.iter().any(|a| p.is(a)))
+    });
+    let namesake = keyed.is_none()
+        && signed_in.is_some()
         && here.is_some_and(|p| p.linear.is_some() && p.linear.as_deref() != linear);
     let here = here.filter(|_| !namesake);
     let person = signed_in.or(here).map_or_else(
@@ -96,11 +110,17 @@ fn person(board: &home::rules::Board, asked: String) -> Named {
 pub fn of_operator(board: &Board, ctx: &Ctx<'_>, project: &Project) -> Result<Named, RpcError> {
     // Not being able to read the sign-in only loses the Linear match.
     let linear = signed_in_as(&board.links.secrets()).ok().flatten();
+    let device = board.links.secrets().device_id();
     let handle = format!("human:{}", board.sessions.reader.operator);
     let actor = operator_actor();
     ctx.kernel.read(|conn| {
         board.read(conn, project, |state, _| {
-            Ok(operator(state, &[&handle, &actor], linear.as_deref()))
+            Ok(operator(
+                state,
+                &[&handle, &actor],
+                device.as_deref(),
+                linear.as_deref(),
+            ))
         })
     })
 }
@@ -152,7 +172,7 @@ mod tests {
             json!({ "handle": "ada", "linear": "u-ada" }),
             json!({ "handle": "bob", "linear": "u-bob" }),
         ]);
-        let you = operator(&b, MAC, Some("u-ada"));
+        let you = operator(&b, MAC, None, Some("u-ada"));
         assert_eq!(you.person, "human:ada");
         assert_eq!(you.names, set(&["ada", "human:ada", "mac", "human:mac"]));
     }
@@ -163,13 +183,13 @@ mod tests {
             json!({ "handle": "owner", "aliases": ["human:mac"] }),
             json!({ "handle": "ada", "linear": "u-ada" }),
         ]);
-        let you = operator(&b, MAC, Some("u-ada"));
+        let you = operator(&b, MAC, None, Some("u-ada"));
         assert_eq!(you.person, "human:ada");
         assert!(
             you.names
                 .is_superset(&set(&["owner", "human:owner", "ada", "human:mac"]))
         );
-        let unsigned = operator(&b, MAC, None);
+        let unsigned = operator(&b, MAC, None, None);
         assert_eq!(
             unsigned.person, "human:owner",
             "with no sign-in, the alias says"
@@ -183,13 +203,23 @@ mod tests {
             json!({ "handle": "mac", "linear": "u-other" }),
             json!({ "handle": "ada", "linear": "u-ada" }),
         ]);
-        let you = operator(&b, MAC, Some("u-ada"));
+        let you = operator(&b, MAC, None, Some("u-ada"));
         assert_eq!(you.names, set(&["ada", "human:ada"]));
     }
 
     #[test]
+    fn whoever_holds_this_cores_key_is_you_before_a_user_name_is() {
+        let b = board(&[
+            json!({ "handle": "mac" }),
+            json!({ "handle": "dana", "devices": ["d-1"] }),
+        ]);
+        assert_eq!(operator(&b, MAC, Some("d-1"), None).person, "human:dana");
+        assert_eq!(operator(&b, MAC, Some("d-2"), None).person, "human:mac");
+    }
+
+    #[test]
     fn with_no_directory_you_are_this_machines_user() {
-        let you = operator(&board(&[]), MAC, Some("u-ada"));
+        let you = operator(&board(&[]), MAC, None, Some("u-ada"));
         assert_eq!(you.person, "human:mac");
         assert_eq!(you.names, set(&["mac", "human:mac"]));
     }
