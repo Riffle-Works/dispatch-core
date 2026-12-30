@@ -15,14 +15,14 @@ fn script(path: &Path, text: &str) {
 
 /// A machine with an SSH config naming `box`, and a "box" whose home holds a
 /// dispatch-core that is the `remote` test core.
-struct Setup {
-    here: Session,
-    remote: Session,
-    remote_home: tempfile::TempDir,
+pub struct Setup {
+    pub here: Session,
+    pub remote: Session,
+    pub remote_home: tempfile::TempDir,
     _fakes: tempfile::TempDir,
 }
 
-fn setup() -> Setup {
+pub fn setup() -> Setup {
     let fakes = tempfile::tempdir().unwrap();
     let bin = fakes.path().join("bin");
     let my_home = fakes.path().join("home");

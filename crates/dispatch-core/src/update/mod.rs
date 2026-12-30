@@ -5,7 +5,7 @@
 //! A CLI command, not an API method: it replaces the binary the core runs
 //! from, which is no business of a client of that core.
 
-mod decide;
+pub mod decide;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

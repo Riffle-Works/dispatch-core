@@ -23113,6 +23113,56 @@
       }
     },
     {
+      "name": "link.file",
+      "summary": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
+      "description": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file's name: its SHA-256 and extension."
+          }
+        },
+        {
+          "name": "data",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its bytes, base64. Without them, only say whether it is here."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "held": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "held"
+          ],
+          "title": "FileHeld"
+        }
+      }
+    },
+    {
       "name": "link.handover",
       "summary": "For a core taking a project over: move the project's home there.",
       "description": "For a core taking a project over: move the project's home there.",
@@ -23141,6 +23191,15 @@
           "schema": {
             "type": "string",
             "description": "The project's id on that core."
+          }
+        },
+        {
+          "name": "leave",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "The core taking over comes here but cannot be reached from here (a\nMac and its server): hand over all the same. This core serves its log\nuntil the other has it, and is then told to forget the project.",
+            "default": false
           }
         }
       ],
@@ -23217,6 +23276,124 @@
             "more"
           ],
           "title": "Hello"
+        }
+      }
+    },
+    {
+      "name": "link.log",
+      "summary": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "description": "For a core moving a project here: take its log from before the move, newest first, and say how far back it goes.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "entries",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": true,
+            "description": "Entries of the project's log from before it came here, newest first.",
+            "default": []
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "oldest": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "The oldest entry here; everything before it is still missing."
+            }
+          },
+          "required": [
+            "oldest"
+          ],
+          "title": "LogHeld"
+        }
+      }
+    },
+    {
+      "name": "link.receive",
+      "summary": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",
+      "description": "For a core moving a project here: take it, with its whole board. Without the board, say whether it could be taken.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project's id, which it keeps."
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Its folder on this machine."
+          }
+        },
+        {
+          "name": "version",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The version of the core sending it: a board is only taken from one\nthis core is at least as new as."
+          }
+        },
+        {
+          "name": "snapshot",
+          "required": false,
+          "schema": {
+            "description": "The whole board, its move here included. Without it, only say\nwhether the project could be taken."
+          }
+        },
+        {
+          "name": "config",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`.dispatch/config.yml`, written when its folder here has none."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "home": {
+              "type": "boolean",
+              "description": "Whether the project is at home here now."
+            }
+          },
+          "required": [
+            "home"
+          ],
+          "title": "Received"
         }
       }
     },
@@ -46595,6 +46772,71 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "project.move",
+      "summary": "Make another of your machines a project's home, so it goes on there with this one off.",
+      "description": "Make another of your machines a project's home, so it goes on there with this one off.\n\nThat machine clones the repo and takes the board, docs and memory; schedules and automations fire there. This machine keeps a linked copy that queues changes while it is out of reach. `project home <project> --here` brings it back.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id, name or folder here."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine that becomes its home, as `machine list` names it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "machine": {
+              "type": "string",
+              "description": "Where its home is now."
+            },
+            "path": {
+              "type": "string",
+              "description": "Its folder there."
+            },
+            "files": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Attached files copied there."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What still needs the person."
+            }
+          },
+          "required": [
+            "project",
+            "machine",
+            "path",
+            "files",
+            "notes"
+          ],
+          "title": "Moved"
+        }
+      }
     },
     {
       "name": "project.remove",

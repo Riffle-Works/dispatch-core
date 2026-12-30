@@ -93,6 +93,18 @@ pub struct Entry {
     pub command: serde_json::Value,
 }
 
+/// An entry with the answer it got, for a log that moves to another core
+/// whole ([`Sequencer::fill`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kept {
+    #[serde(flatten)]
+    pub entry: Entry,
+    /// The version of the rules that answered it.
+    pub rules: u32,
+    pub ack: serde_json::Value,
+}
+
 /// A whole state at a point in the log, for a replica too far behind to
 /// replay the entries it missed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -188,11 +200,21 @@ fn load<R: Rules>(store: &Store) -> Result<(R::State, u64, u64), RpcError> {
             ),
         ));
     }
+    // Rules replay a whole log from its start, so their own checkpoint only
+    // saves time. A log restored from a snapshot has no start to replay from:
+    // there the newest checkpoint stands, whichever rules wrote it.
+    let whole: bool = store.conn().query_row(
+        "SELECT coalesce((SELECT min(n) FROM commands), 1) = 1
+             AND (EXISTS (SELECT 1 FROM commands) OR NOT EXISTS (SELECT 1 FROM checkpoints))",
+        [],
+        |r| r.get(0),
+    )?;
     let checkpoint: Option<(i64, i64, String)> = store
         .conn()
         .query_row(
-            "SELECT n, head, state FROM checkpoints WHERE rules = ?1 ORDER BY n DESC LIMIT 1",
-            [R::VERSION],
+            "SELECT n, head, state FROM checkpoints WHERE rules = ?1 OR (?2 AND rules < ?1)
+             ORDER BY rules DESC, n DESC LIMIT 1",
+            (R::VERSION, !whole),
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
@@ -332,6 +354,62 @@ impl<R: Rules> Sequencer<R> {
                 .conn()
                 .query_row("SELECT min(n) FROM commands", [], |r| r.get(0))?;
         Ok(n.map_or(self.n + 1, unsql))
+    }
+
+    /// Up to `limit` entries before `before`, newest first, each with its
+    /// answer: what [`Sequencer::fill`] takes.
+    pub fn kept_before(&self, before: u64, limit: u32) -> Result<Vec<Kept>, RpcError> {
+        let mut stmt = self.store.conn().prepare(
+            "SELECT n, cid, at_ms, actor, command, rules, ack FROM commands
+             WHERE n < ?1 ORDER BY n DESC LIMIT ?2",
+        )?;
+        let mut rows = stmt.query((sql(before), limit))?;
+        let mut out = Vec::new();
+        while let Some(r) = rows.next()? {
+            let json = |text: String| serde_json::from_str(&text).map_err(|e| json_err(&e));
+            out.push(Kept {
+                entry: Entry {
+                    n: unsql(r.get(0)?),
+                    cid: r.get(1)?,
+                    at_ms: r.get(2)?,
+                    actor: r.get(3)?,
+                    command: json(r.get(4)?)?,
+                },
+                rules: r.get(5)?,
+                ack: json(r.get(6)?)?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Put back entries a restored snapshot left out, newest first, each
+    /// right before the oldest one here. The state holds them already, so it
+    /// stays as it is.
+    pub fn fill(&mut self, kept: &[Kept]) -> Result<(), RpcError> {
+        let mut oldest = self.oldest()?;
+        for Kept { entry, rules, ack } in kept {
+            if entry.n + 1 != oldest || *rules > R::VERSION {
+                return Err(RpcError::conflict(format!(
+                    "entry {} (rules {rules}) does not come right before this log, which starts at {oldest}",
+                    entry.n
+                )));
+            }
+            self.store.conn().execute(
+                "INSERT INTO commands (n, cid, at_ms, actor, rules, command, ack)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                (
+                    sql(entry.n),
+                    &entry.cid,
+                    entry.at_ms,
+                    &entry.actor,
+                    rules,
+                    entry.command.to_string(),
+                    ack.to_string(),
+                ),
+            )?;
+            oldest = entry.n;
+        }
+        Ok(())
     }
 
     /// Apply an entry another core sequenced, at the place it gave it. Used
@@ -779,5 +857,67 @@ mod tests {
         log.commit().unwrap();
         let seen = Sequencer::<Counter>::open(&path).unwrap();
         assert_eq!(seen.state().value, 5);
+    }
+
+    #[test]
+    fn a_restored_log_takes_back_the_entries_before_its_snapshot() {
+        let mut old = Sequencer::<Counter>::in_memory().unwrap();
+        for cid in ["c1", "c2", "c3", "c4"] {
+            old.submit(cid, "a", 7, &Add(1)).unwrap();
+        }
+        let mut new = Sequencer::<Counter>::in_memory().unwrap();
+        new.restore(&old.snapshot().unwrap()).unwrap();
+        new.submit("c5", "b", 9, &Add(1)).unwrap();
+        assert_eq!(new.oldest().unwrap(), 5);
+
+        let newest = old.kept_before(5, 2).unwrap();
+        new.fill(&newest).unwrap();
+        assert!(new.fill(&newest).is_err(), "each entry once");
+        let older = old.kept_before(new.oldest().unwrap(), 9).unwrap();
+        new.fill(&older).unwrap();
+
+        assert_eq!(new.oldest().unwrap(), 1);
+        assert_eq!(new.state().value, 5, "the state had them already");
+        assert_eq!(
+            new.entries_after(0, 4).unwrap(),
+            old.entries_after(0, 4).unwrap()
+        );
+        let again = new.submit("c2", "a", 50, &Add(1)).unwrap();
+        assert!(again.duplicate && again.ack == (2, 2), "answers came too");
+    }
+
+    /// `Counter` as a later build has it.
+    struct Newer;
+
+    impl Rules for Newer {
+        type State = Total;
+        type Command = Add;
+        type Ack = (u64, i64);
+        type Event = i64;
+        const VERSION: u32 = 2;
+
+        fn apply(state: &mut Total, stamp: &Stamp, command: &Add) -> Outcome<(u64, i64), i64> {
+            Counter::apply(state, stamp, command)
+        }
+    }
+
+    #[test]
+    fn a_restored_log_keeps_its_state_when_the_rules_change() {
+        let mut old = Sequencer::<Counter>::in_memory().unwrap();
+        for cid in ["c1", "c2", "c3"] {
+            old.submit(cid, "a", 7, &Add(1)).unwrap();
+        }
+        for later in [0, 1] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("p.db");
+            let mut new = Sequencer::<Counter>::open(&path).unwrap();
+            new.restore(&old.snapshot().unwrap()).unwrap();
+            if later == 1 {
+                new.submit("c4", "a", 8, &Add(1)).unwrap();
+            }
+            drop(new);
+            let newer = Sequencer::<Newer>::open(&path).unwrap();
+            assert_eq!(newer.state().value, 3 + later, "with {later} entries after");
+        }
     }
 }
