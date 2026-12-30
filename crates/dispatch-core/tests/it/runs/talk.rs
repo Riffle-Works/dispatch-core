@@ -121,6 +121,31 @@ fn a_message_mid_turn_reaches_the_agent_at_its_next_tool_call() {
 }
 
 #[test]
+fn a_link_reaches_a_runs_agent_as_what_it_names() {
+    let repo = Repo::new("");
+    let task = repo.task("Add a", &[]);
+    let other = repo.task("Add b", &[]);
+    let script = json!({ "echoPrompt": true,
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }] });
+    let run = repo.start(&task, "claude", &script, &json!({}));
+    repo.wait_state(&run, "ready");
+    let on = repo.call("run.get", &json!({ "run": run }))["project"].clone();
+    let on = on.as_str().unwrap();
+    let typed = format!("After [Add b](dispatch:task/{on}/{other}), please.");
+    let sent = repo.call("run.message", &json!({ "run": run, "text": typed }));
+    let heard = format!("prompt: # Your person says\n\nAfter {other}, please.\n\n[What your");
+    repo.wait_run(&run, |_| repo.log_text(&run).contains(&heard));
+    let log = repo.log_text(&run);
+    assert!(log.contains(&format!("- {other}: the task ")), "{log}");
+    let id = sent["id"].as_str().unwrap();
+    assert_eq!(
+        person_lines(&repo, &run)[0],
+        format!("[person] sending {id}: {typed}"),
+        "its log keeps what was typed"
+    );
+}
+
+#[test]
 fn an_ended_run_refuses_a_message_and_says_to_start_a_new_one() {
     let repo = Repo::new("");
     let task = repo.task("Doomed", &[]);

@@ -7,6 +7,7 @@
 //! adapters, and reports back. The next turn resumes the agent's session,
 //! until the conversation rolls over to a fresh one.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -258,6 +259,7 @@ fn prepare(
     cap: Option<f64>,
     woken: bool,
     role: &str,
+    spelled: &BTreeMap<u64, String>,
 ) -> Result<bool, RpcError> {
     let mut c = store::find(w.conn(), id)?;
     if c.state.busy() || c.state == TalkState::Ended {
@@ -265,7 +267,7 @@ fn prepare(
     }
     warn_past_cap(w, id, cap)?;
     super::flag_api::drop_answered(w.conn(), id)?;
-    let pending: Vec<Line> = store::lines(w.conn(), id)?
+    let mut pending: Vec<Line> = store::lines(w.conn(), id)?
         .into_iter()
         .filter(|l| !l.delivered)
         .collect();
@@ -303,6 +305,11 @@ fn prepare(
             .flat_map(|l| &l.attachments),
     );
     let woken = woken && spec.asked.is_none();
+    for l in &mut pending {
+        if let Some(text) = spelled.get(&l.n) {
+            l.text.clone_from(text);
+        }
+    }
     spec.prompt = talk::turn_prompt(fresh, &projects, recap.as_deref(), &pending, woken);
     store::save_spec(w.conn(), id, &spec)?;
     store::mark_delivered(w.conn(), id)?;
@@ -311,6 +318,18 @@ fn prepare(
     c.turn_usd = 0.0;
     save(w, &mut c)?;
     Ok(true)
+}
+
+/// The person's lines the agent has not heard, by number, their links
+/// spelled out: read before the turn's write, since naming what a link goes
+/// to reads its board. The conversation keeps them as typed.
+fn spelled(kernel: &Kernel, id: &str) -> Result<BTreeMap<u64, String>, RpcError> {
+    let lines = kernel.read(|conn| store::lines(conn, id))?;
+    Ok(lines
+        .into_iter()
+        .filter(|l| !l.delivered && l.role == "user")
+        .map(|l| (l.n, runner::linked::for_agent(kernel, &l.text)))
+        .collect())
 }
 
 /// What a fresh session of conversation `id` is told it is (see
@@ -385,7 +404,8 @@ impl Live {
     fn turn(&self, kernel: &Kernel, id: &str, woken: bool) -> Result<Conversation, RpcError> {
         let cap = kernel.read(super::cost::cap)?;
         let role = role_of(kernel, id)?;
-        if !kernel.write(|w| prepare(w, self, id, cap, woken, &role))? {
+        let spelled = spelled(kernel, id)?;
+        if !kernel.write(|w| prepare(w, self, id, cap, woken, &role, &spelled))? {
             return kernel.read(|c| store::find(c, id));
         }
         if let Some(c) = self.hand_to_warm(kernel, id)? {

@@ -142,9 +142,14 @@ pub fn tasks(mut answer: Value) -> Value {
         return answer;
     };
     let share = (BODIES_CHARS / list.len().max(1)).max(ABOUT_LEAST);
+    // One board's, said once: a link to any of them needs it.
+    let project = list.first().map(|t| t["project"].clone());
     let (count, tasks) = (list.len(), list.iter().map(|t| task(t, share)).collect());
     answer["tasks"] = Value::Array(tasks);
     answer["count"] = json!(count);
+    if let Some(project) = project {
+        answer["project"] = project;
+    }
     answer["leftOut"] = Value::from(TASKS_LEFT_OUT);
     answer
 }

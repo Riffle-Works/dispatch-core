@@ -19,6 +19,7 @@ pub mod customers;
 pub mod cycles;
 pub mod labels;
 pub mod lead;
+pub mod linked;
 pub mod mail;
 pub mod mentions;
 pub mod model;

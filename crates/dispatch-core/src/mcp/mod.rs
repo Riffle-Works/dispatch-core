@@ -160,10 +160,13 @@ impl Server {
             "protocolVersion": version,
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "dispatch-core", "version": kernel::VERSION },
-            "instructions": "Dispatch connects the agents on this machine. `whoami` says who you \
-                             are, `agent_list` who else is here. For work of more \
-                             than a couple of steps keep your person's view of it current with \
-                             `plan_set`, and hand them files they asked for with `file_share`.",
+            "instructions": format!(
+                "Dispatch connects the agents on this machine. `whoami` says who you are, \
+                 `agent_list` who else is here. For work of more than a couple of steps keep \
+                 your person's view of it current with `plan_set`, and hand them files they \
+                 asked for with `file_share`. {}",
+                home::linked::TOLD
+            ),
         }))
     }
 
