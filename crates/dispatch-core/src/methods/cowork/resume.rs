@@ -14,12 +14,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use terminals::store::{New, Terminal};
 
-use super::imports::{Imports, ImportsChanged};
+use super::imports::{Imports, ImportsChanged, restore};
 use super::pull::output;
 use super::transcript::{chat, find, projects};
 
 /// How long Claude Code has to say which chats are open.
 const LIMIT: Duration = Duration::from_secs(8);
+/// Hands the chat to the shell line, whatever characters its path has.
+const CHAT_VAR: &str = "DISPATCH_CHAT";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -56,7 +58,7 @@ struct Continued {
     folder: Option<String>,
 }
 
-/// Letters, digits and `-`: safe in a shell line and as a file name.
+/// Letters, digits and `-`: a chat's id, and safe as a file name.
 fn id_ok(id: &str) -> bool {
     id.starts_with(|c: char| c.is_ascii_alphanumeric())
         && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
@@ -143,20 +145,6 @@ fn open_now(id: &str) -> Result<Option<Elsewhere>, RpcError> {
     }
 }
 
-/// Put a copy back where Claude Code had the chat, so it can be resumed.
-/// Never over a file that is there.
-fn restore(copy: &Path, source: &Path) -> std::io::Result<()> {
-    if let Some(dir) = source.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut to = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(source)?;
-    std::io::copy(&mut std::fs::File::open(copy)?, &mut to)?;
-    std::fs::set_permissions(source, std::fs::metadata(copy)?.permissions())
-}
-
 /// The terminal of Dispatch's the program `pid` runs in, if it is in one.
 fn held(live: &[Terminal], pid: Option<u64>) -> Option<String> {
     let mut at = u32::try_from(pid?).ok()?;
@@ -218,26 +206,40 @@ fn go_on(m: &Arc<Imports>, ctx: &Ctx<'_>, p: &ContinueParams) -> Result<Continue
             folder: None,
         });
     }
-    if let Some(source) = source.filter(|_| find(&root, &p.chat).is_none()) {
-        restore(&path, &source)
-            .map_err(|e| RpcError::internal(format!("put the chat back for Claude Code: {e}")))?;
-    }
+    let path = match source.filter(|_| find(&root, &p.chat).is_none()) {
+        Some(source) => {
+            restore(&path, &source).map_err(|e| {
+                RpcError::internal(format!("put the chat back for Claude Code: {e}"))
+            })?;
+            source
+        }
+        None => path,
+    };
     let home = std::env::home_dir().ok_or_else(|| RpcError::internal("no home folder"))?;
     let folder = place(chat.folder.as_deref(), home)
         .to_string_lossy()
         .into_owned();
+    // In its own folder Claude Code knows it by its id. Anywhere else it may
+    // not, and takes the transcript itself.
+    let which = if chat.folder.as_ref() == Some(&folder) {
+        p.chat.clone()
+    } else {
+        path.to_string_lossy().into_owned()
+    };
     let fork = if p.fork { " --fork-session" } else { "" };
     let new = New {
-        argv: claude(&format!("--resume {}{fork}", p.chat)).into(),
+        argv: claude(&format!("--resume \"${CHAT_VAR}\"{fork}")).into(),
         cwd: folder.clone(),
         name: Some(name(&chat.title)),
         keep: false,
         parent: None,
         outlive: false,
     };
-    let t = m
-        .terminals
-        .run(ctx.kernel, &new, vec![("PATH".into(), path_var())])?;
+    let t = m.terminals.run(
+        ctx.kernel,
+        &new,
+        vec![("PATH".into(), path_var()), (CHAT_VAR.into(), which)],
+    )?;
     started(ctx, &p.chat, &t.id)?;
     Ok(Continued {
         terminal: Some(t.id),
@@ -303,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_plain_id_reaches_a_shell() {
+    fn only_a_plain_id_is_a_chat() {
         assert!(id_ok("d9e2f6dd-072a-4e4d-ae8f-e0fd7b3e99ad"));
         for bad in ["", "-x", "a b", "a;b", "../a", "$(x)"] {
             assert!(!id_ok(bad), "{bad}");

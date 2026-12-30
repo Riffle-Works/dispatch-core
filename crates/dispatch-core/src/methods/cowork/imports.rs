@@ -115,6 +115,20 @@ fn keep(source: &Path, copy: &Path) -> std::io::Result<()> {
     std::fs::rename(&part, copy)
 }
 
+/// Put a copy back where Claude Code had the chat, so it can be resumed.
+/// Never over a file that is there.
+pub fn restore(copy: &Path, source: &Path) -> std::io::Result<()> {
+    if let Some(dir) = source.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut to = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(source)?;
+    std::io::copy(&mut std::fs::File::open(copy)?, &mut to)?;
+    std::fs::set_permissions(source, std::fs::metadata(copy)?.permissions())
+}
+
 impl Imports {
     pub fn new(terminals: Arc<terminals::Terminals>, dir: PathBuf) -> Arc<Imports> {
         Arc::new(Imports {
@@ -322,19 +336,26 @@ impl Imports {
     }
 
     fn forget(&self, ctx: &Ctx<'_>, id: &str) -> Result<Forgotten, RpcError> {
+        let source = ctx
+            .kernel
+            .read(|c| Self::source(c, id))?
+            .ok_or_else(|| RpcError::not_found(format!("no imported chat `{id}`")))?;
+        // The row said the id is one: only now is it a path. Where only the
+        // copy is left it goes back to Claude Code, so nothing is lost.
+        let copy = self.copy_of(id);
+        if copy.is_file() && find(&projects()?, id).is_none() {
+            restore(&copy, &source).map_err(|e| {
+                RpcError::internal(format!("put the chat back for Claude Code: {e}"))
+            })?;
+        }
         ctx.kernel.write(|w| {
-            let gone = w
-                .conn()
+            w.conn()
                 .execute("DELETE FROM chat_imports WHERE chat = ?1", [id])?;
-            if gone == 0 {
-                return Err(RpcError::not_found(format!("no imported chat `{id}`")));
-            }
             let chats = vec![id.to_owned()];
             w.emit("chat.importsChanged", &ImportsChanged { chats })?;
             Ok(())
         })?;
-        // The row said the id is one: only then is it a path.
-        let _ = std::fs::remove_file(self.copy_of(id));
+        let _ = std::fs::remove_file(copy);
         Ok(Forgotten { chat: id.into() })
     }
 }
@@ -368,7 +389,7 @@ pub(super) fn register(table: &mut MethodTable, imports: &Arc<Imports>) {
     table.add(
         method(
             "chat.forget",
-            "Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.",
+            "Take an imported chat out of Dispatch. Claude Code still has it.",
             move |ctx, p: ForgetParams| i.forget(ctx, &p.chat),
         )
         .positional(&["chat"]),

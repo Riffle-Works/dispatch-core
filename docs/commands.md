@@ -24,7 +24,7 @@ Commands:
   dispatch-core channel leave               Leave a channel.
   dispatch-core channel list                List channels and their members.
   dispatch-core chat continue               Carry on a past Claude Code chat in a terminal, in the folder it worked in.
-  dispatch-core chat forget                 Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.
+  dispatch-core chat forget                 Take an imported chat out of Dispatch. Claude Code still has it.
   dispatch-core chat import                 Bring past Claude Code chats into Dispatch, to read and carry on here.
   dispatch-core chat imported               The Claude Code chats brought into Dispatch, the latest first.
   dispatch-core chat read                   What was said in a past Claude Code chat: its last messages, without tool calls.
@@ -740,7 +740,7 @@ Calls `chat.continue`. Add --json for the raw result.
 ```text
 Usage: dispatch-core chat forget <chat>
 
-Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.
+Take an imported chat out of Dispatch. Claude Code still has it.
 
 Inputs:
   <chat>           required. The chat's id.

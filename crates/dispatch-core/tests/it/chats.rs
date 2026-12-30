@@ -114,6 +114,13 @@ fn an_import_is_listed_once_read_back_and_forgotten() {
     assert!(mac.transcript("a1").is_file(), "Claude Code's own stays");
     assert!(!mac.session.dir().join("chats/a1.jsonl").exists());
     mac.refused("chat.forget", &json!({ "chat": "../../a1" }));
+
+    // With only the copy left, forgetting gives it back to Claude Code.
+    mac.call("chat.import", &json!({ "chats": ["a1"] }));
+    let said = std::fs::read(mac.transcript("a1")).unwrap();
+    std::fs::remove_file(mac.transcript("a1")).unwrap();
+    mac.call("chat.forget", &json!({ "chat": "a1" }));
+    assert_eq!(std::fs::read(mac.transcript("a1")).unwrap(), said);
 }
 
 #[test]
@@ -164,7 +171,9 @@ fn a_chat_goes_on_in_its_folder_and_only_once() {
     let again = mac.call("chat.continue", &json!({ "chat": "a1" }));
     assert_eq!(again["terminal"], first["terminal"]);
     assert_eq!(again["already"], true);
-    wait_for(|| mac.started() == ["--resume a1"]);
+    // Away from its folder, Claude Code is given the transcript itself.
+    let resumed = format!("--resume {}", mac.transcript("a1").display());
+    wait_for(|| mac.started() == [resumed.as_str()]);
     wait_for(|| {
         std::fs::read_to_string(mac.home.join("where"))
             .is_ok_and(|w| w.trim() == mac.repo.to_str().unwrap())

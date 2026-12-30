@@ -2048,8 +2048,8 @@
     },
     {
       "name": "chat.forget",
-      "summary": "Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.",
-      "description": "Take an imported chat out of Dispatch, and its copy. Claude Code's own stays.",
+      "summary": "Take an imported chat out of Dispatch. Claude Code still has it.",
+      "description": "Take an imported chat out of Dispatch. Claude Code still has it.",
       "paramStructure": "by-name",
       "x-access": "operator",
       "params": [
