@@ -104,6 +104,7 @@ pub fn setup(
     workspace: &str,
     version: &str,
     secrets: &[Secret],
+    person: &str,
 ) -> Result<Setup, RpcError> {
     let mut steps = Vec::new();
     let linked = shell.run(&railway(dir, &["status", "--json"]));
@@ -150,23 +151,29 @@ pub fn setup(
         "volume",
         "/data keeps its state and clones".into(),
     ));
-    for secret in secrets {
-        let set = [
+    let set = |var: &str, value: &str, doing: &str| {
+        let args = [
             "variable",
             "set",
-            secret.var,
+            var,
             "--stdin",
             "--service",
             SERVICE,
             "--skip-deploys",
         ];
-        let cmd = railway(dir, &set).stdin(secret.value.clone());
-        step(shell, &cmd, &format!("setting the {} sign-in", secret.name))?;
+        step(shell, &railway(dir, &args).stdin(value), doing).map(|_| ())
+    };
+    // Its user there is the image's: tasks assigned to the person would not
+    // be theirs.
+    set(sessions::OPERATOR_VAR, person, "saying whose core it is")?;
+    for secret in secrets {
+        let doing = format!("setting the {} sign-in", secret.name);
+        set(secret.var, &secret.value, &doing)?;
     }
+    let redeploy = ["redeploy", "--service", SERVICE, "--yes"];
+    step(shell, &railway(dir, &redeploy), "restarting the service")?;
     if !secrets.is_empty() {
         let names: Vec<&str> = secrets.iter().map(|s| s.name).collect();
-        let redeploy = ["redeploy", "--service", SERVICE, "--yes"];
-        step(shell, &railway(dir, &redeploy), "restarting the service")?;
         steps.push(Step::done(
             "sign-ins",
             format!("set {} as service variables", names.join(", ")),

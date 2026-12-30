@@ -8,6 +8,7 @@ pub mod consent;
 pub mod detect;
 pub mod image;
 mod join_api;
+mod keep;
 pub mod place;
 pub mod railway;
 pub mod shell;
@@ -257,8 +258,12 @@ fn add(
     let (_, secrets) = signins::gather(&*cloud.shell, p.claude_token.as_deref());
     let secrets = signins::chosen(secrets, &p.sign_ins).map_err(RpcError::invalid_params)?;
     let version = kernel::VERSION;
+    let person = sessions::operator_name().unwrap_or_else(sessions::operator_from_env);
     let (setup, wait) = match (p.target.as_str(), p.host.as_deref()) {
-        ("ssh", Some(host)) => (ssh::setup(&*cloud.shell, host, version, &secrets)?, 30),
+        ("ssh", Some(host)) => (
+            ssh::setup(&*cloud.shell, host, version, &secrets, &person)?,
+            30,
+        ),
         ("ssh", None) => {
             return Err(RpcError::invalid_params("`ssh` needs a host")
                 .hint("`cloud add ssh <host>`; `cloud check` lists your SSH config's hosts."));
@@ -269,7 +274,8 @@ fn add(
             let ws = workspace.unwrap_or_default().to_owned();
             let dir = cloud.dir.join(&name);
             std::fs::create_dir_all(&dir).map_err(|e| RpcError::internal(e.to_string()))?;
-            let setup = railway::setup(&*cloud.shell, &dir, &name, &ws, version, &secrets)?;
+            let setup =
+                railway::setup(&*cloud.shell, &dir, &name, &ws, version, &secrets, &person)?;
             (setup, 120)
         }
         (other, _) => {

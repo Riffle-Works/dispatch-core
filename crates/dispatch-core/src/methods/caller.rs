@@ -29,7 +29,7 @@ pub fn principal(ctx: &Ctx<'_>) -> String {
 
 /// The actor this core's operator writes as: `human:<user>`.
 pub fn operator_actor() -> String {
-    let user = std::env::var("USER").unwrap_or_else(|_| "operator".into());
+    let user = sessions::operator_name().unwrap_or_else(|| "operator".into());
     format!("human:{user}")
 }
 
