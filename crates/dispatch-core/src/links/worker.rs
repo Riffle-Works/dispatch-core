@@ -311,14 +311,15 @@ async fn sync_machine(
             // an unsealed one is followed.
             continue;
         }
-        plain::pull(kernel, homes, pipe, &local, &remote).await?;
+        plain::pull(links, kernel, homes, pipe, &local, &remote).await?;
+        plain::settle(links, kernel, &local)?;
         if plain::follow_home(links, kernel, homes, &local)? {
             continue;
         }
-        let sent = plain::flush(kernel, pipe, &local, &remote).await?;
-        if !sent.is_empty() {
-            plain::pull(kernel, homes, pipe, &local, &remote).await?;
-            plain::settle(kernel, &local, &sent)?;
+        if plain::flush(links, kernel, pipe, &local, &remote).await? {
+            plain::pull(links, kernel, homes, pipe, &local, &remote).await?;
+            plain::settle(links, kernel, &local)?;
+            plain::reset(kernel, &local)?;
         }
     }
     Ok(())

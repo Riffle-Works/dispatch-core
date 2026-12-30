@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use integrate::containers::{ContainerSummary, Containers};
-use integrate::linear::plan::{self, Plan};
+use integrate::linear::plan::{self, Plan, Step};
 use integrate::watch::Watch;
 use integrate::workspace::Workspace;
 use kernel::methods::Ctx;
@@ -99,10 +99,13 @@ pub fn import(
             remember_people(ctx, linked, &planned)?;
             enter(ticket, Phase::Saving, Some(planned.steps.len()));
             out.applied = saved(board, ctx, project, &planned, ticket);
+            account(board, project, linked, &planned)?;
             out.counts = planned.counts;
             out.skipped = planned.skipped;
             out.documents = planned.documents;
             out.truncated.clone_from(&export.truncated);
+            out.others_initiatives
+                .clone_from(&export.others_initiatives);
             for e in &export.unread {
                 let error = format!("Linear did not give {e}");
                 if let Some(t) = ticket {
@@ -155,6 +158,32 @@ pub fn import(
     Ok(out)
 }
 
+/// Tell the sync the tasks this import made are Linear's, not edits made
+/// here, so pairing takes Linear's side and notes no conflict.
+fn account(
+    board: &Board,
+    project: &Project,
+    linked: &mut Linked,
+    planned: &Plan,
+) -> Result<(), RpcError> {
+    let updated = board.read_replica(project, |log| {
+        let tasks = &log.state().tasks;
+        Ok(planned
+            .steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Create { id, .. } => {
+                    let updated = &tasks.get(id)?.fields.get("updated")?.value;
+                    Some((id.clone(), updated.as_str()?.to_owned()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>())
+    })?;
+    linked.state.pushed.extend(updated);
+    Ok(())
+}
+
 /// The sync's import, which pairs each issue with its task, with the
 /// board's events kept quiet and one `board.reset` after.
 fn pair(
@@ -193,6 +222,7 @@ pub fn dry_import(
         documents: planned.documents,
         skipped: planned.skipped,
         truncated: export.truncated,
+        others_initiatives: export.others_initiatives,
         ..Imported::default()
     })
 }

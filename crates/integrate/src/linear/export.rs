@@ -39,6 +39,21 @@ fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
 
 const ISSUE: &str = "id identifier number url title description priority estimate dueDate createdAt archivedAt state { name } assignee { id } creator { id } labels(first: 50) { nodes { name } } parent { id } project { id } projectMilestone { id } cycle { number } relations(first: 50) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { title url } } comments(first: 100) { nodes { id body createdAt user { id name } parent { id } reactionData } pageInfo { hasNextPage } }";
 
+const INITIATIVE: &str = "id name description status targetDate parentInitiative { id } leadTeam { id } projects(first: 100, includeSubInitiatives: false) { nodes { id } }";
+
+fn initiative(i: &Value) -> Initiative {
+    Initiative {
+        id: text(&i["id"]),
+        name: text(&i["name"]),
+        description: opt(&i["description"]),
+        projects: nodes(&i["projects"]).map(|p| text(&p["id"])).collect(),
+        parent: opt(&i["parentInitiative"]["id"]),
+        status: opt(&i["status"]),
+        target_date: opt(&i["targetDate"]),
+        lead_team: opt(&i["leadTeam"]["id"]),
+    }
+}
+
 /// An issue node as the export holds it.
 pub(crate) fn issue(n: &Value, truncated: &mut Vec<String>) -> Issue {
     let key = text(&n["identifier"]);
@@ -163,6 +178,13 @@ impl<H: Http> Linear<H> {
         Err(api(format!("Linear kept paging {}", path.join("."))))
     }
 
+    /// Every initiative this account may see, sub-initiatives included. The
+    /// page is small because Linear weighs a query by its nested lists.
+    pub(crate) fn all_initiatives(&self) -> Result<Vec<Initiative>> {
+        let nodes = self.every("", &["initiatives"], INITIATIVE, 50, &json!({}))?;
+        Ok(nodes.iter().map(initiative).collect())
+    }
+
     /// The team's people, labels and workflow states.
     fn registry(&self, out: &mut Export, team_filter: &Value) -> Result<()> {
         let members = self.every(
@@ -211,7 +233,7 @@ impl<H: Http> Linear<H> {
             .iter()
             .map(|s| State {
                 name: text(&s["name"]),
-                kind: text(&s["type"]),
+                kind: super::state_type(&text(&s["type"])).to_owned(),
                 color: opt(&s["color"]),
                 description: opt(&s["description"]),
                 position: s["position"].as_f64().unwrap_or(0.0),
@@ -262,26 +284,10 @@ impl<H: Http> Linear<H> {
                 .push(format!("the team's projects: {}", e.message)),
         }
         // Initiatives are the workspace's (`scope_initiatives` keeps the
-        // team's). A plan without them answers an error: the import goes on
-        // without them and says why.
-        match self.every(
-            "",
-            &["initiatives"],
-            "id name description projects { nodes { id } }",
-            100,
-            &json!({}),
-        ) {
-            Ok(initiatives) => {
-                out.initiatives = initiatives
-                    .iter()
-                    .map(|i| Initiative {
-                        id: text(&i["id"]),
-                        name: text(&i["name"]),
-                        description: opt(&i["description"]),
-                        projects: nodes(&i["projects"]).map(|p| text(&p["id"])).collect(),
-                    })
-                    .collect();
-            }
+        // team's). When they cannot be read the import goes on without them
+        // and says why.
+        match self.all_initiatives() {
+            Ok(initiatives) => out.initiatives = initiatives,
             Err(e) => out.unread.push(format!("initiatives: {}", e.message)),
         }
         let issues = self.every("IssueFilter", &["issues"], ISSUE, ISSUE_PAGE, &team_filter)?;
@@ -294,9 +300,10 @@ impl<H: Http> Linear<H> {
     }
 }
 
-/// Initiatives are the workspace's, not the team's: keep only those with
-/// one of the team's projects (or a project the team's issues are in), and
-/// of each only those projects, so nothing of another team comes over.
+/// Keep the team's initiatives (see [`initiatives::ours`]), and of each only
+/// the team's projects, so nothing of another team comes over.
+///
+/// [`initiatives::ours`]: crate::initiatives::ours
 pub fn scope_initiatives(out: &mut Export) {
     let ours: std::collections::BTreeSet<&str> = out
         .issues
@@ -304,12 +311,16 @@ pub fn scope_initiatives(out: &mut Export) {
         .filter_map(|i| i.project.as_deref())
         .chain(out.projects.iter().map(String::as_str))
         .collect();
-    let mut kept = std::mem::take(&mut out.initiatives);
-    for i in &mut kept {
-        i.projects.retain(|p| ours.contains(p.as_str()));
+    let all = std::mem::take(&mut out.initiatives);
+    let kept = crate::initiatives::ours(&all, &ours, &out.team_id);
+    for mut i in all {
+        if kept.contains(&i.id) {
+            i.projects.retain(|p| ours.contains(p.as_str()));
+            out.initiatives.push(i);
+        } else {
+            out.others_initiatives.push(i.name);
+        }
     }
-    kept.retain(|i| !i.projects.is_empty());
-    out.initiatives = kept;
 }
 
 /// `a { b { tail } }` for a path `[a, b]`; the last gets the arguments.

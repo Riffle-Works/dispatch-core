@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::FakeTracker;
+use crate::linear::export::Initiative;
 use crate::merge::Values;
 use crate::tracker::{Comment, ErrorKind, Issue, Result, Tracker, TrackerError};
 use crate::workspace::{
@@ -136,6 +137,11 @@ impl Workspace for FakeTracker {
         Ok(self.containers.borrow().values().cloned().collect())
     }
 
+    fn initiatives(&self) -> Result<Vec<Initiative>> {
+        self.call("initiatives")?;
+        Ok(self.initiatives.borrow().clone())
+    }
+
     fn create_container(
         &self,
         kind: ContainerKind,
@@ -240,6 +246,9 @@ impl Workspace for FakeAs<'_> {
     }
     fn containers(&self) -> Result<Vec<Container>> {
         self.acting(Workspace::containers)
+    }
+    fn initiatives(&self) -> Result<Vec<Initiative>> {
+        self.acting(Workspace::initiatives)
     }
     fn create_container(
         &self,

@@ -211,7 +211,7 @@ fn wire(
     let mut successors = vec![Vec::new(); ordered.len()];
     let mut edges = Vec::new();
     for item in ordered {
-        if let Some(parent) = item.parent.as_deref().filter(|p| at.contains_key(p)) {
+        if let Some(parent) = item.holder().filter(|p| at.contains_key(p)) {
             edges.push(Edge {
                 from: parent.to_owned(),
                 to: item.id.clone(),
@@ -304,11 +304,11 @@ pub fn graph(plan: &Plan, root: Option<&str>) -> Graph {
     }
 }
 
-/// Whether `root` is above `item` through `parent`, for roots that are
+/// Whether `root` is above `item` through what holds it, for roots that are
 /// plain tasks.
 fn under(plan: &Plan, item: &Item, root: &str) -> bool {
     let mut seen = BTreeSet::new();
-    let mut cursor = item.parent.as_deref();
+    let mut cursor = item.holder();
     while let Some(p) = cursor {
         if p == root {
             return true;
@@ -316,7 +316,7 @@ fn under(plan: &Plan, item: &Item, root: &str) -> bool {
         if !seen.insert(p) {
             return false;
         }
-        cursor = plan.get(p).and_then(|i| i.parent.as_deref());
+        cursor = plan.get(p).and_then(Item::holder);
     }
     false
 }

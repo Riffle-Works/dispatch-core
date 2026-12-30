@@ -4,7 +4,7 @@
 use integrate::fake::FakeTracker;
 use integrate::linear::export::Export;
 use integrate::merge::Values;
-use integrate::tracker::{Comment, Issue, Provider, Result, Tracker};
+use integrate::tracker::{Comment, Issue, Provider, Result, State, Tracker};
 use integrate::workspace::{
     Container, ContainerKind, Counts, DocTarget, Document, Viewer, Workspace,
 };
@@ -64,6 +64,9 @@ impl Tracker for Team {
     fn update(&self, id: &str, values: &Values) -> Result<Issue> {
         self.0.update(id, values)
     }
+    fn states(&self) -> Result<Vec<State>> {
+        self.0.states()
+    }
     fn comments(&self, id: &str) -> Result<Vec<Comment>> {
         self.0.comments(id)
     }
@@ -81,6 +84,9 @@ impl Workspace for Team {
     }
     fn containers(&self) -> Result<Vec<Container>> {
         self.0.containers()
+    }
+    fn initiatives(&self) -> Result<Vec<integrate::linear::export::Initiative>> {
+        self.0.initiatives()
     }
     fn create_container(
         &self,

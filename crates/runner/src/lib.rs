@@ -9,7 +9,9 @@
 
 pub mod agents;
 mod api;
+mod aside;
 pub mod asked;
+pub mod brief;
 mod browse;
 pub mod browser;
 pub mod browser_steps;
@@ -59,6 +61,7 @@ pub mod protocol;
 pub mod pull;
 pub mod real;
 pub mod recover;
+pub mod reported;
 pub mod rest;
 pub mod retry;
 pub mod review;
@@ -78,6 +81,7 @@ pub mod text;
 pub mod upstream;
 pub mod verify;
 pub mod verify_clock;
+mod verify_process;
 mod watch;
 pub mod worktree;
 

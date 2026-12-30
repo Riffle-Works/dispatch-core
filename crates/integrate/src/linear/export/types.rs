@@ -31,6 +31,10 @@ pub struct Export {
     /// refused query): said in the import's errors, not silently empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
+    /// Initiatives left in Linear because only other teams work on them, by
+    /// name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others_initiatives: Vec<String>,
     /// Where it was read from when not Linear's API: `csv`. Such issues
     /// are linked as `csv:<id>`, so the Linear sync never pairs them, and
     /// their people carry no Linear id.
@@ -129,14 +133,27 @@ pub struct Cycle {
     pub completed_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Initiative {
     pub id: String,
     pub name: String,
     pub description: Option<String>,
-    /// Its projects' ids.
+    /// The ids of the projects directly in it (a sub-initiative's are its
+    /// own).
     pub projects: Vec<String>,
+    /// The initiative it is under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// `Proposed`, `Planned`, `Active`, `Completed` or `Canceled`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_date: Option<String>,
+    /// The team that leads it; none is the workspace's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead_team: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
