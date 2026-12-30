@@ -361,7 +361,12 @@ fn a_server_goes_by_the_clock_of_the_mac_that_set_it_up() {
     wait_until("the server to hear", || {
         brief().get("zone").is_some_and(|z| z == "Asia/Kolkata")
     });
-    let after = brief();
+    // Turned off and on: one due by now would be next this minute.
+    s.remote
+        .run_json(&["overseer", "brief", "set", "--on", "false"]);
+    let after = s
+        .remote
+        .run_json(&["overseer", "brief", "set", "--on", "true"]);
     assert_eq!(after["at"], "08:00");
     assert_eq!(minute(&after), 2 * 60 + 30, "eight in Kolkata: {after}");
     // The Mac keeps its own.

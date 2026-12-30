@@ -208,6 +208,8 @@ fn run_method(def: &MethodDef, args: &[&str], out: Output) -> Result<(), RpcErro
 }
 
 /// `--on <machine>`: run this command on another of your machines.
+/// `--on true` and `--on false` name no machine: they are the command's own
+/// switch (`overseer brief set --on false`).
 fn take_on<'a>(args: &[&'a str]) -> Result<(Option<String>, Vec<&'a str>), RpcError> {
     let mut on = None;
     let mut rest = Vec::with_capacity(args.len());
@@ -217,8 +219,14 @@ fn take_on<'a>(args: &[&'a str]) -> Result<(Option<String>, Vec<&'a str>), RpcEr
             let machine = words
                 .next()
                 .ok_or_else(|| RpcError::invalid_params("--on needs a machine"))?;
-            on = Some((*machine).to_owned());
-        } else if let Some(machine) = word.strip_prefix("--on=") {
+            match *machine {
+                "true" => rest.push("--on=true"),
+                "false" => rest.push("--on=false"),
+                machine => on = Some(machine.to_owned()),
+            }
+        } else if let Some(machine) = word.strip_prefix("--on=")
+            && !matches!(machine, "true" | "false")
+        {
             on = Some(machine.to_owned());
         } else {
             rest.push(*word);
