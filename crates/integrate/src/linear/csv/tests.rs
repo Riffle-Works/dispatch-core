@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::{read, rows};
-use crate::linear::plan::{Have, Step, plan};
+use crate::linear::plan::{Have, HavePerson, Step, plan};
 
 #[test]
 fn cells_hold_commas_quotes_and_line_breaks() {
@@ -135,4 +135,41 @@ fn a_csv_import_never_poses_as_linear() {
         params: json!({ "handle": "ada-lovelace", "name": "Ada Lovelace" }),
     }));
     assert_eq!(params["assignee"], "ada-lovelace");
+}
+
+#[test]
+fn a_person_known_by_handle_alone_is_not_made_twice() {
+    let know = |handle: &str, name: Option<&str>| HavePerson {
+        handle: handle.into(),
+        name: name.map(str::to_owned),
+        ..HavePerson::default()
+    };
+    let have = Have {
+        key: "ENG".into(),
+        people: vec![
+            know("ada", Some("Ada Lovelace")),
+            know("grace-hopper", None),
+            know("alan-t", Some("Alan Turner")),
+        ],
+        ..Have::default()
+    };
+    let to = |who: &str| {
+        let p = plan(&read(&format!("Title,Assignee\nx,{who}\n")).unwrap(), &have);
+        let made = p
+            .steps
+            .iter()
+            .any(|s| matches!(s, Step::Person { exists: false, .. }));
+        let task = p.steps.iter().find_map(|s| match s {
+            Step::Create { params, .. } => params["assignee"].as_str().map(str::to_owned),
+            _ => None,
+        });
+        (task.unwrap(), made)
+    };
+    for who in ["ada", "Ada", "ada lovelace"] {
+        assert_eq!(to(who), ("ada".into(), false), "{who}");
+    }
+    assert_eq!(to("Grace Hopper"), ("grace-hopper".into(), false));
+    // Someone else: another name than the one known, or an email of their own.
+    assert_eq!(to("Alan T"), ("alan-t-2".into(), true));
+    assert_eq!(to("ada@example.com"), ("ada-2".into(), true));
 }
