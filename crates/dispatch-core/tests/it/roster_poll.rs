@@ -39,6 +39,11 @@ fn an_idle_link_says_which_list_it_has_and_sees_a_removal_on_its_next_sync() {
     wait_until("bob to keep all three", || kept(&bob) == 3);
     drop(carol);
 
+    // A sync says hello again for each entry that comes late, such as Carol's
+    // last ones, so let both who are left finish theirs before counting.
+    let from = server.with(|s| s.rosters.len());
+    asks(&server, from, 4);
+
     // Idle: every sync still asks, and says what it has.
     let from = server.with(|s| s.rosters.len());
     let hellos = server.calls("sealed.hello");
