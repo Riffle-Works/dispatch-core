@@ -243,3 +243,47 @@ fn a_move_cut_short_loses_nothing_and_moving_again_finishes_it() {
     m.here(&["project", "move", "app", "--to", "cloud"]);
     m.wait_same(&["before", "meanwhile"]);
 }
+
+#[test]
+fn a_project_comes_home_from_a_machine_added_by_hand_too() {
+    let m = Moving::new();
+    // The same box, by `machine add`: it cannot reach this machine either.
+    let reach = ["ssh", "box", "~/.local/bin/dispatch-core", "connect"];
+    let add = json!({ "name": "byhand", "command": reach });
+    m.here(&["call", "machine.add", &add.to_string()]);
+    wait_until("the box to be up under its other name", || {
+        let list = m.here(&["machine", "list"]);
+        let all = list["machines"].as_array().unwrap();
+        all.iter()
+            .any(|m| m["name"] == "byhand" && m["status"]["state"] == "up")
+    });
+    m.here(&["task", "create", "--project", "app", "before"]);
+    m.here(&["project", "move", "app", "--to", "byhand"]);
+    m.here(&["task", "create", "--project", "app", "while away"]);
+    m.wait_same(&["before", "while away"]);
+
+    let back = m.here(&["project", "home", "app", "--here"]);
+    assert!(back.get("machine").is_none(), "{back}");
+    assert_eq!(
+        Moving::titles(&m.here(&["task", "list", "--project", "app"])),
+        ["before", "while away"]
+    );
+    let left = m.s.remote.run_json(&["project", "list"]);
+    assert_eq!(left["projects"], json!([]), "{left}");
+
+    // The box's own project stays there: it could not follow it here.
+    let theirs = tempfile::tempdir().unwrap();
+    let path = theirs.path().to_str().unwrap();
+    let id =
+        m.s.remote
+            .run_json(&["project", "add", path, "--name", "theirs"])["id"]
+            .clone();
+    let copy = tempfile::tempdir().unwrap();
+    let link = json!({ "machine": "byhand", "project": id, "path": copy.path(), "name": "theirs" });
+    m.here(&["call", "project.link", &link.to_string()]);
+    let out = m.s.here.run(&["project", "home", "theirs", "--here"]);
+    let why = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(why.contains("cannot reach"), "{why}");
+    let left = m.s.remote.run_json(&["project", "list"]);
+    assert_eq!(left["projects"][0]["name"], "theirs", "{left}");
+}
