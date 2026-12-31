@@ -79,7 +79,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
                 }
             }
             for c in to_post {
-                match self.tracker.add_comment(&issue, &c.text) {
+                // A link to a task opens in Dispatch alone: there it is its words.
+                let text = home::linked::plain(&c.text);
+                match self.tracker.add_comment(&issue, &text) {
                     Ok(made) => {
                         self.state.comments.insert(made.id, c.key.clone());
                         s.comments_pushed += 1;
