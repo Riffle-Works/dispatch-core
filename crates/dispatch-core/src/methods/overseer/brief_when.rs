@@ -143,14 +143,25 @@ pub fn next(s: &State, now_ms: i64, offset: i32) -> Option<i64> {
 }
 
 /// `s` turned on or off, or moved to another time. When that time has
-/// passed today the first one comes tomorrow, not this minute.
+/// passed today the first one comes tomorrow, not this minute. Turned on
+/// again, it starts from the night before its next one: what happened
+/// while it was off is not saved up.
 pub fn changed(s: &State, on: Option<bool>, at: Option<u16>, now_ms: i64, offset: i32) -> State {
     let mut to = s.clone();
     to.on = on.unwrap_or(s.on);
     to.at = at.unwrap_or(s.at);
-    let moved = to.at != s.at || (to.on && !s.on);
-    if moved && moment(now_ms, offset, to.at, 0) <= now_ms {
+    let back = to.on && !s.on;
+    let tomorrow = moment(now_ms, offset, to.at, 0) <= now_ms;
+    if (back || to.at != s.at) && tomorrow {
         to.day = Some(day(now_ms, offset));
+    }
+    if back {
+        let from = if tomorrow {
+            now_ms
+        } else {
+            evening(now_ms, offset)
+        };
+        to.looked_ms = s.looked_ms.max(from);
     }
     to
 }
@@ -169,15 +180,24 @@ pub fn first(now_ms: i64, offset: i32) -> State {
     }
 }
 
+/// When the last night began, at `now_ms`.
+fn evening(now_ms: i64, offset: i32) -> i64 {
+    let today = moment(now_ms, offset, u16::from(EVENING) * 60, 0);
+    if today <= now_ms {
+        today
+    } else {
+        moment(now_ms, offset, u16::from(EVENING) * 60, -1)
+    }
+}
+
 /// Since when a merge counts as overnight: the evening of the last look's
 /// day, or yesterday's when that has not come yet.
 pub fn night(s: &State, now_ms: i64, offset: i32) -> i64 {
-    let evening = |at: i64, days| moment(at, offset, u16::from(EVENING) * 60, days);
-    let after = evening(s.looked_ms, 0);
+    let after = moment(s.looked_ms, offset, u16::from(EVENING) * 60, 0);
     if after <= now_ms {
         after
     } else {
-        evening(now_ms, -1)
+        evening(now_ms, offset)
     }
 }
 
@@ -315,6 +335,27 @@ mod tests {
         let early = changed(&off, Some(true), None, dec(29, 7, 0), EST);
         assert_eq!(next(&early, dec(29, 7, 0), EST), Some(dec(29, 8, 0)));
         assert_eq!(next(&off, now, EST), None);
+    }
+
+    #[test]
+    fn what_happened_while_it_was_off_is_not_saved_up() {
+        let off = State {
+            on: false,
+            looked_ms: dec(8, 8, 0),
+            ..after_mondays()
+        };
+        // Turned on after its time: from tonight, for tomorrow's.
+        let on = changed(&off, Some(true), None, dec(29, 10, 0), EST);
+        assert_eq!(night(&on, dec(30, 8, 0), EST), dec(29, 18, 0));
+        assert_eq!(span(&on, dec(30, 8, 0), EST, false).words, "overnight");
+        // Before it: from last night, for today's.
+        let early = changed(&off, Some(true), None, dec(29, 7, 0), EST);
+        let today = span(&early, dec(29, 8, 0), EST, false);
+        assert_eq!(night(&early, dec(29, 8, 0), EST), dec(28, 18, 0));
+        assert_eq!(today.new_since_ms, dec(28, 18, 0), "last night's is new");
+        // Another time alone, or on when it was on, changes nothing of that.
+        let moved = changed(&after_mondays(), Some(true), Some(540), dec(29, 7, 0), EST);
+        assert_eq!(moved.looked_ms, after_mondays().looked_ms);
     }
 
     #[test]
