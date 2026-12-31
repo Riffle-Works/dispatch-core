@@ -436,3 +436,40 @@ fn a_table_without_a_token_check_takes_no_token() {
         .unwrap_err();
     assert_eq!(err.kind, kernel::rpc::ErrorKind::Forbidden);
 }
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct BringParams {
+    /// Which to bring.
+    chats: Vec<String>,
+    /// Where to.
+    project: Option<String>,
+}
+
+#[test]
+fn a_list_is_given_as_plain_words() {
+    let mut table = MethodTable::new();
+    table.add(
+        method("chat.bring", "Bring.", |_ctx, p: BringParams| {
+            let _ = p.project;
+            Ok(Said {
+                said: p.chats.join(" "),
+            })
+        })
+        .positional(&["chats"]),
+    );
+    let def = table.get("chat.bring").unwrap();
+    let parse = |words: &[&str]| cli::parse_args(def, words);
+    assert_eq!(parse(&["a"]).unwrap(), json!({ "chats": ["a"] }));
+    let all = json!({ "chats": ["a", "b"], "project": "app" });
+    for words in [
+        &["a", "b", "--project", "app"][..],
+        &["a", "--project", "app", "b"],
+        &[r#"["a","b"]"#, "--project", "app"],
+    ] {
+        assert_eq!(parse(words).unwrap(), all, "{words:?}");
+    }
+    assert!(parse(&[]).unwrap_err().message.contains("<chats>"));
+    let usage = cli::usage(def, "d");
+    assert_eq!(usage, "d chat bring <chats>... [--project <string>]");
+}

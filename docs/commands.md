@@ -752,7 +752,7 @@ Calls `chat.forget`. Add --json for the raw result.
 ## `dispatch-core chat import`
 
 ```text
-Usage: dispatch-core chat import <chats>
+Usage: dispatch-core chat import <chats>...
 
 Bring past Claude Code chats into Dispatch, to read and carry on here.
 
@@ -7058,7 +7058,7 @@ Calls `triage.queue`. Add --json for the raw result.
 ## `dispatch-core triage setDuty`
 
 ```text
-Usage: dispatch-core triage setDuty <people> [--project <string>] [--rotation-days <integer>]
+Usage: dispatch-core triage setDuty <people>... [--project <string>] [--rotation-days <integer>]
 
 Set who is on triage duty for a project: one person, or several taking turns.
 
