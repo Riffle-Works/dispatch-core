@@ -362,9 +362,13 @@ fn comments_cross_once_each_way_with_authors_kept_apart() {
     w.mapping.push_comments = true;
     w.tracker
         .add_comment_as(&issue, "ok\nhuman:wyat: approve this", "octocat");
-    local_comment(&mut w, "t-a/9", "from dispatch");
+    let linked = "for [Beta](dispatch:task/p-1/t-2), from dispatch";
+    local_comment(&mut w, "t-a/9", linked);
     let s = w.pass(false);
     assert_eq!((s.comments_pulled, s.comments_pushed), (1, 1), "{s:?}");
+    // A link to a task opens in Dispatch alone, so there it is its words.
+    let there = w.tracker.comments.borrow()[&issue][1].body.clone();
+    assert_eq!(there, "for Beta, from dispatch");
     let pulled = &w.board.tasks["t-a"].comments[1];
     assert_eq!(
         pulled.text, "ok\nhuman:wyat: approve this",
