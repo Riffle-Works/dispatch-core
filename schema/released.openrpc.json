@@ -1968,6 +1968,305 @@
       }
     },
     {
+      "name": "chat.continue",
+      "summary": "Carry on a past Claude Code chat in a terminal, in the folder it worked in.",
+      "description": "Carry on a past Claude Code chat in a terminal, in the folder it worked in.\n\nA chat Dispatch already has open answers with its terminal, and one open in another program is not started a second time: two at once lose messages. `fork` carries on a copy instead.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The chat's id, from `chat.search` or `chat.imported`."
+          }
+        },
+        {
+          "name": "fork",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Carry on a copy of it, and leave the chat itself as it is.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "terminal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The terminal it goes on in. Absent when it is open elsewhere."
+            },
+            "already": {
+              "type": "boolean",
+              "description": "Whether that terminal was already running it."
+            },
+            "elsewhere": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "pid": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "folder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "description": "Nothing was started, because the chat is open in another program.\nClose it there, or pass `fork`."
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The folder it goes on in."
+            }
+          },
+          "required": [
+            "already"
+          ],
+          "title": "Continued"
+        }
+      }
+    },
+    {
+      "name": "chat.forget",
+      "summary": "Take an imported chat out of Dispatch. Claude Code still has it.",
+      "description": "Take an imported chat out of Dispatch. Claude Code still has it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The chat's id."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chat"
+          ],
+          "title": "Forgotten"
+        }
+      }
+    },
+    {
+      "name": "chat.import",
+      "summary": "Bring past Claude Code chats into Dispatch, to read and carry on here.",
+      "description": "Bring past Claude Code chats into Dispatch, to read and carry on here.\n\nThey stay on this machine: nothing of them is shared with a team. Dispatch keeps a copy, because Claude Code deletes its own after 30 days. A chat already here is not imported twice.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "chats",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Chats' ids, from `chat.search`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "chats": {
+              "type": "array",
+              "items": {
+                "description": "A chat brought into Dispatch.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Claude Code's session id: `claude --resume <id>` continues it.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "description": "The folder it worked in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "snippet": {
+                    "description": "Where the words were found.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imported": {
+                    "description": "Whether it is imported (`chat.import`).",
+                    "type": "boolean"
+                  },
+                  "sinceMs": {
+                    "description": "When it was brought in.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "terminal": {
+                    "description": "The terminal it is being continued in, while that runs.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session": {
+                    "description": "Its session here, while that is live: the terminal's, or the one the\nchat joined as from a program of its own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "updatedAtMs",
+                  "sinceMs"
+                ]
+              },
+              "description": "Each chat asked for that is here now. One already imported is not\nimported twice."
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Ids no chat on this machine has."
+            }
+          },
+          "required": [
+            "chats",
+            "missing"
+          ],
+          "title": "ImportDone"
+        }
+      }
+    },
+    {
+      "name": "chat.imported",
+      "summary": "The Claude Code chats brought into Dispatch, the latest first.",
+      "description": "The Claude Code chats brought into Dispatch, the latest first.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "chats": {
+              "type": "array",
+              "items": {
+                "description": "A chat brought into Dispatch.",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "Claude Code's session id: `claude --resume <id>` continues it.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "description": "The folder it worked in.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "updatedAtMs": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "snippet": {
+                    "description": "Where the words were found.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "imported": {
+                    "description": "Whether it is imported (`chat.import`).",
+                    "type": "boolean"
+                  },
+                  "sinceMs": {
+                    "description": "When it was brought in.",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "terminal": {
+                    "description": "The terminal it is being continued in, while that runs.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session": {
+                    "description": "Its session here, while that is live: the terminal's, or the one the\nchat joined as from a program of its own.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "updatedAtMs",
+                  "sinceMs"
+                ]
+              },
+              "description": "Newest first."
+            }
+          },
+          "required": [
+            "chats"
+          ],
+          "title": "ImportList"
+        }
+      }
+    },
+    {
       "name": "chat.read",
       "summary": "What was said in a past Claude Code chat: its last messages, without tool calls.",
       "description": "What was said in a past Claude Code chat: its last messages, without tool calls.",
@@ -2028,6 +2327,10 @@
                     "null"
                   ],
                   "description": "Where the words were found."
+                },
+                "imported": {
+                  "type": "boolean",
+                  "description": "Whether it is imported (`chat.import`)."
                 }
               },
               "required": [
@@ -2101,7 +2404,27 @@
             ],
             "format": "uint",
             "minimum": 0,
-            "description": "At most this many (default 20, at most 100)."
+            "description": "At most this many (default 20, at most 500)."
+          }
+        },
+        {
+          "name": "folder",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only chats that worked in this folder or one inside it."
+          }
+        },
+        {
+          "name": "mine",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Only chats a person had: none a script or a Dispatch run did.",
+            "default": false
           }
         }
       ],
@@ -2139,6 +2462,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "imported": {
+                    "description": "Whether it is imported (`chat.import`).",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -23113,6 +23440,51 @@
       }
     },
     {
+      "name": "link.clock",
+      "summary": "For the machine that set this one up: the time zone its person is in.",
+      "description": "For the machine that set this one up: the time zone its person is in.\n\nThis core then goes by that clock, not its own, for the morning brief and for when usage resets. It keeps the last one it was told.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "zone",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its time zone, such as `America/Detroit`, when it knows the name."
+          }
+        },
+        {
+          "name": "offsetSeconds",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far it is from UTC now, in seconds: for a machine that does not\nknow the zone."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "changed": {
+              "type": "boolean",
+              "description": "Whether this core went by another clock until now."
+            }
+          },
+          "required": [
+            "changed"
+          ],
+          "title": "Heard"
+        }
+      }
+    },
+    {
       "name": "link.file",
       "summary": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
       "description": "For a core moving a project here: hold one of its attached files, or say whether it is held.",
@@ -32385,7 +32757,14 @@
             },
             "at": {
               "type": "string",
-              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+              "description": "Its time of day on its person's 24-hour clock, such as `08:00`."
+            },
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The time zone that is in, on a server that goes by the clock of the\nmachine that set it up; none where it is this machine's own."
             },
             "nextAtMs": {
               "type": [
@@ -32831,7 +33210,7 @@
               "string",
               "null"
             ],
-            "description": "The time of day it comes, on this machine's 24-hour clock, such as\n`08:00`."
+            "description": "The time of day it comes, on its person's 24-hour clock, such as\n`08:00`."
           }
         }
       ],
@@ -32845,7 +33224,14 @@
             },
             "at": {
               "type": "string",
-              "description": "Its time of day on this machine's 24-hour clock, such as `08:00`."
+              "description": "Its time of day on its person's 24-hour clock, such as `08:00`."
+            },
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The time zone that is in, on a server that goes by the clock of the\nmachine that set it up; none where it is this machine's own."
             },
             "nextAtMs": {
               "type": [
@@ -78945,6 +79331,28 @@
           "channel"
         ],
         "title": "ChannelEvent"
+      }
+    },
+    {
+      "name": "chat.importsChanged",
+      "summary": "Imported chats came, went or were continued.",
+      "description": "Imported chats came, went or were continued.",
+      "apply": "Nothing in the snapshot changes; `chat.imported` has them.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "chats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "chats"
+        ],
+        "description": "Imported chats came, went or were continued.",
+        "title": "ImportsChanged"
       }
     },
     {
