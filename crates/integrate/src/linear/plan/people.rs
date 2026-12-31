@@ -40,10 +40,16 @@ fn handle_from(email: &str, name: &str) -> String {
     }
 }
 
+/// Whether `name`, as a file writes it, is this person's handle, or makes
+/// the handle of someone whose name nobody gave.
+fn goes_by(h: &HavePerson, name: &str) -> bool {
+    h.handle.eq_ignore_ascii_case(name) || (h.name.is_none() && h.handle == handle_from("", name))
+}
+
 /// People by email (then by Linear id): each Linear member is a person
 /// here, its handle answered by Linear user id. From a file there is no
-/// Linear id: a person is matched by email, then by name, and no
-/// `linear` is set.
+/// Linear id: a person is matched by email, then by name, then by handle
+/// when the file has no email for them, and no `linear` is set.
 pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<String, String> {
     let mut by_user = BTreeMap::new();
     let mut taken: BTreeSet<String> = have.people.iter().map(|p| p.handle.clone()).collect();
@@ -72,6 +78,11 @@ pub(super) fn people(export: &Export, have: &Have, out: &mut Plan) -> BTreeMap<S
                             .is_some_and(|n| n.eq_ignore_ascii_case(name))
                 }
             })
+        });
+        let found = found.or_else(|| {
+            let by_handle = !linear && p.email.is_empty() && !name.is_empty();
+            let mut all = have.people.iter().filter(|_| by_handle);
+            all.find(|h| goes_by(h, name))
         });
         let handle = if let Some(h) = found {
             present += 1;
