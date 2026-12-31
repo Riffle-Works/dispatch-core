@@ -46,7 +46,8 @@ pub struct BodyInput<'a> {
 /// verdict when there were any, and who opened it.
 pub fn body(b: &BodyInput<'_>) -> String {
     let mut out = match b.summary.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) => cut(s, SUMMARY_CHARS),
+        // A link to a task opens in Dispatch alone: here it is its words.
+        Some(s) => cut(&home::linked::plain(s), SUMMARY_CHARS),
         None => "The agent left no summary.".to_owned(),
     };
     let _ = write!(
@@ -207,7 +208,7 @@ mod tests {
             project: "p",
             task: "t-1",
             title: "Add a\nthing",
-            summary: Some("Added a."),
+            summary: Some("Added a, for [Beta](dispatch:task/p-1/t-2)."),
             checks: &checks,
             verdict: Some("A reviewer agent (claude) read the diff and found nothing to fix."),
             security: None,
@@ -218,7 +219,7 @@ mod tests {
                 url: Some("https://x/a.png".into()),
             }],
         });
-        assert!(text.starts_with("Added a.\n\n---"), "{text}");
+        assert!(text.starts_with("Added a, for Beta.\n\n---"), "{text}");
         assert!(text.contains("**Task** `t-1`: Add a thing"), "{text}");
         assert!(text.contains("- test: `cargo test` passed"), "{text}");
         assert!(text.contains("**Review**\n\nA reviewer agent"), "{text}");

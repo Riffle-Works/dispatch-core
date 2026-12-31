@@ -169,6 +169,13 @@ pub fn state_with(linear: &dyn Workspace, key: &str, state: &str) -> Result<Issu
     linear.update(&issue.id, &values).map_err(|e| failed(&e))
 }
 
+/// A comment as Linear gets it. A link to a task opens in Dispatch alone, so
+/// there it is its words.
+fn signed(body: &str, from: &str) -> String {
+    let body = home::linked::plain(body);
+    format!("{body}\n\n— {from}, via Dispatch")
+}
+
 /// Comment on an issue, naming who it came from.
 pub fn comment_with(
     linear: &dyn Workspace,
@@ -180,8 +187,9 @@ pub fn comment_with(
         return Err(RpcError::invalid_params("a comment needs a body"));
     }
     let issue = found(linear, key)?;
-    let text = format!("{body}\n\n— {from}, via Dispatch");
-    linear.add_comment(&issue.id, &text).map_err(|e| failed(&e))
+    linear
+        .add_comment(&issue.id, &signed(body, from))
+        .map_err(|e| failed(&e))
 }
 
 /// Run `f` against the project's Linear connection, as the app.
@@ -280,4 +288,15 @@ pub fn register(table: &mut MethodTable, board: &Board) {
         .cli_fills(&["project"])
         .access(Access::Session),
     );
+}
+
+#[cfg(test)]
+mod signed_tests {
+    #[test]
+    fn a_link_into_dispatch_leaves_as_its_words() {
+        assert_eq!(
+            super::signed("For [Beta](dispatch:task/p-1/t-2).", "ada"),
+            "For Beta.\n\n— ada, via Dispatch"
+        );
+    }
 }
