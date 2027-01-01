@@ -443,6 +443,7 @@ mod tests {
         "record_evidence",
         "record_mutation",
         "record_report",
+        "record_status",
         "approve",
         "linear_state",
         "linear_comment",

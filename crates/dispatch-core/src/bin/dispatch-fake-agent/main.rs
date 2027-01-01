@@ -26,6 +26,9 @@
 //! and say what it answered), `{"core", "params"}` (call a core method
 //! with `dispatch-core call` as this session and say what came of it),
 //! `{"commit"}` or `{"sleepMs"}`.
+//! In a run, a turn ends by recording that it is done (`run.record`, kind
+//! `status`), as an agent is asked to, unless one of its steps calls
+//! `record_status` itself or is `{"silent": true}`, or the script is `silent`.
 //! `scratchpadDir` at the top is the scratchpad it names to its hook.
 
 use std::io::{BufRead, BufReader, Write};
@@ -116,6 +119,26 @@ fn perform(step: &Value) {
     }
 }
 
+/// End a run's turn as an agent is asked to: say it is done, unless the
+/// script says so itself or keeps silent.
+fn state_done(script: &Value, steps: &[Value]) {
+    let own = |s: &Value| s["mcp"] == "record_status" || s["silent"] == true;
+    if script["silent"] == true
+        || script["fail"].is_string()
+        || std::env::var_os("DISPATCH_RUN").is_none()
+        || steps.iter().any(own)
+    {
+        return;
+    }
+    let Ok(me) = std::env::current_exe() else {
+        return;
+    };
+    let status = json!({ "kind": "status", "entry": { "done": true } });
+    let _ = Command::new(me.with_file_name("dispatch-core"))
+        .args(["call", "run.record", &status.to_string()])
+        .output();
+}
+
 fn commit(message: &str) {
     sh(&format!(
         "git add -A && git -c user.name=Fake -c user.email=fake@localhost commit -q -m '{}'",
@@ -172,6 +195,9 @@ fn one_shot(args: &[String], script: &Value) {
         if let Some(m) = step["commit"].as_str() {
             commit(m);
         }
+    }
+    if review.is_none() {
+        state_done(script, &steps);
     }
     if review.is_none()
         && let Some(why) = script["fail"].as_str()

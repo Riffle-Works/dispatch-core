@@ -137,6 +137,7 @@ pub(crate) fn resume_answered(runner: &Runner, kernel: &Kernel) -> Result<(), Rp
             r.state = state;
             r.pending = Some(action);
             r.asked.clear();
+            r.completion.get_or_insert_default().outside();
             r.reason = None;
             Ok(())
         })?;

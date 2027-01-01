@@ -114,7 +114,8 @@ pub struct Waiting {
     /// `pr-feedback` (it has review comments), `pr-moved` (it changed under
     /// a merge), `landed` (it merged), `closed` (it closed unmerged),
     /// `review` (ready to merge, with no pull request), `security` (its
-    /// security review found high or critical findings), `failed`,
+    /// security review found high or critical findings), `unfinished` (its
+    /// agent stopped before it was done, or does not say), `failed`,
     /// `usage-limit` (a run or the Overseer stopped: its agent ran out of
     /// usage; `retry` or `stop`), `departure`, `request` (an agent asks
     /// the Overseer for a task),
@@ -337,6 +338,17 @@ pub fn question(message: &str, who: Who<'_>, asked: Asked, at_ms: i64) -> Waitin
     }
 }
 
+/// Where a run stands whose agent is not done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotDone {
+    /// It goes on: at work, or waiting on a job.
+    Going,
+    /// It stopped, and says it is not done.
+    Unfinished,
+    /// It stopped, and does not say.
+    Unconfirmed,
+}
+
 /// What flagging reads of a run besides its ids.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunView {
@@ -362,6 +374,9 @@ pub struct RunView {
     pub resets: Option<String>,
     /// When that pass finished.
     pub security_at_ms: i64,
+    /// Set while its agent is not done: its open pull request is then not
+    /// to merge.
+    pub not_done: Option<NotDone>,
     /// The commit a merge would land: its open pull request's pushed
     /// commit, else its worktree's head while it is ready.
     pub head: Option<String>,
@@ -383,6 +398,25 @@ fn item(
     }
 }
 
+/// The item kind of a run whose agent stopped before it was done.
+pub const UNFINISHED: &str = "unfinished";
+
+fn unfinished(run: &RunRef, how: NotDone, at: i64) -> Waiting {
+    let what = if how == NotDone::Unconfirmed {
+        "stopped, and its agent does not say whether it is done"
+    } else {
+        "stopped, and its agent says it is not done"
+    };
+    item(
+        run,
+        UNFINISHED,
+        format!("{} {what}. Answer: send-back, or dismiss.", of_run(run)),
+        &["send-back", "dismiss"],
+        "run.sendBack",
+        at,
+    )
+}
+
 /// What about a run waits on its person: each in fixed words, by its
 /// task's key and project's name.
 pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
@@ -395,6 +429,9 @@ pub fn run(run: &RunRef, v: &RunView) -> Vec<Waiting> {
     );
     let mut out = Vec::new();
     match v.state.as_str() {
+        "checks-failed" if v.not_done.is_some_and(|n| n != NotDone::Going) => {
+            out.extend(v.not_done.map(|how| unfinished(run, how, at)));
+        }
         "checks-failed" => out.push(item(
             run,
             "checks-failed",
@@ -470,17 +507,20 @@ fn open_pull(run: &RunRef, v: &RunView) -> Vec<Waiting> {
     let at = v.updated_at_ms;
     let n = v.pr.unwrap_or(0);
     let mut out = Vec::new();
-    out.push(Waiting {
-        head: v.head.clone(),
-        ..item(
-            run,
-            "pr",
-            format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
-            &["merge", "dismiss"],
-            "run.merge",
-            v.opened_at_ms,
-        )
-    });
+    // Nothing to merge while its agent is at work on it.
+    if v.not_done.is_none() {
+        out.push(Waiting {
+            head: v.head.clone(),
+            ..item(
+                run,
+                "pr",
+                format!("{who} opened pull request #{n}. Answer: merge, or dismiss."),
+                &["merge", "dismiss"],
+                "run.merge",
+                v.opened_at_ms,
+            )
+        });
+    }
     if let Some(fed) = v.feedback_at_ms {
         out.push(item(
             run,
@@ -700,6 +740,37 @@ mod tests {
             "a local merge is no news"
         );
         assert_eq!(words(&view("reported", None)), [("reported".to_owned(), "The run on task t-1 (project p-1) finished with a report; no file changed. Answer: dismiss.".to_owned())]);
+    }
+
+    #[test]
+    fn a_run_whose_agent_stopped_short_is_unfinished_and_offers_no_merge() {
+        let told = |how| {
+            let v = RunView {
+                not_done: Some(how),
+                ..view("checks-failed", Some(4))
+            };
+            run(&r(), &v)
+        };
+        let items = told(NotDone::Unfinished);
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert_eq!(items[0].kind, UNFINISHED);
+        assert_eq!(items[0].choices, ["send-back", "dismiss"]);
+        assert_eq!(
+            items[0].todo,
+            "The run on task t-1 (project p-1) stopped, and its agent says it is not done. \
+             Answer: send-back, or dismiss."
+        );
+        assert!(
+            told(NotDone::Unconfirmed)[0]
+                .todo
+                .contains("does not say whether")
+        );
+        // At work again with its pull request open: still nothing to merge.
+        let fixing = RunView {
+            not_done: Some(NotDone::Going),
+            ..view("fixing", Some(4))
+        };
+        assert_eq!(run(&r(), &fixing), Vec::new());
     }
 
     #[test]

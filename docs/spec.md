@@ -319,6 +319,32 @@ terminals, read one without attaching, attach and take over, and detach without
 ending the program. Today's terminal host (`terminalHost.ts`, `terminals.ts`) is
 the starting point for what a holder keeps.
 
+### When a run is finished
+
+The end of an agent's turn is not the end of its work. The core then looks at
+what the agent stated (`record_status`, or a `record_report`), never at the
+words of its summary, and at the jobs it left behind.
+
+| The agent says | A job it started still runs | The run                                                  |
+| -------------- | --------------------------- | -------------------------------------------------------- |
+| done           | no                          | goes on to its checks                                    |
+| done           | a `slot run`                | waits, then resumes the same session with the result     |
+| not done       | yes                         | waits the same way                                       |
+| not done       | no                          | resumes, three times at most, then is held as unfinished |
+| nothing        | no                          | is asked once, then is held as unconfirmed               |
+
+"Done" holds for the commit it was said on: new commits or a send-back clear it.
+Until then the run opens no pull request, offers no merge, and `run.merge`
+refuses with the reason. A held run rests in `checks-failed` with
+`completion.hold` and waits on its person as `unfinished`.
+
+A job is found by what the system holds (a lock for a `slot run`, a process
+group for a background command), so one that died reads as ended, and a restarted
+core finds the rest. One past its limit (12 hours queued, 2 running, 1 in the
+background) is reported to the agent as still going and not waited on again.
+Only Claude Code's background commands are seen; for other agents, what they
+state is what counts.
+
 ### Install and state
 
 - One binary, `dispatch`, installed by a script, a package manager or `npx`. Any
@@ -464,11 +490,11 @@ applied), messages a run's agent, and sends mail or channel messages as its
 person, always labelled as sent by the person's Overseer.
 
 **Flagging the person down.** Whatever waits on a person (a gate or question
-blocking a run, a run ready to merge, a run that failed, a teammate's device
-to decide on) reaches their Overseer conversation once, in fixed words that
-name it by ids, and stays in `overseer.attention` until answered. When nobody
-is talking, the Overseer starts a short turn of its own to tell them; never
-while it is off.
+blocking a run, a run ready to merge, one that stopped unfinished or failed, a
+teammate's device to decide on) reaches their Overseer conversation once, in
+fixed words that name it by ids, and stays in `overseer.attention` until
+answered. When nobody is talking, the Overseer starts a short turn of its own
+to tell them; never while it is off.
 
 The Overseer may pass on its person's answer ("merge it") only for what it
 reported before the line the person said it in, and never for an agent's tool

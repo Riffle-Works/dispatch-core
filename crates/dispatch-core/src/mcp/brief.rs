@@ -67,6 +67,7 @@ const RUN_IN_OUTCOME: &[&str] = &[
     "state",
     "reason",
     "waitingOn",
+    "completion",
     "costUsd",
     "checks",
     "verdict",

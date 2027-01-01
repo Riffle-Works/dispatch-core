@@ -94,7 +94,8 @@ const TELL_RUN: &str = "To tell a working run something mid-flight (\"tell the r
 const PACING: &str = "Runs' checks build one at a time on this machine (its check slots; \
     `DISPATCH_CHECK_SLOTS` sets how many), and run agents are asked to put their own heavy \
     builds through `slot run` too. A run whose reason is `waiting for a check slot` is \
-    queued behind another build, not stuck: say so, and leave it. While this machine is \
+    queued behind another build, not stuck: say so, and leave it. One whose reason starts \
+    `waiting on` waits for a job its own agent left, and resumes by itself. While this machine is \
     busy (memory pressure, CPU load, swap growth, a nearly full disk) new runs wait to \
     start and checks wait, each with a reason that starts `waiting: the machine is busy` \
     and says why; nothing running is stopped, and they go on once it calms. \

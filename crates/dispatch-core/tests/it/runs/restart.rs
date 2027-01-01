@@ -20,7 +20,7 @@ fn bypass() -> Value {
 
 /// Kill the core and every holder and host its terminals left, at once,
 /// as a machine that restarts does: nothing is told, nothing is recorded.
-fn die(repo: &Repo) {
+pub(super) fn die(repo: &Repo) {
     let pid: u32 = std::fs::read_to_string(repo.session.dir().join("core.pid"))
         .unwrap()
         .trim()

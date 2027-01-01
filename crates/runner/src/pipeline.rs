@@ -3,7 +3,8 @@
 //! picks up where the last one stopped. Only a run's check commands run
 //! elsewhere (`aside`), so they never hold the other runs.
 //!
-//! After the agent's turn the only automatic step is the checks (with a
+//! A turn ends the work only when the agent says it is done and left no job
+//! running (`turn_end`). After that the only automatic step is the checks (with a
 //! browser step when the project has a `preview`). A pass runs the
 //! security pass on a head it has not read (`security`), then a review
 //! when one is wanted, then opens (or updates) the run's pull request; a
@@ -40,6 +41,7 @@ pub fn work(runner: &Weak<Runner>) {
         let _ = crate::asked::resume_answered(&r, &kernel);
         let _ = crate::person::resume_spoken(&r, &kernel);
         let _ = crate::mailed::resume_mailed(&r, &kernel);
+        let _ = crate::turn_end::sweep(&r, &kernel);
         let _ = crate::stall::sweep(&r, &kernel);
         let _ = crate::retry::at_reset(&r, &kernel);
         // A run waiting for room (a check slot, the busy machine) is passed

@@ -208,6 +208,26 @@ pub fn all() -> Vec<Tool> {
                 &json!({}),
             )
         },
+        Tool {
+            input_schema: object(
+                &json!({
+                    "done": { "type": "boolean",
+                              "description": "True only when the task is finished, committed and checked." },
+                    "left": { "type": "string",
+                              "description": "When not done: what is left, and any job you wait on." },
+                }),
+                &["done"],
+            ),
+            ..record(
+                "record_status",
+                "status",
+                "Say whether you are done: the last step of every turn of a run, after your last \
+                 commit. Until you say `done: true`, the run is not ready and nothing opens or \
+                 merges. With a `slot run` or background command of yours still going, say \
+                 `done: false` and end your turn: you are resumed with how it came out.",
+                &json!({}),
+            )
+        },
         approve(),
     ]
 }

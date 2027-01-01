@@ -36,8 +36,8 @@ pub fn refusal(input: &Value, slot: &str) -> Option<Value> {
     let heavy = heavy(input["tool_input"]["command"].as_str()?)?;
     let reason = format!(
         "Heavy builds take turns on this machine. Put `{slot}` right before `{heavy}` and run \
-         it again, in the background if you can: it waits for its turn, then runs the command \
-         as given. If you cannot run it in the background, add `--wait 60` before the `--`; \
+         it again: it waits for its turn, then runs the command as given. If that may outlast \
+         your time limit, add `--wait 60` before the `--`; \
          exit code 75 then means it did not run and you should try again later."
     );
     Some(json!({ "hookSpecificOutput": {

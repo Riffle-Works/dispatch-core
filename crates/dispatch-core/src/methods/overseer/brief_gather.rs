@@ -95,6 +95,7 @@ fn standing(w: &Waiting, run: Option<&Run>, look: &Look<'_>) -> Option<(Kind, St
             }
         }
         "checks-failed" => (Kind::Failed, checks(run)),
+        super::flag::UNFINISHED => (Kind::Stuck, "Stopped before it was done".into()),
         "failed" => {
             let why = run
                 .and_then(|r| r.reason.as_deref())

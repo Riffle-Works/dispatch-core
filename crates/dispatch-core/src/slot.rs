@@ -7,6 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use kernel::rpc::RpcError;
+use runner::jobs::Ticket;
 use runner::slots::{Slots, WAITING, busy_reason, count};
 
 pub const USAGE: &str = "slot run [--wait <seconds>] -- <command>...";
@@ -18,7 +19,9 @@ pub const DOC: &str = "Run a heavy command once one of this machine's check slot
     so once on stderr, then runs the command as given, without a shell, and exits with \
     its code.\n\n\
     With `--wait <seconds>` it gives up after that long without a slot: the command \
-    never ran, and it exits with 75. Use it where the caller has a time limit of its own.";
+    never ran, and it exits with 75. Use it where the caller has a time limit of its own.\n\n\
+    Started by a run's agent, it is that run's job: if the agent's turn ends first, the run \
+    waits for it, and the agent is resumed with its exit code.";
 
 /// The exit code for a wait that ran out: `EX_TEMPFAIL`, try again later.
 const GAVE_UP: i32 = 75;
@@ -77,6 +80,8 @@ pub fn run(asked: &[String]) -> Result<i32, RpcError> {
         crate::platform::data_root(),
     )?;
     let slots = slots_in(&home);
+    // A run's agent may leave this behind: its run then waits on it.
+    let mut ticket = ticket(&slots, command);
     // Each kind of wait is said once.
     let (mut said_busy, mut said_slot) = (false, false);
     let began = Instant::now();
@@ -97,15 +102,32 @@ pub fn run(asked: &[String]) -> Result<i32, RpcError> {
                 "dispatch-core: no check slot after {} s; the command did not run",
                 limit.as_secs()
             );
+            if let Some(t) = ticket {
+                t.ended(GAVE_UP);
+            }
             return Ok(GAVE_UP);
         }
         std::thread::sleep(LOOK);
     };
+    if let Some(t) = &mut ticket {
+        t.running();
+    }
     let status = Command::new(program)
         .args(args)
         .status()
-        .map_err(|e| RpcError::invalid_params(format!("run {program}: {e}")))?;
-    Ok(status.code().unwrap_or(1))
+        .map_err(|e| RpcError::invalid_params(format!("run {program}: {e}")));
+    let code = status.map(|s| s.code().unwrap_or(1));
+    if let Some(t) = ticket {
+        t.ended(*code.as_ref().unwrap_or(&1));
+    }
+    code
+}
+
+/// The record of this job, when a run's agent started it.
+fn ticket(slots: &Slots, command: &[String]) -> Option<Ticket> {
+    let run = std::env::var("DISPATCH_RUN").ok()?;
+    let session = std::env::var("DISPATCH_TERMINAL").ok()?;
+    Ticket::open(slots, &run, &session, command)
 }
 
 #[cfg(test)]

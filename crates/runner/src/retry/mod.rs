@@ -120,6 +120,7 @@ fn retry(runner: &Runner, kernel: &Kernel, id: &str, by: By) -> Result<Run, RpcE
         r.state = state;
         r.pending = Some(action);
         r.failure = None;
+        r.completion.get_or_insert_default().outside();
         r.reason = None;
         Ok(())
     })?;

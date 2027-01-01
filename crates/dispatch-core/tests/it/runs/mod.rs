@@ -26,6 +26,7 @@ mod slots;
 mod starting;
 mod talk;
 mod timeouts;
+mod unfinished;
 mod worktrees;
 
 use std::io::{BufRead, Write};

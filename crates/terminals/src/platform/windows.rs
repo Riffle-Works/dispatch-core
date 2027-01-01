@@ -404,3 +404,13 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
         std::os::windows::fs::symlink_file(target, link)
     }
 }
+
+/// Windows has no process groups to find a shell's leavings by.
+pub fn left_behind(_group: u32) -> bool {
+    false
+}
+
+/// See [`left_behind`].
+pub fn in_group(_pid: u32, _group: u32) -> bool {
+    false
+}

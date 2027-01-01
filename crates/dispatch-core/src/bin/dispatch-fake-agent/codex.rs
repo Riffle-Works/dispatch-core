@@ -89,6 +89,9 @@ pub fn run(script: &Value) {
                         commit(m);
                     }
                 }
+                if review.is_none() {
+                    super::state_done(script, &steps);
+                }
                 let mut calls = super::calls(script);
                 if calls.is_empty() {
                     calls.push(1000);

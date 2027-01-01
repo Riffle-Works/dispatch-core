@@ -295,7 +295,7 @@ Commands:
   dispatch-core run merge                   Merge a run.
   dispatch-core run message                 Say something to a run's agent, as its person.
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
-  dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
+  dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
   dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
@@ -4925,7 +4925,7 @@ Usage: dispatch-core run merge <run> [--expected-head <string>]
 
 Merge a run.
 
-With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here.
+With an open pull request, GitHub merges it the way the repository allows, pinned to the commit its checks ran on: branch protection and a head that moved since are refused, and nothing merges. With none, it opens one, or, with no GitHub and `landing.local: true`, merges the run into its base here. Refused until its agent says it is done and no job it left still runs (`completion`).
 
 With `expectedHead`, only that commit merges: refused when the run's head is any other.
 
@@ -4973,10 +4973,10 @@ Calls `run.outcome`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run record --kind <string> --entry <json>
 
-Record verification evidence, or the report a task asked for, on the run's task.
+Record verification evidence, or the report a task asked for, on the run's task; or whether the agent is done.
 
 Inputs:
-  --kind           required. `evidence` (a command and what it showed), `mutation` (a guard reverted, and how many tests then failed) or `report` (`text`: the answer a task asked for, which finishes a run that changed no file).
+  --kind           required. `evidence` (a command and what it showed), `mutation` (a guard reverted, and how many tests then failed), `report` (`text`: the answer a task asked for, which finishes a run that changed no file) or `status` (`done`, and when it is not, what is `left`: until the agent says it is done, its run is not ready and nothing merges).
   --entry          required. 
 
 Calls `run.record`. Add --json for the raw result.
@@ -5038,7 +5038,7 @@ Usage: dispatch-core run sendBack <run> [<why>] [--security]
 
 Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
 
-For a run whose checks failed, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.
+For a run whose checks failed or whose agent stopped unfinished, or that is ready or has its pull request open. Its new commits go through the checks and the security pass again and update its pull request.
 
 Inputs:
   <run>            required. The run's id.
@@ -5774,6 +5774,8 @@ Run a heavy command once one of this machine's check slots is free.
 The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 
 With `--wait <seconds>` it gives up after that long without a slot: the command never ran, and it exits with 75. Use it where the caller has a time limit of its own.
+
+Started by a run's agent, it is that run's job: if the agent's turn ends first, the run waits for it, and the agent is resumed with its exit code.
 ```
 
 ## `dispatch-core sync release`

@@ -65,6 +65,8 @@ folder the agent runs in, so add it once with `dispatch-core project add .`.
 - **Know the project:** `doc_list`, `doc_read`, `doc_search`, `doc_save` for
   its docs; `memory_read`, `memory_search`, `memory_save` for what agents
   learned before.
+- **Say where a run stands:** in a run, `record_status` says whether its work is
+  done. Until it does, the run is never ready and nothing merges.
 - **Itself:** `whoami`, `session_label`, `session_purpose`.
 
 The operator CLI (`dispatch-core task create`, and the rest) still works,

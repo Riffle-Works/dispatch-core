@@ -13,6 +13,7 @@ fn about(w: &Waiting) -> String {
         "gate" => format!("waits on a {gate} gate"),
         "question" => "asks a question".to_owned(),
         "checks-failed" => "failed its checks".to_owned(),
+        super::flag::UNFINISHED => "stopped before it was done".to_owned(),
         "pr" => "has a pull request open".to_owned(),
         "pr-feedback" => "has review comments its agent is fixing".to_owned(),
         "pr-moved" => "has a pull request that changed under a merge".to_owned(),

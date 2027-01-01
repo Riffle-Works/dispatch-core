@@ -90,6 +90,17 @@ pub(crate) fn by_overseer(
     }
 }
 
+/// Refuse a run whose agent is not done.
+fn finished(run: &Run) -> Result<(), RpcError> {
+    match crate::completion::blocks(run).filter(|_| !run.state.is_over()) {
+        Some(why) => Err(
+            conflict(format!("{} is not finished: {why}; nothing merged", run.id))
+                .hint("`run.outcome` shows what is left; `run.sendBack` resumes its agent."),
+        ),
+        None => Ok(()),
+    }
+}
+
 /// Merge a run: its pull request through GitHub, pinned to the head its
 /// checks ran on; with no pull request, open one, or merge it here when
 /// the project allows (`landing.local`).
@@ -100,6 +111,7 @@ fn merge(
     expected: Option<&str>,
 ) -> Result<Run, RpcError> {
     let run = kernel.read(|c| store::find(c, id))?;
+    finished(&run)?;
     if !crate::landing::mergeable(&run) {
         return Err(
             conflict(format!("{} is {}, not ready to merge", run.id, word(&run)))
@@ -225,7 +237,8 @@ fn send_back(runner: &Runner, kernel: &Kernel, p: &SendBackParams) -> Result<Run
             word(&run)
         )));
     }
-    let failed = if run.state == RunState::ChecksFailed {
+    let held = run.completion.as_ref().is_some_and(|c| c.hold.is_some());
+    let failed = if run.state == RunState::ChecksFailed && !held {
         kernel
             .read(|c| store::entries(c, &run.id, 0))?
             .into_iter()
@@ -291,13 +304,15 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
              repository allows, pinned to the commit its checks ran on: branch protection \
              and a head that moved since are refused, and nothing merges. With none, it \
              opens one, or, with no GitHub and `landing.local: true`, merges the run into \
-             its base here.\n\nWith `expectedHead`, only that commit merges: refused when the \
-             run's head is any other.\n\nFrom the Overseer, the person's policy for merges decides: \
-             it merges now only when the policy lets it decide (or the person said so); \
-             otherwise it is refused, and a proposal or question waits on the person.",
+             its base here. Refused until its agent says it is done and no job it left \
+             still runs (`completion`).\n\nWith `expectedHead`, only that commit merges: \
+             refused when the run's head is any other.\n\nFrom the Overseer, the person's \
+             policy for merges decides: it merges now only when the policy lets it decide \
+             (or the person said so); otherwise it is refused, and a proposal or question waits on the person.",
             move |ctx, p: MergeParams| {
                 if ctx.caller.session_row().is_some() {
                     let run = ctx.kernel.read(|c| store::find(c, &p.run))?;
+                    finished(&run)?;
                     if let Some(want) = &p.expected_head
                         && *want != head_of(&run)?
                     {
@@ -327,8 +342,9 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "Send a run's agent back to fix something: its session resumes with `why` (and \
              what failed, when its checks did) as the next turn. With `security`, every \
              finding of its last security pass goes with it.\n\nFor a run whose checks \
-             failed, or that is ready or has its pull request open. Its new commits go \
-             through the checks and the security pass again and update its pull request.",
+             failed or whose agent stopped unfinished, or that is ready or has its pull \
+             request open. Its new commits go through the checks and the security \
+             pass again and update its pull request.",
             move |ctx, p: SendBackParams| send_back(&r, ctx.kernel, &p),
         )
         .positional(&["run", "why"])
