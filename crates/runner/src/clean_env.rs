@@ -20,6 +20,11 @@ pub const KEPT: [&str; 8] = [
     "PATHEXT",
 ];
 
+/// Whether two variables' names are one: Windows ignores case (`Path`).
+fn same(a: &str, b: &str) -> bool {
+    a == b || (cfg!(windows) && a.eq_ignore_ascii_case(b))
+}
+
 /// From the core's `vars`: only [`KEPT`], and the home variables set to
 /// `home`.
 pub fn scrubbed(vars: &[(String, String)], home: &Path) -> Vec<(String, String)> {
@@ -27,7 +32,7 @@ pub fn scrubbed(vars: &[(String, String)], home: &Path) -> Vec<(String, String)>
         .iter()
         .filter_map(|k| {
             vars.iter()
-                .find(|(n, _)| n == k)
+                .find(|(n, _)| same(n, k))
                 .map(|(_, v)| ((*k).to_owned(), v.clone()))
         })
         .collect();

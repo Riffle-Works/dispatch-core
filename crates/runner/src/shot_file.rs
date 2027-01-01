@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
+use terminals::platform::Canonical as _;
 
 use kernel::rpc::RpcError;
 
@@ -60,9 +61,9 @@ pub fn read(dir: &Path, name: &str) -> Result<Vec<u8>, String> {
         return Err(format!("`{name}` is over {MAX_BYTES} bytes"));
     }
     let root = dir
-        .canonicalize()
+        .canonical()
         .map_err(|e| format!("{}: {e}", dir.display()))?;
-    let real = path.canonicalize().map_err(|e| format!("`{name}`: {e}"))?;
+    let real = path.canonical().map_err(|e| format!("`{name}`: {e}"))?;
     if real.parent() != Some(root.as_path()) {
         return Err(format!("`{name}` is outside the screenshots folder"));
     }

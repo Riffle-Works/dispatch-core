@@ -2,6 +2,7 @@
 //! made-up home folder and a stand-in for `claude` that never calls a model.
 
 use std::path::{Path, PathBuf};
+use terminals::platform::Canonical as _;
 
 use serde_json::{Value, json};
 
@@ -30,7 +31,7 @@ fn say(who: &str, text: &str, cwd: &Path) -> Value {
 impl Mac {
     fn new() -> Mac {
         let mut session = Session::new();
-        let base = session.home.path().canonicalize().unwrap();
+        let base = session.home.path().canonical().unwrap();
         let (home, repo) = (base.join("me"), base.join("shop"));
         let bin = home.join(".local/bin");
         std::fs::create_dir_all(&bin).unwrap();

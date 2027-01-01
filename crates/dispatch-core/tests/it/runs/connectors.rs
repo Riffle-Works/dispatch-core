@@ -31,6 +31,7 @@ fn repo(home: &Path) -> Repo {
         "",
         &[
             ("HOME", home),
+            ("USERPROFILE", home),
             ("CLAUDE_CONFIG_DIR", ""),
             ("CODEX_HOME", ""),
         ],

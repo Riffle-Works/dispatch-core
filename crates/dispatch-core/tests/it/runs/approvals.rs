@@ -231,10 +231,7 @@ fn a_late_follower_gets_the_log_from_the_start_then_live() {
 fn a_runs_own_dispatch_tools_never_ask_while_bash_and_near_misses_do() {
     let repo = Repo::new("");
     let task = repo.task("Look around", &["made.txt"]);
-    let me = format!(
-        "human:{}",
-        std::env::var("USER").unwrap_or_default().to_lowercase()
-    );
+    let me = format!("human:{}", crate::common::login().to_lowercase());
     let mut work: Vec<Value> = ["run_list", "task_get", "inbox_read", "whoami"]
         .map(|t| json!({ "mcp": t, "arguments": {}, "ask": true }))
         .to_vec();

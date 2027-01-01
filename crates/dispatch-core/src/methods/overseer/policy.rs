@@ -195,7 +195,9 @@ pub fn of_action(action: &str) -> Option<Kind> {
     match action {
         "requeue" | "send-back" | "message-run" => Some(Kind::SendBack),
         "split" | "create-task" | "edit-task" => Some(Kind::Split),
-        "dispatch" | "start-run" | "dispatch-milestone" | "create-plan" => Some(Kind::Approach),
+        "dispatch" | "start-run" | "dispatch-milestone" | "move-run" | "create-plan" => {
+            Some(Kind::Approach)
+        }
         // Speaking as the person, or handing their work to someone else,
         // reaches past the company: lowering `approach` never allows it.
         "send-as-person" | "reassign" => Some(Kind::Outside),

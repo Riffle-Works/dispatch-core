@@ -13,6 +13,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use terminals::platform::Canonical as _;
 
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::{ErrorKind, RpcError};
@@ -86,7 +87,7 @@ pub struct Stopped {
 }
 
 fn projects() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude/projects"))
+    terminals::platform::user_home().map(|h| h.join(".claude/projects"))
 }
 
 /// A transcript a session may name: a `.jsonl` file inside `~/.claude/projects`.
@@ -102,7 +103,7 @@ fn allowed(path: &Path, root: &Path) -> bool {
 /// `path` with symlinks resolved: the nearest existing ancestor canonicalized,
 /// the rest (not created yet) joined back on.
 fn resolve(path: &Path) -> Option<PathBuf> {
-    if let Ok(p) = path.canonicalize() {
+    if let Ok(p) = path.canonical() {
         return Some(p);
     }
     let parent = path.parent()?;
@@ -120,10 +121,10 @@ fn transcript_place(path: &str) -> Option<PathBuf> {
 /// owned by whoever owns the transcript. Anything else a transcript names is
 /// refused, so a forged transcript cannot point the core at another file.
 fn output_place(file: &str, id: &str, transcript: &Path) -> Option<PathBuf> {
-    let real = Path::new(file).canonicalize().ok()?;
+    let real = Path::new(file).canonical().ok()?;
     let temps: Vec<PathBuf> = [std::env::temp_dir(), PathBuf::from("/tmp")]
         .iter()
-        .filter_map(|t| t.canonicalize().ok())
+        .filter_map(|t| t.canonical().ok())
         .collect();
     let under = temps.iter().find(|t| real.starts_with(t))?;
     let rest = real.strip_prefix(under).ok()?;

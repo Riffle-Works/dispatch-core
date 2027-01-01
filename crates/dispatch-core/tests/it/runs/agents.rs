@@ -206,5 +206,5 @@ fn a_session_changes_only_the_tasks_it_holds() {
 }
 
 fn whoami() -> String {
-    std::env::var("USER").unwrap_or_default().to_lowercase()
+    crate::common::login().to_lowercase()
 }

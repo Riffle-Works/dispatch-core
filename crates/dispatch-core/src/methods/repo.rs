@@ -3,6 +3,7 @@
 //! (`apps/web`, `packages/core`), each with its own board and Overseer.
 
 use std::path::{Path, PathBuf};
+use terminals::platform::Canonical as _;
 
 use kernel::methods::{MethodTable, method};
 use kernel::rpc::RpcError;
@@ -192,7 +193,7 @@ fn read(root: &Path, file: &str) -> Option<String> {
 /// Only folders inside `root` count: a pattern naming `../elsewhere`, an
 /// absolute path or a symlink out of `root` names no member.
 pub fn members(root: &Path, projects: &[(String, String)]) -> Vec<Member> {
-    let Ok(root) = root.canonicalize() else {
+    let Ok(root) = root.canonical() else {
         return Vec::new();
     };
     let root = root.as_path();
@@ -205,7 +206,7 @@ pub fn members(root: &Path, projects: &[(String, String)]) -> Vec<Member> {
     let mut out: Vec<Member> = Vec::new();
     for (tool, pattern) in found {
         for dir in expand(root, &pattern) {
-            let Ok(dir) = dir.canonicalize() else {
+            let Ok(dir) = dir.canonical() else {
                 continue;
             };
             if !dir.starts_with(root) {
@@ -332,7 +333,7 @@ mod tests {
         ] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
-        let root = dir.canonicalize().unwrap();
+        let root = dir.canonical().unwrap();
         std::fs::write(root.join("pnpm-workspace.yaml"), "packages: ['apps/*']").unwrap();
         std::fs::write(
             root.join("Cargo.toml"),
@@ -341,7 +342,8 @@ mod tests {
         .unwrap();
         std::fs::create_dir_all(root.join(".moon")).unwrap();
         std::fs::write(root.join(".moon/workspace.yml"), "projects: ['apps/web']").unwrap();
-        let web = root.join("apps/web").to_string_lossy().into_owned();
+        let web = root.join("apps").join("web");
+        let web = web.to_string_lossy().into_owned();
         let got = members(&root, &[("p-1".into(), web.clone())]);
         let names: Vec<_> = got.iter().map(|m| m.subdir.as_str()).collect();
         assert_eq!(
@@ -366,7 +368,7 @@ mod tests {
     #[test]
     fn members_outside_the_root_are_dropped() {
         let dir = tempfile::tempdir().unwrap();
-        let base = dir.path().canonicalize().unwrap();
+        let base = dir.path().canonical().unwrap();
         for d in ["repo/apps/web", "outside", "elsewhere"] {
             std::fs::create_dir_all(base.join(d)).unwrap();
         }

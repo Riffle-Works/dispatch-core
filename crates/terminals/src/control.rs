@@ -24,7 +24,7 @@ const KILL_WAIT: Duration = Duration::from_secs(5);
 
 /// The shell a kept terminal gets back.
 pub fn shell() -> String {
-    std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
+    crate::platform::login_shell()
 }
 
 impl Terminals {

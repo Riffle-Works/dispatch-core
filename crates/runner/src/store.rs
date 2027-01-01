@@ -105,6 +105,10 @@ pub struct Spec {
     /// session could not be resumed, and the run is interrupted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restarted: bool,
+    /// Where the run was before it came here from another computer: back in
+    /// a project it has been in, it is on its old task again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub been: Vec<crate::parcel::Place>,
 }
 
 /// One entry in a run's log: what the agent said or did.

@@ -9,7 +9,7 @@ use super::{FAKE, Repo, git};
 use crate::common::{BIN, Session};
 
 /// Make `from` reach `repo`'s core as machine `box` while the returned flag exists.
-fn link(from: &Session, repo: &Repo) -> std::path::PathBuf {
+pub fn link(from: &Session, repo: &Repo) -> std::path::PathBuf {
     let flag = from.home.path().join("link-up");
     std::fs::write(&flag, "").unwrap();
     let home = repo.session.home.path().display();

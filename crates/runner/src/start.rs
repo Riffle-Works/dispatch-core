@@ -137,7 +137,7 @@ fn prompt_task(task: &Value) -> PromptTask {
 
 /// The opening prompt for `task`, with its comments, parent milestone and
 /// the dispatcher's context.
-fn opening(
+pub(crate) fn opening(
     runner: &Runner,
     kernel: &Kernel,
     project: &str,
@@ -334,6 +334,7 @@ pub fn start(runner: &Runner, kernel: &Kernel, mut p: StartParams) -> Result<Run
         agent_spawned_ms: None,
         agent_boot_s: None,
         restarted: false,
+        been: Vec::new(),
     };
     let claim = runner.op(
         kernel,

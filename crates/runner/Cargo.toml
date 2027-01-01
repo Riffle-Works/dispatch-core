@@ -21,6 +21,7 @@ serde_json = { workspace = true }
 serde_norway = { workspace = true }
 tokio = { workspace = true }
 regex = { workspace = true }
+base64 = { workspace = true }
 time = { workspace = true }
 toml_edit = { workspace = true }
 

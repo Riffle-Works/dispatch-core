@@ -74,7 +74,7 @@ pub fn known(conn: &Connection, homes: &Homes) -> Result<Vec<Known>, RpcError> {
 pub fn folders(conn: &Connection) -> Result<Vec<PathBuf>, RpcError> {
     Ok(project::all(conn)?
         .into_iter()
-        .filter_map(|p| std::fs::canonicalize(&p.path).ok())
+        .filter_map(|p| terminals::platform::canonical(&p.path).ok())
         .collect())
 }
 

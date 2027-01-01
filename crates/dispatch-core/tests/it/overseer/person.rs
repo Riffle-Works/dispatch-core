@@ -5,6 +5,7 @@
 //! fake.
 
 use serde_json::{Value, json};
+use terminals::platform::Canonical as _;
 
 use super::first::{fail_a_run, key_of, wait_action, wait_turns};
 use super::talk::{open, say, text, wait_quiet};
@@ -384,7 +385,7 @@ fn the_overseer_adds_a_project_on_words_and_asks_on_its_own() {
     let asked = wait_action(&repo, |a| {
         a["kind"] == "add-project" && a["queued"] == true && a["gate"].is_string()
     });
-    let path = own_idea.path().canonicalize().unwrap();
+    let path = own_idea.path().canonical().unwrap();
     let body = asked["summary"].as_str().unwrap();
     assert!(body.contains(path.to_str().unwrap()), "{body}");
     assert!(!names().contains(&"extra".to_owned()));

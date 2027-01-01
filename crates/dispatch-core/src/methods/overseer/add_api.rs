@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use terminals::platform::Canonical as _;
 
 use kernel::Kernel;
 use kernel::methods::{Access, Caller, MethodTable, Transport, method};
@@ -67,7 +68,7 @@ fn called(name: &str, places: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
             let name = name.to_string_lossy();
             !name.starts_with('.') && spoken(&name) == wanted
         })
-        .filter_map(|e| e.path().canonicalize().ok())
+        .filter_map(|e| e.path().canonical().ok())
         .filter(|p| p.is_dir())
         .collect()
 }

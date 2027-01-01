@@ -95,7 +95,11 @@ fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
 }
 
 fn sh(command: &str) -> (bool, String) {
-    match Command::new("/bin/sh").arg("-c").arg(command).output() {
+    match Command::new(terminals::platform::program("/bin/sh"))
+        .arg("-c")
+        .arg(command)
+        .output()
+    {
         Ok(out) => (
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).into_owned(),

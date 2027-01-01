@@ -2,6 +2,7 @@
 //! Dispatch tools, and code inside a project's folder, read only.
 
 use std::time::{Duration, Instant};
+use terminals::platform::Canonical as _;
 
 use serde_json::{Value, json};
 
@@ -30,7 +31,7 @@ fn the_overseer_knows_this_cores_projects_without_asking_anyone() {
                  "work": [{ "mcp": "overseer_projects", "arguments": {}, "ask": true }] }),
     );
     let log = text(&say(&repo, &id, "add offline mode"));
-    let folder = repo.dir.canonicalize().unwrap();
+    let folder = repo.dir.canonical().unwrap();
     assert!(
         log.contains("- p (id p-")
             && log.contains(&format!(
@@ -54,8 +55,8 @@ fn the_overseer_knows_this_cores_projects_without_asking_anyone() {
 #[test]
 fn commands_edits_and_searches_are_refused_at_once_and_reads_stay_in_projects() {
     let repo = Repo::new("");
-    let home = repo.session.home.path().canonicalize().unwrap();
-    let project = repo.dir.canonicalize().unwrap();
+    let home = repo.session.home.path().canonical().unwrap();
+    let project = repo.dir.canonical().unwrap();
     let near = home.join("project-other");
     std::fs::create_dir_all(&near).unwrap();
     std::fs::write(near.join("key"), "secret").unwrap();

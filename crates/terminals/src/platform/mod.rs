@@ -23,13 +23,29 @@ mod own_stdio;
 #[cfg(windows)]
 mod pipe_owner;
 #[cfg(windows)]
+mod programs;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use file_acl::{is_private, make_private, make_readable_by_all, owner};
 #[cfg(windows)]
 pub use pipe_owner::{open_client, pipe_server};
 #[cfg(windows)]
+pub use programs::program;
+#[cfg(windows)]
 pub use windows::*;
+
+/// [`canonical`], called on a path: the one way a path is made real here, so
+/// two of them compare and every program opens what is kept of them.
+pub trait Canonical {
+    fn canonical(&self) -> std::io::Result<std::path::PathBuf>;
+}
+
+impl Canonical for std::path::Path {
+    fn canonical(&self) -> std::io::Result<std::path::PathBuf> {
+        canonical(self)
+    }
+}
 
 /// Whether a pipe's owner is this user: the owner SID is exactly this
 /// process's user SID, byte for byte (as `EqualSid` compares). A SID that
