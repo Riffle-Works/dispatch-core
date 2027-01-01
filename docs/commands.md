@@ -5771,7 +5771,7 @@ Usage: dispatch-core slot run [--wait <seconds>] -- <command>...
 
 Run a heavy command once one of this machine's check slots is free.
 
-The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
+The slots are the ones a run's checks take (one by default; `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so two builds never run at once. Who asked first gets the next one. Waits while every slot is held, or while this machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying so once on stderr, then runs the command as given, without a shell, and exits with its code.
 
 With `--wait <seconds>` it gives up after that long without a slot: the command never ran, and it exits with 75. Use it where the caller has a time limit of its own.
 ```
