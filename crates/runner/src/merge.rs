@@ -1,7 +1,6 @@
-//! Git for landing a run: committing what the agent left, pushing its
-//! branch to the project's remote for a pull request, and, with no GitHub,
-//! merging a branch into its base here. Every git call runs without a
-//! shell, and nothing here force-pushes.
+//! Git for landing a run: pushing its branch to the project's remote for a
+//! pull request, and, with no GitHub, merging a branch into its base here.
+//! Every git call runs without a shell, and nothing here force-pushes.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -142,21 +141,6 @@ pub fn merge_into(
         git(repo, &["branch", "-f", base, &sha])?;
     }
     Ok(sha)
-}
-
-/// Commit anything the agent left uncommitted, so it can be checked and
-/// pushed. Whether there was anything.
-pub fn commit_leftovers(wt: &Worktree, run: &str) -> Result<bool, RpcError> {
-    let dir = Path::new(&wt.path);
-    if git_lines(dir, &["status", "--porcelain"])?.is_empty() {
-        return Ok(false);
-    }
-    git(dir, &["add", "-A"])?;
-    let mut args = IDENTITY.to_vec();
-    let message = format!("Uncommitted work from run {run}");
-    args.extend(["commit", "-q", "-m", message.as_str()]);
-    git(dir, &args)?;
-    Ok(true)
 }
 
 /// The log, stat and diff of the run's commits, cut to `max` characters.
