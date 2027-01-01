@@ -154,6 +154,17 @@ fn free_branch(repo: &Path, branch: &str, head: &str) -> Result<(), RpcError> {
     git(repo, &["branch", "-q", "-D", branch]).map(|_| ())
 }
 
+/// The run's base branch, when it is here, else the one the project is on.
+fn base_here(repo: &Path, was: &Worktree) -> Result<String, RpcError> {
+    let known = |name: &str| git_ok(repo, &["rev-parse", "--verify", "-q", name]);
+    if known(&format!("refs/heads/{}", was.base))
+        || known(&format!("refs/remotes/origin/{}", was.base))
+    {
+        return Ok(was.base.clone());
+    }
+    worktree::base_branch(repo)
+}
+
 /// Check the run out here: its branch at its commit, and what it had not
 /// committed on top, uncommitted again.
 fn check_out(
@@ -162,8 +173,12 @@ fn check_out(
     m: &Manifest,
     id: &str,
     bundle: &Path,
+    how: &How,
 ) -> Result<Worktree, RpcError> {
     let was = &m.run.worktree;
+    if !how.linked {
+        trust::branch(&was.branch)?;
+    }
     if !talk::id_ok(&m.run.id)
         || was.branch.starts_with('-')
         || !git_ok(repo, &["check-ref-format", "--branch", &was.branch])
@@ -191,7 +206,7 @@ fn check_out(
         ))
         .hint("Get this copy up to date with its origin, then try again.")
     })?;
-    let made: Result<String, RpcError> = (|| {
+    let made: Result<(String, String, String), RpcError> = (|| {
         let snap = git(repo, &["rev-parse", &top])?;
         let head = git(repo, &["rev-parse", &format!("{snap}^")])?;
         if (&head, &snap) != (&m.head, &m.snap) {
@@ -199,7 +214,15 @@ fn check_out(
                 "its commits are not the ones it names",
             ));
         }
-        trust::base(repo, &was.base_sha)?;
+        let base = base_here(repo, was)?;
+        let base_sha = if how.linked {
+            trust::base(repo, &was.base_sha)?;
+            was.base_sha.clone()
+        } else {
+            let start = trust::start_of(repo, &base, &head)?;
+            trust::settings(repo, &head, &snap, how)?;
+            start
+        };
         free_branch(repo, &was.branch, &head)?;
         std::fs::create_dir_all(&trees.root)
             .map_err(|e| RpcError::internal(format!("create {}: {e}", trees.root.display())))?;
@@ -212,22 +235,15 @@ fn check_out(
         git(at, &["read-tree", "-m", "-u", &head, &snap])?;
         git(at, &["read-tree", &head])?;
         let _ = git(at, &["update-index", "-q", "--refresh"]);
-        Ok(path)
+        Ok((path, base, base_sha))
     })();
     git_ok(repo, &["update-ref", "-d", &top]);
-    let known = |name: &str| git_ok(repo, &["rev-parse", "--verify", "-q", name]);
-    let base = if known(&format!("refs/heads/{}", was.base))
-        || known(&format!("refs/remotes/origin/{}", was.base))
-    {
-        was.base.clone()
-    } else {
-        worktree::base_branch(repo)?
-    };
+    let (path, base, base_sha) = made?;
     Ok(Worktree {
-        path: made?,
+        path,
         branch: was.branch.clone(),
         base,
-        base_sha: was.base_sha.clone(),
+        base_sha,
         upstream: None,
         subdir: worktree::prefix(repo),
     })
@@ -324,7 +340,7 @@ pub fn unpack(
         .ok_or_else(|| RpcError::invalid_params("the run file holds no commits"))?;
     std::fs::write(&bundle, packed)
         .map_err(|e| RpcError::internal(format!("write {}: {e}", bundle.display())))?;
-    let wt = terminals_blocking(|| check_out(repo, &trees, &m, &id, &bundle));
+    let wt = terminals_blocking(|| check_out(repo, &trees, &m, &id, &bundle, how));
     let _ = std::fs::remove_file(&bundle);
     let wt = wt?;
     let done = settle(
@@ -359,6 +375,10 @@ fn settle(
     let mut run = arrived(m, id, project, &task_id, wt, mode);
     // As its name has it here: the record's own word could be another's.
     run.adapter = agent.adapter;
+    let rested = run.state.is_resting();
+    if !how.linked {
+        trust::forget(&mut run);
+    }
     let held = task(runner, kernel, project, &task_id)?;
     let talked = match (&run.agent_session, how.fresh) {
         (Some(session), false) => talk::root().is_some_and(|root| {
@@ -408,7 +428,7 @@ fn settle(
         w.emit("run.started", &RunEvent { run: run.clone() })?;
         runner.log_in(w, id, None, "system", &from, None)
     })?;
-    if run.state.is_resting() {
+    if rested {
         runner.poke();
         return Ok(run);
     }

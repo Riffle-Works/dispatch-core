@@ -272,8 +272,9 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
             "Go on with a run from another computer, from the file `run.export` wrote.\n\n\
              Its agent goes on here, in its conversation, under this computer's own sign-in, \
              which may be another account. Its project is found by its repo, and has to be here \
-             already: a file may be anyone's. Its task is the same one where both share a \
-             board, else a new one.",
+             already. Its task is the same one where both share a board, else a new one. Its \
+             code is run here, by its agent and by the project's checks, so open only a file \
+             you trust.",
             move |ctx, p: ImportParams| import(&r, ctx, p),
         )
         .positional(&["file"])

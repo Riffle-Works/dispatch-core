@@ -149,7 +149,8 @@ fn a_run_out_of_usage_goes_on_on_another_computer_and_comes_back() {
     let back = mac.call("run.import", &json!({ "file": home }));
     assert_eq!(back["task"], task.as_str(), "its own task");
     assert_eq!(back["worktree"]["branch"], failed["worktree"]["branch"]);
-    assert_eq!(back["state"], "ready", "a resting run rests: {back}");
+    assert_eq!(back["state"], "checking", "checked here again: {back}");
+    mac.wait_state(back["id"].as_str().unwrap(), "ready");
     let wt = back["worktree"]["path"].as_str().unwrap();
     assert_eq!(
         git(Path::new(wt), &["log", "-2", "--format=%s"]),
@@ -232,16 +233,17 @@ fn a_file_brings_no_repo_and_no_say_over_how_its_run_goes_on() {
     let why = pc.refused("run.import", &json!({ "file": silent }));
     assert!(why.contains("cannot ask before it acts"), "{why}");
 
-    // Its base is a commit, not words for git.
-    for base in ["--output=/tmp/out".to_owned(), "a".repeat(40)] {
-        let bad = forged(&file, |m| m.run.worktree.base_sha.clone_from(&base));
-        let why = pc.refused("run.import", &json!({ "file": bad }));
-        assert!(why.contains("the commit it started from"), "{base}: {why}");
-    }
+    // It makes no branch but a run's own.
+    let main = forged(&file, |m| m.run.worktree.branch = "main".into());
+    let why = pc.refused("run.import", &json!({ "file": main }));
+    assert!(why.contains("not a run's own"), "{why}");
     assert_eq!(runs(&pc), json!([]), "nothing started");
 
-    // What its agent can do is looked up here.
+    // What its agent can do, where its work starts and what was found in it
+    // are worked out here.
     let passed_off = forged(&file, |m| {
+        m.run.worktree.base_sha = "--output=/tmp/out".into();
+        m.run.verdict = Some("nothing to fix".into());
         m.run.adapter = runner::model::Adapter::OneShot;
         m.run.merging = Some(m.head.clone());
     });
@@ -249,6 +251,32 @@ fn a_file_brings_no_repo_and_no_say_over_how_its_run_goes_on() {
     assert_eq!(came["adapter"], "claude", "{came}");
     assert_eq!(came["mode"], "auto", "{came}");
     assert!(came["merging"].is_null(), "{came}");
+    assert!(came["verdict"].is_null(), "{came}");
+    assert_eq!(
+        came["worktree"]["baseSha"],
+        git(&mac.dir, &["rev-parse", "main"]),
+        "{came}"
+    );
+}
+
+#[test]
+fn a_file_that_sets_up_programs_for_its_agent_needs_its_persons_trust() {
+    let mac = computer(None, &json!({}));
+    let pc = computer(Some(&mac), &json!({ "fail": "stop here" }));
+    let task = mac.task("Hooks", &[".claude/**"]);
+    let script = json!({
+        "work": [{ "write": ".claude/settings.json", "content": "{}\n" }],
+        "fail": "stop here",
+    });
+    let bypass = json!({ "mode": "bypassPermissions" });
+    let id = mac.start(&task, "claude", &script, &bypass);
+    mac.wait_state(&id, "failed");
+    let shelf = tempfile::tempdir().unwrap();
+    let file = export(&mac, &id, shelf.path());
+    let why = pc.refused("run.import", &json!({ "file": file }));
+    assert!(why.contains(".claude/settings.json"), "{why}");
+    let trusted = json!({ "file": file, "mode": "bypassPermissions" });
+    assert_eq!(pc.call("run.import", &trusted)["mode"], "bypassPermissions");
 }
 
 #[test]
