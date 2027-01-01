@@ -5,6 +5,7 @@
 
 use serde_json::{Value, json};
 
+use super::scopes::open_at;
 use super::talk::{open, say, text, wait_quiet};
 use super::tools::wait_item;
 use crate::runs::Repo;
@@ -84,6 +85,61 @@ fn the_setup_survey_reads_without_asking_and_its_ask_reaches_the_person() {
             !log.contains(&format!("{read}: a person answered")),
             "{read} asked: {log}"
         );
+    }
+}
+
+/// Main and a project's Overseer alike read their person's past chats
+/// unasked, while a tool that writes still asks.
+#[test]
+fn every_overseer_reads_past_chats_without_asking_and_still_asks_to_write() {
+    let claude = tempfile::tempdir().unwrap();
+    let chats = claude.path().join("projects/-shop");
+    std::fs::create_dir_all(&chats).unwrap();
+    let said = json!({ "type": "user", "cwd": "/shop", "entrypoint": "cli",
+        "message": { "content": [{ "type": "text", "text": "Fix the login loop" }] } });
+    std::fs::write(chats.join("a1.jsonl"), format!("{said}\n")).unwrap();
+    let repo = Repo::with_env(
+        "",
+        &[("CLAUDE_CONFIG_DIR", claude.path().to_str().unwrap())],
+    );
+    let project = repo.call("project.list", &json!({}))["projects"][0]["id"].clone();
+    for scope in [
+        json!({ "level": "main" }),
+        json!({ "level": "workspace", "project": project }),
+    ] {
+        let id = open_at(
+            &repo,
+            &scope,
+            &json!({ "work": [
+                { "mcp": "chat_search", "arguments": { "query": "login" }, "ask": true },
+                { "mcp": "chat_read", "arguments": { "chat": "a1" }, "ask": true },
+                { "mcp": "session_label", "arguments": { "label": "reading" }, "ask": true },
+            ] }),
+        );
+        let id = id["id"].as_str().unwrap();
+        repo.call(
+            "overseer.say",
+            &json!({ "conversation": id, "text": "What did I say about login?" }),
+        );
+        // The first thing it asks is the write, after both reads.
+        let item = wait_item(&repo, |i| i["kind"] == "gate");
+        assert_eq!(
+            item["asked"]["tool"], "mcp__dispatch__session_label",
+            "{scope}: {item}"
+        );
+        repo.call(
+            "overseer.answer",
+            &json!({ "item": item["item"], "choice": "approve" }),
+        );
+        let log = text(&wait_quiet(&repo, id));
+        for read in ["chat_search", "chat_read"] {
+            let line = log.lines().find(|l| l.contains(&format!("{read} said:")));
+            assert!(
+                line.is_some_and(|l| l.contains("Fix the login loop")),
+                "{scope}: {read}: {log}"
+            );
+        }
+        assert_eq!(log.matches("a person answered").count(), 1, "{log}");
     }
 }
 

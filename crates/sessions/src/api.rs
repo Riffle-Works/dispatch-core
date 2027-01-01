@@ -102,6 +102,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
                 Ok(SessionList { sessions: all })
             },
         )
+        .reads()
         .access(Access::Session)
         .render(render_list),
     );
@@ -112,6 +113,7 @@ pub(crate) fn register_methods(table: &mut MethodTable, sessions: &Arc<Sessions>
             "Show one session.",
             move |ctx, p: GetParams| ctx.kernel.read(|c| get.reader.find(c, &p.session)),
         )
+        .reads()
         .positional(&["session"])
         .access(Access::Session)
         .render(line),

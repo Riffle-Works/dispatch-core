@@ -632,6 +632,7 @@ pub fn register(table: &mut MethodTable, board: &Board) {
                 })
             },
         )
+        .reads()
         .access(Access::Overseer),
     );
 }

@@ -29,6 +29,7 @@ pub fn tool() -> Tool {
         ),
         call: Box::new(|client, input| agent_list(client, input["for"].as_str())),
         plain: false,
+        reads: true,
     }
 }
 

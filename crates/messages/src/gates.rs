@@ -277,7 +277,7 @@ impl Mail {
             if caller.transport != kernel::methods::Transport::InProcess {
                 return Err(RpcError::invalid_params("unknown field `withdrawn`"));
             }
-            return self.withdraw_one(w, &gate, why);
+            return self.withdraw_one(w, &gate, Some("deny"), why);
         }
         let draft = Draft {
             to: vec![gate.from.clone()],
@@ -338,6 +338,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 })
             },
         )
+        .reads()
         .positional(&["gate"])
         .access(Access::Session),
     );

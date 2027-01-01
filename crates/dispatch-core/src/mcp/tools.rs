@@ -7,6 +7,9 @@
 //! tools (`task_list`, `task_get`, `task_create`, …) register that way.
 //! Tools that reshape an answer (like `agent_list`) are written out here.
 
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
+
 use kernel::rpc::RpcError;
 use serde_json::{Value, json};
 
@@ -23,6 +26,8 @@ pub struct Tool {
     /// Answer with the bare result text: no structured copy, no unread
     /// footer (Claude Code's permission prompt tool reads exactly one block).
     pub plain: bool,
+    /// Whether it only reads: its method's own mark (`MethodDef::reads`).
+    pub reads: bool,
 }
 
 impl std::fmt::Debug for Tool {
@@ -44,6 +49,7 @@ pub fn method_tool(name: &'static str, method: &'static str) -> Tool {
         input_schema: def.params.clone(),
         call: Box::new(move |client, input| client.call(method, &input)),
         plain: false,
+        reads: def.reads,
     }
 }
 
@@ -96,8 +102,24 @@ pub fn all() -> Vec<Tool> {
         .collect()
 }
 
+/// Whether `name` is one of these tools, the Overseer's included, and only
+/// reads. Worked out once: each tool is built with its schema.
+pub fn only_reads(name: &str) -> bool {
+    static READS: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
+    READS
+        .get_or_init(|| {
+            for_runs()
+                .into_iter()
+                .chain(super::overseer_tools::list())
+                .filter(|t| t.reads)
+                .map(|t| t.name)
+                .collect()
+        })
+        .contains(name)
+}
+
 /// The tools every session gets, a run's agent included.
-fn for_runs() -> Vec<Tool> {
+pub fn for_runs() -> Vec<Tool> {
     [
         Tool {
             name: "whoami",
@@ -107,6 +129,7 @@ fn for_runs() -> Vec<Tool> {
             input_schema: object(&json!({}), &[]),
             call: Box::new(|client, _| whoami(client)),
             plain: false,
+            reads: true,
         },
         Tool {
             name: "session_label",
@@ -121,6 +144,7 @@ fn for_runs() -> Vec<Tool> {
                 Ok(json!({ "address": s["address"], "label": s["label"] }))
             }),
             plain: false,
+            reads: false,
         },
         super::agents::tool(),
         method_tool("session_purpose", "session.purpose"),
@@ -188,6 +212,8 @@ fn for_runs() -> Vec<Tool> {
                 )
             }),
             plain: false,
+            // It marks the mail read.
+            reads: false,
         },
     ]
     .into_iter()

@@ -159,6 +159,7 @@ pub(crate) fn register(table: &mut MethodTable, mail: &Arc<Mail>) {
                 })
             },
         )
+        .reads()
         .positional(&["message"])
         .access(Access::Session),
     );

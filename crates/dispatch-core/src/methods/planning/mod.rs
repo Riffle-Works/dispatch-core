@@ -272,6 +272,7 @@ fn register_risk(table: &mut MethodTable, board: &Board) {
                 Ok(digest(&loaded.plan, told, since))
             },
         )
+        .reads()
         .render(render::digest),
     );
     let b = board.clone();
@@ -304,6 +305,7 @@ fn register_risk(table: &mut MethodTable, board: &Board) {
                 Ok(found)
             },
         )
+        .reads()
         .render(render::audit),
     );
 }

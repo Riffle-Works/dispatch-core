@@ -534,7 +534,8 @@ pub fn register(table: &mut MethodTable) {
                     input: idb().is_some(),
                 })
             },
-        ),
+        )
+        .reads(),
     );
     session(
         table,
@@ -624,7 +625,8 @@ fn register_screen(
             "A booted simulator's screen as a PNG or JPEG (base64), its size in pixels, and \
              its pixels per point when `idb` works (taps are in points).",
             |_, p: ShotParams| screenshot(&p),
-        ),
+        )
+        .reads(),
     );
     session(
         table,

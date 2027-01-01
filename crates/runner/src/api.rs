@@ -300,6 +300,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
             "List runs: live ones unless --all, of every project unless --project.",
             move |ctx, p: ListParams| list(&r, ctx, &p),
         )
+        .reads()
         .access(Access::Session)
         .render(render_list),
     );
