@@ -117,6 +117,19 @@ fn merge(
         .hint("Look at it again before merging."));
     }
     let cx = Ctx::of(runner, kernel, &run.project)?;
+    let merges = run.pr.as_ref().filter(|p| p.state == "open");
+    if crate::review::holds(
+        cx.config.review_gate,
+        &run,
+        merges.map_or(&head, |p| &p.pushed),
+    ) {
+        return Err(conflict(format!(
+            "{}: {} at this commit; nothing merged",
+            run.id,
+            crate::review::GATE_REASON
+        ))
+        .hint("Send it back to fix what `run.findings` lists, or set `review.gate: off`."));
+    }
     let forge = runner.forge();
     let connected = forge
         .as_ref()
@@ -339,7 +352,8 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
         method(
             "run.review",
             "Ask a reviewer agent to read a run's diff. Its verdict goes in the pull \
-             request's description; it never blocks.\n\nRuns now when the run's checks \
+             request's description; it blocks only under `review.gate: critical`, where a \
+             critical finding waits on the Overseer like failed checks.\n\nRuns now when the run's checks \
              passed and it waits between turns, else once its checks next pass.",
             move |ctx, p: RunParams| review(&r, ctx.kernel, &p.run),
         )

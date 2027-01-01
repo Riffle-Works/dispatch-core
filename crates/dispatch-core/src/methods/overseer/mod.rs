@@ -171,6 +171,9 @@ struct Item {
     title: String,
     /// Why it is listed, naming tasks by key and title.
     why: String,
+    /// For a collision: the task whose claim writes the same paths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    claimed_by: Option<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

@@ -7,6 +7,7 @@ use crate::config::{ReviewWhen, RunnerConfig};
 use crate::forge::Said;
 use crate::model::{Check, Run, Shot};
 use crate::review::Finding;
+use crate::review_config::Gate;
 use crate::security::SecurityReview;
 use crate::text::{fenced, inline};
 
@@ -90,6 +91,23 @@ pub fn body(b: &BodyInput<'_>) -> String {
     out
 }
 
+/// What a pull request says a finding comes from. Docs, memory and other
+/// work are private to Dispatch and a pull request may be public, so only
+/// their kind is named; a criterion is in the repository, so its name is.
+/// The whole source and its quote stay on the run (`run.findings`).
+fn cited(source: Option<&str>) -> String {
+    let Some((kind, name)) = source.and_then(|s| s.split_once(':')) else {
+        return String::new();
+    };
+    match kind {
+        "spec" => " (from the linked spec)".into(),
+        "doc" | "memory" | "decision" => " (from a past decision)".into(),
+        "run" | "task" | "overlap" => " (from overlapping work)".into(),
+        "criterion" => format!(" (criterion `{}`)", inline(name).replace('`', "'")),
+        _ => String::new(),
+    }
+}
+
 /// The reviewer's verdict, for the description: its findings, or why it
 /// could not be read.
 pub fn verdict(agent: &str, findings: Result<&[Finding], &str>) -> String {
@@ -111,9 +129,10 @@ pub fn verdict(agent: &str, findings: Result<&[Finding], &str>) -> String {
                     .as_deref()
                     .map(|p| format!(" (`{}`)", inline(p)))
                     .unwrap_or_default();
+                let from = cited(f.source.as_deref());
                 let _ = writeln!(
                     out,
-                    "- **{}** {}{place}: {}",
+                    "- **{}** {}{place}: {}{from}",
                     f.severity,
                     inline(&f.title),
                     inline(&f.detail)
@@ -126,12 +145,13 @@ pub fn verdict(agent: &str, findings: Result<&[Finding], &str>) -> String {
 
 /// Whether a review runs once the checks pass: a person asked, or the
 /// project wants one and this run has had none (for `risky`, only when
-/// its diff touches the listed paths).
+/// its diff touches the listed paths). Under `review.gate` each new head is
+/// reviewed again, so none reaches a merge unread.
 pub fn wants_review(config: &RunnerConfig, run: &Run, changed: &[String]) -> bool {
     if run.review_asked {
         return true;
     }
-    if run.verdict.is_some() {
+    if run.verdict.is_some() && config.review_gate == Gate::Off {
         return false;
     }
     match config.review {

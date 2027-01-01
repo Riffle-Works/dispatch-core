@@ -1,6 +1,7 @@
 //! What the runner reads from a project's `.dispatch/config.yml`: the
-//! checks (`verifySteps`), when a review runs (`review`) and the security
-//! pass (`review.security`), how runs land
+//! checks (`verifySteps`), when a review runs and what it checks (`review`,
+//! `review.criteria`, `review.gate`) and the security pass
+//! (`review.security`), how runs land
 //! (`landing`, `milestone.prs`), the autonomy rung, agent programs and the
 //! worktree budget. People write and review that file, so it is read, never
 //! written, and a missing key takes its default. `fixLoop` is no longer
@@ -59,6 +60,10 @@ pub struct RunnerConfig {
     pub review_paths: Vec<String>,
     /// The security pass on every run (`review.security`): on by default.
     pub security: SecurityConfig,
+    /// The project's own review criteria (`review.criteria`).
+    pub review_criteria: Vec<crate::review_config::Criterion>,
+    /// Whether a critical finding stops the run (`review.gate`).
+    pub review_gate: crate::review_config::Gate,
     pub milestone_prs: MilestonePrs,
     /// With no GitHub connection, let `run.merge` merge a run into its base
     /// here (`landing.local`). Off by default.
@@ -104,8 +109,15 @@ fn review(raw: &Value) -> Result<(ReviewWhen, Vec<String>), String> {
             };
             let when = match o.get("when") {
                 Some(w) => word(w)?,
-                None if paths.is_empty() => ReviewWhen::Asked,
-                None => ReviewWhen::Risky,
+                None if !paths.is_empty() => ReviewWhen::Risky,
+                // Criteria and a gate mean nothing with no review to run
+                // them, so they ask for one.
+                None if o.get("criteria").is_some_and(|c| !c.is_null())
+                    || o.get("gate").is_some_and(|g| !g.is_null()) =>
+                {
+                    ReviewWhen::Always
+                }
+                None => ReviewWhen::Asked,
             };
             Ok((when, paths))
         }
@@ -146,6 +158,7 @@ impl RunnerConfig {
         }
         let (review, review_paths) = review(raw)?;
         let security = SecurityConfig::from_value(raw.pointer("/review/security"))?;
+        let (review_criteria, review_gate) = crate::review_config::read(raw)?;
         let milestone_prs = match raw.pointer("/milestone/prs").and_then(Value::as_str) {
             None | Some("branch") => MilestonePrs::Branch,
             Some("main") => MilestonePrs::Main,
@@ -194,6 +207,8 @@ impl RunnerConfig {
             review,
             review_paths,
             security,
+            review_criteria,
+            review_gate,
             milestone_prs,
             land_local,
             remote,
