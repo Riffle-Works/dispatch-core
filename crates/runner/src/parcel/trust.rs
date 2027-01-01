@@ -9,8 +9,8 @@ use terminals::platform::canonical;
 use super::Source;
 use super::unpack::How;
 use crate::agents::Agent;
-use crate::git::git_ok;
-use crate::model::Mode;
+use crate::git::{git, git_ok};
+use crate::model::{Action, Mode, Run, RunState};
 
 /// A file's words as a terminal may show them.
 fn shown(words: &str) -> String {
@@ -57,14 +57,87 @@ pub fn inside(root: &Path, sub: Option<&str>) -> Result<PathBuf, RpcError> {
         return Ok(root.to_owned());
     };
     let outside = || RpcError::invalid_params("its folder is not inside its repo");
-    let rel = Path::new(sub);
-    if sub.is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
+    let below = Path::new(sub);
+    if sub.is_empty()
+        || !below
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+    {
         return Err(outside());
     }
-    let path = root.join(rel);
+    let path = root.join(below);
     match (canonical(root), canonical(&path)) {
         (Ok(top), Ok(real)) if real.starts_with(&top) => Ok(path),
         _ => Err(outside()),
+    }
+}
+
+/// What every run's own branch starts with (`worktree::branch_name`).
+const BRANCH: &str = "dispatch/";
+/// Settings an agent's CLI runs programs from as it starts.
+const SETTINGS: &[&str] = &[
+    ":(top,icase,glob)**/.claude/settings*.json",
+    ":(top,icase,glob)**/.codex/**",
+    ":(top,icase,glob)**/.mcp.json",
+];
+
+/// Refuse a file's branch that is not a run's: it is made anew here at the
+/// file's commit, and pushed.
+pub fn branch(name: &str) -> Result<(), RpcError> {
+    if name.starts_with(BRANCH) {
+        return Ok(());
+    }
+    Err(RpcError::invalid_params("its branch is not a run's own"))
+}
+
+/// Where a file's commits leave `base`, a branch that is here: worked out
+/// here, so its changes are shown whole.
+pub fn start_of(repo: &Path, base: &str, head: &str) -> Result<String, RpcError> {
+    let local = format!("refs/heads/{base}");
+    let known = if git_ok(repo, &["rev-parse", "--verify", "-q", &local]) {
+        local
+    } else {
+        format!("refs/remotes/origin/{base}")
+    };
+    git(repo, &["merge-base", &known, head])
+        .map_err(|_| RpcError::invalid_params(format!("its commits do not start from `{base}`")))
+}
+
+/// Refuse a file whose files (`snap`) set up programs for an agent's CLI to
+/// run that `base` does not, unless its person lets it ask nothing.
+pub fn settings(repo: &Path, base: &str, snap: &str, how: &How) -> Result<(), RpcError> {
+    if how.mode == Some(Mode::BypassPermissions) {
+        return Ok(());
+    }
+    let mut args = vec!["diff", "--name-only", "--no-renames", base, snap, "--"];
+    args.extend(SETTINGS);
+    let changed = git(repo, &args)?;
+    let Some(first) = changed.lines().next() else {
+        return Ok(());
+    };
+    Err(RpcError::conflict(format!(
+        "it changes {}, which its agent would run programs from",
+        shown(first)
+    ))
+    .hint("If you trust the file, pass `--mode bypassPermissions`."))
+}
+
+/// Forget what a file says was found about its run elsewhere. One that
+/// rested is checked here again, and its pull request looked up by branch.
+pub fn forget(run: &mut Run) {
+    run.pr = None;
+    run.checks.clear();
+    run.check_retried = None;
+    run.verdict = None;
+    run.security = None;
+    run.review_asked = false;
+    run.reported = false;
+    run.landed = None;
+    run.landed_base = None;
+    if run.state.is_resting() {
+        run.state = RunState::Checking;
+        run.reason = None;
+        run.pending = Some(Action::Check);
     }
 }
 
@@ -109,6 +182,14 @@ mod tests {
         // The person's own word, and their own machines, still do.
         for how in [how(false, Some(bypass)), how(true, None)] {
             assert_eq!(mode(bypass, &how, &gemini).unwrap(), (bypass, false));
+        }
+    }
+
+    #[test]
+    fn a_files_branch_is_a_runs_own() {
+        assert!(branch(&crate::worktree::branch_name("t-1", "r-1")).is_ok());
+        for bad in ["main", "milestone/t-1", "x/dispatch/t-1"] {
+            assert!(branch(bad).is_err(), "{bad}");
         }
     }
 
