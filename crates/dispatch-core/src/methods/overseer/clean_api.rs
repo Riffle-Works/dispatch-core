@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::act::{ActParams, Outcome};
 use super::act_api::ask_to_act;
+use super::words::one_line;
 use crate::methods::task::board::Board;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -64,19 +65,20 @@ pub fn carry_out(kernel: &Kernel, p: &ActParams) -> Result<Outcome, RpcError> {
 /// What a clean did, and each path it left and why; an error when it
 /// cleaned none.
 fn came_to(done: &Value) -> Result<String, RpcError> {
-    let word = |i: &Value, k: &str| i[k].as_str().unwrap_or_default().to_owned();
+    // Paths and git's words may be an agent's: kept to one plain line.
+    let plain = |v: &Value| one_line(v.as_str().unwrap_or_default(), 300);
     let (mut removed, mut pruned, mut left) = (0, Vec::new(), Vec::new());
     for i in done["items"].as_array().into_iter().flatten() {
-        let (path, why) = (word(i, "path"), word(i, "why"));
-        match (i["action"].as_str(), i["error"].as_str()) {
+        let (path, why) = (plain(&i["path"]), plain(&i["why"]));
+        match (i["action"].as_str(), &i["error"]) {
             (Some("keep"), _) => left.push(format!("{path} ({why})")),
-            (_, Some(error)) => left.push(format!("{path} ({error})")),
+            (_, error) if !error.is_null() => left.push(format!("{path} ({})", plain(error))),
             (Some("prune"), _) => pruned.push(format!("{path} ({why})")),
             _ => removed += 1,
         }
     }
     for path in done["notFound"].as_array().into_iter().flatten() {
-        let path = path.as_str().unwrap_or_default();
+        let path = plain(path);
         left.push(format!("{path} (no project here has a worktree there)"));
     }
     if removed == 0 && pruned.is_empty() {
@@ -118,7 +120,7 @@ mod tests {
             &json!({ "freedBytes": 0, "notFound": ["/w/gone"], "items": [
             { "path": "/w/kept", "action": "keep", "why": "its run is live" },
             { "path": "/w/failed", "action": "remove", "why": "its run landed or closed",
-              "error": "fatal: no" },
+              "error": "fatal:\nno" },
         ] }),
         )
         .unwrap_err();

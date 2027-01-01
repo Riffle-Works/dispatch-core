@@ -163,7 +163,7 @@ fn remove(t: &Target, merged: bool) -> Result<(), String> {
     let inside = nested::look(path);
     let mut args = vec!["worktree", "remove"];
     if inside.any {
-        if read_git(path, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty()) {
+        if nested::status(path).is_none_or(|s| !s.is_empty()) {
             return Err("refused: it has uncommitted changes".into());
         }
         args.push("--force");

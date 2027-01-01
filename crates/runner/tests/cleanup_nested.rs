@@ -150,6 +150,42 @@ fn files_in_a_link_that_is_no_repository_keep_the_worktree() {
 }
 
 #[test]
+fn a_broken_repository_inside_is_not_answered_for_by_the_worktree_around_it() {
+    let (f, inner) = Fixture::with_clone();
+    std::fs::remove_file(inner.join(".git/HEAD")).unwrap();
+    f.kept("`scratch/lib` inside it has a repository git cannot read");
+}
+
+#[cfg(unix)]
+#[test]
+fn commands_a_repository_inside_names_are_never_run() {
+    let (f, inner) = Fixture::with_clone();
+    let ran = f.root.join("ran");
+    let touch = format!("touch {}; cat", ran.display());
+    git(&inner, &["config", "core.fsmonitor", &touch]);
+    assert_eq!(f.clean(true, &[&f.wt]).items[0].action, "remove");
+    assert!(!ran.exists(), "its fsmonitor ran");
+
+    git(&inner, &["config", "filter.x.clean", &touch]);
+    std::fs::write(inner.join(".git/info/attributes"), "* filter=x\n").unwrap();
+    std::fs::write(inner.join("README.md"), "bil").unwrap();
+    f.kept("`scratch/lib` inside it has a repository with its own filters");
+    assert!(!ran.exists(), "its filter ran");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_where_the_repository_was_is_not_followed() {
+    let (f, inner) = Fixture::with_clone();
+    std::fs::remove_dir_all(f.wt.join("scratch")).unwrap();
+    std::fs::create_dir(f.wt.join("scratch")).unwrap();
+    std::os::unix::fs::symlink(&f.wt, &inner).unwrap();
+    // Git is told not to look there, so only the clean's own check sees it.
+    git(&f.wt, &["update-index", "--skip-worktree", "scratch/lib"]);
+    f.kept("`scratch/lib` inside it has a symlink in its place");
+}
+
+#[test]
 fn a_submodule_is_checked_where_the_worktree_keeps_it() {
     let f = Fixture::new();
     let lib = f.root.join("lib").to_string_lossy().into_owned();

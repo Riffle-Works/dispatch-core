@@ -223,7 +223,7 @@ pub fn look(f: &Found, origin: Origin, run: Option<RunNow>, now: SystemTime) -> 
     let idle_ms = newest
         .and_then(|t| now.duration_since(t).ok())
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    let dirty = read_git(dir, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty());
+    let dirty = super::nested::status(dir).is_none_or(|s| !s.is_empty());
     let commits = if merged(dir, &bases(&f.repo)) {
         Commits::Merged
     } else if read_git(dir, &["rev-list", "-n", "1", "HEAD", "--not", "--remotes"])
