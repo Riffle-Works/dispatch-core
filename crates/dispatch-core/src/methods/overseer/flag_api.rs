@@ -197,6 +197,18 @@ pub fn named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError>
     Ok(items)
 }
 
+/// Where `run` stands while its agent is not done.
+fn not_done(run: &runner::model::Run) -> Option<flag::NotDone> {
+    use runner::completion::{HoldKind, blocks};
+    blocks(run)?;
+    let hold = run.completion.as_ref().and_then(|c| c.hold.as_ref());
+    Some(match hold.map(|h| h.kind) {
+        None => flag::NotDone::Going,
+        Some(HoldKind::Unfinished) => flag::NotDone::Unfinished,
+        Some(HoldKind::Unconfirmed) => flag::NotDone::Unconfirmed,
+    })
+}
+
 /// [`waiting`], its report words naming each task by its key from `names`.
 fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcError> {
     let mut out = blocking(conn, names)?;
@@ -245,6 +257,7 @@ fn waiting_named(conn: &Connection, names: &Index) -> Result<Vec<Waiting>, RpcEr
                 .as_ref()
                 .map_or(0, runner::security::SecurityReview::high),
             security_at_ms: r.security.as_ref().map_or(0, |s| s.at_ms),
+            not_done: not_done(r),
             out_of_usage: usage.is_some(),
             resets: usage
                 .and_then(|f| f.resets_at_ms)

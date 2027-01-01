@@ -163,6 +163,14 @@ fn heavy_builds_are_asked_to_go_through_a_check_slot() {
     assert!(prompt.contains("waits for a free check slot"), "{prompt}");
     assert!(prompt.contains("exit code 75"), "{prompt}");
     assert!(
+        !prompt.contains("wait to be told"),
+        "no one tells an agent whose turn ended: {prompt}"
+    );
+    assert!(
+        prompt.contains("Dispatch waits for it and resumes you"),
+        "{prompt}"
+    );
+    assert!(
         !task_prompt(&input()).contains("slot run"),
         "only when the core gives one"
     );
@@ -177,4 +185,25 @@ fn a_programs_path_is_quoted_for_a_shell_only_when_it_needs_to_be() {
     );
     assert_eq!(shell_word("/opt/my apps/dc"), "'/opt/my apps/dc'");
     assert_eq!(shell_word("/tmp/it's"), "'/tmp/it'\\''s'");
+}
+
+#[test]
+fn every_agent_is_asked_to_say_whether_it_is_done() {
+    let prompt = task_prompt(&input());
+    assert!(
+        prompt.contains("call `record_done` with `done: true` only when"),
+        "{prompt}"
+    );
+    let without = task_prompt(&PromptInput {
+        dispatch_tools: false,
+        status_command: Some("/bin/dispatch-core call run.record".into()),
+        ..input()
+    });
+    assert!(!without.contains("`record_done`"), "{without}");
+    assert!(
+        without.contains(
+            r#"`/bin/dispatch-core call run.record '{"kind":"status","entry":{"done":true}}'`"#
+        ),
+        "{without}"
+    );
 }

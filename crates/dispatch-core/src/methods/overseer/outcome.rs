@@ -19,6 +19,7 @@ pub const OUTCOME_SOURCE: &str =
 const SETTLED: &[&str] = &[
     "review",
     "checks-failed",
+    super::flag::UNFINISHED,
     "failed",
     "pr",
     "landed",
@@ -69,6 +70,7 @@ mod tests {
         for kind in [
             "review",
             "checks-failed",
+            "unfinished",
             "failed",
             "pr",
             "landed",

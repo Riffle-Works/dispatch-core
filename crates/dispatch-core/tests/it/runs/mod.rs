@@ -32,6 +32,7 @@ mod starting;
 mod talk;
 mod tidying;
 mod timeouts;
+mod unfinished;
 mod worktrees;
 
 use std::io::{BufRead, Write};

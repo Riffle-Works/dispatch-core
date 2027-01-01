@@ -59,6 +59,8 @@ fn a_line_of_the_log_does_not_send_the_whole_run_again() {
     let between = &events[first..=last];
     let lines: Vec<&str> = between
         .iter()
+        // Dispatch's own word that the agent is done may come among them.
+        .filter(|e| e["entry"]["kind"] != "system")
         .filter_map(|e| e["entry"]["text"].as_str())
         .collect();
     let all: Vec<String> = (1..20).map(|n| format!("line {n}")).collect();

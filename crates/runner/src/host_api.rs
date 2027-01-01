@@ -100,8 +100,10 @@ struct FinishParams {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RecordParams {
     /// `evidence` (a command and what it showed), `mutation` (a guard
-    /// reverted, and how many tests then failed) or `report` (`text`: the
-    /// answer a task asked for, which finishes a run that changed no file).
+    /// reverted, and how many tests then failed), `report` (`text`: the
+    /// answer a task asked for, which finishes a run that changed no file) or
+    /// `status` (`done`, and when it is not, what is `left`: until the agent
+    /// says it is done, its run is not ready and nothing merges).
     kind: String,
     entry: Value,
 }
@@ -237,20 +239,39 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
     Ok(ReportResult { stop: None })
 }
 
-/// A review that did not finish never blocks, gate or not: it says so in the
-/// pull request and the run goes on.
-fn review_unfinished(r: &mut Run, error: Option<&str>) {
-    let said = error.unwrap_or("no reason given");
-    let why = crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
-    r.verdict = Some(format!(
-        "A reviewer agent ({}) started but did not finish: {}.",
-        r.agent,
-        crate::text::inline(&why)
-    ));
-    // Those of an earlier round are not this head's.
-    r.findings = Vec::new();
-    r.review_asked = false;
-    r.pending = Some(model::Action::Open);
+/// A reviewer's turn ended: what the run does next.
+fn reviewed(r: &mut Run, phase: Phase, p: &FinishParams) {
+    r.usage.close_review();
+    if phase == Phase::Security {
+        // It never blocks: one that did not finish is recorded as
+        // failed, and judging it moves the run on.
+        if !p.ok
+            && let Some(s) = &mut r.security
+        {
+            let said = p.error.as_deref().unwrap_or("no reason given");
+            let why =
+                crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
+            s.status = crate::security::Status::Failed;
+            s.error = Some(format!("it did not finish: {why}"));
+        }
+        r.pending = Some(model::Action::JudgeSecurity);
+    } else if p.ok {
+        r.pending = Some(model::Action::Judge);
+    } else {
+        // A review that did not finish never blocks, gate or not: it says
+        // so in the pull request and the run goes on.
+        let said = p.error.as_deref().unwrap_or("no reason given");
+        let why = crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
+        r.verdict = Some(format!(
+            "A reviewer agent ({}) started but did not finish: {}.",
+            r.agent,
+            crate::text::inline(&why)
+        ));
+        // Those of an earlier round are not this head's.
+        r.findings = Vec::new();
+        r.review_asked = false;
+        r.pending = Some(model::Action::Open);
+    }
 }
 
 fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcError> {
@@ -270,41 +291,33 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
     } else {
         Vec::new()
     };
+    // A turn that ended well is not the end of the work: that is for the
+    // agent to say, with no job of its left running.
+    let ended =
+        if p.ok && asked.is_empty() && matches!(phase, Phase::Work | Phase::Fix | Phase::Answer) {
+            Some(crate::turn_end::ended(runner, ctx.kernel, &run)?)
+        } else {
+            None
+        };
     let now = kernel::now_ms();
     let retry_at_reset = !p.ok && crate::retry::at_reset_wanted(ctx.kernel, &run.id)?;
     let restarted = !phase.is_review() && crate::recover::take_restarted(ctx.kernel, &run.id)?;
-    let (run, ()) = runner.update(ctx.kernel, &run.id, |r| {
+    let (run, said) = runner.update(ctx.kernel, &run.id, |r| {
         r.phase = None;
         if r.state.is_over() {
-            return Ok(());
+            return Ok(None);
         }
-        if phase == Phase::Security {
-            r.usage.close_review();
-            // It never blocks: one that did not finish is recorded as
-            // failed, and judging it moves the run on.
-            if !p.ok
-                && let Some(s) = &mut r.security
-            {
-                let said = p.error.as_deref().unwrap_or("no reason given");
-                let why =
-                    crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
-                s.status = crate::security::Status::Failed;
-                s.error = Some(format!("it did not finish: {why}"));
-            }
-            r.pending = Some(model::Action::JudgeSecurity);
-            return Ok(());
-        }
-        if phase == Phase::Review {
-            r.usage.close_review();
-            if p.ok {
-                r.pending = Some(model::Action::Judge);
-            } else {
-                review_unfinished(r, p.error.as_deref());
-            }
-            return Ok(());
+        if phase.is_review() {
+            reviewed(r, phase, p);
+            return Ok(None);
         }
         // An agent that finished without a word still started.
         crate::stall::started(r);
+        if let Some((completion, next)) = ended
+            && let Some(said) = crate::turn_end::apply(r, completion, &next)
+        {
+            return Ok(Some(said));
+        }
         let step = if asked.is_empty() {
             Step::AgentDone {
                 ok: p.ok,
@@ -335,8 +348,11 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
         r.pending = (action != model::Action::Nothing).then_some(action);
         // A resumed session that failed before its agent did anything.
         crate::recover::not_resumed(r, restarted, p.error.as_deref());
-        Ok(())
+        Ok(None)
     })?;
+    if let Some(said) = said {
+        runner.log(ctx.kernel, &run.id, "system", &said)?;
+    }
     if run.state == model::RunState::Waiting {
         runner.log(
             ctx.kernel,
@@ -353,15 +369,21 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
 }
 
 fn record(runner: &Runner, ctx: &Ctx<'_>, p: &RecordParams) -> Result<Value, RpcError> {
-    if !matches!(p.kind.as_str(), "evidence" | "mutation" | "report") {
+    if !matches!(
+        p.kind.as_str(),
+        "evidence" | "mutation" | "report" | "status"
+    ) {
         return Err(RpcError::invalid_params(
-            "`kind` is `evidence`, `mutation` or `report`",
+            "`kind` is `evidence`, `mutation`, `report` or `status`",
         ));
     }
     let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
     if p.kind == "report" {
         let text = crate::reported::text(&p.entry, phase)?;
-        return crate::reported::record(runner, ctx, &run, text);
+        return crate::reported::record(runner, ctx, &run, phase, text);
+    }
+    if p.kind == "status" {
+        return crate::turn_end::record(runner, ctx, &run, phase, &p.entry);
     }
     let entry = json!({ "type": p.kind, "run": run.id, "detail": p.entry });
     ctx.kernel.call(
@@ -416,7 +438,8 @@ pub(crate) fn register(table: &mut MethodTable, runner: &Arc<Runner>) {
     table.add(
         method(
             "run.record",
-            "Record verification evidence, or the report a task asked for, on the run's task.",
+            "Record verification evidence, or the report a task asked for, on the run's task; \
+             or whether the agent is done.",
             move |ctx, p: RecordParams| record(&r, ctx, &p),
         )
         .access(Access::Session),

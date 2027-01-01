@@ -5,6 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::unfinished::{hold_slot, leaves_a_job, status, waits_on_job};
 use super::{FAKE, Repo, git};
 use crate::overseer::first::wait_action;
 use crate::overseer::talk::{open, say};
@@ -386,4 +387,39 @@ fn a_run_moves_to_a_linked_machine_and_is_brought_back() {
         let left = std::fs::read_dir(&kept).map_or(0, Iterator::count);
         assert_eq!(left, 0, "no copy of it stays in {}", kept.display());
     }
+}
+
+#[test]
+fn a_job_a_moved_run_waited_on_stays_behind() {
+    let mac = computer(None, &json!({}));
+    let pc = computer(
+        Some(&mac),
+        &json!({ "when": [
+            { "contains": "# Moved", "steps": [status(false, "the tests")] },
+            { "contains": "You said you are not done", "steps": [] },
+        ] }),
+    );
+    let _held = hold_slot(&mac);
+    let task = mac.task("Add a", &["src/**"]);
+    let pid = mac.session.home.path().join("job.pid");
+    let id = mac.start(
+        &task,
+        "claude",
+        &leaves_a_job("true", &pid, &json!([])),
+        &json!({ "mode": "bypassPermissions" }),
+    );
+    let waiting = mac.wait_run(&id, waits_on_job);
+    talked(&mac, &waiting);
+    let shelf = tempfile::tempdir().unwrap();
+    let file = export(&mac, &id, shelf.path());
+
+    let came = pc.call(
+        "run.import",
+        &json!({ "file": file, "mode": "bypassPermissions" }),
+    );
+    let there = came["id"].as_str().unwrap();
+    pc.wait_state(there, "ready");
+    let log = pc.log_text(there);
+    assert!(log.contains("resuming it to finish"), "{log}");
+    assert!(!log.contains("ended without saying"), "{log}");
 }

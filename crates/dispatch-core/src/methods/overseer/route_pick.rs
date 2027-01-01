@@ -42,9 +42,13 @@ pub fn decider(kind: &str, gate_type: Option<&str>) -> Decider {
         }
         "usage-limit" => Decider::Policy(Kind::Stuck),
         "review" | "pr" => Decider::Policy(Kind::Merge),
-        "checks-failed" | "failed" | "closed" | "security" | "pr-moved" | "pr-feedback" => {
-            Decider::Policy(Kind::SendBack)
-        }
+        "checks-failed"
+        | super::flag::UNFINISHED
+        | "failed"
+        | "closed"
+        | "security"
+        | "pr-moved"
+        | "pr-feedback" => Decider::Policy(Kind::SendBack),
         _ => Decider::Manager,
     }
 }

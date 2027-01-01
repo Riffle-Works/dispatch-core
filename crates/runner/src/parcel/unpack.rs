@@ -296,6 +296,9 @@ fn arrived(m: &Manifest, id: &str, project: &str, task: &str, wt: &Worktree, mod
     run.shots.clear();
     run.asked.clear();
     run.waiting_on.clear();
+    if let Some(c) = &mut run.completion {
+        c.moved();
+    }
     // Given on the other computer, for what its tools reach there.
     run.approved_tools.clear();
     run.updated_at_ms = kernel::now_ms();

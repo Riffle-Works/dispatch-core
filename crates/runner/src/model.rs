@@ -37,9 +37,10 @@ pub enum RunState {
     /// writes browser steps for its visible change, and the core runs them.
     /// A failed step fails the checks.
     Browsing,
-    /// The checks failed, or the review gate stopped it (`reason` says
-    /// which). The Overseer sends the agent back (`run.sendBack`) or brings
-    /// it to its person; nothing happens alone.
+    /// The checks failed, the review gate stopped it (`reason` says which),
+    /// or its agent stopped before it was done (`completion.hold`). The
+    /// Overseer sends the agent back (`run.sendBack`) or brings it to its
+    /// person; nothing happens alone.
     ChecksFailed,
     /// A review of the diff is running: the security pass (on by default)
     /// or an optional review, or one after the other. What they find goes
@@ -219,6 +220,10 @@ pub struct Run {
     /// false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reported: bool,
+    /// Whether its agent is done, as it says itself, and what it still waits
+    /// on. Absent on a run from before agents were asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion: Option<crate::completion::Completion>,
     /// The landed commit, once landed; none when it finished with a report.
     pub landed: Option<String>,
     /// The base it landed on: the commit its rebased commits sit on, so
@@ -617,6 +622,9 @@ pub fn take(run: &mut Run, step: &Step) {
     }
     run.state = state;
     run.pending = (action != Action::Nothing).then_some(action);
+    if *step == Step::SentBack && state == RunState::Fixing {
+        run.completion.get_or_insert_default().sent_back();
+    }
 }
 
 /// The next state and action once `step` happened to `run`.
@@ -640,6 +648,10 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         }
         (S::Waiting, Step::Answered)
         | (S::Waiting | S::Ready | S::PrOpen | S::ChecksFailed, Step::PersonSaid) => {
+            (resumed, Action::Resume)
+        }
+        // Its agent waits on a job, between turns.
+        (S::Working | S::Fixing, Step::PersonSaid) if crate::completion::waits_on_job(run) => {
             (resumed, Action::Resume)
         }
         (S::ChecksFailed | S::Ready | S::PrOpen, Step::SentBack) => (S::Fixing, Action::Rework),

@@ -416,6 +416,16 @@ pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<(
     }
 }
 
+/// Windows has no process groups to find a shell's leavings by.
+pub fn left_behind(_group: u32) -> bool {
+    false
+}
+
+/// See [`left_behind`].
+pub fn in_group(_pid: u32, _group: u32) -> bool {
+    false
+}
+
 /// The person's own folder: `HOME` where something set it (Git Bash does),
 /// else what Windows calls it.
 pub fn user_home() -> Option<std::path::PathBuf> {

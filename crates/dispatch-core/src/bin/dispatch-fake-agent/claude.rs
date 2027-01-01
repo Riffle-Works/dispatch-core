@@ -42,6 +42,16 @@ fn hook(settings: &Value, tool: &str, input: &mut Value) -> Option<(bool, String
     }
 }
 
+/// Run a command as Claude Code's shell tool does: in a shell that leads
+/// its own process group, after what `CLAUDE_ENV_FILE` holds.
+fn shell(settings: &Value, command: &str) {
+    let env = settings["env"]["CLAUDE_ENV_FILE"].as_str();
+    let env = env.and_then(|f| std::fs::read_to_string(f).ok());
+    let whole = format!("{}{command}", env.unwrap_or_default());
+    let mut sh = std::process::Command::new(terminals::platform::program("/bin/sh"));
+    let _ = terminals::platform::detach(sh.arg("-c").arg(whole)).output();
+}
+
 fn say(text: &str) {
     emit(
         &json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": text }] } }),
@@ -305,7 +315,9 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
                 verdict = Some(approve(&mut mcp, &mcp_config, &tool, &input));
             }
             let (allowed, why) = verdict.unwrap_or((true, String::new()));
-            if allowed {
+            if allowed && tool == "Bash" {
+                shell(&settings, input["command"].as_str().unwrap_or_default());
+            } else if allowed {
                 perform(step);
                 if tool == "Read"
                     && let Some(path) = input["file_path"].as_str()
@@ -321,6 +333,9 @@ fn turn(args: &[String], script: &Value, prompt: &str, spent: f64) {
         if let Some(m) = step["commit"].as_str() {
             commit(m);
         }
+    }
+    if review.is_none() {
+        super::state_done(script, &steps);
     }
     // Each call reports its own usage, mostly cache; the result sums them.
     let mut summed = 0;

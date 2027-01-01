@@ -68,6 +68,9 @@ fn not_opened(cx: &Ctx<'_>, run: &Run, why: &str) -> Result<(), RpcError> {
 /// Push the run's branch and open its pull request, or update the one it
 /// has.
 pub(crate) fn open(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    if crate::turn_end::not_yet(cx, run)? {
+        return Ok(());
+    }
     let forge = cx.runner.forge();
     let repo = forge.as_ref().and_then(|f| f.repo(cx.kernel, &run.project));
     let (Some(forge), Some(_)) = (forge, repo) else {
@@ -215,6 +218,9 @@ fn short(sha: &str) -> &str {
 /// Merge the run's branch into its base here: the fallback for a project
 /// with no GitHub, when `landing.local` allows it.
 pub(crate) fn merge_local(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    if crate::turn_end::not_yet(cx, run)? {
+        return Ok(());
+    }
     let repo = Path::new(&cx.project);
     let base = run.worktree.base.clone();
     let before = crate::git::git(repo, &["rev-parse", &base])?;
