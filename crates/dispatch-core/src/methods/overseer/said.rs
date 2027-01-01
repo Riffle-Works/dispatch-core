@@ -18,6 +18,18 @@ fn words(text: &str) -> String {
         .join(" ")
 }
 
+/// Typed otherwise by many an editor: not worth a refusal.
+const TYPOGRAPHIC: &[char] = &['‘', '’', '“', '”', '–', '—', '…'];
+
+/// What in `text` is neither a word nor ordinary punctuation. Comparing
+/// words leaves these out, and some read as letters (`⒜`), so the person
+/// must have written each.
+fn symbols(text: &str) -> impl Iterator<Item = char> {
+    text.chars().filter(|c| {
+        !c.is_ascii() && !c.is_alphanumeric() && !c.is_whitespace() && !TYPOGRAPHIC.contains(c)
+    })
+}
+
 /// Whether `part` is in `whole`, never starting or ending inside a word
 /// (`safe` is not in `unsafe`). Scripts written without spaces have no such
 /// edges, so only an ASCII neighbour counts as the same word.
@@ -36,6 +48,7 @@ fn line_saying(lines: &[Line], parts: &[&str]) -> Option<u64> {
     if parts.iter().any(unsaid) {
         return None;
     }
+    let symbols: Vec<char> = parts.iter().flat_map(|p| symbols(p)).collect();
     let parts: Vec<String> = parts.iter().map(|p| words(p)).collect();
     if parts.first().is_none_or(String::is_empty) {
         return None;
@@ -43,7 +56,7 @@ fn line_saying(lines: &[Line], parts: &[&str]) -> Option<u64> {
     lines
         .iter()
         .rev()
-        .filter(|l| l.role == "user")
+        .filter(|l| l.role == "user" && symbols.iter().all(|c| l.text.contains(*c)))
         .find(|l| {
             // Its agent reads a link as its words.
             let (raw, plain) = (words(&l.text), words(&home::linked::plain(&l.text)));
@@ -159,6 +172,21 @@ mod tests {
             );
         }
         assert_eq!(line_saying(&lines, &["use tabs", " "]), Some(1));
+    }
+
+    #[test]
+    fn a_symbol_counts_only_when_the_person_wrote_it() {
+        let lines = [line(1, "user", "Don't ship on Fridays 🚢")];
+        // Letters in parentheses and regional indicators read as words.
+        for spelled in ["⒨⒠⒭⒢⒠", "🇲🇪🇷🇬🇪", "🔥"] {
+            let title = format!("don't ship on Fridays {spelled}");
+            assert_eq!(line_saying(&lines, &[&title, ""]), None, "{title}");
+            assert_eq!(line_saying(&lines, &["don't ship", &title]), None);
+        }
+        assert_eq!(
+            line_saying(&lines, &["Don’t ship on Fridays 🚢", ""]),
+            Some(1)
+        );
     }
 
     #[test]
