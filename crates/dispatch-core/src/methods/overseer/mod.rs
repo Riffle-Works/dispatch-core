@@ -23,6 +23,7 @@ mod care;
 mod care_api;
 mod chain;
 mod clean_api;
+mod compact_api;
 mod consent;
 mod cost;
 mod decide;
@@ -39,6 +40,7 @@ mod flag_milestone;
 mod flag_usage;
 pub(crate) mod grader;
 mod grants;
+mod history;
 mod host_api;
 mod leads;
 mod line_refs;
@@ -72,6 +74,7 @@ pub(crate) mod skills;
 mod speak;
 mod start_ask;
 mod start_once;
+mod state;
 pub(crate) mod store;
 mod summary;
 mod talk;
@@ -211,7 +214,7 @@ struct GrantParams {
     /// For how long, in minutes.
     minutes: u32,
     /// The Overseer conversation the grant belongs to: it ends when that
-    /// conversation ends or rolls over to a fresh session. Left out, it
+    /// conversation ends, or its context is compacted or replaced. Left out, it
     /// lasts its minutes whatever the conversation.
     conversation: Option<String>,
 }
@@ -400,6 +403,8 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     register_reads(table, board);
     register_grants(table);
     talk_api::register(table, live);
+    compact_api::register(table, live);
+    history::register(table);
     delegate::register(table, live);
     chain::register(table);
     decide::register(table, live);

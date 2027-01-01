@@ -93,7 +93,7 @@ pub struct Conversation {
     pub agent: String,
     pub state: TalkState,
     /// Which agent session the conversation is on: 1 at first, one more
-    /// each time it rolls over to a fresh session from a recap.
+    /// each time the last one could not go on and a new one took over.
     pub generation: u32,
     /// The agent session to resume for the next turn; none at the start of
     /// a generation.
@@ -104,6 +104,10 @@ pub struct Conversation {
     /// answers it in Needs you.
     #[serde(default)]
     pub waiting_on: Option<String>,
+    /// How many times the agent compacted its context, going on in the same
+    /// session from a summary and what Dispatch keeps.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub compactions: u32,
     /// How large the agent's context was at its last report.
     pub context_tokens: u64,
     /// How large its model's context window is, as the agent reported it;
@@ -164,6 +168,7 @@ impl Conversation {
             agent_session: None,
             session: None,
             waiting_on: None,
+            compactions: 0,
             context_tokens: 0,
             context_window: None,
             spent_usd: 0.0,
@@ -197,7 +202,28 @@ pub struct Spec {
     pub env: std::collections::BTreeMap<String, String>,
     /// What the running turn says to the agent.
     pub prompt: String,
-    /// Tools a person approved for the rest of this generation.
+    /// What the running turn's agent is told before its summary of the
+    /// conversation, on a new session that takes over from another; the
+    /// host writes the summary and puts both before `prompt`.
+    #[serde(default)]
+    pub before: Option<String>,
+    /// The last line that summary covers.
+    #[serde(default)]
+    pub through: u64,
+    /// Whether the running turn started a new agent session.
+    #[serde(default)]
+    pub fresh: bool,
+    /// The lines the running turn gave the agent.
+    #[serde(default)]
+    pub heard: Vec<u64>,
+    /// Why the agent's session cannot go on: the next turn starts another.
+    #[serde(default)]
+    pub replace: Option<String>,
+    /// Set when the agent compacted and did not hear all Dispatch keeps:
+    /// the next turn says it.
+    #[serde(default)]
+    pub restate: bool,
+    /// Tools a person approved, until the context is compacted or replaced.
     #[serde(default)]
     pub approved: Vec<String>,
     /// Set while the running turn answers the person's own words: what
@@ -241,6 +267,11 @@ pub struct Line {
     /// send as they are (`overseer.say`), the recommended one first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 fn json<T: Serialize>(value: &T) -> String {
@@ -466,6 +497,17 @@ pub fn mark_delivered(conn: &Connection, conversation: &str) -> Result<(), RpcEr
         "UPDATE overseer_lines SET delivered = 1 WHERE conversation = ?1",
         [conversation],
     )?;
+    Ok(())
+}
+
+/// Mark the lines `ns` as not given to the agent after all.
+pub fn undeliver(conn: &Connection, conversation: &str, ns: &[u64]) -> Result<(), RpcError> {
+    for n in ns {
+        conn.execute(
+            "UPDATE overseer_lines SET delivered = 0 WHERE conversation = ?1 AND n = ?2",
+            (conversation, i64::try_from(*n).unwrap_or(-1)),
+        )?;
+    }
     Ok(())
 }
 

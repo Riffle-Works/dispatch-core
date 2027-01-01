@@ -37,7 +37,7 @@ worked out on every core by phase 2's rules; nothing here adds to them.
 
 | #   | Step             | What it adds                                                                                       | Test that proves it                                                       |
 | --- | ---------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1   | Conversation     | An Overseer conversation a person can talk to; it rolls over to a fresh session when it grows long | A long conversation continues from a recap, and old grants end            |
+| 1   | Conversation     | An Overseer conversation a person can talk to; its agent compacts it when it grows long            | A compacted conversation keeps its session, and old grants end            |
 | 2   | Read tools       | Sessions, claims, runs, tasks and gates across everything this core can see                        | It answers "who is stuck" and "what collides" correctly on a fixture team |
 | 3   | Own-machine care | Notice this machine's blocked, stalled and finished sessions; nudge, restart or report             | A stalled local session is reported to its operator once, not repeatedly  |
 | 4   | Attention        | "What needs me": gates, reviews and refusals waiting on this person                                | The list matches the open gates addressed to them                         |
@@ -80,16 +80,32 @@ worked out on every core by phase 2's rules; nothing here adds to them.
   `.end`. Each turn is a held terminal running `dispatch-core overseer-host
   <id>`, which drives the agent through the runner's adapters (the run
   host's driver, generalized) and reports through `overseer.hello`,
-  `.report`, `.finish`. A turn resumes the agent's session; past three
-  quarters of the context window its agent reports (200,000 tokens when it has
-  not) the next turn starts a fresh session from a recap: the work still open,
-  what the person has not answered, and the latest lines whole. The grants made
-  in that conversation end (a grant takes an optional `conversation`; ending a
-  conversation ends them too); the person is told only when some did. Its own
+  `.report`, `.finish`. A turn resumes the agent's session, always
+  the same one: see "A full context" below. Its own
   tool calls go to `overseer.decide`: the runner's policy as a manual-mode
   run, except an exact list of read tools and
   `overseer_act`, allowed outright. Tests: `tests/it/overseer/talk.rs`,
   `reach.rs`.
+- **A full context** (`methods/overseer/{compact_api,state,threads,rollover,
+  history}.rs`, `run/{overseer_hook,summarize}.rs`). The agent compacts its
+  own context in the same session, told what its summary must keep
+  (`overseer_hook::KEEP`). Then it is told again what Dispatch itself keeps
+  (`state`): its instructions, projects and place, the work made or started
+  here that is unfinished, what the person was asked and has not answered,
+  the grants in force, and the latest messages whole. Claude Code's
+  `SessionStart` hooks fetch it in parts (`overseer.compacted`); Codex is
+  compacted before a turn that would start three quarters full, and told
+  then. An agent that did not hear it is told with its next turn.
+  - Grants made in the conversation, and tools approved in it, end with the
+    old context. The person is told only when some did. Ending a conversation
+    ends them too.
+  - `overseer.history` (tool `overseer_history`) searches and reads every
+    message of the calling conversation, whole, and no other's.
+  - A session that is gone, too full or failed to compact is replaced. The
+    new one gets the same state and, when the messages in it are not all
+    there are, a summary its model writes from every message. The turn that
+    found out is said again to the new session, and not shown as failed.
+  - Tests: `tests/it/overseer/compaction.rs`, `context.rs`.
 - **The Overseer's role.** The kernel gained `Access::Overseer`: the operator
   and the one session a role check names, which is the terminal of a
   conversation's running turn. The reads (`overseer.stuck`, `.collisions`,
@@ -233,7 +249,7 @@ mode"): a run that asks its person and ends its turn is `waiting`, flagged
 as its question (kind `question` or `gate`, with the run), never as
 "gave up"; answering it, here or through `overseer_answer`, resumes the
 run's agent. The Overseer's context is the size of its agent's last model
-call, so a short conversation no longer rolls over on its cached prompt
+call, never a turn's sum
 (phase 4's notes have both). Not verified on a real model: that Claude
 Code's per-message `usage` and Codex's `last` are per call, as their docs
 and schema say.
@@ -279,7 +295,7 @@ Overseer: only what waits on the person does.
 - **Today's Overseer is the reference**: `packages/server/src/orchestrator/`
   `overseer.ts`, `overseerTools.ts`, `overseerGrants.ts`, `overseerHold.ts`,
   `overseerPrompt.ts`, `overseerStore.ts` and the `overseers/` adapters. The
-  rollover, the grants and the action gate all carry over.
+  grants and the action gate carry over; its rollover became compaction.
 - **Step 1 depends on phase 4's adapters.** The Overseer is one more thing the
   runner can start, so it gets approvals, cost and resume for free.
 - **The lead has no extra reach.** It reads what every member's core reads and

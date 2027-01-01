@@ -1,6 +1,6 @@
 //! Deciding what a turn of an Overseer conversation says to its agent, the
-//! Overseer's instructions first on a fresh session (`rollover` has the
-//! recap one continues from). Values in, values out.
+//! Overseer's instructions first on a fresh session (`state` has what one
+//! that takes over is told). Values in, values out.
 
 use super::store::{Conversation, Line, TalkState};
 
@@ -91,6 +91,13 @@ const QUEUED: &str = "A result marked `done` has happened; one marked `queued` w
     same start is the one already waiting, and a changed one replaces it. One marked \
     `closed` was not taken, and its `outcome` says why. A later turn tells you what they \
     decided. A team-wide action is refused unless this machine leads the project.";
+
+/// How the Overseer looks up what it no longer has.
+const HISTORY: &str = "Your context is compacted when it fills up, so you may not have all that \
+    was said here. `overseer_history` has every message of this conversation, whole: search it \
+    by words, or read on from any message. Look there before you say you do not remember, or \
+    when your person refers to something you do not see, and never guess what was said. If it \
+    is not there either, say so.";
 
 /// The Overseer's job, at the start of every fresh agent session.
 pub fn instructions() -> String {
@@ -188,6 +195,7 @@ pub fn instructions() -> String {
          carry `key`, `title` and project `name` for this; ids are only for passing back \
          to tools.",
         LINKS,
+        HISTORY,
         super::replies::TOLD,
         "Keep replies short.",
     ]
@@ -252,25 +260,12 @@ fn briefed(l: &Line) -> String {
     }
 }
 
-/// What one turn says to the agent: on a fresh session the instructions
-/// and this core's `projects` (and, after a rollover, the recap) first, then every line it has not
-/// been given yet. Dispatch's own notices are marked as such; care reports
-/// are framed as data.
-pub fn turn_prompt(
-    fresh: bool,
-    projects: &str,
-    recap: Option<&str>,
-    pending: &[Line],
-    woken: bool,
-) -> String {
-    let mut parts = Vec::new();
-    if fresh {
-        parts.push(instructions());
-        parts.push(projects.to_owned());
-    }
-    if let Some(recap) = recap {
-        parts.push(recap.to_owned());
-    }
+/// What one turn says to the agent: what it must know `first`, when it
+/// starts or was not told after compacting, then every line it has not been
+/// given yet. Dispatch's own notices are marked as such; care reports are
+/// framed as data. `goes_on` says what comes first ends with older lines.
+pub fn turn_prompt(first: Option<&str>, goes_on: bool, pending: &[Line], woken: bool) -> String {
+    let mut parts: Vec<String> = first.map(str::to_owned).into_iter().collect();
     if woken {
         parts.push(WOKEN.to_owned());
     }
@@ -285,11 +280,14 @@ pub fn turn_prompt(
             _ => format!("[Dispatch] {}", l.text),
         })
         .collect();
-    if recap.is_some() {
-        parts.push(format!("Your person now says:\n{}", said.join("\n\n")));
-    } else {
-        parts.push(said.join("\n\n"));
-    }
+    let said = said.join("\n\n");
+    parts.push(match goes_on {
+        true if pending.iter().any(|l| l.role == "user") => {
+            format!("Your person now says:\n{said}")
+        }
+        true => format!("New since then:\n{said}"),
+        false => said,
+    });
     parts.join("\n\n")
 }
 
@@ -360,7 +358,7 @@ mod tests {
         said.attachments = vec![shot.clone()];
         let mut bare = line(2, "user", "");
         bare.attachments = vec![shot];
-        let prompt = turn_prompt(false, "", None, &[said, bare], false);
+        let prompt = turn_prompt(None, false, &[said, bare], false);
         assert_eq!(
             prompt,
             "what is wrong here?\n[Your person attached shot.png (image/png, 10 B, shown to \
@@ -376,7 +374,7 @@ mod tests {
     #[test]
     fn a_fresh_turn_starts_with_instructions_and_marks_dispatch_notices() {
         let pending = [line(1, "notice", "t-1 was requeued"), line(2, "user", "hi")];
-        let fresh = turn_prompt(true, "PROJECTS", None, &pending, false);
+        let fresh = turn_prompt(Some("PROJECTS"), false, &pending, false);
         assert!(fresh.starts_with("You are this machine's Dispatch Overseer"));
         assert!(fresh.contains("\n\nPROJECTS\n\n"), "{fresh}");
         assert!(
@@ -394,7 +392,7 @@ mod tests {
             report.starts_with(REPORT) && !report.contains("[Dispatch]"),
             "{report}"
         );
-        let resumed = turn_prompt(false, "PROJECTS", None, &pending[1..], false);
+        let resumed = turn_prompt(None, false, &pending[1..], false);
         assert_eq!(resumed, "hi");
         let woken = turn_prompt(
             false,
@@ -443,7 +441,7 @@ mod tests {
             WOKEN.contains("overseer_answer_request"),
             "requests are answered unasked"
         );
-        let rolled = turn_prompt(true, "PROJECTS", Some("RECAP"), &pending[1..], false);
+        let rolled = turn_prompt(Some("RECAP"), true, &pending[1..], false);
         assert!(
             rolled.contains("RECAP\n\nYour person now says:\nhi"),
             "{rolled}"

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::live::{Live, TypingEvent, end_turn, save, say, say_reply, warn_past_cap};
 use super::store::{self, Conversation};
-use super::{cost, role};
+use super::{compact_api, cost, role};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +40,11 @@ struct HostSpec {
     env: BTreeMap<String, String>,
     /// The agent session to pick up; none on a fresh one.
     resume: Option<String>,
+    /// Codex only: compact its thread before the turn, which is nearly full.
+    compact_first: bool,
+    /// For a session that takes over from another: what it is told first,
+    /// and all that was said, which the host has summarized after it.
+    summarize: Option<Summarize>,
     /// What is left of the Overseer's spend cap. Information only: the
     /// agent is never started with a limit from it.
     caps: Caps,
@@ -53,6 +58,13 @@ struct HostSpec {
     /// project (each project, for an Overseer of them all) turned on for
     /// the Overseer (`connector.set`), in the agent's own config's shape.
     mcp_servers: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct Summarize {
+    before: String,
+    /// The messages, whole, in stretches to read one after the other.
+    history: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -79,6 +91,14 @@ struct ReportParams {
     tokens: Option<u64>,
     /// How large its model's context window is.
     context_window: Option<u64>,
+    /// The agent compacted its context and goes on.
+    #[serde(default)]
+    compacted: bool,
+    /// Why the agent could not compact its context.
+    compact_failed: Option<String>,
+    /// The agent refused what it was told after compacting.
+    #[serde(default)]
+    unheard: bool,
     /// The reply being written now, so far (the Overseer's own hosts only).
     typing: Option<String>,
 }
@@ -134,6 +154,14 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
             choices,
         ))
     })?;
+    let summarize = spec
+        .before
+        .map(|before| {
+            let lines = ctx.kernel.read(|conn| store::lines(conn, &c.id))?;
+            let history = super::history::stretches(&lines, spec.through);
+            Ok::<_, RpcError>(Summarize { before, history })
+        })
+        .transpose()?;
     let agent = runner::agents::resolve(&c.agent, spec.program.as_deref())?;
     let mcp_servers = runner::connectors::grant_for_overseer(
         &choices,
@@ -149,6 +177,8 @@ fn hello(live: &Live, ctx: &Ctx<'_>) -> Result<HostSpec, RpcError> {
         images: spec.images,
         env: spec.env,
         resume: c.agent_session.clone(),
+        compact_first: super::rollover::compacts_first(&c),
+        summarize,
         caps: Caps {
             max_usd: cap.map(|cap| (cap - spent).max(0.0)),
             max_turns: None,
@@ -172,8 +202,23 @@ fn role_of(kind: &str) -> &'static str {
     }
 }
 
-fn report(ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
+fn report(live: &Live, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResult, RpcError> {
     let c = role::mine(ctx)?;
+    if p.compacted {
+        compact_api::compacted(live, ctx.kernel, &c.id)?;
+        return Ok(ReportResult { stop: None });
+    }
+    if p.unheard || p.compact_failed.is_some() {
+        ctx.kernel.write(|w| {
+            if let Some(why) = &p.compact_failed {
+                return compact_api::give_up(w, &c.id, &format!("it could not compact: {why}"));
+            }
+            let mut spec = store::spec(w.conn(), &c.id)?;
+            spec.restate = true;
+            store::save_spec(w.conn(), &c.id, &spec)
+        })?;
+        return Ok(ReportResult { stop: None });
+    }
     if let Some(text) = p.typing {
         ctx.kernel.write(|w| {
             w.emit(
@@ -250,6 +295,18 @@ fn finish(live: &Live, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Conversation, 
             undeliver_unheard(w.conn(), &c.id)?;
             save(w, &mut c)?;
             return Ok(false);
+        }
+        if let Some(why) = error.filter(|e| compact_api::lost(e)) {
+            let spec = store::spec(w.conn(), &c.id)?;
+            // A new session that fails so too is not tried again and again.
+            if !spec.fresh {
+                let mut c = found;
+                end_over(&mut c);
+                compact_api::give_up(w, &c.id, why)?;
+                store::undeliver(w.conn(), &c.id, &spec.heard)?;
+                save(w, &mut c)?;
+                return Ok(true);
+            }
         }
         if let Some(error) = error {
             let lines = store::lines(w.conn(), &c.id)?;
@@ -343,13 +400,14 @@ pub fn register(table: &mut MethodTable, live: &Arc<Live>) {
         )
         .access(Access::Overseer),
     );
+    let l = live.clone();
     table.add(
         method(
             "overseer.report",
             "Report what the Overseer's agent said and spent.\n\nCalled by the Overseer's own \
              session. Never answers `stop` for spend: past the cap the Overseer says so once \
              and goes on.",
-            |ctx, p: ReportParams| report(ctx, p),
+            move |ctx, p: ReportParams| report(&l, ctx, p),
         )
         .access(Access::Overseer),
     );

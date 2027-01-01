@@ -63,6 +63,11 @@ pub struct Start {
     pub effort: Option<String>,
     /// A review phase: read-only, and nothing asked.
     pub review: bool,
+    /// Compact the resumed thread before its turn, so that what Dispatch
+    /// tells it then is heard by the turn.
+    pub compact_first: bool,
+    /// What a compaction's summary must keep.
+    pub compact_prompt: Option<String>,
     /// The environment the Dispatch MCP server needs, by name: Codex starts
     /// MCP servers with a scrubbed environment and passes on only what it
     /// is told. Only names that are set: Codex refuses an unset one.
@@ -86,8 +91,12 @@ pub const MCP_ENV: &[&str] = &[
 enum Req {
     Initialize,
     Thread,
+    Compact,
     Turn,
 }
+
+/// The id of the request that tells a compacted thread what Dispatch keeps.
+const RESTATE: &str = "restate";
 
 /// One Codex phase's client state.
 #[derive(Debug)]
@@ -101,6 +110,8 @@ pub struct Codex {
     edits: HashMap<String, Vec<String>>,
     last_message: Option<String>,
     turns: u32,
+    /// Whether the thread is being compacted ahead of its turn.
+    compacting: bool,
 }
 
 fn send(msg: &Value) -> Out {
@@ -117,6 +128,7 @@ impl Codex {
             edits: HashMap::new(),
             last_message: None,
             turns: 0,
+            compacting: false,
         }
     }
 
@@ -166,6 +178,9 @@ impl Codex {
             "sandbox": sandbox,
             "config": { "model_reasoning_effort": self.effort(), "mcp_servers": servers },
         });
+        if let Some(prompt) = &self.start.compact_prompt {
+            params["config"]["compact_prompt"] = Value::from(prompt.clone());
+        }
         if let Some(model) = &self.start.model {
             params["model"] = Value::from(model.clone());
         }
@@ -192,6 +207,36 @@ impl Codex {
         json!({ "id": id, "result": { "decision": decision } }).to_string()
     }
 
+    /// The turn itself, on the thread as it now is.
+    fn begin_turn(&mut self, thread: &str) -> Out {
+        let mut input = vec![json!({ "type": "text", "text": self.start.prompt })];
+        input.extend(
+            self.start
+                .images
+                .iter()
+                .map(|path| json!({ "type": "localImage", "path": path })),
+        );
+        self.request(
+            Req::Turn,
+            "turn/start",
+            &json!({ "threadId": thread, "input": input }),
+        )
+    }
+
+    /// Tell a compacted thread `text`: in the turn that runs, or before the
+    /// next one. Refused, it comes back as [`Out::Unheard`].
+    pub fn restate(thread: &str, turn: Option<&str>, text: &str) -> String {
+        match turn {
+            Some(turn) => json!({ "id": RESTATE, "method": "turn/steer", "params": {
+                "threadId": thread, "expectedTurnId": turn,
+                "input": [{ "type": "text", "text": text }] } }),
+            None => json!({ "id": RESTATE, "method": "thread/inject_items", "params": {
+                "threadId": thread, "items": [{ "type": "message", "role": "user",
+                    "content": [{ "type": "input_text", "text": text }] }] } }),
+        }
+        .to_string()
+    }
+
     /// What one line from the app server means.
     pub fn on_line(&mut self, line: &str) -> Vec<Out> {
         let Ok(msg) = serde_json::from_str::<Value>(line) else {
@@ -207,6 +252,9 @@ impl Codex {
     }
 
     fn response(&mut self, id: &Value, msg: &Value) -> Vec<Out> {
+        if id == RESTATE && msg.get("error").is_some() {
+            return vec![Out::Unheard];
+        }
         let Some(kind) = id.as_u64().and_then(|n| self.pending.remove(&n)) else {
             return Vec::new();
         };
@@ -243,28 +291,23 @@ impl Codex {
                     }];
                 };
                 self.thread = Some(thread.clone());
-                let mut input = vec![json!({ "type": "text", "text": self.start.prompt })];
-                input.extend(
-                    self.start
-                        .images
-                        .iter()
-                        .map(|path| json!({ "type": "localImage", "path": path })),
-                );
-                let turn = self.request(
-                    Req::Turn,
-                    "turn/start",
-                    &json!({ "threadId": thread, "input": input }),
-                );
+                self.compacting = self.start.compact_first && self.start.resume.is_some();
+                let next = if self.compacting {
+                    let params = json!({ "threadId": thread });
+                    self.request(Req::Compact, "thread/compact/start", &params)
+                } else {
+                    self.begin_turn(&thread)
+                };
                 vec![
                     Out::Session(thread),
                     Out::Entry {
                         kind: "system",
                         text: "Codex started".into(),
                     },
-                    turn,
+                    next,
                 ]
             }
-            Req::Turn => Vec::new(),
+            Req::Compact | Req::Turn => Vec::new(),
         }
     }
 
@@ -313,6 +356,16 @@ impl Codex {
                 }
                 Vec::new()
             }
+            // One ahead of the turn is told of when it is over.
+            "item/completed" if params["item"]["type"] == "contextCompaction" => {
+                if self.compacting {
+                    return Vec::new();
+                }
+                vec![Out::Compacted {
+                    thread: self.thread.clone(),
+                    turn: params["turnId"].as_str().map(str::to_owned),
+                }]
+            }
             "item/completed" => self.completed(&params["item"]),
             // `total` sums every call in the thread; `last` is the latest
             // call alone, whose input (cached input included) is the
@@ -323,6 +376,18 @@ impl Codex {
                 tokens: params["tokenUsage"]["last"]["inputTokens"].as_u64(),
                 window: params["tokenUsage"]["modelContextWindow"].as_u64(),
             }],
+            "turn/completed" if self.compacting && params["turn"]["status"] == "completed" => {
+                self.compacting = false;
+                let thread = self.thread.clone().unwrap_or_default();
+                let turn = self.begin_turn(&thread);
+                vec![
+                    Out::Compacted {
+                        thread: Some(thread),
+                        turn: None,
+                    },
+                    turn,
+                ]
+            }
             "turn/completed" => {
                 self.turns += 1;
                 let turn = &params["turn"];
@@ -403,6 +468,8 @@ mod tests {
             model: None,
             effort: None,
             review: false,
+            compact_first: false,
+            compact_prompt: None,
             forward: Vec::new(),
             servers: serde_json::Map::new(),
         }
@@ -459,6 +526,69 @@ mod tests {
         assert!(
             matches!(done.last(), Some(Out::Done { ok: true, result: Some(r), .. }) if r == "all done")
         );
+    }
+
+    #[test]
+    fn a_full_thread_is_compacted_and_told_before_its_turn() {
+        let mut c = Codex::new(Start {
+            resume: Some("th-1".into()),
+            compact_first: true,
+            compact_prompt: Some("keep decisions".into()),
+            ..start()
+        });
+        c.begin();
+        let resumed = sent(&c.on_line(r#"{"id":1,"result":{}}"#));
+        assert_eq!(
+            resumed[1]["params"]["config"]["compact_prompt"],
+            "keep decisions"
+        );
+        let out = sent(&c.on_line(r#"{"id":2,"result":{"thread":{"id":"th-1"}}}"#));
+        assert_eq!(out.len(), 1, "the turn waits: {out:?}");
+        assert_eq!(out[0]["method"], "thread/compact/start");
+        let item = r#"{"method":"item/completed","params":{"turnId":"u0","item":{"type":"contextCompaction"}}}"#;
+        assert_eq!(c.on_line(item), vec![], "told once it is over");
+        let out = c.on_line(
+            r#"{"method":"turn/completed","params":{"turn":{"id":"u0","status":"completed"}}}"#,
+        );
+        let told = Out::Compacted {
+            thread: Some("th-1".into()),
+            turn: None,
+        };
+        assert_eq!(out[0], told, "before the turn: {out:?}");
+        assert_eq!(sent(&out)[0]["method"], "turn/start");
+        // One Codex does by itself is told of inside the turn.
+        let out = c.on_line(&item.replace("u0", "u1"));
+        let told = Out::Compacted {
+            thread: Some("th-1".into()),
+            turn: Some("u1".into()),
+        };
+        assert_eq!(out, vec![told]);
+    }
+
+    #[test]
+    fn a_compaction_that_fails_ends_the_turn_and_a_refused_restatement_is_known() {
+        let mut c = Codex::new(Start {
+            resume: Some("th-1".into()),
+            compact_first: true,
+            ..start()
+        });
+        c.begin();
+        c.on_line(r#"{"id":1,"result":{}}"#);
+        c.on_line(r#"{"id":2,"result":{"thread":{"id":"th-1"}}}"#);
+        let out = c.on_line(r#"{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"Error running remote compact task: no"}}}}"#);
+        assert!(
+            matches!(out.last(), Some(Out::Done { ok: false, error: Some(e), .. }) if e.contains("compact")),
+            "{out:?}"
+        );
+        let said: Value = serde_json::from_str(&Codex::restate("t", None, "S")).unwrap();
+        assert_eq!(said["method"], "thread/inject_items");
+        assert_eq!(said["params"]["items"][0]["content"][0]["text"], "S");
+        let said: Value = serde_json::from_str(&Codex::restate("t", Some("u"), "S")).unwrap();
+        assert_eq!(said["method"], "turn/steer");
+        assert_eq!(said["params"]["expectedTurnId"], "u");
+        let refused = r#"{"id":"restate","error":{"message":"no active turn"}}"#;
+        assert_eq!(c.on_line(refused), vec![Out::Unheard]);
+        assert_eq!(c.on_line(r#"{"id":"restate","result":{}}"#), vec![]);
     }
 
     #[test]

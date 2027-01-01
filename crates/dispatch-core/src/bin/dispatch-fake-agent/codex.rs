@@ -28,6 +28,14 @@ fn ask(
     false
 }
 
+/// The thread's context was compacted in `turn`.
+fn compacted(turn: &str) {
+    emit(
+        &json!({ "method": "item/completed", "params": { "turnId": turn,
+        "item": { "type": "contextCompaction", "id": "c1" } } }),
+    );
+}
+
 pub fn run(script: &Value) {
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
@@ -44,6 +52,19 @@ pub fn run(script: &Value) {
                 }
                 emit(&json!({ "id": id, "result": { "thread": { "id": thread } } }));
             }
+            Some("thread/compact/start") => {
+                emit(&json!({ "id": id, "result": {} }));
+                compacted("turn-0");
+                emit(
+                    &json!({ "method": "turn/completed", "params": { "threadId": thread,
+                    "turn": { "id": "turn-0", "status": "completed" } } }),
+                );
+            }
+            Some("thread/inject_items") => {
+                emit(&json!({ "id": id, "result": {} }));
+                let text = msg["params"]["items"][0]["content"][0]["text"].as_str();
+                super::heard(script, "inject", text.unwrap_or_default());
+            }
             Some("turn/start") => {
                 emit(&json!({ "id": id, "result": { "turn": { "id": "turn-1" } } }));
                 let prompt = msg["params"]["input"][0]["text"]
@@ -51,7 +72,15 @@ pub fn run(script: &Value) {
                     .unwrap_or_default()
                     .to_owned();
                 let (steps, review) = plan(script, &prompt);
+                super::heard(script, "turn", &prompt);
                 for (n, step) in steps.iter().enumerate() {
+                    if step.get("compact").is_some() {
+                        compacted("turn-1");
+                        if let Some(steer) = read(&mut lines) {
+                            let text = steer["params"]["input"][0]["text"].as_str();
+                            super::heard(script, "steer", text.unwrap_or_default());
+                        }
+                    }
                     if let Some(text) = step["say"].as_str() {
                         emit(&json!({ "method": "item/completed", "params": { "item": {
                             "type": "agentMessage", "id": format!("m{n}"), "text": text } } }));

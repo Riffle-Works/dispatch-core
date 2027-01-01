@@ -230,6 +230,7 @@ impl Drop for SessionFile {
 
 /// Claude Code: `claude -p`, stream-json both ways.
 pub fn claude(host: &mut Host) -> Result<(), RpcError> {
+    super::summarize::put_first(host);
     let spec = host.spec.clone();
     let program = string(&spec, "program");
     let resume = spec["resume"].as_str().map(str::to_owned);
@@ -271,6 +272,7 @@ pub fn claude(host: &mut Host) -> Result<(), RpcError> {
 
 /// Codex: `codex app-server`, JSON-RPC over stdio.
 pub fn codex(host: &mut Host) -> Result<(), RpcError> {
+    super::summarize::put_first(host);
     let spec = host.spec.clone();
     let program = string(&spec, "program");
     let mut codex = runner::codex::Codex::new(runner::codex::Start {
@@ -288,6 +290,10 @@ pub fn codex(host: &mut Host) -> Result<(), RpcError> {
         model: model(&spec),
         effort: spec["effort"].as_str().map(str::to_owned),
         review: is_review(&spec),
+        compact_first: spec["compactFirst"] == true,
+        compact_prompt: spec
+            .get("conversation")
+            .map(|_| super::overseer_hook::KEEP.to_owned()),
         forward: runner::codex::MCP_ENV
             .iter()
             .filter(|name| std::env::var_os(name).is_some())

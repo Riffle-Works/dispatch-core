@@ -39,6 +39,7 @@ pub(crate) fn list() -> Vec<Tool> {
              has all of it.",
             brief::attention,
         ),
+        method_tool("overseer_history", "overseer.history"),
         method_tool("overseer_status", "overseer.status"),
         method_tool("overseer_grants", "overseer.grants"),
         method_tool("overseer_cost", "overseer.cost"),
