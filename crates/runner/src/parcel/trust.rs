@@ -4,6 +4,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use kernel::rpc::RpcError;
+use terminals::platform::canonical;
 
 use super::Source;
 use super::unpack::How;
@@ -55,15 +56,15 @@ pub fn inside(root: &Path, sub: Option<&str>) -> Result<PathBuf, RpcError> {
     let Some(sub) = sub else {
         return Ok(root.to_owned());
     };
-    let refused = || RpcError::invalid_params("its folder is not inside its repo");
+    let outside = || RpcError::invalid_params("its folder is not inside its repo");
     let rel = Path::new(sub);
     if sub.is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
-        return Err(refused());
+        return Err(outside());
     }
     let path = root.join(rel);
-    match (root.canonicalize(), path.canonicalize()) {
-        (Ok(root), Ok(real)) if real.starts_with(&root) => Ok(path),
-        _ => Err(refused()),
+    match (canonical(root), canonical(&path)) {
+        (Ok(top), Ok(real)) if real.starts_with(&top) => Ok(path),
+        _ => Err(outside()),
     }
 }
 
@@ -86,8 +87,8 @@ mod tests {
 
     fn how(linked: bool, mode: Option<Mode>) -> How {
         How {
-            linked,
             mode,
+            linked,
             ..How::default()
         }
     }
