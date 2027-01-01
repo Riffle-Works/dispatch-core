@@ -65,7 +65,7 @@ struct DispatchParams {
     /// The model, for agents that take one.
     model: Option<String>,
     /// Notes for the run, added to its opening prompt as the Overseer's; the
-    /// task's description comes first.
+    /// task's description comes first. With any, it always asks its person.
     context: Option<String>,
     /// Why, for the person deciding when it asks them.
     why: Option<String>,
@@ -149,7 +149,12 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "overseer.dispatch",
             "Dispatch a run on a task that exists.\n\nTaken at once when its person is the \
              one asking, or asked for it in their own words this turn, or granted `dispatch`; \
-             otherwise it waits on them through a gate: `queued`, not done.",
+             otherwise it waits on them through a gate: `queued`, not done, with `reason` \
+             saying why.\n\nWith `context` it always waits: your person must see your notes \
+             first. Leave `context` out unless the run needs it, and their words this turn are \
+             enough. It also waits when their policy says to ask, when they did not ask for it \
+             this turn, and past 10 actions on one message of theirs. Asking again is no help: the same dispatch is the one already waiting, \
+             and a changed one replaces it.",
             move |ctx, p: DispatchParams| {
                 let asked = ActParams {
                     task: p.task,

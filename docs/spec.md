@@ -477,6 +477,15 @@ the needs-you list. The person's words make the Overseer create and dispatch
 what they asked without a gate; that consent never extends to answering for
 them.
 
+**What waits says why, and waits once.** An action that asks its person says
+why in plain words (`reason`): it carries the Overseer's own notes, it starts
+on another machine, the policy asks, nobody asked for it this turn, or one
+message's share of actions is used up. A start asked again for the same task
+is the one already waiting; one with another agent, model, machine or notes
+replaces it, so a yes only ever covers what was shown. Once the task has a run
+or is finished, the core closes the start and says so: a late yes starts
+nothing.
+
 **A teammate's agent reaching yours.** A teammate cannot start, steer or stop
 an agent on your machine; what they, or their agent, can do is write to one,
 which can wake it. Each person sets, per team and for their own machine only,

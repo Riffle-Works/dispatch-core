@@ -30503,7 +30503,7 @@
     {
       "name": "overseer.act",
       "summary": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.",
-      "description": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
+      "description": "Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.\n\nTaken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why. A dispatch with `context` or `on`, and any kind their policy says to ask about, always waits: without `context`, their words this turn are enough, for at most 10 actions on one message. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
@@ -31305,7 +31305,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -31313,6 +31313,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -31394,11 +31401,18 @@
                     "type": "string"
                   },
                   "state": {
-                    "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken).",
+                    "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken).",
                     "type": "string"
                   },
                   "gate": {
                     "description": "The gate its person answers, when it asked.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked.",
                     "type": [
                       "string",
                       "null"
@@ -31516,7 +31530,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -31524,6 +31538,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -34304,7 +34325,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -34312,6 +34333,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -36087,7 +36115,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -36095,6 +36123,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -36312,7 +36347,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -36320,6 +36355,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -36511,7 +36553,7 @@
     {
       "name": "overseer.dispatch",
       "summary": "Dispatch a run on a task that exists.",
-      "description": "Dispatch a run on a task that exists.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.",
+      "description": "Dispatch a run on a task that exists.\n\nTaken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why.\n\nWith `context` it always waits: your person must see your notes first. Leave `context` out unless the run needs it, and their words this turn are enough. It also waits when their policy says to ask, when they did not ask for it this turn, and past 10 actions on one message of theirs. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it.",
       "paramStructure": "by-name",
       "x-access": "overseer",
       "params": [
@@ -36560,7 +36602,7 @@
               "string",
               "null"
             ],
-            "description": "Notes for the run, added to its opening prompt as the Overseer's; the\ntask's description comes first."
+            "description": "Notes for the run, added to its opening prompt as the Overseer's; the\ntask's description comes first. With any, it always asks its person."
           }
         },
         {
@@ -36591,7 +36633,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -36599,6 +36641,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -36714,7 +36763,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -36722,6 +36771,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -36917,7 +36973,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -36925,6 +36981,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -38485,7 +38548,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -38493,6 +38556,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -40598,7 +40668,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -40606,6 +40676,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -40720,7 +40797,7 @@
             },
             "state": {
               "type": "string",
-              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
             },
             "gate": {
               "type": [
@@ -40728,6 +40805,13 @@
                 "null"
               ],
               "description": "The gate its person answers, when it asked."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
             },
             "outcome": {
               "type": [
@@ -45987,7 +46071,7 @@
                 },
                 "state": {
                   "type": "string",
-                  "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+                  "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
                 },
                 "gate": {
                   "type": [
@@ -45995,6 +46079,13 @@
                     "null"
                   ],
                   "description": "The gate its person answers, when it asked."
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
                 },
                 "outcome": {
                   "type": [
@@ -81476,8 +81567,8 @@
     },
     {
       "name": "overseer.action",
-      "summary": "An action the Overseer asked for was taken, denied or refused.",
-      "description": "An action the Overseer asked for was taken, denied or refused.",
+      "summary": "An action the Overseer asked for was taken, denied, refused or closed.",
+      "description": "An action the Overseer asked for was taken, denied, refused or closed.",
       "apply": "Replace the action you hold with `action`.",
       "schema": {
         "type": "object",
@@ -81496,7 +81587,7 @@
               },
               "state": {
                 "type": "string",
-                "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+                "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead), `closed` (a start the core closed, unanswered or\nnot: its task got a run or is finished, or a newer request replaced\nit; `outcome` says which) or `planned` (asked in an automation's dry\nrun: never taken)."
               },
               "gate": {
                 "type": [
@@ -81504,6 +81595,13 @@
                   "null"
                 ],
                 "description": "The gate its person answers, when it asked."
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why it asked its person rather than going ahead, in plain words.\nNone when it never asked."
               },
               "outcome": {
                 "type": [

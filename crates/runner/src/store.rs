@@ -190,6 +190,25 @@ pub fn list(conn: &Connection) -> Result<Vec<Run>, RpcError> {
     raws.iter().map(|r| parse(r)).collect()
 }
 
+/// The runs on a task, oldest first. A run keeps what its task was called
+/// by when it started: its id or its `key`.
+pub fn on_task(
+    conn: &Connection,
+    project: &str,
+    task: &str,
+    key: Option<&str>,
+) -> Result<Vec<Run>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT data FROM runs WHERE n IN (
+             SELECT n FROM runs INDEXED BY runs_brief
+             WHERE project = ?1 AND task IN (?2, ?3)) ORDER BY n",
+    )?;
+    let raws: Vec<String> = stmt
+        .query_map((project, task, key), |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    raws.iter().map(|r| parse(r)).collect()
+}
+
 /// The runs something may still happen to by itself (`Run::is_unfinished`),
 /// oldest first. What the workers look through every second: its cost does
 /// not grow with the runs that finished.

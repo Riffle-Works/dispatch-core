@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use serde_json::json;
 
 use crate::gates::{GateType, gate_type};
-use crate::mail::{Mail, Sender};
+use crate::mail::{Mail, Sender, Sent};
 use crate::store::{self, Kind, Message};
 use crate::validate::Draft;
 
@@ -70,19 +70,29 @@ impl Mail {
                 if !withdraws(&question) {
                     continue;
                 }
-                let draft = Draft {
-                    to: vec![question.from.clone()],
-                    body: format!("Withdrawn: {why}."),
-                    kind: Some(Kind::Answer),
-                    reply_to: Some(question.id.clone()),
-                    choice: gate_type(&question).map(|_| "deny".to_owned()),
-                    data: Some(json!({ KEY: why })),
-                    ..Draft::default()
-                };
-                self.send(w, &Sender::system(), &draft)?;
+                self.withdraw_one(w, &question, why)?;
                 n += 1;
             }
         }
         Ok(n)
+    }
+
+    /// Withdraw `question`, saying `why`. Refused once it is answered.
+    pub(crate) fn withdraw_one(
+        &self,
+        w: &mut Write<'_>,
+        question: &Message,
+        why: &str,
+    ) -> Result<Sent, RpcError> {
+        let draft = Draft {
+            to: vec![question.from.clone()],
+            body: format!("Withdrawn: {why}."),
+            kind: Some(Kind::Answer),
+            reply_to: Some(question.id.clone()),
+            choice: gate_type(question).map(|_| "deny".to_owned()),
+            data: Some(json!({ KEY: why })),
+            ..Draft::default()
+        };
+        self.send(w, &Sender::system(), &draft)
     }
 }
