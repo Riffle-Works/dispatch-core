@@ -115,10 +115,15 @@ pub fn settings(repo: &Path, head: &str, snap: &str, how: &How) -> Result<(), Rp
         return Ok(());
     }
     let ours = start_of(repo, &base_branch(repo)?, head)?;
-    let mut args = vec!["diff", "--name-only", "--no-renames", &ours, snap, "--"];
-    args.extend(SETTINGS);
-    let changed = git(repo, &args)?;
-    let Some(first) = changed.lines().next() else {
+    // Its commits too: what one adds and a later one hides is a checkout away.
+    let mut changed = String::new();
+    for at in [snap, head] {
+        let mut args = vec!["diff", "--name-only", "--no-renames", &ours, at, "--"];
+        args.extend(SETTINGS);
+        changed.push_str(&git(repo, &args)?);
+        changed.push('\n');
+    }
+    let Some(first) = changed.lines().find(|l| !l.is_empty()) else {
         return Ok(());
     };
     Err(RpcError::conflict(format!(
