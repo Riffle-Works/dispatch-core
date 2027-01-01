@@ -122,6 +122,11 @@ fn a_run_past_its_spend_cap_keeps_going_and_the_task_is_told_once() {
             .contains("no GitHub connection"),
         "only that it has no pull request: {run}"
     );
+    let connect = format!(
+        "`dispatch-core integrate connect --project {} --provider github`",
+        run["project"].as_str().unwrap()
+    );
+    assert!(run["reason"].as_str().unwrap().contains(&connect), "{run}");
     let said: Vec<String> = repo.task_view(&task)["records"]
         .as_array()
         .unwrap()

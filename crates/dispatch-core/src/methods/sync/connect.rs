@@ -11,13 +11,14 @@ use integrate::pr::{PullRequest, Review};
 use integrate::state::Conflict;
 use integrate::tracker::Provider;
 use kernel::methods::{Ctx, MethodTable, method};
-use kernel::rpc::{ErrorKind, RpcError};
+use kernel::rpc::RpcError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::connect_auth::{check_sign_in, credentials};
+use super::github_defaults::{Here, Machine};
 use super::store::{self, Linked, Settings};
 use super::{run, signed};
-use crate::methods::caller::is_session;
 use crate::methods::task::board::Board;
 use crate::team::store::Secrets;
 
@@ -25,17 +26,18 @@ use crate::team::store::Secrets;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct ConnectParams {
     project: String,
-    provider: Provider,
+    pub(super) provider: Provider,
     /// A Linear personal API key, or a GitHub token. Kept in this
     /// machine's database; never shown again and never sent to a teammate.
     /// Linear without one: the operator's own sign-in (`linear signIn`),
-    /// read at each use and never copied here.
-    token: Option<String>,
+    /// read at each use and never copied here. GitHub without one: the
+    /// operator's `gh` sign-in (`gh auth token`), kept here the same way.
+    pub(super) token: Option<String>,
     /// Linear: the team's key (`ENG`), name or id. Left out, the only
     /// team; with several, the refusal lists them.
-    team: Option<String>,
-    /// GitHub: `owner/name`.
-    repo: Option<String>,
+    pub(super) team: Option<String>,
+    /// GitHub: `owner/name`. Left out, the one the project's `origin` names.
+    pub(super) repo: Option<String>,
     /// Dispatch status → Linear state name. A status sharing a state's name
     /// needs no entry; one with neither is reported, never guessed.
     #[serde(default)]
@@ -144,66 +146,21 @@ fn view(l: Linked, secrets: &Secrets) -> Result<ConnectionView, RpcError> {
     })
 }
 
-/// The token to keep and whether the connection uses the operator's
-/// sign-in instead, and for Linear the team id.
-fn credentials(
-    secrets: &Secrets,
-    http: &dyn Http,
-    p: &ConnectParams,
-) -> Result<(String, bool, Option<String>), RpcError> {
-    if let Some(t) = &p.token
-        && (t.trim().is_empty() || t.contains(char::is_whitespace))
-    {
-        return Err(RpcError::invalid_params("a token is one word"));
-    }
-    match p.provider {
-        Provider::Github => {
-            let token = p
-                .token
-                .clone()
-                .ok_or_else(|| RpcError::invalid_params("GitHub needs --token"))?;
-            if p.repo
-                .as_deref()
-                .is_none_or(|r| r.split('/').filter(|x| !x.is_empty()).count() != 2)
-            {
-                return Err(RpcError::invalid_params("GitHub needs --repo owner/name"));
-            }
-            Ok((token, false, None))
-        }
-        Provider::Linear => {
-            let (token, sign_in, auth) = match &p.token {
-                Some(t) => (t.clone(), false, t.clone()),
-                None => (
-                    String::new(),
-                    true,
-                    signed::sign_in_auth(secrets, http, kernel::now_ms())?,
-                ),
-            };
-            let team = signed::team_id(p.team.as_deref(), &auth, http)?;
-            Ok((token, sign_in, Some(team)))
-        }
-    }
-}
-
 /// Connect a project, asking Linear through `http` when a team must be
-/// looked up.
+/// looked up, and `machine` for what GitHub needs and was not given.
 pub(super) fn connect_with(
     ctx: &Ctx<'_>,
     secrets: &Secrets,
     http: &dyn Http,
+    machine: &dyn Machine,
     p: ConnectParams,
 ) -> Result<ConnectionView, RpcError> {
-    if p.token.is_none() && is_session(ctx) {
-        return Err(RpcError::new(
-            ErrorKind::Forbidden,
-            "only the operator may connect with their own Linear sign-in; pass --token",
-        ));
-    }
+    check_sign_in(ctx, &p)?;
     let project = Board::project(ctx, &p.project)?;
-    let (token, sign_in, team) = credentials(secrets, http, &p)?;
+    let found = credentials(secrets, http, machine, &project, &p)?;
     let settings = Settings {
-        team,
-        repo: p.repo,
+        team: found.team,
+        repo: found.repo,
         mapping: Mapping {
             statuses: p.statuses,
             states: p.states,
@@ -218,10 +175,10 @@ pub(super) fn connect_with(
             .unwrap_or(store::MIN_INTERVAL_SEC)
             .max(store::MIN_INTERVAL_SEC),
         review_pulls: p.review_pulls,
-        sign_in,
+        sign_in: found.sign_in,
     };
     ctx.kernel
-        .write(|w| store::save(w.conn(), &project.id, p.provider, &token, &settings))?;
+        .write(|w| store::save(w.conn(), &project.id, p.provider, &found.token, &settings))?;
     let linked = ctx
         .kernel
         .read(|conn| store::one(conn, &project.id, p.provider))?;
@@ -237,8 +194,9 @@ fn github(ctx: &Ctx<'_>, project: &str) -> Result<Github<Network>, RpcError> {
         .kernel
         .read(|conn| store::one(conn, &project.id, Provider::Github))?
         .ok_or_else(|| {
+            let command = runner::forge::connect_command(&project.id);
             RpcError::not_found("this project is not connected to GitHub")
-                .hint("Run `dispatch-core integrate connect --provider github`.")
+                .hint(format!("Run `{command}`."))
         })?;
     let repo = linked.settings.repo.unwrap_or_default();
     Ok(Github::new(Network::default(), &linked.token, &repo))
@@ -290,11 +248,13 @@ pub fn register(table: &mut MethodTable, board: &Board) {
             "Connect a project to Linear or GitHub Issues.\n\nLinear needs no token once you \
              have run `linear signIn`: the connection uses your sign-in at each use. --team takes \
              a key (ENG), name or id, and may be left out when the workspace has one team. Then \
-             `linear import` copies existing issues, if you want them.\n\nNothing is sent until \
+             `linear import` copies existing issues, if you want them.\n\nGitHub needs neither \
+             --repo nor --token when the project's `origin` is on GitHub and you are signed in \
+             to `gh`.\n\nNothing is sent until \
              a pass runs, and the first pass only links: it copies nothing either way. A synced \
              task is readable by that service.",
             move |ctx, p: ConnectParams| {
-                connect_with(ctx, &b.links.secrets(), &Network::default(), p)
+                connect_with(ctx, &b.links.secrets(), &Network::default(), &Here, p)
             },
         )
         .cli_fills(&["project"]),

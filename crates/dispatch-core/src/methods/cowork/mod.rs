@@ -18,6 +18,8 @@ mod resume;
 mod tests;
 mod transcript;
 
+pub(crate) use pull::gh;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 

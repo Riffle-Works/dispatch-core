@@ -96,7 +96,7 @@ pub(super) fn output(
 /// `gh` with `args`, through a login shell: the core may have been started
 /// by the app, whose PATH has no `gh`. Each argument is passed as itself,
 /// never as shell text.
-fn gh(cwd: &str, args: &[&str]) -> Result<Result<String, String>, RpcError> {
+pub(crate) fn gh(cwd: &str, args: &[&str]) -> Result<Result<String, String>, RpcError> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
     output(
         Command::new(shell)

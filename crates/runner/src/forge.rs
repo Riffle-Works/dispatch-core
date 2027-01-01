@@ -5,6 +5,12 @@
 
 use kernel::Kernel;
 
+/// The command that connects `project` (its id) to GitHub, from any folder:
+/// everything that suggests it says this one.
+pub fn connect_command(project: &str) -> String {
+    format!("dispatch-core integrate connect --project {project} --provider github")
+}
+
 /// A pull request to open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenPull {

@@ -131,7 +131,7 @@ fn merge(
             return Err(conflict(format!(
                 "{} has no pull request: {}",
                 run.id,
-                crate::landing::no_github(false)
+                crate::landing::no_github(&run.project, false)
             )));
         };
         let (run, ()) = runner.update(kernel, id, |r| {

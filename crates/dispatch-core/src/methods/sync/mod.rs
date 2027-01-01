@@ -16,9 +16,11 @@
 mod browser;
 mod callback;
 mod connect;
+mod connect_auth;
 mod cutover;
 mod extras;
 mod forge;
+mod github_defaults;
 mod github_links;
 mod importing;
 mod local;

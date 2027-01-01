@@ -249,4 +249,5 @@ fn a_review_task_retires_only_when_its_pull_request_is_confirmed_closed() {
     assert_eq!(status(), "landed");
 }
 
+mod connect_github;
 mod links;

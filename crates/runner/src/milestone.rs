@@ -293,7 +293,7 @@ pub fn land(
     if !config.land_local {
         return Err(RpcError::new(
             ErrorKind::Unavailable,
-            crate::landing::no_github(false),
+            crate::landing::no_github(&project.id, false),
         ));
     }
     let scratch = runner.worktrees.root.join(format!("land-{milestone}"));
