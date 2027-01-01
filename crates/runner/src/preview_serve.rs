@@ -41,6 +41,7 @@ pub(crate) fn serve(
         keep: false,
         parent: None,
         outlive: false,
+        conversation: None,
     };
     let t = cx
         .runner

@@ -103,11 +103,16 @@ pub fn lines(text: &str) -> (Verdict, Option<String>) {
 /// At most [`MAX_FIRED_BYTES`] of `text`, its end kept: the latest output
 /// says the most. Cut on a character boundary.
 pub fn cap(text: &str) -> String {
+    end_of(text, MAX_FIRED_BYTES)
+}
+
+/// The end of `text`, at most `max` bytes, cut on a character boundary.
+pub fn end_of(text: &str, max: usize) -> String {
     let text = text.trim_end();
-    if text.len() <= MAX_FIRED_BYTES {
+    if text.len() <= max {
         return text.to_owned();
     }
-    let mut start = text.len() - MAX_FIRED_BYTES;
+    let mut start = text.len() - max;
     while !text.is_char_boundary(start) {
         start += 1;
     }
@@ -268,6 +273,12 @@ const SHOWN: &[(char, char)] = &[
 
 fn within(table: &[(char, char)], c: char) -> bool {
     table.iter().any(|&(lo, hi)| (lo..=hi).contains(&c))
+}
+
+/// Whether a character hides or reorders what is around it: a control
+/// character (tabs and line breaks aside) or one that draws as nothing.
+pub fn hides(c: char) -> bool {
+    (c.is_control() && c != '\n' && c != '\t') || within(IGNORABLE, c)
 }
 
 /// Whether a character shows as itself: printable ASCII, a space or line

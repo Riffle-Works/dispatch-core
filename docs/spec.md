@@ -506,6 +506,15 @@ replaces it, so a yes only ever covers what was shown. Once the task has a run
 or is finished, the core closes the start and says so: a late yes starts
 nothing.
 
+**A command the Overseer gives.** Its person, and only its person, runs it from
+the conversation (`overseer.runCommand`), in a held terminal they can type into.
+When it ends, that conversation gets one line: the command, its folder, its exit
+code and the end of what it printed, fenced as data. The line starts a turn, as
+a fired watch does. Until then the Overseer may read what that command has
+printed, and no other terminal. Nothing typed is recorded beyond what the
+terminal shows. A command closed or lost with its holder is told as not
+finished; one its holder carried through a core restart is told when it ends.
+
 **A teammate's agent reaching yours.** A teammate cannot start, steer or stop
 an agent on your machine; what they, or their agent, can do is write to one,
 which can wake it. Each person sets, per team and for their own machine only,

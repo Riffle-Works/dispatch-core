@@ -5,6 +5,7 @@ mod attach;
 mod automations;
 mod brief;
 mod care;
+mod commands;
 mod context;
 mod delegate;
 mod end;

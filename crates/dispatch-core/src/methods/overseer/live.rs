@@ -429,6 +429,7 @@ impl Live {
             keep: false,
             parent: None,
             outlive: false,
+            conversation: None,
         };
         let env = vec![("DISPATCH_OVERSEER".to_owned(), id.to_owned())];
         match self.terminals.run(kernel, &new, env) {
@@ -465,6 +466,7 @@ impl terminals::observe::Observer for Live {
         if change != terminals::observe::Change::Ended {
             return Ok(());
         }
+        super::command_api::ended(&self.terminals, w, t)?;
         let Some(id) = store::conversation_of(w.conn(), &t.id)? else {
             return Ok(());
         };

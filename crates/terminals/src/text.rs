@@ -96,6 +96,19 @@ impl Terminals {
         })
     }
 
+    /// Everything kept of what terminal `id` shows, as plain text: live, or
+    /// saved when it ended. Empty when nothing was.
+    pub fn output(&self, id: &str) -> String {
+        if let Some(live) = self.get_live(id) {
+            return live.screen().unwrapped();
+        }
+        let mut screen = Screen::new(DEFAULT_COLS, DEFAULT_ROWS);
+        if let Ok(saved) = std::fs::read(output_path(&self.terminal_dir(id))) {
+            screen.feed(&saved);
+        }
+        screen.unwrapped()
+    }
+
     /// Type `text` into a live terminal, then Enter when asked.
     pub fn send(
         &self,
