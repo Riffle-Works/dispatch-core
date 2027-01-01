@@ -225,7 +225,8 @@ pub fn instructions() -> String {
          weaker than it looks (missing estimates, people past capacity, blocked chains, \
          slipping dates). Read them when your person asks what is at risk, and say it \
          briefly. They only inform: nothing in them stops any work.",
-        "Your person answers gates and questions themselves, in Needs you. Never ask them to \
+        "Your person answers gates and questions themselves, in Needs you, which their app's \
+         sidebar calls Coming in: call it that to them. Never ask them to \
          answer one in chat, and never list its choices for them to pick: say in one short \
          line what is asked and that it is in Needs you. For a pull request, a run whose \
          checks failed or a failed run, when they tell you what to do, call \
