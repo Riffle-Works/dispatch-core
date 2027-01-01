@@ -324,32 +324,40 @@ fn a_send_back_clears_the_statement_and_its_open_pull_request_is_not_merged() {
 }
 
 #[test]
-fn what_an_agent_left_may_still_say_it_is_not_done_while_the_checks_run() {
+fn a_run_stored_as_not_done_opens_nothing_even_once_its_checks_pass() {
     let scratch = tempfile::tempdir().unwrap();
-    let (go, said) = (scratch.path().join("go"), scratch.path().join("said"));
-    // The checks end only once it was said.
+    let (go, started) = (scratch.path().join("go"), scratch.path().join("started"));
     let check = format!(
-        "touch '{}'; while [ ! -e '{}' ]; do sleep 0.1; done",
+        "test -f '{}' || {{ touch '{}'; sleep 120; }}",
         go.display(),
-        said.display()
+        started.display()
     );
     let repo = Repo::with_github(&format!(
         "{GITHUB}verifySteps:\n  - name: wait\n    command: \"{check}\"\n"
     ));
     let task = repo.task("Add a", &["src/**"]);
-    let record = json!({ "kind": "status", "entry": { "done": false, "left": "it broke" } });
-    let left = format!(
-        "nohup sh -c 'while [ ! -e \"{}\" ]; do sleep 0.1; done; \
-         \"{BIN}\" call run.record \"$0\"; touch \"{}\"' '{record}' > /dev/null 2>&1 &",
-        go.display(),
-        said.display()
-    );
-    let script = json!({ "work": [
-        { "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" },
-        { "tool": "Bash", "input": { "command": left } },
-    ] });
+    let script = json!({
+        "work": [{ "write": "src/a.txt", "content": "a\n" }, { "commit": "Add a" }],
+    });
     let id = repo.start(&task, "claude", &script, &bypass());
+    wait_for(|| started.exists());
+
+    // The last gate goes by the record, however the run came past the first.
+    super::restart::die(&repo);
+    let db = rusqlite::Connection::open(repo.session.dir().join("machine.db")).unwrap();
+    let changed = db
+        .execute(
+            "UPDATE runs SET data = json_set(data, '$.completion.stated.done', json('false')) \
+             WHERE id = ?1",
+            [&id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    drop(db);
+    std::fs::write(&go, "").unwrap();
+
     let held = repo.wait_state(&id, "checks-failed");
+    assert_eq!(held["checks"][0]["ok"], true, "{held:#}");
     assert_eq!(held["completion"]["hold"]["kind"], "unfinished", "{held:#}");
     assert!(held["pr"].is_null(), "nothing opened: {held:#}");
     assert!(repo.log_text(&id).contains("nothing opened or merged"));
