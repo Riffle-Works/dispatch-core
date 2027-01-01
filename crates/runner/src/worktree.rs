@@ -196,6 +196,7 @@ impl Worktrees {
         let path = self.root.join(run);
         let branch = branch_name(task, run);
         let shown = path.to_string_lossy().into_owned();
+        crate::git::exclude(repo, &format!("{}/", crate::leftovers::SCRATCH))?;
         git(repo, &["worktree", "add", "-b", &branch, &shown, &base_sha])?;
         Ok(Worktree {
             path: shown,

@@ -20,7 +20,6 @@ use std::time::Duration;
 use kernel::rpc::RpcError;
 
 use crate::browser_steps::{self, Step};
-use crate::git::git;
 use crate::model::Shot;
 use crate::text::inline;
 use crate::verify::Outcome;
@@ -248,37 +247,15 @@ pub fn markdown(shots: &[Shot]) -> Option<String> {
     Some(out)
 }
 
-/// Keep the browser steps out of git: adds them to the repository's `info/exclude` (shared by its worktrees).
+/// Keep the browser steps out of git.
 pub fn exclude(worktree: &Path) -> Result<(), RpcError> {
-    let file = PathBuf::from(git(worktree, &["rev-parse", "--git-path", "info/exclude"])?);
-    let file = if file.is_absolute() {
-        file
-    } else {
-        worktree.join(file)
-    };
-    let had = std::fs::read_to_string(&file).unwrap_or_default();
-    let line = format!("/{SPEC}");
-    if had.lines().any(|l| l.trim() == line) {
-        return Ok(());
-    }
-    let add = format!("{line}\n");
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| RpcError::internal(format!("{}: {e}", dir.display())))?;
-    }
-    let sep = if had.is_empty() || had.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
-    std::fs::write(&file, format!("{had}{sep}{add}"))
-        .map_err(|e| RpcError::internal(format!("{}: {e}", file.display())))?;
-    Ok(())
+    crate::git::exclude(worktree, &format!("/{SPEC}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::git;
 
     fn shot(name: &str, when: &str, url: Option<&str>) -> Shot {
         Shot {

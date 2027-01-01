@@ -17,7 +17,7 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 
 use crate::config::RunnerConfig;
-use crate::merge;
+use crate::leftovers;
 use crate::model::{Action, Check, Run, RunState, Step};
 use crate::pipeline::Ctx;
 use crate::runtime::Runner;
@@ -159,12 +159,17 @@ impl Aside {
     fn start(&mut self, cx: Ctx<'_>, run: &Run, slot: Slot) -> Result<(), RpcError> {
         // What it served is gone: the next preview serves this round.
         crate::browse::stop(&cx, run);
-        if merge::commit_leftovers(&run.worktree, &run.id)? {
+        let left = leftovers::commit(&run.worktree, &run.id)?;
+        if left.committed {
             cx.log(
                 &run.id,
                 "system",
                 "committed what the agent left uncommitted",
             )?;
+        }
+        let held = leftovers::said(&left.held);
+        if let Some(held) = &held {
+            cx.log(&run.id, "system", held)?;
         }
         let head = crate::worktree::head(&run.worktree)?;
         if run.pr.as_ref().is_some_and(|p| p.pushed == head) {
@@ -183,7 +188,10 @@ impl Aside {
             return Ok(());
         }
         if changed.is_empty() {
-            let why = "the agent finished without changing anything".to_owned();
+            let why = match held {
+                Some(held) => format!("the agent finished without committing anything: {held}"),
+                None => "the agent finished without changing anything".to_owned(),
+            };
             cx.runner.update(cx.kernel, &run.id, |r| {
                 r.state = RunState::Failed;
                 r.reason = Some(why.clone());
