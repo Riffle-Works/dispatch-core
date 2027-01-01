@@ -3360,7 +3360,7 @@ Usage: dispatch-core overseer act --kind <string> --project <string> [--task <st
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
-Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
+Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why. A dispatch with `context` or `on`, and any kind their policy says to ask about, always waits: without `context`, their words this turn are enough, for at most 10 actions on one message. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
   --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `move-run` (a run to machine `on`, or here `from` one), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
@@ -3722,14 +3722,16 @@ Usage: dispatch-core overseer dispatch --project <string> --task <string> [--age
 
 Dispatch a run on a task that exists.
 
-Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done.
+Taken at once when its person is the one asking, or asked for it in their own words this turn, or granted `dispatch`; otherwise it waits on them through a gate: `queued`, not done, with `reason` saying why.
+
+With `context` it always waits: your person must see your notes first. Leave `context` out unless the run needs it, and their words this turn are enough. It also waits when their policy says to ask, when they did not ask for it this turn, and past 10 actions on one message of theirs. Asking again is no help: the same dispatch is the one already waiting, and a changed one replaces it.
 
 Inputs:
   --project        required. The project: its id or name.
   --task           required. 
   --agent          optional. `claude` (the default) or `codex`.
   --model          optional. The model, for agents that take one.
-  --context        optional. Notes for the run, added to its opening prompt as the Overseer's; the task's description comes first.
+  --context        optional. Notes for the run, added to its opening prompt as the Overseer's; the task's description comes first. With any, it always asks its person.
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.dispatch`. Add --json for the raw result.

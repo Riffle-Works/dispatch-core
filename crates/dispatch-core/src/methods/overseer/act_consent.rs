@@ -18,7 +18,7 @@ use crate::methods::project::Project;
 use crate::methods::task::board::Board;
 
 /// The grant kinds an action needs to go ahead without asking.
-fn needs(p: &ActParams) -> Vec<&str> {
+pub(super) fn needs(p: &ActParams) -> Vec<&str> {
     if make::is_make(&p.kind) {
         make::kinds(p)
     } else {
@@ -27,7 +27,7 @@ fn needs(p: &ActParams) -> Vec<&str> {
 }
 
 /// Where the policy is read for an action: its project, or everywhere.
-fn scope_of(p: &ActParams) -> Scope {
+pub(super) fn scope_of(p: &ActParams) -> Scope {
     if p.project.is_empty() {
         Scope::Main
     } else {

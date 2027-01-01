@@ -95,9 +95,10 @@ pub fn again(kernel: &Kernel, old: &str, gate: &Value, p: &ActParams) -> Result<
     let now = kernel::now_ms();
     kernel.write(|w| {
         w.conn().execute(
-            "INSERT INTO overseer_actions (id, conversation, params, summary, state, at_ms, updated_at_ms)
-             VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5)",
-            (&id, &conversation, serde_json::to_string(&fresh).unwrap_or_default(), &summary, now),
+            "INSERT INTO overseer_actions (id, conversation, params, summary, state, at_ms, updated_at_ms, reason)
+             VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?5,
+                     (SELECT reason FROM overseer_actions WHERE id = ?6))",
+            (&id, &conversation, serde_json::to_string(&fresh).unwrap_or_default(), &summary, now, old),
         )?;
         Ok(())
     })?;
