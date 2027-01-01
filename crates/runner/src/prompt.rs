@@ -122,8 +122,17 @@ fn finishing(dispatch_tools: bool, self_review: bool) -> Vec<String> {
         "Commit your work (git add / git commit) before finishing — an uncommitted worktree \
          cannot be reviewed or merged."
             .to_owned(),
+        "Work you leave unfinished goes under `## Left to do` in your final message: the run's \
+         outcome shows it to whoever reviews it."
+            .to_owned(),
     ];
     if dispatch_tools {
+        sections.push(
+            "`followup_add` is only for something your person must do themselves, such as a \
+             decision, an approval or a key only they have. Write it so it makes sense on its \
+             own, with no \"the test above\". Your own remaining steps never go there."
+                .into(),
+        );
         sections.push(
             "When the task asks only for an answer (a survey, an audit, a question) and rightly \
              ends with no file changed, call `record_report` with what you found as your last \

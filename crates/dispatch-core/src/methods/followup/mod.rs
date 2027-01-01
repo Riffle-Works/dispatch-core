@@ -8,6 +8,8 @@ use kernel::methods::MethodTable;
 mod api;
 pub use api::drop_for_project;
 pub mod extract;
+#[cfg(test)]
+mod extract_tests;
 pub mod scan;
 mod store;
 #[cfg(test)]
