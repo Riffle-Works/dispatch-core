@@ -474,6 +474,15 @@ resolved file, decided again after the answer. Credential files (`~/.ssh`,
 keychains, `.env` and the like) and the core's own data are refused without
 asking. It opens reading only: no writing, command or search.
 
+**What the person asks it to remember.** An Overseer's session, unlike a run's
+or a gateway's, reaches its person's personal memory: what applies everywhere,
+and what is kept for its own project (Main's, whichever project it names). It
+saves without a gate, and only words the core finds in the person's own lines
+of that conversation, in a turn that answers them; nothing it read elsewhere
+can be saved as theirs. Every new conversation, and one going on from a recap,
+starts with what is remembered, the pinned first, leaving out what an agent
+wrote and no person checked.
+
 **Flagging the person down.** Whatever waits on a person (a gate or question
 blocking a run, a run ready to merge, a run that failed, a teammate's device
 to decide on) reaches their Overseer conversation once, in fixed words that

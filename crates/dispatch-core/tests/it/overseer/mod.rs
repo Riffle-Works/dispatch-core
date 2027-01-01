@@ -16,6 +16,7 @@ mod policy;
 mod quiet;
 mod reach;
 mod reads;
+mod remember;
 mod requests;
 mod restart;
 mod routing;

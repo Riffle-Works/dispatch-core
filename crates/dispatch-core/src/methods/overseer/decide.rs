@@ -76,10 +76,18 @@ const ALLOWED: &[&str] = &[
 /// and so asks its person through a gate.
 const SESSION_DELETE: &str = "mcp__dispatch__session_delete";
 
+/// Saving a memory: outright only to its person's own, personal memory.
+const MEMORY_SAVE: &str = "mcp__dispatch__memory_save";
+
 /// Whether the Overseer may call `tool` with `input` without anyone deciding.
 fn allowed_outright(tool: &str, input: &Value) -> bool {
     if tool == SESSION_DELETE {
         return input["force"] != Value::Bool(true);
+    }
+    // The core itself takes only the person's own words, in a turn that
+    // answers them (`said`): asking them again would ask twice.
+    if tool == MEMORY_SAVE {
+        return input["scope"] == "personal";
     }
     reads(tool) || ALLOWED.contains(&tool)
 }
@@ -395,6 +403,14 @@ mod tests {
         ] {
             assert!(!allowed_outright(tool, &Value::Null), "{tool}");
         }
+    }
+
+    #[test]
+    fn only_a_personal_memory_is_saved_outright() {
+        let save = |input: Value| allowed_outright("mcp__dispatch__memory_save", &input);
+        assert!(save(json!({ "scope": "personal" })));
+        assert!(!save(json!({ "scope": "team" })));
+        assert!(!save(json!({})), "team is the default");
     }
 
     /// Tools that change something outside the core's own consent, so

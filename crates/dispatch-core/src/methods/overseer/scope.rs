@@ -52,6 +52,13 @@ impl Scope {
         }
     }
 
+    /// The workspace project it works in: its own, or its container's
+    /// board; none for Main.
+    pub fn own_project(&self) -> Option<&str> {
+        self.workspace()
+            .or_else(|| self.container().map(|(_, t)| t.project.as_str()))
+    }
+
     /// The board container and the kind of task it is, for a board scope.
     pub fn container(&self) -> Option<(&'static str, &TaskRef)> {
         match self {
