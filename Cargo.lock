@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "dispatch-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "docs"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "schemars",
  "sequence",
@@ -742,7 +742,7 @@ dependencies = [
 
 [[package]]
 name = "home"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "docs",
  "memory",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "integrate"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "home",
@@ -946,7 +946,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "kernel"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "futures-util",
  "getrandom 0.3.4",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "keys"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "bip39",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "link"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "home",
  "sequence",
@@ -1042,7 +1042,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "memory"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "schemars",
  "sequence",
@@ -1054,7 +1054,7 @@ dependencies = [
 
 [[package]]
 name = "messages"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kernel",
  "rusqlite",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "home",
  "schemars",
@@ -1169,7 +1169,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "planning"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "home",
  "regex",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "runner"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "home",
  "kernel",
@@ -1526,7 +1526,7 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "sequence"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kernel",
  "rusqlite",
@@ -1617,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "sessions"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kernel",
  "rusqlite",
@@ -1793,7 +1793,7 @@ dependencies = [
 
 [[package]]
 name = "terminals"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "kernel",
