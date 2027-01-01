@@ -4959,7 +4959,7 @@ Usage: dispatch-core run import [<file>] [--received <string>] [--project <strin
 
 Go on with a run from another computer, from the file `run.export` wrote.
 
-Its agent goes on here, in its conversation, under this computer's own sign-in, which may be another account. Its project is found by its repo, or cloned. Its task is the same one where both share a board, else a new one.
+Its agent goes on here, in its conversation, under this computer's own sign-in, which may be another account. Its project is found by its repo, and has to be here already: a file may be anyone's. Its task is the same one where both share a board, else a new one.
 
 Inputs:
   <file>           optional. The file `run.export` wrote.

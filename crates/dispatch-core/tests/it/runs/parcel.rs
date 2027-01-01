@@ -193,6 +193,64 @@ fn a_run_is_not_written_over_a_file_or_taken_from_a_broken_one() {
     assert!(why.contains("not a whole run file"), "{why}");
 }
 
+/// The run file at `from`, said otherwise by whoever made it.
+fn forged(from: &str, change: impl FnOnce(&mut runner::parcel::Manifest)) -> String {
+    let (mut manifest, parts) = runner::parcel::file::read(&std::fs::read(from).unwrap()).unwrap();
+    change(&mut manifest);
+    let to = format!("{from}.forged");
+    std::fs::write(&to, runner::parcel::file::write(&manifest, &parts).unwrap()).unwrap();
+    to
+}
+
+#[test]
+fn a_file_brings_no_repo_and_no_say_over_how_its_run_goes_on() {
+    let mac = computer(None, &json!({}));
+    let pc = computer(Some(&mac), &json!({ "fail": "stop here" }));
+    let stranger = computer(None, &json!({}));
+    let task = mac.task("From someone", &["src/**"]);
+    let bypass = json!({ "mode": "bypassPermissions" });
+    let id = mac.start(&task, "claude", &out_of_usage(), &bypass);
+    mac.wait_state(&id, "failed");
+    let shelf = tempfile::tempdir().unwrap();
+    let file = export(&mac, &id, shelf.path());
+    let runs = |on: &Repo| on.call("run.list", &json!({ "all": true }))["runs"].clone();
+
+    // Its repo is named, never fetched.
+    let before = stranger.call("project.list", &json!({}));
+    let why = stranger.refused("run.import", &json!({ "file": file }));
+    assert!(
+        why.contains("is not here") && why.contains(mac.origin.to_str().unwrap()),
+        "{why}"
+    );
+    assert_eq!(stranger.call("project.list", &json!({})), before);
+
+    // An agent that cannot ask does not start on the file's word.
+    let silent = forged(&file, |m| {
+        m.run.agent = "gemini".into();
+        m.run.adapter = runner::model::Adapter::OneShot;
+    });
+    let why = pc.refused("run.import", &json!({ "file": silent }));
+    assert!(why.contains("cannot ask before it acts"), "{why}");
+
+    // Its base is a commit, not words for git.
+    for base in ["--output=/tmp/out".to_owned(), "a".repeat(40)] {
+        let bad = forged(&file, |m| m.run.worktree.base_sha.clone_from(&base));
+        let why = pc.refused("run.import", &json!({ "file": bad }));
+        assert!(why.contains("the commit it started from"), "{base}: {why}");
+    }
+    assert_eq!(runs(&pc), json!([]), "nothing started");
+
+    // What its agent can do is looked up here.
+    let passed_off = forged(&file, |m| {
+        m.run.adapter = runner::model::Adapter::OneShot;
+        m.run.merging = Some(m.head.clone());
+    });
+    let came = pc.call("run.import", &json!({ "file": passed_off, "fresh": true }));
+    assert_eq!(came["adapter"], "claude", "{came}");
+    assert_eq!(came["mode"], "auto", "{came}");
+    assert!(came["merging"].is_null(), "{came}");
+}
+
 #[test]
 fn a_run_moves_to_a_linked_machine_and_is_brought_back() {
     let pc = computer(None, &goes_on("src/b.txt"));

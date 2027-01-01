@@ -8,7 +8,7 @@ use kernel::rpc::{ErrorKind, RpcError};
 use serde_json::json;
 
 use super::place::{Here, same};
-use super::{Manifest, Place, Source, file, folder, os_words, pack, talk};
+use super::{Manifest, Place, Source, file, folder, os_words, pack, talk, trust};
 use crate::agents;
 use crate::config::RunnerConfig;
 use crate::git::{git, git_ok};
@@ -34,12 +34,14 @@ pub struct How {
     pub linked: bool,
 }
 
-/// The project here that is `source`, made from its repo when there is none.
+/// The project here that is `source`. When there is none it is made from its
+/// repo, if one of the person's own machines says so (`linked`).
 pub fn project_here(
     runner: &Runner,
     kernel: &Kernel,
     source: &Source,
     been: &[Place],
+    linked: bool,
 ) -> Result<String, RpcError> {
     let listed = runner.op(kernel, "project.list", json!({}))?;
     let words = |v: &serde_json::Value| v.as_str().map(str::to_owned);
@@ -64,6 +66,9 @@ pub fn project_here(
     let Some(url) = &source.origin else {
         return Err(RpcError::not_found(format!("`{}` is not here", source.name)).hint(add));
     };
+    if !linked {
+        return Err(trust::not_here(source, url));
+    }
     let cloned = runner
         .op(
             kernel,
@@ -77,10 +82,8 @@ pub fn project_here(
             )
             .hint(add)
         })?;
-    let mut path = PathBuf::from(cloned["path"].as_str().unwrap_or_default());
-    if let Some(sub) = &source.subdir {
-        path.push(sub);
-    }
+    let root = PathBuf::from(cloned["path"].as_str().unwrap_or_default());
+    let path = trust::inside(&root, source.subdir.as_deref())?;
     let params = json!({ "path": path, "name": source.name });
     let added = runner.op(kernel, "project.add", params)?;
     Ok(words(&added["id"]).unwrap_or_default())
@@ -196,6 +199,7 @@ fn check_out(
                 "its commits are not the ones it names",
             ));
         }
+        trust::base(repo, &was.base_sha)?;
         free_branch(repo, &was.branch, &head)?;
         std::fs::create_dir_all(&trees.root)
             .map_err(|e| RpcError::internal(format!("create {}: {e}", trees.root.display())))?;
@@ -267,6 +271,7 @@ fn arrived(m: &Manifest, id: &str, project: &str, task: &str, wt: &Worktree, mod
     run.phase = None;
     run.session = None;
     run.pending = None;
+    run.merging = None;
     run.failure = None;
     run.preview = None;
     run.machine = None;
@@ -292,25 +297,17 @@ pub fn unpack(
     let mut notes = Vec::new();
     let key = match &how.project {
         Some(key) => project(runner, kernel, key)?.id,
-        None => project_here(runner, kernel, &m.source, &m.been)?,
+        None => project_here(runner, kernel, &m.source, &m.been, how.linked)?,
     };
     let at = project(runner, kernel, &key)?;
     let repo = Path::new(&at.path);
     let config = RunnerConfig::read(repo)?;
     let program = config.programs.get(&m.run.agent).map(String::as_str);
     let agent = agents::resolve(&m.run.agent, program)?;
-    let mode = match how.mode {
-        Some(mode) => mode,
-        // A file may be anyone's: it does not get to say nothing is asked.
-        None if m.run.mode == Mode::BypassPermissions
-            && !how.linked
-            && agent.adapter.abilities().gates =>
-        {
-            notes.push("it asks before it acts here (`--mode bypassPermissions` if not)".into());
-            agent.adapter.default_mode()
-        }
-        None => m.run.mode,
-    };
+    let (mode, asks_now) = trust::mode(m.run.mode, how, &agent)?;
+    if asks_now {
+        notes.push("it asks before it acts here (`--mode bypassPermissions` if not)".into());
+    }
     agents::check_mode(&agent, mode)?;
     crate::start::login_session()?;
     let trees = runner.run_worktrees(kernel);
@@ -360,6 +357,8 @@ fn settle(
 ) -> Result<Run, RpcError> {
     let task_id = task_here(runner, kernel, project, m)?;
     let mut run = arrived(m, id, project, &task_id, wt, mode);
+    // As its name has it here: the record's own word could be another's.
+    run.adapter = agent.adapter;
     let held = task(runner, kernel, project, &task_id)?;
     let talked = match (&run.agent_session, how.fresh) {
         (Some(session), false) => talk::root().is_some_and(|root| {

@@ -186,7 +186,7 @@ pub fn fetch(
     let source = serde_json::from_value(asked["source"].clone())
         .map_err(|e| RpcError::internal(format!("`{machine}`'s project: {e}")))?;
     let been: Vec<super::Place> = serde_json::from_value(asked["been"].clone()).unwrap_or_default();
-    unpack::project_here(runner, kernel, &source, &been)?;
+    unpack::project_here(runner, kernel, &source, &been, true)?;
     let packed = ask(
         runner,
         kernel,
