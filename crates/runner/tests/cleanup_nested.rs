@@ -126,11 +126,14 @@ fn a_repository_inside_with_work_only_there_keeps_the_worktree() {
 
     git(&inner, &["add", "-A"]);
     git(&inner, &["commit", "-q", "-m", "local"]);
+    git(&f.repo, &["config", "--unset", "diff.ignoreSubmodules"]);
+    f.commit_all();
     f.kept("`scratch/lib` inside it has commits on no remote");
 
     // On a branch that is not checked out.
     git(&inner, &["branch", "aside"]);
     git(&inner, &["reset", "-q", "--hard", "origin/main"]);
+    f.commit_all();
     f.kept("`scratch/lib` inside it has commits on no remote");
 
     git(&inner, &["push", "-q", "origin", "aside"]);
