@@ -30,7 +30,7 @@ struct About {
 }
 
 /// The repo a folder's `origin` points to, any user name or token dropped.
-fn origin(path: &str) -> Option<String> {
+pub(crate) fn origin(path: &str) -> Option<String> {
     let out = crate::links::blocking(|| {
         std::process::Command::new("git")
             .args(["-C", path, "remote", "get-url", "origin"])

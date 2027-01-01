@@ -5,6 +5,7 @@
 use kernel::rpc::RpcError;
 
 use super::super::connect::{ConnectParams, ConnectionView, connect_with};
+use super::super::github_defaults::Here;
 use super::super::signed::{self, SIGNED_OUT};
 use super::*;
 
@@ -37,7 +38,7 @@ fn connect(
     http: &Canned,
     team: Option<&str>,
 ) -> Result<ConnectionView, RpcError> {
-    connect_with(&core.ctx(), secrets, http, params(team))
+    connect_with(&core.ctx(), secrets, http, &Here, params(team))
 }
 
 #[test]
@@ -92,7 +93,8 @@ fn only_the_operator_may_connect_on_their_sign_in() {
         kernel: &core.kernel,
         stream: None,
     };
-    let refused = connect_with(&ctx, &secrets, &Canned::default(), params(None)).unwrap_err();
+    let refused =
+        connect_with(&ctx, &secrets, &Canned::default(), &Here, params(None)).unwrap_err();
     assert!(
         refused.message.contains("only the operator"),
         "{}",
