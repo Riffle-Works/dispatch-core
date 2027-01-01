@@ -90,6 +90,21 @@ pub(crate) fn by_overseer(
     }
 }
 
+/// Refuse to merge a commit the review gate stopped.
+fn not_held(cx: &Ctx<'_>, run: &Run, head: &str) -> Result<(), RpcError> {
+    let open = run.pr.as_ref().filter(|p| p.state == "open");
+    let merges = open.map_or(head, |p| &p.pushed);
+    if !crate::review::holds(cx.config.review_gate, run, merges) {
+        return Ok(());
+    }
+    Err(conflict(format!(
+        "{}: {} at this commit; nothing merged",
+        run.id,
+        crate::review::GATE_REASON
+    ))
+    .hint("Send it back to fix what `run.findings` lists, or set `review.gate: off`."))
+}
+
 /// Merge a run: its pull request through GitHub, pinned to the head its
 /// checks ran on; with no pull request, open one, or merge it here when
 /// the project allows (`landing.local`).
@@ -117,19 +132,7 @@ fn merge(
         .hint("Look at it again before merging."));
     }
     let cx = Ctx::of(runner, kernel, &run.project)?;
-    let merges = run.pr.as_ref().filter(|p| p.state == "open");
-    if crate::review::holds(
-        cx.config.review_gate,
-        &run,
-        merges.map_or(&head, |p| &p.pushed),
-    ) {
-        return Err(conflict(format!(
-            "{}: {} at this commit; nothing merged",
-            run.id,
-            crate::review::GATE_REASON
-        ))
-        .hint("Send it back to fix what `run.findings` lists, or set `review.gate: off`."));
-    }
+    not_held(&cx, &run, &head)?;
     let forge = runner.forge();
     let connected = forge
         .as_ref()

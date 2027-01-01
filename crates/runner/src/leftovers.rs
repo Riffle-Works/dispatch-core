@@ -90,6 +90,11 @@ fn paths(dir: &Path, args: &[&str]) -> Result<BTreeSet<String>, RpcError> {
         .collect())
 }
 
+/// Whether a merge is under way that no commit has ended.
+fn merging(dir: &Path) -> bool {
+    git_ok(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"])
+}
+
 /// Every path that differs from the last commit, untracked ones included.
 /// In a merge not yet committed, what came as the other side has it is not
 /// the run's own.
@@ -108,7 +113,7 @@ fn left(dir: &Path) -> Result<BTreeSet<String>, RpcError> {
             "HEAD",
         ],
     )?);
-    if git_ok(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]) {
+    if merging(dir) {
         let other = differs("MERGE_HEAD")?;
         all.retain(|p| other.contains(p));
     }
@@ -124,7 +129,9 @@ fn left(dir: &Path) -> Result<BTreeSet<String>, RpcError> {
 pub fn commit(wt: &Worktree, run: &str) -> Result<Leftovers, RpcError> {
     let dir = Path::new(&wt.path);
     let left = left(dir)?;
-    if left.is_empty() {
+    // A merge is left too, though all it brings is the other side's.
+    let merging = merging(dir);
+    if left.is_empty() && !merging {
         return Ok(Leftovers::default());
     }
     let held: Vec<Held> = left
@@ -136,7 +143,7 @@ pub fn commit(wt: &Worktree, run: &str) -> Result<Leftovers, RpcError> {
         })
         .collect();
     stage(dir, &held)?;
-    let committed = !git_ok(dir, &["diff", "--cached", "--quiet", "HEAD"]);
+    let committed = merging || !git_ok(dir, &["diff", "--cached", "--quiet", "HEAD"]);
     if committed {
         let mut args = IDENTITY.to_vec();
         let message = format!("Uncommitted work from run {run}");

@@ -19,7 +19,6 @@ use kernel::rpc::RpcError;
 use crate::config::RunnerConfig;
 use crate::leftovers;
 use crate::line::Place;
-use crate::merge;
 use crate::model::{Action, Check, Run, RunState, Step};
 use crate::pipeline::Ctx;
 use crate::runtime::Runner;
@@ -214,9 +213,9 @@ impl Aside {
                 "committed what the agent left uncommitted",
             )?;
         }
-        let held = leftovers::said(&left.held);
-        if let Some(held) = &held {
-            cx.log(&run.id, "system", held)?;
+        let kept_out = leftovers::said(&left.held);
+        if let Some(said) = &kept_out {
+            cx.log(&run.id, "system", said)?;
         }
         let head = crate::worktree::head(&run.worktree)?;
         if run.pr.as_ref().is_some_and(|p| p.pushed == head) {
@@ -229,8 +228,8 @@ impl Aside {
             return only_reported(&cx, run);
         }
         if changed.is_empty() {
-            let why = match held {
-                Some(held) => format!("the agent finished without committing anything: {held}"),
+            let why = match kept_out {
+                Some(said) => format!("the agent finished without committing anything: {said}"),
                 None => "the agent finished without changing anything".to_owned(),
             };
             cx.runner.update(cx.kernel, &run.id, |r| {

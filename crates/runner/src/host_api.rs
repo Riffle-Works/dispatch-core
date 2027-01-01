@@ -237,6 +237,22 @@ fn report(runner: &Runner, ctx: &Ctx<'_>, p: ReportParams) -> Result<ReportResul
     Ok(ReportResult { stop: None })
 }
 
+/// A review that did not finish never blocks, gate or not: it says so in the
+/// pull request and the run goes on.
+fn review_unfinished(r: &mut Run, error: Option<&str>) {
+    let said = error.unwrap_or("no reason given");
+    let why = crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
+    r.verdict = Some(format!(
+        "A reviewer agent ({}) started but did not finish: {}.",
+        r.agent,
+        crate::text::inline(&why)
+    ));
+    // Those of an earlier round are not this head's.
+    r.findings = Vec::new();
+    r.review_asked = false;
+    r.pending = Some(model::Action::Open);
+}
+
 fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcError> {
     let (run, phase) = runner.mine(ctx.kernel, ctx.caller)?;
     if let Some(text) = &p.result {
@@ -283,20 +299,7 @@ fn finish(runner: &Runner, ctx: &Ctx<'_>, p: &FinishParams) -> Result<Run, RpcEr
             if p.ok {
                 r.pending = Some(model::Action::Judge);
             } else {
-                // A review that did not finish never blocks, gate or not:
-                // it says so in the pull request and the run goes on.
-                let said = p.error.as_deref().unwrap_or("no reason given");
-                let why =
-                    crate::protocol::signed_out(r.adapter, said).unwrap_or_else(|| said.to_owned());
-                r.verdict = Some(format!(
-                    "A reviewer agent ({}) started but did not finish: {}.",
-                    r.agent,
-                    crate::text::inline(&why)
-                ));
-                // Those of an earlier round are not this head's.
-                r.findings = Vec::new();
-                r.review_asked = false;
-                r.pending = Some(model::Action::Open);
+                review_unfinished(r, p.error.as_deref());
             }
             return Ok(());
         }

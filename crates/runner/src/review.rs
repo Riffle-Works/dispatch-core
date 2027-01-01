@@ -250,12 +250,12 @@ pub fn holds(gate: Gate, run: &Run, head: &str) -> bool {
 /// Keep the held commits after a review of `head`: one the gate stopped on
 /// is added, and one that was `read` and not stopped is let go. A review
 /// that could not be read says nothing, so what was held stays held.
-pub fn hold(held: &mut Vec<String>, head: &str, gated: bool, read: bool) {
+pub fn hold(commits: &mut Vec<String>, head: &str, gated: bool, read: bool) {
     if gated || read {
-        held.retain(|h| h != head);
+        commits.retain(|h| h != head);
     }
     if gated {
-        held.push(head.to_owned());
+        commits.push(head.to_owned());
     }
 }
 

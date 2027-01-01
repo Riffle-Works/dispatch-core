@@ -91,8 +91,8 @@ Commands:
   dispatch-core favorite remove             Remove a favourite. A folder's favourites move to the top.
   dispatch-core file read                   Read a text file on this machine.
   dispatch-core file write                  Write a text file on this machine.
-  dispatch-core followup add                File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
-  dispatch-core followup capture            File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+  dispatch-core followup add                File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it.
+  dispatch-core followup capture            File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session.
   dispatch-core followup done               Mark a follow-up done.
   dispatch-core followup list               Your follow-ups, newest first: open and snoozed by default. A session sees only the ones it filed.
   dispatch-core followup promote            Make a follow-up a task in a project. The follow-up is tied to the task and marked done. The person's alone: the Overseer creates tasks through `overseer.createTask`, which asks its person, then ties the follow-up with `followup.set`.
@@ -289,6 +289,7 @@ Commands:
   dispatch-core run decide                  Decide a tool call the run's agent wants to make.
   dispatch-core run diff                    A run's changes against its base: each file with its status, counts and hunks.
   dispatch-core run export                  Put a run in a file, to go on with it on another computer.
+  dispatch-core run findings                List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
   dispatch-core run finish                  Say the run's current agent phase is over.
   dispatch-core run get                     Show one run.
   dispatch-core run heard                   What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
@@ -309,7 +310,7 @@ Commands:
   dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
-  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
   dispatch-core run sendBack                Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                   Dispatch a task: start its agent in a worktree, in a held terminal.
   dispatch-core run stop                    Stop a run: end its agent and free its task. Its worktree stays.
@@ -1816,10 +1817,10 @@ Calls `file.write`. Add --json for the raw result.
 ```text
 Usage: dispatch-core followup add <title> [--body <string>] [--session <string>] [--run <string>] [--project <string>] [--task <string>]
 
-File a follow-up: a todo item for your person, tied to the session (and run) that produced it. A session files under its own name.
+File a follow-up: something your person must do themselves, such as a decision, an approval or a key only they have. Write it so it makes sense on its own, with no "the test above". An agent's own remaining steps never go here. It is tied to the session (and run) that filed it.
 
 Inputs:
-  <title>          required. One line, up to 200 characters.
+  <title>          required. One line, up to 200 characters: what to do, clear on its own.
   --body           optional. More, in Markdown.
   --session        optional. The session it came from, by id or address. A session's own call is always its own.
   --run            optional. The run it came from. Defaults to the session's run.
@@ -1834,10 +1835,10 @@ Calls `followup.add`. Add --json for the raw result.
 ```text
 Usage: dispatch-core followup capture --text <string> [--session <string>]
 
-File the follow-ups in a session's final message: the list under a heading like "Follow-ups" or "Next steps". Each is filed once per session.
+File what a session's final message asks of its person: the list under a heading like "For you" or "You need to". Each is filed once per session.
 
 Inputs:
-  --text           required. A session's final message. Items under a heading like "Follow-ups" or "Next steps" are filed; anything else is ignored.
+  --text           required. A session's final message. Things to do under a heading addressed to the person, like "For you" or "Needs you", are filed; anything else is ignored.
   --session        optional. The session that wrote it. A session's own call is always its own; the person must name one.
 
 Calls `followup.capture`. Add --json for the raw result.
@@ -4900,6 +4901,21 @@ Inputs:
 Calls `run.export`. Add --json for the raw result.
 ```
 
+## `dispatch-core run findings`
+
+```text
+Usage: dispatch-core run findings [--project <string>] [--run <string>] [--all]
+
+List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
+
+Inputs:
+  --project        optional. Only this project's runs: its id, name or folder.
+  --run            optional. Only this run.
+  --all            optional. Include runs that are over.
+
+Calls `run.findings`. Add --json for the raw result.
+```
+
 ## `dispatch-core run finish`
 
 ```text
@@ -5206,7 +5222,7 @@ Calls `run.retry`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run review <run>
 
-Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
 
 Runs now when the run's checks passed and it waits between turns, else once its checks next pass.
 
