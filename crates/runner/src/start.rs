@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::agents::{self, Agent};
 use crate::config::RunnerConfig;
-use crate::model::{Caps, ContextFrom, Mode, Phase, Run, RunState};
+use crate::model::{Action, Caps, ContextFrom, Mode, Phase, Run, RunState};
 use crate::prompt::{PromptComment, PromptInput, PromptTask, task_prompt};
 use crate::runtime::{RunEvent, Runner};
 use crate::store::{self, Spec};
@@ -385,10 +385,18 @@ fn first_turn(runner: &Runner, kernel: &Kernel, id: &str) -> Result<Run, RpcErro
         Err(err) => {
             let reason = format!("its terminal did not start: {}", err.message);
             let _ = runner.update(kernel, id, |r| {
-                r.state = RunState::Failed;
-                r.reason = Some(reason.clone());
+                // Stopped as it started: that is how it ended.
+                if !r.state.is_over() {
+                    r.state = RunState::Failed;
+                    r.reason = Some(reason.clone());
+                    // Its task goes back, for another run to take.
+                    r.pending = Some(Action::Release {
+                        why: reason.clone(),
+                    });
+                }
                 Ok(())
             });
+            runner.poke();
             Err(err)
         }
     }

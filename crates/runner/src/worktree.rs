@@ -228,6 +228,11 @@ pub fn changed_files(wt: &Worktree) -> Result<Vec<String>, RpcError> {
     )
 }
 
+/// Whether the run changed nothing at all, committed or not.
+pub fn untouched(wt: &Worktree) -> Result<bool, RpcError> {
+    Ok(uncommitted(wt)?.is_empty() && changed_files(wt)?.is_empty())
+}
+
 /// Files changed but not committed, untracked ones included.
 pub fn uncommitted(wt: &Worktree) -> Result<Vec<String>, RpcError> {
     Ok(git_lines(Path::new(&wt.path), &["status", "--porcelain"])?

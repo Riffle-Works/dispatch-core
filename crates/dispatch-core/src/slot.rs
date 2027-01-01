@@ -13,7 +13,8 @@ pub const USAGE: &str = "slot run [--wait <seconds>] -- <command>...";
 pub const DOC: &str = "Run a heavy command once one of this machine's check slots is free.\n\n\
     The slots are the ones a run's checks take (one by default; \
     `DISPATCH_CHECK_SLOTS` sets how many), shared by every core of this home, so \
-    two builds never run at once. Waits while every slot is held, or while this \
+    two builds never run at once. Who asked first gets the next one. Waits while every \
+    slot is held, or while this \
     machine is busy (memory pressure, CPU load, swap growth, a nearly full disk), saying \
     so once on stderr, then runs the command as given, without a shell, and exits with \
     its code.\n\n\
@@ -80,13 +81,15 @@ pub fn run(asked: &[String]) -> Result<i32, RpcError> {
     // Each kind of wait is said once.
     let (mut said_busy, mut said_slot) = (false, false);
     let began = Instant::now();
+    let mut place = None;
     let _slot = loop {
         if let Some(why) = slots.busy(kernel::now_ms()) {
+            slots.wait_in_line(&mut place);
             if !said_busy {
                 eprintln!("dispatch-core: {}", busy_reason(&why));
                 said_busy = true;
             }
-        } else if let Some(slot) = slots.try_take()? {
+        } else if let Some(slot) = slots.take_in_line(&mut place)? {
             break slot;
         } else if !said_slot {
             eprintln!("dispatch-core: {WAITING} ({} in use)", slots.count);
@@ -101,6 +104,7 @@ pub fn run(asked: &[String]) -> Result<i32, RpcError> {
         }
         std::thread::sleep(LOOK);
     };
+    drop(place);
     let status = Command::new(program)
         .args(args)
         .status()

@@ -42,11 +42,18 @@ pub(crate) fn hold_start(
     why: &str,
 ) -> Result<Run, RpcError> {
     let reason = busy_reason(why);
-    let (run, ()) = runner.update(kernel, id, |r| {
+    let (run, held) = runner.update(kernel, id, |r| {
+        // Stopped meanwhile: what ends it stays pending.
+        if r.state.is_over() {
+            return Ok(false);
+        }
         r.pending = Some(Action::Launch);
         r.reason = Some(reason.clone());
-        Ok(())
+        Ok(true)
     })?;
+    if !held {
+        return Ok(run);
+    }
     runner.log(
         kernel,
         id,

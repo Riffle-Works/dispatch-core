@@ -303,6 +303,14 @@ impl Runner {
     /// Start a phase of `run` in a new terminal, hosted by this program.
     pub fn start_phase(&self, kernel: &Kernel, id: &str, phase: Phase) -> Result<Run, RpcError> {
         let run = kernel.read(|c| store::find(c, id))?;
+        // A terminal whose folder is gone would open in the home folder.
+        let dir = run.worktree.dir();
+        if !std::path::Path::new(&dir).is_dir() {
+            return Err(RpcError::new(
+                ErrorKind::Conflict,
+                format!("its worktree {dir} is gone"),
+            ));
+        }
         // An agent that ended its turn may still be on its way out, and the
         // same phase can follow it at once: a second message answered in the
         // same round. Its terminal keeps its name until it is gone.
@@ -315,7 +323,7 @@ impl Runner {
                 "run-host".into(),
                 run.id.clone(),
             ],
-            cwd: run.worktree.dir(),
+            cwd: dir,
             keep: false,
             parent: None,
             outlive: false,
@@ -323,14 +331,26 @@ impl Runner {
         let t = self
             .terminals
             .run(kernel, &new, vec![("DISPATCH_RUN".into(), run.id.clone())])?;
-        let (run, ()) = self.update(kernel, id, |r| {
+        let (run, on) = self.update(kernel, id, |r| {
+            // Ended while its terminal started: who ended it could not know
+            // of this one.
+            if r.state.is_over() {
+                return Ok(false);
+            }
             r.session = Some(t.id.clone());
             r.phase = Some(phase);
             if !phase.is_review() {
                 r.usage.begin_round();
             }
-            Ok(())
+            Ok(true)
         })?;
+        if !on {
+            let _ = self.terminals.kill(kernel, &t.id);
+            return Err(RpcError::new(
+                ErrorKind::Conflict,
+                format!("run {id} ended as its agent started"),
+            ));
+        }
         kernel.write(|w| store::bind_session(w.conn(), &t.id, id, phase))?;
         Ok(run)
     }

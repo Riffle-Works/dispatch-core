@@ -158,6 +158,9 @@ impl Doer<'_> {
                 given.insert(k.into(), v);
             }
         }
+        // A parent or blocker named by its key (`APP-4`) is its task's id.
+        self.board
+            .resolve_links(&self.ctx, &self.project, &mut given)?;
         home::model::validate(&given, &model)
             .map_err(|e| RpcError::invalid_params(e.to_string()))?;
         let mut f = home::model::defaults(&model);

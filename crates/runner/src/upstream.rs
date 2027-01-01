@@ -71,9 +71,8 @@ impl Upstream {
     }
 }
 
-/// `branch`'s upstream, fetched first, and how `branch` stands against it.
-/// `None` when it tracks none.
-pub fn check(repo: &Path, branch: &str) -> Option<Upstream> {
+/// The remote branch `branch` tracks, and its remote.
+fn tracked(repo: &Path, branch: &str) -> Option<(String, String)> {
     let name = git(
         repo,
         &[
@@ -85,6 +84,18 @@ pub fn check(repo: &Path, branch: &str) -> Option<Upstream> {
     )
     .ok()?;
     let remote = git(repo, &["config", &format!("branch.{branch}.remote")]).ok()?;
+    Some((name, remote))
+}
+
+/// `branch`'s upstream, fetched first, and how `branch` stands against it:
+/// the one it tracks, or `origin`'s branch of the same name when it tracks
+/// none (a checkout made without `-u` is as stale as any). `None` when there
+/// is neither.
+pub fn check(repo: &Path, branch: &str) -> Option<Upstream> {
+    let (name, remote) = tracked(repo, branch).or_else(|| {
+        git(repo, &["remote", "get-url", "origin"]).ok()?;
+        Some((format!("origin/{branch}"), "origin".to_owned()))
+    })?;
     let fetch_error = (remote != ".")
         .then(|| fetch(repo, &remote).err())
         .flatten();
