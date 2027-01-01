@@ -40,6 +40,10 @@ fn always(kind: &str) -> Option<&'static str> {
         super::milestone_act::KIND => {
             "Starting a whole milestone always asks your person first, whatever they said in chat."
         }
+        super::move_act::KIND => {
+            "Moving a run between machines always asks your person first, whatever they said in \
+             chat."
+        }
         "watch" => "A watch runs its command as your person, so they must see it first.",
         _ => return None,
     })
@@ -214,9 +218,19 @@ mod tests {
             ..PLAIN
         });
         assert!(firing.contains("automation"), "{firing}");
-        for kind in ["merge", "land", "watch", "dispatch-milestone", "set-policy"] {
+        for kind in [
+            "merge",
+            "land",
+            "watch",
+            "dispatch-milestone",
+            "move-run",
+            "set-policy",
+        ] {
             let said = say(&Facts { kind, ..PLAIN });
-            assert!(!said.contains("enough"), "{kind}: {said}");
+            assert!(
+                !said.contains("enough") && !said.contains("did not ask"),
+                "{kind}: {said}"
+            );
         }
     }
 }
