@@ -39,6 +39,7 @@ pub mod leftover;
 pub mod limit;
 mod line;
 pub mod linked;
+mod local;
 pub mod mailed;
 pub mod merge;
 pub mod milestone;

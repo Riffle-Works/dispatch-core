@@ -30,6 +30,12 @@ pub(crate) struct DecideParams {
     /// The session's scratchpad folder, as Claude Code told its hook
     /// (`scratchpad_dir`): a write inside it needs no one's yes.
     scratchpad: Option<String>,
+    /// The folder the agent's shell is in, as Claude Code told its hook:
+    /// what a command's relative paths are read from.
+    cwd: Option<String>,
+    /// The agent's own id for the call (`tool_use_id`). The folder a hook
+    /// names with it is remembered for the same call's approval.
+    call: Option<String>,
 }
 
 /// A decision on one tool call.
@@ -143,6 +149,27 @@ fn answered(
     }
 }
 
+/// The folder a shell call runs in: as its hook says now, or as its hook
+/// said before its approval.
+fn folder(runner: &Runner, run: &Run, p: &DecideParams, stage: Stage) -> Option<PathBuf> {
+    if !policy::runs_shell(&p.tool) {
+        return None;
+    }
+    let call = p.call.as_deref()?;
+    let mut folders = runner
+        .folders
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match (stage, &p.cwd) {
+        (Stage::Hook, Some(cwd)) => {
+            folders.keep(&run.id, call, cwd);
+            Some(PathBuf::from(cwd))
+        }
+        (Stage::Hook, None) => None,
+        (Stage::Approval, _) => folders.take(&run.id, call),
+    }
+}
+
 pub(crate) fn decide(
     runner: &Runner,
     ctx: &Ctx<'_>,
@@ -167,6 +194,7 @@ pub(crate) fn decide(
     // filesystem (`real`): either may go through a symlink (`/tmp` on macOS).
     let root = PathBuf::from(&run.worktree.path);
     let input = p.input.clone();
+    let cwd = folder(runner, &run, p, stage);
     let call = Call {
         tool: &p.tool,
         input: &input,
@@ -175,6 +203,7 @@ pub(crate) fn decide(
         mode: run.mode,
         worktree: &root,
         scratchpad: p.scratchpad.as_deref().map(Path::new),
+        cwd: cwd.as_deref(),
         approved: &run.approved_tools,
         rung,
     };

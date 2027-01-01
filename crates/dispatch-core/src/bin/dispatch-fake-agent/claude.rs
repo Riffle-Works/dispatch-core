@@ -7,7 +7,8 @@ use std::io::BufRead;
 fn hook(settings: &Value, tool: &str, input: &Value) -> Option<(bool, String)> {
     let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str()?;
     let mut payload = json!({ "hook_event_name": "PreToolUse", "tool_name": tool,
-        "tool_input": input, "tool_use_id": "toolu_fake" });
+        "tool_input": input, "tool_use_id": "toolu_fake",
+        "cwd": std::env::current_dir().unwrap_or_default() });
     // Claude Code names the session's scratchpad to its hooks.
     if let Some(pad) = super::script()["scratchpadDir"].as_str() {
         payload["scratchpad_dir"] = json!(pad);

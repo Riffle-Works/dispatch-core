@@ -52,6 +52,8 @@ pub struct Runner {
     forge: OnceLock<Arc<dyn crate::forge::Forge>>,
     /// Each other machine's runs as last seen, shown while it is out of reach.
     pub(crate) seen_elsewhere: Mutex<crate::elsewhere::Seen>,
+    /// The folder each call its hook saw runs in, for its permission prompt.
+    pub(crate) folders: Mutex<crate::local::Folders>,
     /// How far from UTC a named time zone, or this machine's own, is.
     utc_offsets: OnceLock<crate::limit::UtcOffsets>,
     /// Mail, to withdraw what a run that ended asked; none until set.
@@ -104,6 +106,7 @@ impl Runner {
             remote: OnceLock::new(),
             forge: OnceLock::new(),
             seen_elsewhere: Mutex::default(),
+            folders: Mutex::default(),
             utc_offsets: OnceLock::new(),
             mail: OnceLock::new(),
         })
