@@ -48078,6 +48078,1223 @@
       }
     },
     {
+      "name": "run.bring",
+      "summary": "Bring a run here from another of your machines, and go on with it.",
+      "description": "Bring a run here from another of your machines, and go on with it.\n\n`run.move`, asked from the other end: only one of the two has to reach the other.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id there."
+          }
+        },
+        {
+          "name": "from",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine it is on, as `machine list` names it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `r-3f9a1c2b`. It holds the task's claim."
+            },
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string",
+              "description": "The agent's name: `claude`, `codex`, or a one-shot preset."
+            },
+            "adapter": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "claude",
+                  "description": "`claude -p` with stream-json in and out."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "`codex app-server`, JSON-RPC over stdio."
+                },
+                {
+                  "type": "string",
+                  "const": "one-shot",
+                  "description": "\"Run this prompt and exit\": no gates, no cost, no resume."
+                }
+              ],
+              "description": "How an agent CLI is driven."
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "manual",
+                  "description": "Every call the agent asks about goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "acceptEdits",
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "bypassPermissions",
+                  "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                }
+              ],
+              "description": "Who answers a tool call that needs permission."
+            },
+            "worktree": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it was cut from, and that branch's commit at the time."
+                },
+                "baseSha": {
+                  "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
+                },
+                "subdir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a project that is a folder inside its repo (`apps/web` of a\nmonorepo): that folder, relative to the repo. The run works there."
+                }
+              },
+              "required": [
+                "path",
+                "branch",
+                "base",
+                "baseSha"
+              ],
+              "description": "Where a run works."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its worktree and terminal are being set up."
+                },
+                {
+                  "type": "string",
+                  "const": "working",
+                  "description": "The agent is working on the task."
+                },
+                {
+                  "type": "string",
+                  "const": "fixing",
+                  "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
+                },
+                {
+                  "type": "string",
+                  "const": "checking",
+                  "description": "The project's checks (`verifySteps`) are running in the worktree."
+                },
+                {
+                  "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
+                  "const": "checks-failed",
+                  "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
+                },
+                {
+                  "type": "string",
+                  "const": "reviewing",
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
+                },
+                {
+                  "type": "string",
+                  "const": "ready",
+                  "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which)."
+                },
+                {
+                  "type": "string",
+                  "const": "pr-open",
+                  "description": "Its pull request is open; the core watches it."
+                },
+                {
+                  "type": "string",
+                  "const": "landed",
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
+                },
+                {
+                  "type": "string",
+                  "const": "closed",
+                  "description": "Its pull request closed without merging; the task is ready again."
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
+                  "const": "stopped",
+                  "description": "Stopped by a person."
+                }
+              ],
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "work",
+                      "description": "The agent doing the task (round 0)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "review",
+                      "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "fix",
+                      "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
+                    }
+                  ],
+                  "description": "Which agent session the run's terminal holds now."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The agent session the run's terminal holds now, while one runs."
+            },
+            "round": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "0 for the first attempt, then one per fix round."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session (terminal) of the current phase."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent's own session or thread id, to resume it."
+            },
+            "costUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Spend so far, in dollars, as the agent reported it."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "maxUsd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
+                "maxTurns": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
+            "approvedTools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Tools a person approved for the rest of the run."
+            },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
+            "landed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The landed commit, once landed; none when it finished with a report."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "nothing"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "check"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the project's checks (`verify` is its old name)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "review"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judge"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "open"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Push the branch, and open its pull request or update it."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "mergeLocal"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Merge it into its base here, with no GitHub (`landing.local`)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers or words."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "rework"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with what it was sent back to fix."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "release"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "do",
+                        "why"
+                      ],
+                      "description": "The run stopped: say why on the task and free its claim."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "close"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Close the task and remove the worktree."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "reopen"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Its pull request closed unmerged: the task is ready again."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "retired"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Something the old review loop and merge queue had pending. Nothing\nis done for it."
+                    }
+                  ],
+                  "description": "What the pipeline does next."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+            },
+            "pr": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "url": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it merges into: the project's base, or a milestone's."
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`open`, `merged` or `closed`."
+                },
+                "pushed": {
+                  "type": "string",
+                  "description": "The commit last pushed to it: what the checks ran on, and the head a\nmerge is pinned to."
+                },
+                "ci": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "CI on `pushed`, as GitHub reports it: `pending`, `success` or\n`failure`; none until there is any.",
+                  "default": null
+                },
+                "mergedAs": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The commit GitHub merged it as.",
+                  "default": null
+                },
+                "seen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Feedback (review, comment ids) already given to the agent.",
+                  "default": []
+                },
+                "openedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "feedbackAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When feedback last reached the agent.",
+                  "default": null
+                },
+                "movedTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set when a merge was refused because the head moved since it was\nlooked at: the new head, until it is pushed through the checks again.",
+                  "default": null
+                }
+              },
+              "required": [
+                "number",
+                "url",
+                "base",
+                "state",
+                "pushed",
+                "openedAtMs"
+              ],
+              "description": "Its pull request, once opened.",
+              "default": null
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "description": "One check's outcome.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "ok"
+                ]
+              },
+              "description": "What the project's checks found the last time they ran.",
+              "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
+            },
+            "reviewAsked": {
+              "type": "boolean",
+              "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
+              "default": false
+            },
+            "verdict": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+              "default": null
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "work": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
+                },
+                "reviews": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Reviews that ended."
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The review running now."
+                }
+              },
+              "required": [
+                "work",
+                "reviews",
+                "review"
+              ],
+              "description": "What each agent session reported, behind `costUsd`, `turns` and\n`tokens`."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What is not as it was."
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "task",
+            "agent",
+            "adapter",
+            "mode",
+            "worktree",
+            "state",
+            "round",
+            "costUsd",
+            "turns",
+            "tokens",
+            "caps",
+            "writes",
+            "approvedTools",
+            "usage",
+            "createdAtMs",
+            "updatedAtMs",
+            "notes"
+          ],
+          "description": "A run that goes on somewhere else now.",
+          "title": "Arrived"
+        }
+      }
+    },
+    {
       "name": "run.decide",
       "summary": "Decide a tool call the run's agent wants to make.",
       "description": "Decide a tool call the run's agent wants to make.\n\nAllows, denies, has no opinion, or asks a person through a gate and answers `wait`; call again with the gate once it is answered.",
@@ -48290,6 +49507,74 @@
         }
       },
       "x-phone": true
+    },
+    {
+      "name": "run.export",
+      "summary": "Put a run in a file, to go on with it on another computer.",
+      "description": "Put a run in a file, to go on with it on another computer.\n\nIts agent stops here. The file holds the run's commits and uncommitted files, its log, its task and its agent's conversation, so keep it to yourself. It holds no sign-in, and nothing git ignores. Open it with `run.import`, here or there.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        },
+        {
+          "name": "file",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The file to write, or a folder to write it in. Relative paths are\nresolved against the caller's working directory before they are sent."
+          }
+        },
+        {
+          "name": "replace",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Write over a file that is there.",
+            "default": false
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run, which is over here."
+            },
+            "file": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What did not go along."
+            }
+          },
+          "required": [
+            "run",
+            "file",
+            "bytes",
+            "notes"
+          ],
+          "title": "Exported"
+        }
+      }
     },
     {
       "name": "run.finish",
@@ -52097,6 +53382,1286 @@
       }
     },
     {
+      "name": "run.import",
+      "summary": "Go on with a run from another computer, from the file `run.export` wrote.",
+      "description": "Go on with a run from another computer, from the file `run.export` wrote.\n\nIts agent goes on here, in its conversation, under this computer's own sign-in, which may be another account. Its project is found by its repo, or cloned. Its task is the same one where both share a board, else a new one.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "file",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file `run.export` wrote."
+          }
+        },
+        {
+          "name": "received",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For another of your machines: the name of the parcel it sent."
+          }
+        },
+        {
+          "name": "project",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project here, when it is not found by its repo: its id, name or\nfolder."
+          }
+        },
+        {
+          "name": "fresh",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "description": "Leave the agent's conversation behind: a new agent goes on from the\nrun's commits and files.",
+            "default": false
+          }
+        },
+        {
+          "name": "mode",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "const": "auto",
+                    "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "manual",
+                    "description": "Every call the agent asks about goes to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "acceptEdits",
+                    "description": "Edits in the worktree are allowed; other asks go to a person."
+                  },
+                  {
+                    "type": "string",
+                    "const": "bypassPermissions",
+                    "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                  }
+                ],
+                "description": "Who answers a tool call that needs permission."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who answers tool calls here. Left out: as it was, except that a run\nfrom a file never comes in with `bypassPermissions`."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `r-3f9a1c2b`. It holds the task's claim."
+            },
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string",
+              "description": "The agent's name: `claude`, `codex`, or a one-shot preset."
+            },
+            "adapter": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "claude",
+                  "description": "`claude -p` with stream-json in and out."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "`codex app-server`, JSON-RPC over stdio."
+                },
+                {
+                  "type": "string",
+                  "const": "one-shot",
+                  "description": "\"Run this prompt and exit\": no gates, no cost, no resume."
+                }
+              ],
+              "description": "How an agent CLI is driven."
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "manual",
+                  "description": "Every call the agent asks about goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "acceptEdits",
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "bypassPermissions",
+                  "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                }
+              ],
+              "description": "Who answers a tool call that needs permission."
+            },
+            "worktree": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it was cut from, and that branch's commit at the time."
+                },
+                "baseSha": {
+                  "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
+                },
+                "subdir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a project that is a folder inside its repo (`apps/web` of a\nmonorepo): that folder, relative to the repo. The run works there."
+                }
+              },
+              "required": [
+                "path",
+                "branch",
+                "base",
+                "baseSha"
+              ],
+              "description": "Where a run works."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its worktree and terminal are being set up."
+                },
+                {
+                  "type": "string",
+                  "const": "working",
+                  "description": "The agent is working on the task."
+                },
+                {
+                  "type": "string",
+                  "const": "fixing",
+                  "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
+                },
+                {
+                  "type": "string",
+                  "const": "checking",
+                  "description": "The project's checks (`verifySteps`) are running in the worktree."
+                },
+                {
+                  "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
+                  "const": "checks-failed",
+                  "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
+                },
+                {
+                  "type": "string",
+                  "const": "reviewing",
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
+                },
+                {
+                  "type": "string",
+                  "const": "ready",
+                  "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which)."
+                },
+                {
+                  "type": "string",
+                  "const": "pr-open",
+                  "description": "Its pull request is open; the core watches it."
+                },
+                {
+                  "type": "string",
+                  "const": "landed",
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
+                },
+                {
+                  "type": "string",
+                  "const": "closed",
+                  "description": "Its pull request closed without merging; the task is ready again."
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
+                  "const": "stopped",
+                  "description": "Stopped by a person."
+                }
+              ],
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "work",
+                      "description": "The agent doing the task (round 0)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "review",
+                      "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "fix",
+                      "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
+                    }
+                  ],
+                  "description": "Which agent session the run's terminal holds now."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The agent session the run's terminal holds now, while one runs."
+            },
+            "round": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "0 for the first attempt, then one per fix round."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session (terminal) of the current phase."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent's own session or thread id, to resume it."
+            },
+            "costUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Spend so far, in dollars, as the agent reported it."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "maxUsd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
+                "maxTurns": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
+            "approvedTools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Tools a person approved for the rest of the run."
+            },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
+            "landed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The landed commit, once landed; none when it finished with a report."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "nothing"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "check"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the project's checks (`verify` is its old name)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "review"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judge"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "open"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Push the branch, and open its pull request or update it."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "mergeLocal"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Merge it into its base here, with no GitHub (`landing.local`)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers or words."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "rework"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with what it was sent back to fix."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "release"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "do",
+                        "why"
+                      ],
+                      "description": "The run stopped: say why on the task and free its claim."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "close"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Close the task and remove the worktree."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "reopen"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Its pull request closed unmerged: the task is ready again."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "retired"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Something the old review loop and merge queue had pending. Nothing\nis done for it."
+                    }
+                  ],
+                  "description": "What the pipeline does next."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+            },
+            "pr": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "url": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it merges into: the project's base, or a milestone's."
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`open`, `merged` or `closed`."
+                },
+                "pushed": {
+                  "type": "string",
+                  "description": "The commit last pushed to it: what the checks ran on, and the head a\nmerge is pinned to."
+                },
+                "ci": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "CI on `pushed`, as GitHub reports it: `pending`, `success` or\n`failure`; none until there is any.",
+                  "default": null
+                },
+                "mergedAs": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The commit GitHub merged it as.",
+                  "default": null
+                },
+                "seen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Feedback (review, comment ids) already given to the agent.",
+                  "default": []
+                },
+                "openedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "feedbackAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When feedback last reached the agent.",
+                  "default": null
+                },
+                "movedTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set when a merge was refused because the head moved since it was\nlooked at: the new head, until it is pushed through the checks again.",
+                  "default": null
+                }
+              },
+              "required": [
+                "number",
+                "url",
+                "base",
+                "state",
+                "pushed",
+                "openedAtMs"
+              ],
+              "description": "Its pull request, once opened.",
+              "default": null
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "description": "One check's outcome.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "ok"
+                ]
+              },
+              "description": "What the project's checks found the last time they ran.",
+              "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
+            },
+            "reviewAsked": {
+              "type": "boolean",
+              "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
+              "default": false
+            },
+            "verdict": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+              "default": null
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "work": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
+                },
+                "reviews": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Reviews that ended."
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The review running now."
+                }
+              },
+              "required": [
+                "work",
+                "reviews",
+                "review"
+              ],
+              "description": "What each agent session reported, behind `costUsd`, `turns` and\n`tokens`."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What is not as it was."
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "task",
+            "agent",
+            "adapter",
+            "mode",
+            "worktree",
+            "state",
+            "round",
+            "costUsd",
+            "turns",
+            "tokens",
+            "caps",
+            "writes",
+            "approvedTools",
+            "usage",
+            "createdAtMs",
+            "updatedAtMs",
+            "notes"
+          ],
+          "description": "A run that goes on somewhere else now.",
+          "title": "Arrived"
+        }
+      }
+    },
+    {
       "name": "run.list",
       "summary": "List runs: live ones unless --all, of every project unless --project.",
       "description": "List runs: live ones unless --all, of every project unless --project.",
@@ -54971,6 +57536,1223 @@
       "x-phone": true
     },
     {
+      "name": "run.move",
+      "summary": "Move a run to another of your machines, where it goes on.",
+      "description": "Move a run to another of your machines, where it goes on.\n\nAs `run.export` and `run.import`, over the link. If that machine does not take it, it goes on here.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id."
+          }
+        },
+        {
+          "name": "to",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The machine it goes on, as `machine list` names it."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Stable id, such as `r-3f9a1c2b`. It holds the task's claim."
+            },
+            "project": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "agent": {
+              "type": "string",
+              "description": "The agent's name: `claude`, `codex`, or a one-shot preset."
+            },
+            "adapter": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "claude",
+                  "description": "`claude -p` with stream-json in and out."
+                },
+                {
+                  "type": "string",
+                  "const": "codex",
+                  "description": "`codex app-server`, JSON-RPC over stdio."
+                },
+                {
+                  "type": "string",
+                  "const": "one-shot",
+                  "description": "\"Run this prompt and exit\": no gates, no cost, no resume."
+                }
+              ],
+              "description": "How an agent CLI is driven."
+            },
+            "mode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "auto",
+                  "description": "The agent's own judgement allows routine calls (Claude Code's auto\nmode, Codex's `on-request`); what it escalates goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "manual",
+                  "description": "Every call the agent asks about goes to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "acceptEdits",
+                  "description": "Edits in the worktree are allowed; other asks go to a person."
+                },
+                {
+                  "type": "string",
+                  "const": "bypassPermissions",
+                  "description": "Nothing is asked, except what the floor holds (force-push, publish)."
+                }
+              ],
+              "description": "Who answers a tool call that needs permission."
+            },
+            "worktree": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it was cut from, and that branch's commit at the time."
+                },
+                "baseSha": {
+                  "type": "string"
+                },
+                "upstream": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Such as `origin/main`."
+                    },
+                    "behind": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the upstream has that the local base does not."
+                    },
+                    "ahead": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "Commits the local base has that the upstream does not."
+                    },
+                    "fetchError": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why fetching it failed, when it did: then `behind` counts from what\nwas fetched before."
+                    },
+                    "fromUpstream": {
+                      "type": "boolean",
+                      "description": "The run was cut from the upstream, not the local base, because the\nlocal base was only behind it.",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "behind",
+                    "ahead"
+                  ],
+                  "description": "The base's upstream at dispatch, fetched first, when it tracks one:\nhow far behind it the base was."
+                },
+                "subdir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a project that is a folder inside its repo (`apps/web` of a\nmonorepo): that folder, relative to the repo. The run works there."
+                }
+              },
+              "required": [
+                "path",
+                "branch",
+                "base",
+                "baseSha"
+              ],
+              "description": "Where a run works."
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "starting",
+                  "description": "Its worktree and terminal are being set up."
+                },
+                {
+                  "type": "string",
+                  "const": "working",
+                  "description": "The agent is working on the task."
+                },
+                {
+                  "type": "string",
+                  "const": "fixing",
+                  "description": "The agent is resumed to fix something: it was sent back, or its pull\nrequest had feedback."
+                },
+                {
+                  "type": "string",
+                  "const": "waiting",
+                  "description": "The agent asked its person something and ended its turn; it goes on,\nresumed with the answer, once every question in `asked` is answered."
+                },
+                {
+                  "type": "string",
+                  "const": "checking",
+                  "description": "The project's checks (`verifySteps`) are running in the worktree."
+                },
+                {
+                  "type": "string",
+                  "const": "browsing",
+                  "description": "The checks passed and the project has a `preview`: it runs, the agent\nwrites browser steps for its visible change, and the core runs them.\nA failed step fails the checks."
+                },
+                {
+                  "type": "string",
+                  "const": "checks-failed",
+                  "description": "The checks failed. The Overseer sends the agent back\n(`run.sendBack`) or brings it to its person; nothing happens alone."
+                },
+                {
+                  "type": "string",
+                  "const": "reviewing",
+                  "description": "A review of the diff is running: the security pass (on by default)\nor an optional review, or one after the other. What they find goes\nin the pull request's description; neither blocks."
+                },
+                {
+                  "type": "string",
+                  "const": "ready",
+                  "description": "Checks passed but no pull request is open: the project has no GitHub\nconnection, or opening one failed (`reason` says which)."
+                },
+                {
+                  "type": "string",
+                  "const": "pr-open",
+                  "description": "Its pull request is open; the core watches it."
+                },
+                {
+                  "type": "string",
+                  "const": "landed",
+                  "description": "Merged, or finished with its report (`reported`) and nothing to\nmerge; the task is closed."
+                },
+                {
+                  "type": "string",
+                  "const": "closed",
+                  "description": "Its pull request closed without merging; the task is ready again."
+                },
+                {
+                  "type": "string",
+                  "const": "failed",
+                  "description": "The agent failed, or a step could not run."
+                },
+                {
+                  "type": "string",
+                  "const": "interrupted",
+                  "description": "The core restarted and could not resume its agent's session. Its\nworktree and its task are kept: `run.retry` resumes it."
+                },
+                {
+                  "type": "string",
+                  "const": "stopped",
+                  "description": "Stopped by a person."
+                }
+              ],
+              "description": "Where a run is.\n\nworking → checking (the project's checks) → `browsing` when the project\nhas a `preview` → on a pass, `pr-open` (or\n`ready` when no pull request could be opened); on a failure,\n`checks-failed`, until the agent is sent back or a person takes it. An\noptional review sits between checking and opening. GitHub merges; the\nwatch moves the run to `landed` or `closed`. Older states load as\ntoday's: `verifying` as `checking`, `queued` and `merging` as `ready`,\n`needs-person` as `stopped`."
+            },
+            "phase": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "work",
+                      "description": "The agent doing the task (round 0)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "review",
+                      "description": "A separate agent reviewing the diff, read-only."
+                    },
+                    {
+                      "type": "string",
+                      "const": "security",
+                      "description": "A separate agent reading the diff for what an attacker could use,\nread-only (`security`)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "fix",
+                      "description": "The same agent, resumed to fix what it was sent back for or what\nits pull request's reviewers said (rounds 1 and up)."
+                    },
+                    {
+                      "type": "string",
+                      "const": "answer",
+                      "description": "The same agent, resumed with its person's answers to what it asked."
+                    },
+                    {
+                      "type": "string",
+                      "const": "browse",
+                      "description": "The same agent, resumed to write browser steps against its preview."
+                    }
+                  ],
+                  "description": "Which agent session the run's terminal holds now."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The agent session the run's terminal holds now, while one runs."
+            },
+            "round": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "0 for the first attempt, then one per fix round."
+            },
+            "session": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The session (terminal) of the current phase."
+            },
+            "agentSession": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The agent's own session or thread id, to resume it."
+            },
+            "costUsd": {
+              "type": "number",
+              "format": "double",
+              "description": "Spend so far, in dollars, as the agent reported it."
+            },
+            "turns": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "tokens": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "caps": {
+              "type": "object",
+              "properties": {
+                "maxUsd": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double"
+                },
+                "maxTurns": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "description": "Spend and turn warnings for one run, across all its rounds. Reaching\none posts a notice on the task once; the run keeps going."
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The files the run is expected to write: the task's declared files,\nplus every file it has written since that they did not cover.\nAdvisory: they show other tasks where merges may conflict."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the run stopped, failed, went to a person or is waiting."
+            },
+            "failure": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "usage-limit",
+                      "description": "It ran out of usage: a usage limit, a quota or a rate limit."
+                    },
+                    {
+                      "type": "string",
+                      "const": "signed-out",
+                      "description": "Its CLI is not signed in."
+                    },
+                    {
+                      "type": "string",
+                      "const": "agent",
+                      "description": "Anything else."
+                    }
+                  ],
+                  "description": "Why a run's agent failed, as far as what it said shows."
+                },
+                "resetsAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "For `usage-limit`: when the agent said its limit resets, in\nmilliseconds since 1970, when it named a time."
+                },
+                "retryAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When the core tries the run again by itself (`run.retry`), because\nits person turned on `usage.configure --retry-at-reset`; once only."
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "description": "For a run whose agent failed: how, as far as what it said shows,\nsuch as `usage-limit` with when it resets. Cleared by `run.retry`."
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While `waiting`: the blocking questions (their message ids) it asked\nand waits on.",
+              "default": []
+            },
+            "waitingOn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "While its agent runs: the questions (message ids) it asked a person\nand waits on mid-turn, such as a tool approval.",
+              "default": []
+            },
+            "approvedTools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Tools a person approved for the rest of the run."
+            },
+            "reported": {
+              "type": "boolean",
+              "description": "Its agent recorded a report (`record_report`): the task asked for an\nanswer, so ending without a changed file finishes it. Absent when\nfalse."
+            },
+            "landed": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The landed commit, once landed; none when it finished with a report."
+            },
+            "landedBase": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The base it landed on: the commit its rebased commits sit on, so\nits changes can be shown once its worktree is gone.",
+              "default": null
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "nothing"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "launch"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the agent's first turn: held while the machine is busy."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "check"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the project's checks (`verify` is its old name)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "review"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judge"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished review's verdict."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "security"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the security pass on the run's head."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "judgeSecurity"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Read the finished security pass's findings."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "preview"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Start the run's preview and resume its agent to write browser steps."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "browse"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Run the agent's browser steps and keep their screenshots."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "open"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Push the branch, and open its pull request or update it."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "mergeLocal"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Merge it into its base here, with no GitHub (`landing.local`)."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "resume"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with its person's answers or words."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "rework"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Resume the agent with what it was sent back to fix."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "release"
+                        },
+                        "why": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "do",
+                        "why"
+                      ],
+                      "description": "The run stopped: say why on the task and free its claim."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "close"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Close the task and remove the worktree."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "reopen"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Its pull request closed unmerged: the task is ready again."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "do": {
+                          "type": "string",
+                          "const": "retired"
+                        }
+                      },
+                      "required": [
+                        "do"
+                      ],
+                      "description": "Something the old review loop and merge queue had pending. Nothing\nis done for it."
+                    }
+                  ],
+                  "description": "What the pipeline does next."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What the pipeline has yet to do for it; kept so a restart picks it up."
+            },
+            "merging": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "For a merge here (`landing.local`): the commit `run.merge` was asked\nto land, pinned when asked; that commit merges, whatever the branch\nholds by then."
+            },
+            "pr": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "url": {
+                  "type": "string"
+                },
+                "base": {
+                  "type": "string",
+                  "description": "The branch it merges into: the project's base, or a milestone's."
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`open`, `merged` or `closed`."
+                },
+                "pushed": {
+                  "type": "string",
+                  "description": "The commit last pushed to it: what the checks ran on, and the head a\nmerge is pinned to."
+                },
+                "ci": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "CI on `pushed`, as GitHub reports it: `pending`, `success` or\n`failure`; none until there is any.",
+                  "default": null
+                },
+                "mergedAs": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The commit GitHub merged it as.",
+                  "default": null
+                },
+                "seen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Feedback (review, comment ids) already given to the agent.",
+                  "default": []
+                },
+                "openedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "feedbackAtMs": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "When feedback last reached the agent.",
+                  "default": null
+                },
+                "movedTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set when a merge was refused because the head moved since it was\nlooked at: the new head, until it is pushed through the checks again.",
+                  "default": null
+                }
+              },
+              "required": [
+                "number",
+                "url",
+                "base",
+                "state",
+                "pushed",
+                "openedAtMs"
+              ],
+              "description": "Its pull request, once opened.",
+              "default": null
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "description": "One check's outcome.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "timedOut": {
+                    "description": "It was stopped by its time limit: it ran out of time, it did not\nfail. Absent when false.",
+                    "type": "boolean"
+                  },
+                  "output": {
+                    "description": "What a failed check printed: its last lines, and the earlier lines\nthat name a failure. Empty when it passed.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "command",
+                  "ok"
+                ]
+              },
+              "description": "What the project's checks found the last time they ran.",
+              "default": []
+            },
+            "checkRetried": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The head whose timed-out checks already ran again: a check that\ntimes out runs once more per head, then counts as timed out."
+            },
+            "reviewAsked": {
+              "type": "boolean",
+              "description": "A person asked for a review (`run.review`); it runs after the next\nchecks pass, or now when the run is between turns.",
+              "default": false
+            },
+            "verdict": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The reviewer's verdict, for the pull request's description.",
+              "default": null
+            },
+            "security": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "head": {
+                  "type": "string",
+                  "description": "The commit it reviewed."
+                },
+                "round": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "description": "The run's round when it ran."
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model it ran on, when one was named."
+                },
+                "effort": {
+                  "type": "string"
+                },
+                "status": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "const": "running",
+                      "description": "Its reviewer is reading the diff."
+                    },
+                    {
+                      "type": "string",
+                      "const": "done",
+                      "description": "It finished and its findings were read."
+                    },
+                    {
+                      "type": "string",
+                      "const": "failed",
+                      "description": "It did not finish, or its answer could not be read (`error` says\nwhich): nothing was found because nothing was looked at."
+                    }
+                  ],
+                  "description": "Where a run's pass is."
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "description": "One thing an attacker could use, and how to close it.",
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "description": "`critical`, `high`, `medium` or `low`.",
+                        "type": "string"
+                      },
+                      "category": {
+                        "description": "Such as `authz`, `toctou`, `injection`, `prompt-injection`,\n`secrets`, `shell` or `path-traversal`, as the reviewer named it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "why": {
+                        "description": "Why it is exploitable: who can reach it, and with what.",
+                        "type": "string"
+                      },
+                      "fix": {
+                        "description": "A suggested fix.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "title",
+                      "file",
+                      "line",
+                      "why",
+                      "fix"
+                    ]
+                  }
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it failed, when it did."
+                },
+                "atMs": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "head",
+                "round",
+                "effort",
+                "status",
+                "findings",
+                "atMs"
+              ],
+              "description": "The last security pass on it: what it found on which commit. High\nfindings put the run in Needs you; none blocks a merge.",
+              "default": null
+            },
+            "usage": {
+              "type": "object",
+              "properties": {
+                "work": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The round running now (or the last one)."
+                },
+                "worked": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Rounds before it. `tokens` is not summed: it is a context's size.",
+                  "default": {
+                    "costUsd": 0.0,
+                    "turns": 0,
+                    "tokens": 0
+                  }
+                },
+                "reviews": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "Reviews that ended."
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "costUsd": {
+                      "type": "number",
+                      "format": "double"
+                    },
+                    "turns": {
+                      "type": "integer",
+                      "format": "uint32",
+                      "minimum": 0
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0,
+                      "description": "The context's size at the session's latest model call."
+                    }
+                  },
+                  "required": [
+                    "costUsd",
+                    "turns",
+                    "tokens"
+                  ],
+                  "description": "The review running now."
+                }
+              },
+              "required": [
+                "work",
+                "reviews",
+                "review"
+              ],
+              "description": "What each agent session reported, behind `costUsd`, `turns` and\n`tokens`."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The model, for agents that take one."
+            },
+            "context": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Extra instructions given when dispatching it.",
+              "default": null
+            },
+            "contextFrom": {
+              "type": "string",
+              "enum": [
+                "person",
+                "overseer"
+              ],
+              "description": "Who gave `context`: the person, or the Overseer agent.",
+              "default": "person"
+            },
+            "preview": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "Where it serves."
+                },
+                "session": {
+                  "type": "string",
+                  "description": "The terminal it runs in."
+                },
+                "startedAtMs": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "head": {
+                  "type": "string",
+                  "description": "The head its checks passed on. The browser turn must leave it.",
+                  "default": ""
+                }
+              },
+              "required": [
+                "url",
+                "session",
+                "startedAtMs"
+              ],
+              "description": "Its preview (`preview` in the project's config), while it runs.",
+              "default": null
+            },
+            "shots": {
+              "type": "array",
+              "items": {
+                "description": "One screenshot the browser steps saved.",
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "description": "Its file name, the same for its before and after.",
+                    "type": "string"
+                  },
+                  "when": {
+                    "description": "`after` (the run's head) or `before` (its base).",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Where the core keeps it.",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "Where it can be seen on GitHub, once pushed there.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "when",
+                  "path"
+                ]
+              },
+              "description": "Screenshots the browser steps saved, newest round only.",
+              "default": []
+            },
+            "createdAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "launchedAtMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "When its agent started, if that waited for the machine to have room."
+            },
+            "updatedAtMs": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The machine the run lives on, in `run.list --everywhere`; absent\nwhen it is this core's own."
+            },
+            "unreachableSinceMs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "Set when its machine could not be reached: the run is shown as it was\nlast seen, since then. Never a sign that it failed."
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What is not as it was."
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "task",
+            "agent",
+            "adapter",
+            "mode",
+            "worktree",
+            "state",
+            "round",
+            "costUsd",
+            "turns",
+            "tokens",
+            "caps",
+            "writes",
+            "approvedTools",
+            "usage",
+            "createdAtMs",
+            "updatedAtMs",
+            "notes"
+          ],
+          "description": "A run that goes on somewhere else now.",
+          "title": "Arrived"
+        }
+      }
+    },
+    {
       "name": "run.outcome",
       "summary": "A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.",
       "description": "A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.",
@@ -55189,6 +58971,351 @@
           ],
           "description": "A run's outcome.",
           "title": "Outcome"
+        }
+      }
+    },
+    {
+      "name": "run.parcelCheck",
+      "summary": "For `run.move`: find a run's project here, or clone it, before the run stops.",
+      "description": "For `run.move`: find a run's project here, or clone it, before the run stops.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "source",
+          "required": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Every id it goes by: here, and at its home when that is elsewhere."
+              },
+              "origin": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its repo's `origin`, without any password or token."
+              },
+              "subdir": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its folder inside the repo, when it is not the whole of it."
+              }
+            },
+            "required": [
+              "name",
+              "ids"
+            ],
+            "description": "The run's project, in words another computer can find its own by."
+          }
+        },
+        {
+          "name": "been",
+          "required": false,
+          "schema": {
+            "type": "array",
+            "items": {
+              "description": "Somewhere a run has been: its own id, task and project there. Project ids\nare random, so one is never mistaken for another computer's.",
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string"
+                },
+                "task": {
+                  "type": "string"
+                },
+                "run": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "project",
+                "task",
+                "run"
+              ]
+            },
+            "default": []
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id here."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "title": "Found"
+        }
+      }
+    },
+    {
+      "name": "run.parcelDrop",
+      "summary": "For `run.bring`: forget a packed run that arrived.",
+      "description": "For `run.bring`: forget a packed run that arrived.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "dropped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "dropped"
+          ],
+          "title": "Dropped"
+        }
+      }
+    },
+    {
+      "name": "run.parcelGet",
+      "summary": "For `run.bring`: a piece of a packed run.",
+      "description": "For `run.bring`: a piece of a packed run.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "at",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "string",
+              "description": "Its bytes, base64; empty past the end."
+            }
+          },
+          "required": [
+            "data"
+          ],
+          "title": "Piece"
+        }
+      }
+    },
+    {
+      "name": "run.parcelPack",
+      "summary": "For `run.bring`: stop a run and pack it, to be taken in pieces.",
+      "description": "For `run.bring`: stop a run and pack it, to be taken in pieces.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "name",
+            "bytes",
+            "notes"
+          ],
+          "title": "Kept"
+        }
+      }
+    },
+    {
+      "name": "run.parcelPut",
+      "summary": "For `run.move`: keep a piece of a packed run here.",
+      "description": "For `run.move`: keep a piece of a packed run here.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "at",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Where this piece starts: what is here already must end there."
+          }
+        },
+        {
+          "name": "data",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "Its bytes, base64."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "bytes"
+          ],
+          "title": "Held"
+        }
+      }
+    },
+    {
+      "name": "run.parcelSource",
+      "summary": "For `run.bring`: the project a run is in, as another machine can find it.",
+      "description": "For `run.bring`: the project a run is in, as another machine can find it.",
+      "paramStructure": "by-name",
+      "x-access": "operator",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Every id it goes by: here, and at its home when that is elsewhere."
+                },
+                "origin": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its repo's `origin`, without any password or token."
+                },
+                "subdir": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its folder inside the repo, when it is not the whole of it."
+                }
+              },
+              "required": [
+                "name",
+                "ids"
+              ],
+              "description": "The run's project, in words another computer can find its own by."
+            },
+            "been": {
+              "type": "array",
+              "items": {
+                "description": "Somewhere a run has been: its own id, task and project there. Project ids\nare random, so one is never mistaken for another computer's.",
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "task",
+                  "run"
+                ]
+              },
+              "default": []
+            }
+          },
+          "required": [
+            "source"
+          ],
+          "title": "Whence"
         }
       }
     },

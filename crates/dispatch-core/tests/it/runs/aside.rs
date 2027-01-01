@@ -164,7 +164,7 @@ fn a_message_reaches_another_run_while_one_is_checked() {
 fn an_answer_reaches_another_run_while_one_is_checked() {
     let lab = Lab::new(false, &[]);
     let task = lab.repo.task("Ask", &["src/**"]);
-    let me = std::env::var("USER").unwrap_or_default().to_lowercase();
+    let me = crate::common::login().to_lowercase();
     let script = json!({
         "echoPrompt": true,
         "work": [{ "mcp": "msg_send", "arguments": { "to": [format!("human:{me}")],

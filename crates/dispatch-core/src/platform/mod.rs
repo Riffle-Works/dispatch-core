@@ -13,6 +13,7 @@ pub use load::sample;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
     /// `/bin/sh -c`.
+    #[cfg_attr(windows, allow(dead_code))]
     Posix,
     /// `cmd /C`.
     Cmd,
@@ -35,6 +36,10 @@ pub use beneath_unix::write_beneath;
 mod windows;
 #[cfg(windows)]
 pub use windows::*;
+#[cfg(windows)]
+mod windows_clock;
+#[cfg(windows)]
+pub use windows_clock::{utc_offset, zone_name};
 #[cfg(windows)]
 mod beneath_windows;
 #[cfg(windows)]

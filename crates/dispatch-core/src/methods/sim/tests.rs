@@ -88,7 +88,7 @@ fn a_build_folder_must_resolve_inside_the_root() {
     std::fs::create_dir_all(root.join("App")).unwrap();
     std::fs::create_dir_all(tmp.join("elsewhere")).unwrap();
     crate::platform::symlink(tmp.join("elsewhere"), root.join("link")).unwrap();
-    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap();
+    let real = |p: &std::path::Path| terminals::platform::canonical(p).unwrap();
     assert!(super::parse::inside(&real(&root.join("App")), &root));
     assert!(super::parse::inside(&real(&root), &root));
     assert!(

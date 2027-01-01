@@ -14,6 +14,7 @@ mod milestone_dispatch;
 mod milestones;
 mod monorepo;
 mod outcome;
+mod parcel;
 mod preview;
 mod report;
 mod reports;

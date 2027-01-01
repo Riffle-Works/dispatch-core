@@ -58,7 +58,7 @@ fn readable(input: &Value, folders: &[PathBuf]) -> Result<(), String> {
     };
     let real = Path::new(path)
         .is_absolute()
-        .then(|| std::fs::canonicalize(path).ok())
+        .then(|| terminals::platform::canonical(path).ok())
         .flatten()
         .filter(|real| real.is_file());
     match real {
@@ -75,6 +75,7 @@ fn readable(input: &Value, folders: &[PathBuf]) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use terminals::platform::Canonical as _;
 
     /// A tool it is not offered is refused too, should an agent call it.
     #[test]
@@ -100,7 +101,7 @@ mod tests {
 
     fn tree() -> Tree {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = dir.path().canonical().unwrap();
         let project = root.join("pocket-weather");
         let sibling = root.join("pocket-weather-secrets");
         std::fs::create_dir_all(project.join("src")).unwrap();

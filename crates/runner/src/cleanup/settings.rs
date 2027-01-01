@@ -127,7 +127,7 @@ impl Settings {
             self.folder = if f.trim().is_empty() {
                 None
             } else {
-                let home = std::env::var_os("HOME").map(PathBuf::from);
+                let home = terminals::platform::user_home();
                 Some(folder(f, home.as_deref())?.to_string_lossy().into_owned())
             };
         }

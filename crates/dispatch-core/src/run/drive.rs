@@ -315,7 +315,7 @@ pub fn one_shot(host: &mut Host) -> Result<(), RpcError> {
     let Some(program) = argv.first() else {
         return host.finish(false, None, Some("the agent has no command"));
     };
-    let mut cmd = Command::new(program);
+    let mut cmd = Command::new(terminals::platform::program(program));
     cmd.args(&argv[1..])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

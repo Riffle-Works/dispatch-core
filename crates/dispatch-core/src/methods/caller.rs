@@ -210,7 +210,7 @@ pub fn check_project(
         .query_row("SELECT cwd FROM sessions WHERE n = ?1", [n], |r| r.get(0))
         .optional()?
         .flatten();
-    let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    let real = |p: &str| terminals::platform::canonical(p).unwrap_or_else(|_| p.into());
     if cwd.is_some_and(|c| real(&c).starts_with(real(&project.path))) {
         Ok(())
     } else {

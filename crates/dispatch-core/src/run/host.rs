@@ -242,7 +242,7 @@ pub(super) fn spawn(
     argv: &[String],
     env: &Value,
 ) -> Result<(Child, ChildStdin, mpsc::Sender<Msg>, mpsc::Receiver<Msg>), RpcError> {
-    let mut cmd = Command::new(&argv[0]);
+    let mut cmd = Command::new(terminals::platform::program(&argv[0]));
     cmd.args(&argv[1..])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

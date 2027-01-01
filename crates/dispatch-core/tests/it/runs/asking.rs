@@ -9,10 +9,7 @@ use serde_json::{Value, json};
 use super::Repo;
 
 fn me() -> String {
-    format!(
-        "human:{}",
-        std::env::var("USER").unwrap_or_default().to_lowercase()
-    )
+    format!("human:{}", crate::common::login().to_lowercase())
 }
 
 /// Asks with `ask`, ends its turn; resumed with `answer` in its prompt, it

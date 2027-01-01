@@ -126,6 +126,16 @@ pub fn kill_now(raw: u32) {
 /// The POSIX shell that runs a command line written for `sh -c`.
 pub const POSIX_SH: &str = "/bin/sh";
 
+/// The program `name` stands for: itself, which the system looks up.
+pub fn program(name: &str) -> String {
+    name.to_owned()
+}
+
+/// The shell a person's own terminal opens.
+pub fn login_shell() -> String {
+    std::env::var("SHELL").unwrap_or_else(|_| POSIX_SH.into())
+}
+
 /// Runs `$1` with [`POSIX_SH`] in this same process, beside a watcher that
 /// kills the whole process group when stdin closes before a line came. The
 /// watcher is in the group but no child of the command, which may wait for
@@ -189,3 +199,18 @@ pub fn owner(path: &Path) -> io::Result<Vec<u8>> {
     use std::os::unix::fs::MetadataExt;
     Ok(std::fs::metadata(path)?.uid().to_le_bytes().to_vec())
 }
+
+/// The person's own folder.
+pub fn user_home() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
+/// `path` canonicalized, in the form other programs take: as is here.
+pub fn canonical(path: impl AsRef<Path>) -> std::io::Result<std::path::PathBuf> {
+    path.as_ref().canonicalize()
+}
+
+/// What a new pseudo terminal asks before its program runs: nothing here.
+pub const PTY_ASKS: Option<(&[u8], &[u8])> = None;

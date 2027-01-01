@@ -64,7 +64,9 @@ pub fn parse_list(text: &str, repo: &Path, project: &str) -> Vec<Found> {
         for line in block.lines() {
             let (key, value) = line.split_once(' ').unwrap_or((line, ""));
             match key {
-                "worktree" => path = Some(PathBuf::from(value)),
+                // Git writes `C:/a/b`; taken apart and put together it is
+                // the path every other program here has.
+                "worktree" => path = Some(Path::new(value).components().collect::<PathBuf>()),
                 "branch" => {
                     branch = Some(value.trim_start_matches("refs/heads/").to_owned());
                 }

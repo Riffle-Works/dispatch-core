@@ -284,17 +284,27 @@ Commands:
   dispatch-core project workspaces          The workspace members a repo declares (pnpm, npm or bun, cargo, moon), so each can be added as its own project: one repo, one checkout and worktree pool, a board and Overseer each.
   dispatch-core reaction list               The reactions on a task, comment or update, and who made each.
   dispatch-core reaction toggle             React to a task, comment or update with an emoji; the same again takes it back.
+  dispatch-core run bring                   Bring a run here from another of your machines, and go on with it.
   dispatch-core run decide                  Decide a tool call the run's agent wants to make.
   dispatch-core run diff                    A run's changes against its base: each file with its status, counts and hunks.
+  dispatch-core run export                  Put a run in a file, to go on with it on another computer.
   dispatch-core run finish                  Say the run's current agent phase is over.
   dispatch-core run get                     Show one run.
   dispatch-core run heard                   What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
   dispatch-core run hello                   What a run's host starts: its phase, agent, prompt and caps.
+  dispatch-core run import                  Go on with a run from another computer, from the file `run.export` wrote.
   dispatch-core run list                    List runs: live ones unless --all, of every project unless --project.
   dispatch-core run log                     Follow a run's log: every entry so far, then each new one as it comes.
   dispatch-core run merge                   Merge a run.
   dispatch-core run message                 Say something to a run's agent, as its person.
+  dispatch-core run move                    Move a run to another of your machines, where it goes on.
   dispatch-core run outcome                 A run's outcome: where it stands, what it verified (the project's checks, and the evidence and mutation tests its agent recorded) and its agent's last summary, so its dispatcher can review it without reading the transcript.
+  dispatch-core run parcelCheck             For `run.move`: find a run's project here, or clone it, before the run stops.
+  dispatch-core run parcelDrop              For `run.bring`: forget a packed run that arrived.
+  dispatch-core run parcelGet               For `run.bring`: a piece of a packed run.
+  dispatch-core run parcelPack              For `run.bring`: stop a run and pack it, to be taken in pieces.
+  dispatch-core run parcelPut               For `run.move`: keep a piece of a packed run here.
+  dispatch-core run parcelSource            For `run.bring`: the project a run is in, as another machine can find it.
   dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
@@ -4798,6 +4808,22 @@ Inputs:
 Calls `reaction.toggle`. Add --json for the raw result.
 ```
 
+## `dispatch-core run bring`
+
+```text
+Usage: dispatch-core run bring <run> --from <string>
+
+Bring a run here from another of your machines, and go on with it.
+
+`run.move`, asked from the other end: only one of the two has to reach the other.
+
+Inputs:
+  <run>            required. The run's id there.
+  --from           required. The machine it is on, as `machine list` names it.
+
+Calls `run.bring`. Add --json for the raw result.
+```
+
 ## `dispatch-core run decide`
 
 ```text
@@ -4830,6 +4856,23 @@ Inputs:
   <run>            required. The run's id.
 
 Calls `run.diff`. Add --json for the raw result.
+```
+
+## `dispatch-core run export`
+
+```text
+Usage: dispatch-core run export <run> <file> [--replace]
+
+Put a run in a file, to go on with it on another computer.
+
+Its agent stops here. The file holds the run's commits and uncommitted files, its log, its task and its agent's conversation, so keep it to yourself. It holds no sign-in, and nothing git ignores. Open it with `run.import`, here or there.
+
+Inputs:
+  <run>            required. The run's id.
+  <file>           required. The file to write, or a folder to write it in. Relative paths are resolved against the caller's working directory before they are sent.
+  --replace        optional. Write over a file that is there.
+
+Calls `run.export`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run finish`
@@ -4884,6 +4927,25 @@ What a run's host starts: its phase, agent, prompt and caps.
 Called by the run's own session.
 
 Calls `run.hello`. Add --json for the raw result.
+```
+
+## `dispatch-core run import`
+
+```text
+Usage: dispatch-core run import [<file>] [--received <string>] [--project <string>] [--fresh] [--mode <string>]
+
+Go on with a run from another computer, from the file `run.export` wrote.
+
+Its agent goes on here, in its conversation, under this computer's own sign-in, which may be another account. Its project is found by its repo, or cloned. Its task is the same one where both share a board, else a new one.
+
+Inputs:
+  <file>           optional. The file `run.export` wrote.
+  --received       optional. For another of your machines: the name of the parcel it sent.
+  --project        optional. The project here, when it is not found by its repo: its id, name or folder.
+  --fresh          optional. Leave the agent's conversation behind: a new agent goes on from the run's commits and files.
+  --mode           optional. Who answers tool calls here. Left out: as it was, except that a run from a file never comes in with `bypassPermissions`.
+
+Calls `run.import`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run list`
@@ -4954,6 +5016,22 @@ Inputs:
 Calls `run.message`. Add --json for the raw result.
 ```
 
+## `dispatch-core run move`
+
+```text
+Usage: dispatch-core run move <run> --to <string>
+
+Move a run to another of your machines, where it goes on.
+
+As `run.export` and `run.import`, over the link. If that machine does not take it, it goes on here.
+
+Inputs:
+  <run>            required. The run's id.
+  --to             required. The machine it goes on, as `machine list` names it.
+
+Calls `run.move`. Add --json for the raw result.
+```
+
 ## `dispatch-core run outcome`
 
 ```text
@@ -4966,6 +5044,88 @@ Inputs:
   --wait-ms        optional. Until the run settles, hold the call up to this long (50000 at most) instead of answering at once.
 
 Calls `run.outcome`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelCheck`
+
+```text
+Usage: dispatch-core run parcelCheck --source <object> [--been <array>]
+
+For `run.move`: find a run's project here, or clone it, before the run stops.
+
+Inputs:
+  --source         required. The run's project, in words another computer can find its own by.
+  --been           optional. 
+
+Calls `run.parcelCheck`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelDrop`
+
+```text
+Usage: dispatch-core run parcelDrop --name <string>
+
+For `run.bring`: forget a packed run that arrived.
+
+Inputs:
+  --name           required. 
+
+Calls `run.parcelDrop`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelGet`
+
+```text
+Usage: dispatch-core run parcelGet --name <string> --at <integer>
+
+For `run.bring`: a piece of a packed run.
+
+Inputs:
+  --name           required. 
+  --at             required. 
+
+Calls `run.parcelGet`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelPack`
+
+```text
+Usage: dispatch-core run parcelPack --run <string>
+
+For `run.bring`: stop a run and pack it, to be taken in pieces.
+
+Inputs:
+  --run            required. 
+
+Calls `run.parcelPack`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelPut`
+
+```text
+Usage: dispatch-core run parcelPut --name <string> --at <integer> --data <string>
+
+For `run.move`: keep a piece of a packed run here.
+
+Inputs:
+  --name           required. 
+  --at             required. Where this piece starts: what is here already must end there.
+  --data           required. Its bytes, base64.
+
+Calls `run.parcelPut`. Add --json for the raw result.
+```
+
+## `dispatch-core run parcelSource`
+
+```text
+Usage: dispatch-core run parcelSource --run <string>
+
+For `run.bring`: the project a run is in, as another machine can find it.
+
+Inputs:
+  --run            required. 
+
+Calls `run.parcelSource`. Add --json for the raw result.
 ```
 
 ## `dispatch-core run record`

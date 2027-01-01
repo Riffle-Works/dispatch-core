@@ -3,6 +3,7 @@
 //! or shows it in Finder. It is never run.
 
 use std::path::Path;
+use terminals::platform::Canonical as _;
 
 use kernel::methods::{Access, Ctx, MethodTable, event, method};
 use kernel::rpc::RpcError;
@@ -84,7 +85,7 @@ fn share(ctx: &Ctx<'_>, p: ShareParams) -> Result<SharedFile, RpcError> {
         return Err(RpcError::invalid_params("path: give an absolute path"));
     }
     let real = Path::new(&p.path)
-        .canonicalize()
+        .canonical()
         .ok()
         .filter(|r| r.is_file())
         .ok_or_else(|| RpcError::not_found(format!("no file at {}", p.path)))?;

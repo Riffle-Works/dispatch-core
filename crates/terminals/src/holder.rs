@@ -152,7 +152,7 @@ fn start(spec: &Spec) -> Result<Started, String> {
             pixel_height: 0,
         })
         .map_err(|err| format!("open a terminal: {err}"))?;
-    let mut cmd = CommandBuilder::new(program);
+    let mut cmd = CommandBuilder::new(platform::program(program));
     cmd.args(&spec.argv[1..]);
     cmd.cwd(&spec.cwd);
     cmd.env("TERM", "xterm-256color");
@@ -302,13 +302,28 @@ impl Holder {
     /// Read the program's output until every writer of the PTY is gone.
     fn pump(&self, mut reader: Box<dyn Read + Send>) {
         let mut buf = vec![0u8; 64 * 1024];
+        let mut asks = platform::PTY_ASKS;
         loop {
-            let n = match reader.read(&mut buf) {
+            let mut n = match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
             };
+            // Answered once, here: no one may be attached to answer, and who
+            // attaches later must not answer it again.
+            if let Some((question, answer)) = asks
+                && let Some(at) = buf[..n].windows(question.len()).position(|w| w == question)
+            {
+                asks = None;
+                let _ = self
+                    .input
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .send(answer.to_vec());
+                buf.copy_within(at + question.len()..n, at);
+                n -= question.len();
+            }
             let full = {
                 let mut st = self.lock();
                 st.tail.extend(&buf[..n]);
