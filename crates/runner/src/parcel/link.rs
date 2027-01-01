@@ -152,6 +152,22 @@ fn put(
     Ok(())
 }
 
+/// What `machine` calls run `id`: a run moved there from here has a new id,
+/// and its branch still.
+fn id_there(runner: &Runner, kernel: &Kernel, id: &str, machine: &str) -> Result<String, RpcError> {
+    let Ok(here) = kernel.read(|c| store::find(c, id)) else {
+        return Ok(id.to_owned());
+    };
+    let listed = ask(runner, kernel, machine, "run.list", &json!({ "all": true }))?;
+    listed["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rfind(|r| r["worktree"]["branch"] == here.worktree.branch.as_str())
+        .and_then(|r| r["id"].as_str().map(str::to_owned))
+        .ok_or_else(|| RpcError::not_found(format!("run {id} is not on `{machine}`")))
+}
+
 /// Take run `id` from `machine`, and go on with it here.
 pub fn fetch(
     runner: &Runner,
@@ -159,6 +175,7 @@ pub fn fetch(
     id: &str,
     machine: &str,
 ) -> Result<(Run, Vec<String>), RpcError> {
+    let id = &id_there(runner, kernel, id, machine)?;
     let asked = ask(
         runner,
         kernel,

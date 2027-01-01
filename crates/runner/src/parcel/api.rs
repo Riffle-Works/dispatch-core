@@ -80,7 +80,7 @@ struct MoveParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct BringParams {
-    /// The run's id there.
+    /// The run's id there, or the one it had here before it moved there.
     run: String,
     /// The machine it is on, as `machine list` names it.
     from: String,

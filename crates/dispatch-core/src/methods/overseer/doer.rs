@@ -284,6 +284,7 @@ pub fn carry_out(
         "clean-worktrees" => return clean_worktrees(kernel, p),
         super::add_api::KIND => return super::add_api::carry_out(kernel, p),
         k if super::policy_act::covers(k) => return super::policy_act::carry_out(kernel, p),
+        super::move_act::KIND => return super::move_act::carry_out(kernel, p),
         "watch" => return start_watch(kernel, p, taken.action),
         "send-back" => {
             let id = p.run.clone().unwrap_or_default();

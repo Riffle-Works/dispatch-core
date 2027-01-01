@@ -290,8 +290,8 @@ mod tests {
                     worktree /w/two\nHEAD c\ndetached\nlocked busy\n\n\
                     worktree /w/gone\nHEAD d\nbranch refs/heads/y\nprunable gitdir file points to non-existent location\n";
         let found = parse_list(text, Path::new("/r"), "p-1");
-        let paths: Vec<_> = found.iter().map(|f| f.path.to_str().unwrap()).collect();
-        assert_eq!(paths, ["/w/one", "/w/two"]);
+        let paths: Vec<_> = found.iter().map(|f| f.path.as_path()).collect();
+        assert_eq!(paths, [Path::new("/w/one"), Path::new("/w/two")]);
         assert_eq!(found[0].branch.as_deref(), Some("feat/x"));
         assert!(found[1].branch.is_none() && found[1].locked);
     }

@@ -35,6 +35,7 @@ pub struct ActParams {
     /// wave), `create-task`, `create-plan`, `edit-task`, `message-run`,
     /// `send-as-person`, `send-back` (resume a run's agent to fix what
     /// `why` says), `clean-worktrees` (clean the worktrees `paths` names),
+    /// `move-run` (a run to machine `on`, or here `from` one),
     /// `add-project` (register `folder` as a project; `project` is empty),
     /// `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
     pub kind: String,
@@ -93,9 +94,14 @@ pub struct ActParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security: Option<bool>,
     /// For `dispatch`: start it on this cloud machine of the person's
-    /// (`machine_status` names those up) instead of here.
+    /// (`machine_status` names those up) instead of here. For `move-run`:
+    /// the machine the run goes to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// For `move-run`: the machine to bring the run here from, in place of
+    /// `on`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     /// For `dispatch-milestone`: the milestone whose tasks it starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub milestone: Option<String>,
@@ -150,6 +156,7 @@ impl ActParams {
             watch: None,
             security: None,
             on: None,
+            from: None,
             milestone: None,
             counted: None,
             bound: None,
@@ -215,6 +222,9 @@ pub fn check(p: &ActParams) -> Result<(), String> {
     }
     if p.kind == super::milestone_act::KIND {
         return super::milestone_act::check(p);
+    }
+    if p.kind == super::move_act::KIND {
+        return super::move_act::check(p);
     }
     if p.kind == "watch" {
         return watch_check(p);
@@ -374,6 +384,7 @@ pub fn summary_what(p: &ActParams) -> String {
         }
         "edit-task" => edit::what(p),
         super::milestone_act::KIND => super::milestone_act::what(p),
+        super::move_act::KIND => super::move_act::what(p),
         "watch" => watch_words(p),
         "message-run" | "send-as-person" => speak::what(p),
         "send-back" if p.security == Some(true) => format!(

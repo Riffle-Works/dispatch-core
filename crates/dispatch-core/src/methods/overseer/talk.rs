@@ -143,7 +143,8 @@ pub fn instructions() -> String {
          `overseer_create_plan` (a milestone and its tasks; `dispatch` starts runs on the first \
          ones), `overseer_dispatch` (a run on a task that exists) and `milestone_dispatch` (a \
          whole milestone, wave by wave; it always asks first). `overseer_act` also requeues, \
-         reassigns or splits a task. `overseer_edit_task` changes a task's fields: read it \
+         reassigns or splits a task. `overseer_move_run` moves a run to another of your \
+         person's machines or brings it here; it always asks first. `overseer_edit_task` changes a task's fields: read it \
          first (`task_get`), pass each changed field's rev as `edit.base`. \
          `overseer_message_run` writes to a run's agent; `overseer_send_as_person` sends mail \
          or a channel message as your person. Both are labelled as from you to everyone they \

@@ -48,6 +48,7 @@ mod make;
 mod make_api;
 mod make_run;
 mod milestone_act;
+mod move_act;
 pub(crate) mod names;
 mod outcome;
 pub mod policy;
@@ -122,6 +123,7 @@ pub const ACTIONS: &[&str] = &[
     "message-run",
     "send-as-person",
     "send-back",
+    move_act::KIND,
     "clean-worktrees",
     add_api::KIND,
     "merge",
@@ -402,6 +404,7 @@ pub fn register(table: &mut MethodTable, board: &Board, live: &Arc<live::Live>) 
     make_api::register(table, board);
     request_api::register(table, board);
     edit_api::register(table, board);
+    move_act::register(table, board);
     clean_api::register(table, board);
     add_api::register(table, board);
     answer::register(table);

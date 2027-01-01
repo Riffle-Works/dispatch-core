@@ -6,6 +6,8 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{FAKE, Repo, git};
+use crate::overseer::first::wait_action;
+use crate::overseer::talk::{open, say};
 
 /// The agent every core here runs, as the project's own settings name it:
 /// a run's environment and program never travel.
@@ -247,6 +249,51 @@ fn a_run_moves_to_a_linked_machine_and_is_brought_back() {
     assert!(
         Path::new(wt).join("src/b.txt").is_file(),
         "what was done there"
+    );
+    // The Overseer moves it again and brings it back: each waits on a yes.
+    let here = back["id"].as_str().unwrap();
+    mac.wait_state(here, "ready");
+    let yes = |asked: Value| {
+        let gate = asked["gate"].as_str().unwrap().to_owned();
+        mac.call("gate.answer", &json!({ "gate": gate, "choice": "approve" }));
+        let done = wait_action(&mac, |a| a["id"] == asked["id"] && a["queued"] == false);
+        assert_eq!(done["state"], "done", "{done}");
+    };
+    let mv = |to: &str| json!({ "project": "mine", "run": here, to: "box" });
+    let steps = |way: &str| json!([{ "mcp": "overseer_move_run", "arguments": mv(way) }]);
+    let chat = open(
+        &mac,
+        &json!({ "when": [
+            { "contains": "send it over", "steps": steps("to") },
+            { "contains": "fetch it", "steps": steps("from") },
+        ], "work": [{ "say": "ok" }] }),
+    );
+    mac.call(
+        "overseer.grant",
+        &json!({ "kind": "move-run", "minutes": 10 }),
+    );
+    say(&mac, &chat, "send it over");
+    let asked = wait_action(&mac, |a| a["kind"] == "move-run" && a["gate"].is_string());
+    assert_eq!(asked["queued"], true, "a grant does not move it: {asked}");
+    assert!(
+        asked["summary"]
+            .as_str()
+            .unwrap()
+            .contains("to machine box")
+    );
+    assert_eq!(mac.run(here)["state"], "ready");
+    yes(asked.clone());
+    assert_eq!(mac.run(here)["reason"], "moved to box");
+    say(&mac, &chat, "fetch it");
+    let next = wait_action(&mac, |a| {
+        a["kind"] == "move-run" && a["id"] != asked["id"] && a["gate"].is_string()
+    });
+    yes(next.clone());
+    let all = mac.call("run.list", &json!({}));
+    assert_eq!(
+        all["runs"].as_array().unwrap().len(),
+        1,
+        "it is here: {all}"
     );
     for core in [&mac, &pc] {
         let kept = core.session.home.path().join("test/parcels");

@@ -223,6 +223,7 @@ Commands:
   dispatch-core overseer lead               Name the core whose Overseer acts for everyone on a project.
   dispatch-core overseer leads              Who leads each project, and whom a server last named for its team.
   dispatch-core overseer messageRun         Send a message into a run's session: its agent gets it as mail, labelled as sent by its person's Overseer.
+  dispatch-core overseer moveRun            Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.
   dispatch-core overseer next               Wait, with the agent still running, for the conversation's next turn: its prompt, or none when the agent should stop.
   dispatch-core overseer open               Open a conversation with this machine's Overseer.
   dispatch-core overseer projects           This core's projects: name, id, folder, the team each is shared with and the core that leads it. Every tool's `project` takes the name or the id.
@@ -3355,14 +3356,14 @@ Calls `notification.unread`. Add --json for the raw result.
 ## `dispatch-core overseer act`
 
 ```text
-Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--folder <string>] [--name <string>] [--watch <object>] [--security] [--on <string>] [--milestone <string>] [--policy <object>]
+Usage: dispatch-core overseer act --kind <string> --project <string> [--task <string>] [--assignee <string>] [--parts <array>] [--agent <string>] [--model <string>] [--context <string>] [--new-task <object>] [--plan <object>] [--dispatch <object>] [--edit <object>] [--run <string>] [--to <array>] [--body <string>] [--why <string>] [--paths <array>] [--folder <string>] [--name <string>] [--watch <object>] [--security] [--on <string>] [--from <string>] [--milestone <string>] [--policy <object>]
 
 Ask to requeue, reassign or split a task, dispatch a run on it, or create a task or plan.
 
 Taken at once when its person is the one asking, asked for it in their own words this turn, or granted that kind; otherwise it waits on them through a gate: `queued`, not done. Requeue, reassign and split act for everyone, so the rules refuse them unless this core leads the project.
 
 Inputs:
-  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
+  --kind           required. `requeue` (release its claim and make it ready again), `reassign`, `split`, `dispatch` (start a run; `start-run` is its old name), `dispatch-milestone` (start runs on a milestone's tasks, wave by wave), `create-task`, `create-plan`, `edit-task`, `message-run`, `send-as-person`, `send-back` (resume a run's agent to fix what `why` says), `clean-worktrees` (clean the worktrees `paths` names), `move-run` (a run to machine `on`, or here `from` one), `add-project` (register `folder` as a project; `project` is empty), `merge` (a run), `land` (a milestone) or `set-policy` (`policy`).
   --project        required. The project: its id or name.
   --task           optional. The task it acts on; none for `create-task`, `create-plan`, `message-run` and `send-as-person`.
   --assignee       optional. For `reassign`: who the task goes to.
@@ -3383,7 +3384,8 @@ Inputs:
   --name           optional. For `add-project`: what to call it; its folder's name when left out.
   --watch          optional. For `watch`: the watch to start, as `watch.start` made it. Its person sees the whole command before it runs.
   --security       optional. For `send-back`: also pass on every finding of the run's last security pass, so `why` may be left out.
-  --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here.
+  --on             optional. For `dispatch`: start it on this cloud machine of the person's (`machine_status` names those up) instead of here. For `move-run`: the machine the run goes to.
+  --from           optional. For `move-run`: the machine to bring the run here from, in place of `on`.
   --milestone      optional. For `dispatch-milestone`: the milestone whose tasks it starts.
   --policy         optional. For `set-policy`: the change to the person's policy.
 
@@ -3894,6 +3896,25 @@ Inputs:
   --why            optional. Why, for the person deciding when it asks them.
 
 Calls `overseer.messageRun`. Add --json for the raw result.
+```
+
+## `dispatch-core overseer moveRun`
+
+```text
+Usage: dispatch-core overseer moveRun --project <string> --run <string> [--to <string>] [--from <string>] [--why <string>]
+
+Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.
+
+Its agent stops on the one and goes on on the other, under that machine's own sign-in. It always asks its person through a gate, whatever they granted: `queued`, not done.
+
+Inputs:
+  --project        required. The project: its id or name.
+  --run            required. The run's id. With `from`, its id there, or the one it had here before it was moved there.
+  --to             optional. The machine it goes on, as `machine_status` names it.
+  --from           optional. The machine to bring it here from. Give this or `to`.
+  --why            optional. Why, for the person deciding.
+
+Calls `overseer.moveRun`. Add --json for the raw result.
 ```
 
 ## `dispatch-core overseer next`
@@ -4818,7 +4839,7 @@ Bring a run here from another of your machines, and go on with it.
 `run.move`, asked from the other end: only one of the two has to reach the other.
 
 Inputs:
-  <run>            required. The run's id there.
+  <run>            required. The run's id there, or the one it had here before it moved there.
   --from           required. The machine it is on, as `machine list` names it.
 
 Calls `run.bring`. Add --json for the raw result.

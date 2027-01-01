@@ -58,6 +58,7 @@ const ALLOWED: &[&str] = &[
     "mcp__dispatch__overseer_message_run",
     "mcp__dispatch__overseer_send_as_person",
     "mcp__dispatch__overseer_send_back",
+    "mcp__dispatch__overseer_move_run",
     "mcp__dispatch__overseer_requests",
     "mcp__dispatch__overseer_answer_request",
     "mcp__dispatch__overseer_ask",

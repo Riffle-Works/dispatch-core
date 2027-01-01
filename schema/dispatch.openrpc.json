@@ -30512,7 +30512,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says), `clean-worktrees` (clean the worktrees `paths` names),\n`add-project` (register `folder` as a project; `project` is empty),\n`merge` (a run), `land` (a milestone) or `set-policy` (`policy`)."
+            "description": "`requeue` (release its claim and make it ready again), `reassign`,\n`split`, `dispatch` (start a run; `start-run` is its old name),\n`dispatch-milestone` (start runs on a milestone's tasks, wave by\nwave), `create-task`, `create-plan`, `edit-task`, `message-run`,\n`send-as-person`, `send-back` (resume a run's agent to fix what\n`why` says), `clean-worktrees` (clean the worktrees `paths` names),\n`move-run` (a run to machine `on`, or here `from` one),\n`add-project` (register `folder` as a project; `project` is empty),\n`merge` (a run), `land` (a milestone) or `set-policy` (`policy`)."
           }
         },
         {
@@ -31128,7 +31128,18 @@
               "string",
               "null"
             ],
-            "description": "For `dispatch`: start it on this cloud machine of the person's\n(`machine_status` names those up) instead of here."
+            "description": "For `dispatch`: start it on this cloud machine of the person's\n(`machine_status` names those up) instead of here. For `move-run`:\nthe machine the run goes to."
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `move-run`: the machine to bring the run here from, in place of\n`on`."
           }
         },
         {
@@ -38466,6 +38477,143 @@
               "null"
             ],
             "description": "Why, for the person deciding when it asks them."
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "description": "`queued` (waiting on its person), `done`, `denied` (not taken),\n`failed` (approved, but refused: by the rules, say, when this core\ndoes not lead) or `planned` (asked in an automation's dry run:\nnever taken)."
+            },
+            "gate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The gate its person answers, when it asked."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What came of it."
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether it has happened: report it as done only when this is set."
+            },
+            "queued": {
+              "type": "boolean",
+              "description": "Whether it waits on a person: report it as asked, never as done."
+            },
+            "consent": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Who allowed it: `operator` (its person called), `asked in line <n>`\n(the Overseer, on its person's words in that line), `grant`,\n`decided` (the policy let the Overseer decide it), or `gate` (its\nperson approved it). None while it waits."
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The tasks it made, a plan's milestone first."
+            },
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The runs it started."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "summary",
+            "state",
+            "done",
+            "queued",
+            "tasks",
+            "runs"
+          ],
+          "description": "An action the Overseer asked for, and what came of it.",
+          "title": "Action"
+        }
+      }
+    },
+    {
+      "name": "overseer.moveRun",
+      "summary": "Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.",
+      "description": "Move a run to another of its person's machines, or bring one here, with its conversation, commits and uncommitted files.\n\nIts agent stops on the one and goes on on the other, under that machine's own sign-in. It always asks its person through a gate, whatever they granted: `queued`, not done.",
+      "paramStructure": "by-name",
+      "x-access": "overseer",
+      "params": [
+        {
+          "name": "project",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The project: its id or name."
+          }
+        },
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "description": "The run's id. With `from`, its id there, or the one it had here\nbefore it was moved there."
+          }
+        },
+        {
+          "name": "to",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine it goes on, as `machine_status` names it.",
+            "default": null
+          }
+        },
+        {
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The machine to bring it here from. Give this or `to`.",
+            "default": null
+          }
+        },
+        {
+          "name": "why",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, for the person deciding.",
+            "default": null
           }
         }
       ],
@@ -48089,7 +48237,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "description": "The run's id there."
+            "description": "The run's id there, or the one it had here before it moved there."
           }
         },
         {
