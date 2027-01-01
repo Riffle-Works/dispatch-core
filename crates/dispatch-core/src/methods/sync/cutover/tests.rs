@@ -605,3 +605,66 @@ fn a_board_that_refused_the_teams_states_still_sends_nothing_and_a_later_import_
     );
     assert_eq!(statuses(&core), IN);
 }
+
+/// A board left behind while disconnected: a new connection links what is
+/// there, then an import brings a relation and a comment to tasks it did
+/// not make. Those writes are the import's, not a person's edits, so each
+/// task, and the one the relation names, takes the state Linear has now.
+#[test]
+fn tasks_an_import_only_adds_to_take_linears_side() {
+    let core = Core::new();
+    core.call("sync.take", json!({ "project": "dis" }));
+    let mut team = wide_team("canceled");
+    connected_and_silent(&core, &team);
+    core.call(
+        "integrate.disconnect",
+        json!({ "project": "dis", "provider": "linear" }),
+    );
+    core.call(
+        "integrate.connect",
+        json!({
+            "project": "dis", "provider": "linear", "token": "test-token",
+            "team": "6f1c2a9e-0b7d-4c1e-9a55-2f3e4d5c6b7a",
+        }),
+    );
+    // Meanwhile, in Linear: two issues were related, and both are done.
+    let (one, other) = (uuid("i-40"), uuid("i-50"));
+    let export = team.1.as_mut().unwrap();
+    for (id, to) in [(&one, &other), (&other, &one)] {
+        let issue = export.issues.iter_mut().find(|i| i.id == *id).unwrap();
+        issue.state = "Done".into();
+        if *id == one {
+            issue.relations.push(integrate::linear::export::Relation {
+                kind: "related".into(),
+                issue: to.clone(),
+            });
+        }
+        let mut issues = team.0.issues.borrow_mut();
+        let values = &mut issues.get_mut(id).unwrap().values;
+        values.insert("status".into(), json!("Done"));
+        values.insert("relatedTo".into(), json!([to]));
+    }
+    let (ctx, board) = (core.ctx(), core.board());
+    let project = Board::project(&ctx, "dis").unwrap();
+    let linked = || {
+        core.kernel
+            .read(|c| super::store::one(c, &project.id, Provider::Linear))
+            .unwrap()
+            .unwrap()
+    };
+    let remote = Remote {
+        tracker: &team,
+        workspace: Some(&team),
+        person: None,
+    };
+    let first =
+        super::super::run::pass_with(&board, &ctx, &project, &mut linked(), remote, false).unwrap();
+    assert!(first.baseline);
+    let out = super::import(&board, &ctx, &project, &mut linked(), remote, &team, None).unwrap();
+    assert!(out.applied.done > 0, "the relation was brought over");
+    assert_eq!(out.sync.pushed, 0);
+    assert_eq!(out.sync.conflicts, []);
+    assert_eq!(*team.0.edits.borrow(), [], "nothing was written to Linear");
+    let [_, a, _, b] = statuses(&core);
+    assert_eq!([a, b], ["Done", "Done"]);
+}

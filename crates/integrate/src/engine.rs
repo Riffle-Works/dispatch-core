@@ -186,6 +186,24 @@ impl<L: Local, T: Tracker + ?Sized> std::fmt::Debug for Pass<'_, L, T> {
     }
 }
 
+/// What makes a Linear key or link find its task, as an import sets it:
+/// the issue's number (the board gives another when a task has it), its
+/// key, which the project's own may differ from, and its page.
+fn linear_key(issue: &Issue) -> Values {
+    let mut out = Values::new();
+    let number = issue.key.rsplit_once('-').map(|(_, n)| n.parse::<u64>());
+    if let Some(Ok(number)) = number {
+        out.insert("number".into(), Value::from(number));
+        out.insert("movedFrom".into(), serde_json::json!([issue.key]));
+    }
+    if issue.url.starts_with("https://") {
+        let title = format!("Linear {}", issue.key);
+        let link = serde_json::json!([{ "url": issue.url, "title": title }]);
+        out.insert("links".into(), link);
+    }
+    out
+}
+
 impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
     /// Run one pass. `import` copies every issue on a first pass instead of
     /// only making the link.
@@ -420,6 +438,9 @@ impl<L: Local, T: Tracker + ?Sized> Pass<'_, L, T> {
             }
         }
         fields.insert("external".into(), Value::from(self.external(&issue.id)));
+        if provider == crate::tracker::Provider::Linear {
+            fields.extend(linear_key(issue));
+        }
         let id = match self.local.create(fields) {
             Ok(id) => id,
             Err(e) => {
