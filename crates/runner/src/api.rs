@@ -322,6 +322,7 @@ fn register_methods(table: &mut MethodTable, runner: &Arc<Runner>) {
         .render(line),
     );
     crate::land_api::register(table, runner);
+    crate::findings_api::register(table, runner);
 }
 
 /// `run.log`: the log so far, then each new entry.

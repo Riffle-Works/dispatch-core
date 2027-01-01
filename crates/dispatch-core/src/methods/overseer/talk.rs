@@ -160,7 +160,9 @@ pub fn instructions() -> String {
          security reviewer reads each new head; what it found is the run's `security` \
          (`run_list`) and goes in the pull request. It never blocks a merge, but high \
          findings show in `overseer_attention` as a `security` item: \
-         `overseer_send_back` with `security: true` sends the agent back with them.",
+         `overseer_send_back` with `security: true` sends the agent back with them. A \
+         project may gate its review (`review.gate`): a run it stops waits on you like one \
+         whose checks failed, and its `reason` says so.",
         "`overseer_attention` lists what waits on your person: gates, questions, runs \
          whose checks failed, pull requests opened, with review comments, merged or \
          closed, failed runs, teammates who left. Each gate or question carries \

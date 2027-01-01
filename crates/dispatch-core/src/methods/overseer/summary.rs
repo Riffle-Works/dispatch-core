@@ -109,6 +109,7 @@ mod tests {
             key: Some("APP-5".into()),
             title: "Sidebar pins".into(),
             why: "in review".into(),
+            claimed_by: None,
         };
         let text = attention(&[review], &[failed]);
         assert_eq!(

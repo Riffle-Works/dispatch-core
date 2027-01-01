@@ -286,6 +286,7 @@ Commands:
   dispatch-core reaction toggle             React to a task, comment or update with an emoji; the same again takes it back.
   dispatch-core run decide                  Decide a tool call the run's agent wants to make.
   dispatch-core run diff                    A run's changes against its base: each file with its status, counts and hunks.
+  dispatch-core run findings                List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
   dispatch-core run finish                  Say the run's current agent phase is over.
   dispatch-core run get                     Show one run.
   dispatch-core run heard                   What the run's person said that its agent, mid-turn, has not heard yet, and the mail its wake setting lets in; both are marked delivered.
@@ -298,7 +299,7 @@ Commands:
   dispatch-core run record                  Record verification evidence, or the report a task asked for, on the run's task.
   dispatch-core run report                  Report a run's log entries and what its agent has used.
   dispatch-core run retry                   Try a failed run again: its agent's own session resumes with a turn that says to go on where it left off, in the same worktree with its commits. Not a new run. For a run whose agent ran out of usage (`failure.kind` `usage-limit`), any failed run whose agent's session can resume, and an `interrupted` run (the core restarted and could not resume it): this is its Resume. Refused for a run that did not fail (stopped, landed, still working) and when another run holds its task now.
-  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+  dispatch-core run review                  Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
   dispatch-core run sendBack                Send a run's agent back to fix something: its session resumes with `why` (and what failed, when its checks did) as the next turn. With `security`, every finding of its last security pass goes with it.
   dispatch-core run start                   Dispatch a task: start its agent in a worktree, in a held terminal.
   dispatch-core run stop                    Stop a run: end its agent and free its task. Its worktree stays.
@@ -4832,6 +4833,21 @@ Inputs:
 Calls `run.diff`. Add --json for the raw result.
 ```
 
+## `dispatch-core run findings`
+
+```text
+Usage: dispatch-core run findings [--project <string>] [--run <string>] [--all]
+
+List reviewed runs and their last review's findings, each citing its source (spec section, decision, overlapping work or criterion): live runs unless --all.
+
+Inputs:
+  --project        optional. Only this project's runs: its id, name or folder.
+  --run            optional. Only this run.
+  --all            optional. Include runs that are over.
+
+Calls `run.findings`. Add --json for the raw result.
+```
+
 ## `dispatch-core run finish`
 
 ```text
@@ -5021,7 +5037,7 @@ Calls `run.retry`. Add --json for the raw result.
 ```text
 Usage: dispatch-core run review <run>
 
-Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it never blocks.
+Ask a reviewer agent to read a run's diff. Its verdict goes in the pull request's description; it blocks only under `review.gate: critical`, where a critical finding waits on the Overseer like failed checks.
 
 Runs now when the run's checks passed and it waits between turns, else once its checks next pass.
 

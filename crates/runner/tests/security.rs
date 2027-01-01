@@ -172,6 +172,7 @@ fn the_prompt_names_each_class_and_fences_the_diff_and_task() {
         base: "b0",
         head: "h1",
         diff: "+ let x = 1;",
+        ..ReviewInput::default()
     });
     assert!(
         p.starts_with("# Security review — t-1: Add # a heading"),

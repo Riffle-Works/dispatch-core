@@ -7,7 +7,8 @@
 //! browser step when the project has a `preview`). A pass runs the
 //! security pass on a head it has not read (`security`), then a review
 //! when one is wanted, then opens (or updates) the run's pull request; a
-//! failure waits on the Overseer and its person.
+//! failure, or a review its gate stops on, waits on the Overseer and its
+//! person.
 
 use std::path::Path;
 use std::sync::Weak;
@@ -227,22 +228,45 @@ fn carry_out(
     }
 }
 
-/// Start a reviewer on the run's diff.
+/// Start a reviewer on the run's diff, with what the task links, past
+/// decisions, overlapping work and the project's criteria.
 pub(crate) fn start_review(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     let t = task(cx.runner, cx.kernel, &run.project, &run.task)?;
     let head = crate::worktree::head(&run.worktree)?;
     let diff = merge::diff_text(&run.worktree, DIFF_CHARS)?;
+    let changed = changed_files(&run.worktree)?;
+    let (title, body) = (text(&t, "title"), text(&t, "body"));
+    let mine: Vec<String> = changed.iter().map(|f| run.worktree.to_project(f)).collect();
+    let g = crate::review_gather::gather(cx, run, title, body, &mine);
+    let criteria = crate::review_config::applying(&cx.config.review_criteria, &mine);
     let prompt = review::prompt(&review::ReviewInput {
         task_id: &run.task,
-        title: text(&t, "title"),
-        body: text(&t, "body"),
+        title,
+        body,
         round: run.round,
         base: &run.worktree.base_sha,
         head: &head,
         diff: &diff,
+        docs: g.docs.as_deref(),
+        decisions: &g.decisions,
+        overlaps: &g.overlaps,
+        criteria: &criteria,
+        unread: &g.unread,
     });
     set_prompt(cx.kernel, &run.id, prompt)?;
-    cx.log(&run.id, "review", "a reviewer is reading the diff")?;
+    let mut said = format!(
+        "a reviewer is reading the diff ({} linked doc section, {} past decision(s), {} \
+         overlapping, {} criteria)",
+        if g.docs.is_some() { "with a" } else { "no" },
+        g.decisions.len(),
+        g.overlaps.len(),
+        criteria.len()
+    );
+    if !g.unread.is_empty() {
+        said.push_str("; not read: ");
+        said.push_str(&g.unread.join("; "));
+    }
+    cx.log(&run.id, "review", &said)?;
     cx.runner.start_phase(cx.kernel, &run.id, Phase::Review)?;
     Ok(())
 }
@@ -271,7 +295,9 @@ pub(crate) fn set_resume_prompt(kernel: &Kernel, run: &Run, prompt: &str) -> Res
 }
 
 /// Read the finished review into a verdict for the pull request, record
-/// its findings on the task, and go on to open it. A review never blocks.
+/// its findings on the run and the task, and go on to open it; under
+/// `review.gate: critical`, a critical finding stops it for the Overseer
+/// instead, like failed checks.
 fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
     let said = cx
         .kernel
@@ -279,6 +305,7 @@ fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         .unwrap_or_default();
     let parsed = review::parse_output(&said, &format!("review:{}", run.agent));
     let mut findings = parsed.clone().unwrap_or_default();
+    review::apply_criteria(&mut findings, &cx.config.review_criteria);
     let changed = changed_files(&run.worktree)?;
     findings.extend(review::scan_destructive(
         Path::new(&run.worktree.path),
@@ -302,11 +329,29 @@ fn judge(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
         "review",
         &format!("review round {}: {} finding(s)", run.round, findings.len()),
     )?;
+    let gated = review::gated(cx.config.review_gate, &findings);
+    let head = crate::worktree::head(&run.worktree)?;
     cx.runner.update(cx.kernel, &run.id, |r| {
         r.verdict = Some(verdict);
-        r.review_asked = false;
+        r.findings = findings;
+        // A run the gate stopped is reviewed again once it is fixed.
+        r.review_asked = gated.is_some();
+        review::hold(&mut r.gated_heads, &head, gated.is_some(), parsed.is_ok());
+        if let Some(why) = &gated {
+            r.reason = Some(why.lines().next().unwrap_or(why).to_owned());
+        }
         Ok(())
     })?;
-    cx.step(&run.id, &Step::Reviewed)?;
+    match gated {
+        Some(why) => {
+            // Logged as a failed check, so a send-back carries it to the
+            // agent as `## What failed`.
+            cx.log(&run.id, "verify", &format!("failed review: {why}"))?;
+            cx.step(&run.id, &Step::Gated)?;
+        }
+        None => {
+            cx.step(&run.id, &Step::Reviewed)?;
+        }
+    }
     Ok(())
 }

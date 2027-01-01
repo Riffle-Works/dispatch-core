@@ -226,6 +226,8 @@ fn new_run(
         review_asked: false,
         security: None,
         verdict: None,
+        findings: Vec::new(),
+        gated_heads: Vec::new(),
         usage: crate::model::Usages::default(),
         model: p.model.clone(),
         context: p.context.clone(),

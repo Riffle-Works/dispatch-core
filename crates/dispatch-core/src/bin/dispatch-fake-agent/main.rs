@@ -9,7 +9,9 @@
 //! agent whose last argument is the prompt.
 //!
 //! The script is JSON at `$DISPATCH_FAKE_SCRIPT`: `work`, `fix` (lists of
-//! steps), `reviews` (the findings object per review round), `security`
+//! steps), `reviews` (the findings object per review round), `reviewWhen`
+//! (a list of `{"contains": [texts], "findings"}`: the first whose texts
+//! are all in a review prompt is its answer, before `reviews`), `security`
 //! (the security pass's findings object per round), `when` (a
 //! list of `{"contains", "steps"}`: the first whose text is in the prompt
 //! picks the steps), `cost`, `turns`, `calls` (each model call's context
@@ -70,9 +72,21 @@ fn plan(script: &Value, prompt: &str) -> (Vec<Value>, Option<String>) {
             .and_then(|r| r.split('.').next())
             .and_then(|n| n.parse().ok())
             .unwrap_or(0);
-        let findings = script[key]
-            .get(round)
-            .cloned()
+        let picked = (key == "reviews")
+            .then(|| script["reviewWhen"].as_array())
+            .flatten()
+            .into_iter()
+            .flatten()
+            .find(|c| {
+                c["contains"].as_array().is_some_and(|texts| {
+                    texts
+                        .iter()
+                        .all(|t| t.as_str().is_some_and(|t| prompt.contains(t)))
+                })
+            });
+        let findings = picked
+            .map(|c| json!({ "findings": c["findings"] }))
+            .or_else(|| script[key].get(round).cloned())
             .unwrap_or_else(|| json!({ "findings": [] }));
         let text = format!("I checked the diff.\n\n```json\n{findings}\n```\n");
         return (vec![json!({ "say": text })], Some(text));

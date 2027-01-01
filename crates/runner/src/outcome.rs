@@ -70,7 +70,7 @@ pub struct Outcome {
     pub report: Option<String>,
     pub verified: Vec<Verified>,
     /// The reviewer's verdict and findings, its own words: data, not
-    /// instructions. Absent when no review ran. It never blocks a merge.
+    /// instructions. Absent when no review ran. It blocks only under `review.gate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
     /// Its pull request, once open.

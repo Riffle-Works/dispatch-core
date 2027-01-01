@@ -37,12 +37,14 @@ pub enum RunState {
     /// writes browser steps for its visible change, and the core runs them.
     /// A failed step fails the checks.
     Browsing,
-    /// The checks failed. The Overseer sends the agent back
-    /// (`run.sendBack`) or brings it to its person; nothing happens alone.
+    /// The checks failed, or the review gate stopped it (`reason` says
+    /// which). The Overseer sends the agent back (`run.sendBack`) or brings
+    /// it to its person; nothing happens alone.
     ChecksFailed,
     /// A review of the diff is running: the security pass (on by default)
     /// or an optional review, or one after the other. What they find goes
-    /// in the pull request's description; neither blocks.
+    /// in the pull request's description; only the review can block, and
+    /// only under `review.gate`.
     Reviewing,
     /// Checks passed but no pull request is open: the project has no GitHub
     /// connection, or opening one failed (`reason` says which).
@@ -251,6 +253,14 @@ pub struct Run {
     /// findings put the run in Needs you; none blocks a merge.
     #[serde(default)]
     pub security: Option<SecurityReview>,
+    /// The last review's findings, each citing its source
+    /// (`run.findings` lists them).
+    #[serde(default)]
+    pub findings: Vec<crate::review::Finding>,
+    /// The commits the review gate stopped on. None merges while the gate
+    /// is set, whatever the run does next, until a review of it is clean.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gated_heads: Vec<String>,
     /// What each agent session reported, behind `costUsd`, `turns` and
     /// `tokens`.
     pub usage: Usages,
@@ -538,6 +548,9 @@ pub enum Step {
     Reported,
     /// The review ended; its verdict is on the run.
     Reviewed,
+    /// The review ended with a finding its gate (`review.gate`) stops on:
+    /// the run waits on the Overseer like failed checks.
+    Gated,
     /// Its pull request is open, opened or updated just now.
     Opened,
     /// No pull request could be opened.
@@ -645,6 +658,7 @@ pub fn advance(run: &Run, step: &Step) -> (RunState, Action) {
         }
         (S::Checking, Step::Checked { ok: false, .. })
         | (S::Browsing, Step::Browsed { ok: false, .. })
+        | (S::Reviewing, Step::Gated)
         | (S::Ready, Step::Conflicted) => (S::ChecksFailed, Action::Nothing),
         (
             S::Checking,
