@@ -12,7 +12,7 @@ pub fn real(path: &Path) -> Option<PathBuf> {
     let parts: Vec<Component<'_>> = path.components().collect();
     for end in (1..=parts.len()).rev() {
         let prefix: PathBuf = parts[..end].iter().collect();
-        match std::fs::canonicalize(&prefix) {
+        match terminals::platform::canonical(&prefix) {
             Ok(mut base) => {
                 base.extend(&parts[end..]);
                 return Some(base);

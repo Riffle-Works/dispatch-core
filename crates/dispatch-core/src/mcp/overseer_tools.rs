@@ -53,6 +53,7 @@ pub(crate) fn list() -> Vec<Tool> {
         method_tool("overseer_message_run", "overseer.messageRun"),
         method_tool("overseer_send_as_person", "overseer.sendAsPerson"),
         method_tool("overseer_send_back", "overseer.sendBack"),
+        method_tool("overseer_move_run", "overseer.moveRun"),
         method_tool("overseer_ask", "overseer.ask"),
         method_tool("run_merge", "run.merge"),
         method_tool("milestone_land", "milestone.land"),

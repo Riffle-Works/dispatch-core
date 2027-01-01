@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use serde_json::json;
 
 use crate::gates::{GateType, gate_type};
-use crate::mail::{Mail, Sender};
+use crate::mail::{Mail, Sender, Sent};
 use crate::store::{self, Kind, Message};
 use crate::validate::Draft;
 
@@ -86,16 +86,18 @@ impl Mail {
         gate: &Message,
         why: &str,
     ) -> Result<(), RpcError> {
-        self.withdraw_one(w, gate, Some("approve"), why)
+        self.withdraw_one(w, gate, Some("approve"), why).map(|_| ())
     }
 
-    fn withdraw_one(
+    /// Withdraw `question` with `choice`, saying `why`. Refused once it is
+    /// answered.
+    pub(crate) fn withdraw_one(
         &self,
         w: &mut Write<'_>,
         question: &Message,
         choice: Option<&str>,
         why: &str,
-    ) -> Result<(), RpcError> {
+    ) -> Result<Sent, RpcError> {
         let draft = Draft {
             to: vec![question.from.clone()],
             body: format!("Withdrawn: {why}."),
@@ -105,7 +107,6 @@ impl Mail {
             data: Some(json!({ KEY: why })),
             ..Draft::default()
         };
-        self.send(w, &Sender::system(), &draft)?;
-        Ok(())
+        self.send(w, &Sender::system(), &draft)
     }
 }

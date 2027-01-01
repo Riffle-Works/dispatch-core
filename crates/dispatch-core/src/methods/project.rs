@@ -4,6 +4,7 @@
 //! kernel's first real data: stored, listed, and announced as events.
 
 use std::path::{Path, PathBuf};
+use terminals::platform::Canonical as _;
 
 use kernel::Write;
 use kernel::methods::{MethodTable, event, method, snapshot};
@@ -218,7 +219,7 @@ pub fn canonical_dir(raw: &str) -> Result<PathBuf, RpcError> {
         );
     }
     let resolved = path
-        .canonicalize()
+        .canonical()
         .map_err(|err| RpcError::invalid_params(format!("cannot read `{raw}`: {err}")))?;
     if !resolved.is_dir() {
         return Err(RpcError::invalid_params(format!("`{raw}` is not a folder")));
@@ -291,7 +292,7 @@ pub fn resolve(conn: &Connection, key: &str) -> Result<Project, RpcError> {
     if let Some(project) = find(conn, key)? {
         return Ok(project);
     }
-    let inside = Path::new(key).canonicalize().ok().and_then(|path| {
+    let inside = Path::new(key).canonical().ok().and_then(|path| {
         list(conn)
             .ok()?
             .into_iter()
@@ -308,7 +309,7 @@ pub(super) fn find(conn: &Connection, key: &str) -> Result<Option<Project>, RpcE
     let mut by_path = None;
     if Path::new(key).is_absolute() {
         by_path = Path::new(key)
-            .canonicalize()
+            .canonical()
             .ok()
             .and_then(|p| p.to_str().map(str::to_owned));
     }
@@ -478,6 +479,7 @@ fn render_list(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+    use terminals::platform::Canonical as _;
 
     use super::from_home;
     use kernel::events::EventConfig;
@@ -521,7 +523,7 @@ mod tests {
         // A folder with no `.dispatch/config.yml` is told how to add one.
         assert!(added["notice"].is_string(), "{added:#}");
         added.as_object_mut().unwrap().remove("notice");
-        let real = dir.path().canonicalize().unwrap();
+        let real = dir.path().canonical().unwrap();
         assert_eq!(added["path"], real.to_str().unwrap());
         assert_eq!(added["name"], real.file_name().unwrap().to_str().unwrap());
         assert!(added["id"].as_str().unwrap().starts_with("p-"));

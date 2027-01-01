@@ -53,7 +53,7 @@ fn claude_transcript(cwd: Option<&str>) -> Option<String> {
     let id = std::env::var("CLAUDE_CODE_SESSION_ID")
         .ok()
         .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))?;
-    let root = std::path::PathBuf::from(std::env::var_os("HOME")?).join(".claude/projects");
+    let root = terminals::platform::user_home()?.join(".claude/projects");
     let file = format!("{id}.jsonl");
     let found = std::fs::read_dir(&root)
         .ok()?

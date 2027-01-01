@@ -115,18 +115,24 @@ fn name(title: &str) -> String {
 /// `claude` with `args`, through a login shell: the app may have started the
 /// core without the person's PATH.
 fn claude(args: &str) -> [String; 3] {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let shell = std::env::var("SHELL")
+        .unwrap_or_else(|_| terminals::platform::program(terminals::platform::POSIX_SH));
     [shell, "-lc".into(), format!("exec claude {args}")]
 }
 
 /// The PATH here, and where Claude Code's own installer and Homebrew put it.
 fn path_var() -> String {
-    let path = std::env::var("PATH").unwrap_or_default();
+    let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::home_dir().unwrap_or_default();
-    format!(
-        "{path}:{}/.local/bin:/opt/homebrew/bin:/usr/local/bin",
-        home.display()
-    )
+    let more = [
+        home.join(".local").join("bin"),
+        "/opt/homebrew/bin".into(),
+        "/usr/local/bin".into(),
+    ];
+    std::env::join_paths(std::env::split_paths(&path).chain(more))
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Which chats are open now, as Claude Code says. An older one that cannot

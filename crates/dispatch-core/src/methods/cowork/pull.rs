@@ -97,7 +97,8 @@ pub(super) fn output(
 /// by the app, whose PATH has no `gh`. Each argument is passed as itself,
 /// never as shell text.
 fn gh(cwd: &str, args: &[&str]) -> Result<Result<String, String>, RpcError> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let shell = std::env::var("SHELL")
+        .unwrap_or_else(|_| terminals::platform::program(terminals::platform::POSIX_SH));
     output(
         Command::new(shell)
             .args(["-lc", r#"exec gh "$@""#, "gh"])

@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+pub use terminals::platform::canonical;
 
 use kernel::rpc::{ErrorKind, RpcError};
 
@@ -324,11 +325,6 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .read(true)
         .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
         .open(path)
-}
-
-/// `path` canonicalized, in the form other programs take: as is here.
-pub fn canonical(path: &Path) -> io::Result<std::path::PathBuf> {
-    path.canonicalize()
 }
 
 /// Become `argv`, keeping stdin, stdout and stderr. Returns only when it

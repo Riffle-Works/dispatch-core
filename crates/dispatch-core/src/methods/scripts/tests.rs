@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use terminals::platform::Canonical as _;
 
 use kernel::events::EventConfig;
 use kernel::methods::{Caller, Transport};
@@ -20,7 +21,7 @@ fn folder(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
         .prefix("scripts-")
         .tempdir()
         .unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = dir.path().canonical().unwrap();
     for (file, text) in files {
         write(&root, file, text);
     }
@@ -35,6 +36,7 @@ fn write(root: &Path, file: &str, text: &str) {
 
 /// `project.scripts` for `root`, added as a project, by its name.
 fn scripts(root: &Path) -> Vec<Value> {
+    let root = &root.canonical().unwrap();
     let k = kernel();
     let added = k
         .call(

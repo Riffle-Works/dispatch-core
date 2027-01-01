@@ -85,7 +85,8 @@ pub fn judge(
 /// Look at the recorded pid, and stop it only when it is proven the
 /// run's agent twice, the second time just before stopping it.
 pub fn stop_left(spawned: &Spawned, program: &str, worktree: &Path) -> Left {
-    let worktree = std::fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf());
+    let worktree =
+        terminals::platform::canonical(worktree).unwrap_or_else(|_| worktree.to_path_buf());
     let look = || {
         judge(
             spawned,

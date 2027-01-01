@@ -1,6 +1,7 @@
 //! Step 9: a subscriber sees a project appear and disappear, in order.
 
 use std::io::{BufRead, BufReader, Write};
+use terminals::platform::Canonical as _;
 use terminals::platform::Stream;
 
 use serde_json::{Value, json};
@@ -28,7 +29,7 @@ fn a_subscriber_sees_a_project_appear_and_disappear_in_order() {
     let session = Session::new();
     session.run_json(&["call", "core.status"]);
     let folder = tempfile::Builder::new().prefix("proj-").tempdir().unwrap();
-    let path = folder.path().canonicalize().unwrap();
+    let path = folder.path().canonical().unwrap();
 
     let (mut reader, mut writer) = session.operator_socket();
     writeln!(

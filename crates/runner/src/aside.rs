@@ -6,7 +6,7 @@
 //! that still waits for it. A run that moved on meanwhile (stopped, merged)
 //! has its commands ended first, and only then what it has pending done.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +17,7 @@ use kernel::Kernel;
 use kernel::rpc::RpcError;
 
 use crate::config::RunnerConfig;
+use crate::line::Place;
 use crate::merge;
 use crate::model::{Action, Check, Run, RunState, Step};
 use crate::pipeline::Ctx;
@@ -53,6 +54,11 @@ pub(crate) struct Aside {
     /// Why no check can start, once one could not in this pass: a slot freed
     /// since goes to the oldest run in the next.
     full: Option<String>,
+    /// This core's place in the line for a slot, while a run waits for one.
+    place: Option<Place>,
+    /// Runs that are over, but whose project's settings cannot be read to
+    /// end them: said once each.
+    pub(crate) unread: BTreeSet<String>,
 }
 
 /// Whether `run`'s checks run and nothing else happened to it.
@@ -74,6 +80,29 @@ fn check_afresh(run: &mut Run) {
     }
 }
 
+/// Take the check `r` has pending; false when it has none any more.
+fn take_check(r: &mut Run) -> bool {
+    let mine = r.pending == Some(Action::Check);
+    if mine {
+        r.pending = None;
+        if is_waiting(r.reason.as_deref()) {
+            r.reason = None;
+        }
+    }
+    mine
+}
+
+/// The run was asked for an answer, gave it, and changed nothing.
+fn only_reported(cx: &Ctx<'_>, run: &Run) -> Result<(), RpcError> {
+    cx.log(
+        &run.id,
+        "system",
+        "finished with its report; no file changed",
+    )?;
+    cx.step(&run.id, &Step::Reported)?;
+    Ok(())
+}
+
 impl Aside {
     pub(crate) fn new(runner: Weak<Runner>) -> Aside {
         let (tell, ended) = channel();
@@ -83,11 +112,16 @@ impl Aside {
             tell,
             ended,
             full: None,
+            place: None,
+            unread: BTreeSet::new(),
         }
     }
 
     pub(crate) fn new_pass(&mut self) {
-        self.full = None;
+        // No run waited in the last pass: nor does this core.
+        if self.full.take().is_none() {
+            self.place = None;
+        }
     }
 
     /// Whether nothing is to be done for `run` now: its checks run, or it
@@ -105,11 +139,18 @@ impl Aside {
         if self.full.is_none() {
             let apart =
                 (alone && !self.running.is_empty()) || self.running.values().any(|j| j.alone);
-            if let Some(why) = slots.busy(kernel::now_ms()) {
-                self.full = Some(busy_reason(&why));
-            } else if apart {
+            if apart {
+                // It waits on this core's own checks, so it stands in no
+                // one's way in the line.
+                self.place = None;
                 self.full = Some(WAITING.to_owned());
-            } else if let Some(slot) = slots.try_take()? {
+                return Ok(None);
+            }
+            if let Some(why) = slots.busy(kernel::now_ms()) {
+                slots.wait_in_line(&mut self.place);
+                self.full = Some(busy_reason(&why));
+            } else if let Some(slot) = slots.take_in_line(&mut self.place)? {
+                self.place = None;
                 return Ok(Some(slot));
             } else {
                 self.full = Some(WAITING.to_owned());
@@ -131,6 +172,18 @@ impl Aside {
             })?;
             return Ok(());
         }
+        // A report with nothing to check needs no slot to settle.
+        if run.reported && crate::worktree::untouched(&run.worktree)? {
+            let (run, mine) = cx
+                .runner
+                .update(cx.kernel, &run.id, |r| Ok(take_check(r)))?;
+            return if mine {
+                crate::browse::stop(&cx, &run);
+                only_reported(&cx, &run)
+            } else {
+                Ok(())
+            };
+        }
         let Some(slot) = self.room(&cx.runner.check_slots, by_itself(run))? else {
             let reason = self.full.clone().unwrap_or_default();
             if run.reason.as_ref() == Some(&reason) {
@@ -139,16 +192,9 @@ impl Aside {
             return crate::room::wait(&cx, run, &Action::Check, &reason);
         };
         // Taken first: a check that fails is not retried forever.
-        let (run, mine) = cx.runner.update(cx.kernel, &run.id, |r| {
-            let mine = r.pending == Some(Action::Check);
-            if mine {
-                r.pending = None;
-                if is_waiting(r.reason.as_deref()) {
-                    r.reason = None;
-                }
-            }
-            Ok(mine)
-        })?;
+        let (run, mine) = cx
+            .runner
+            .update(cx.kernel, &run.id, |r| Ok(take_check(r)))?;
         if mine {
             self.start(cx, &run, slot)
         } else {
@@ -174,13 +220,7 @@ impl Aside {
         }
         let changed = changed_files(&run.worktree)?;
         if changed.is_empty() && run.reported {
-            cx.log(
-                &run.id,
-                "system",
-                "finished with its report; no file changed",
-            )?;
-            cx.step(&run.id, &Step::Reported)?;
-            return Ok(());
+            return only_reported(&cx, run);
         }
         if changed.is_empty() {
             let why = "the agent finished without changing anything".to_owned();

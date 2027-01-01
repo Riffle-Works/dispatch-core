@@ -6,6 +6,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use terminals::platform::Canonical as _;
 
 use serde_json::{Value, json};
 
@@ -315,7 +316,7 @@ pub fn many_comments(session: &Session, folder: &Path, id: &str, count: usize) {
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
-    let project = folder.canonicalize().unwrap().to_str().unwrap().to_owned();
+    let project = folder.canonical().unwrap().to_str().unwrap().to_owned();
     let mut stdin = child.stdin.take().unwrap();
     for n in 0..count {
         let req = json!({ "jsonrpc": "2.0", "id": n, "method": "task.comment",

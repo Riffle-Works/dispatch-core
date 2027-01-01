@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use kernel::rpc::{ErrorKind, RpcError};
 use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer};
 
-pub use terminals::platform::{Stream, detach};
+pub use terminals::platform::{Stream, canonical, detach};
 
 /// The two halves of a connection the core serves.
 pub type ReadHalf = tokio::io::ReadHalf<NamedPipeServer>;
@@ -318,26 +318,6 @@ pub fn open_no_follow(path: &Path) -> io::Result<fs::File> {
         .open(path)
 }
 
-/// `path` canonicalized, in the form other programs take. Windows
-/// canonicalizes to a verbatim `\\?\` path, which git reads as no file at
-/// all; a drive or share path means the same and every program opens it.
-pub fn canonical(path: &Path) -> io::Result<std::path::PathBuf> {
-    Ok(plain(path.canonicalize()?))
-}
-
-/// A verbatim path as a plain one, when it has one: `\\?\C:\x` is
-/// `C:\x` and `\\?\UNC\host\share` is `\\host\share`.
-fn plain(path: std::path::PathBuf) -> std::path::PathBuf {
-    let text = path.to_string_lossy().into_owned();
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        return std::path::PathBuf::from(format!(r"\\{rest}"));
-    }
-    match text.strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => std::path::PathBuf::from(rest),
-        _ => path,
-    }
-}
-
 /// Run `argv` in this process's place, with its stdin, stdout and stderr:
 /// Windows has no exec, so this waits and exits as it did. Returns only when
 /// it could not start.
@@ -371,19 +351,7 @@ pub fn make_fifo(_path: &Path) -> io::Result<()> {
 
 /// Nothing to do: Windows runs a file by its extension.
 #[cfg(test)]
+#[allow(clippy::unnecessary_wraps)] // The other system can fail.
 pub fn make_executable(_path: &Path) -> io::Result<()> {
     Ok(())
-}
-
-/// The offset from UTC of a named time zone or this machine's own: not
-/// read on Windows yet, so a time of day an agent names is not turned into
-/// a moment there.
-pub fn utc_offset(_zone: Option<&str>) -> Option<i32> {
-    None
-}
-
-/// The name of this machine's time zone. Not read on Windows, which names
-/// zones its own way.
-pub fn zone_name() -> Option<String> {
-    None
 }

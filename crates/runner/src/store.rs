@@ -105,6 +105,10 @@ pub struct Spec {
     /// session could not be resumed, and the run is interrupted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restarted: bool,
+    /// Where the run was before it came here from another computer: back in
+    /// a project it has been in, it is on its old task again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub been: Vec<crate::parcel::Place>,
 }
 
 /// One entry in a run's log: what the agent said or did.
@@ -186,6 +190,25 @@ pub fn list(conn: &Connection) -> Result<Vec<Run>, RpcError> {
     let mut stmt = conn.prepare("SELECT data FROM runs ORDER BY n")?;
     let raws: Vec<String> = stmt
         .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    raws.iter().map(|r| parse(r)).collect()
+}
+
+/// The runs on a task, oldest first. A run keeps what its task was called
+/// by when it started: its id or its `key`, in any case (`app-4`).
+pub fn on_task(
+    conn: &Connection,
+    project: &str,
+    task: &str,
+    key: Option<&str>,
+) -> Result<Vec<Run>, RpcError> {
+    let mut stmt = conn.prepare(
+        "SELECT data FROM runs WHERE n IN (
+             SELECT n FROM runs INDEXED BY runs_brief
+             WHERE project = ?1 AND lower(task) IN (lower(?2), lower(?3))) ORDER BY n",
+    )?;
+    let raws: Vec<String> = stmt
+        .query_map((project, task, key), |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     raws.iter().map(|r| parse(r)).collect()
 }

@@ -16,6 +16,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
+use terminals::platform::Canonical as _;
 
 use kernel::rpc::RpcError;
 
@@ -80,9 +81,9 @@ pub fn read_steps(dir: &Path) -> Result<Vec<Step>, String> {
         return Err(format!("{SPEC} is not a regular file in the worktree"));
     }
     let inside = dir
-        .canonicalize()
+        .canonical()
         .ok()
-        .zip(path.canonicalize().ok())
+        .zip(path.canonical().ok())
         .is_some_and(|(root, real)| real.parent() == Some(root.join(".dispatch").as_path()));
     if !inside {
         return Err(format!("{SPEC} is outside the worktree"));

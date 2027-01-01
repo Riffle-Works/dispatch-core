@@ -51,7 +51,7 @@ struct SetParams {
 /// The project a param names: its id and folder.
 fn project(runner: &Runner, kernel: &Kernel, key: &str) -> Result<(String, String), RpcError> {
     // A folder is matched as registered: absolute, links resolved.
-    let key = std::fs::canonicalize(key)
+    let key = terminals::platform::canonical(key)
         .map_or_else(|_| key.to_owned(), |p| p.to_string_lossy().into_owned());
     let p = crate::start::project(runner, kernel, &key)?;
     Ok((p.id, p.path))

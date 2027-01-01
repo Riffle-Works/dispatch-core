@@ -177,5 +177,5 @@ pub fn tail(text: &str, n: usize) -> String {
 
 /// Whether `path` is `root` or inside it, both already resolved.
 pub fn inside(path: &std::path::Path, root: &std::path::Path) -> bool {
-    std::fs::canonicalize(root).is_ok_and(|root| path.starts_with(root))
+    terminals::platform::canonical(root).is_ok_and(|root| path.starts_with(root))
 }
