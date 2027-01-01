@@ -191,7 +191,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Run>, RpcError> {
 }
 
 /// The runs on a task, oldest first. A run keeps what its task was called
-/// by when it started: its id or its `key`.
+/// by when it started: its id or its `key`, in any case (`app-4`).
 pub fn on_task(
     conn: &Connection,
     project: &str,
@@ -201,7 +201,7 @@ pub fn on_task(
     let mut stmt = conn.prepare(
         "SELECT data FROM runs WHERE n IN (
              SELECT n FROM runs INDEXED BY runs_brief
-             WHERE project = ?1 AND task IN (?2, ?3)) ORDER BY n",
+             WHERE project = ?1 AND lower(task) IN (lower(?2), lower(?3))) ORDER BY n",
     )?;
     let raws: Vec<String> = stmt
         .query_map((project, task, key), |r| r.get(0))?

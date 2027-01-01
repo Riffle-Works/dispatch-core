@@ -87,6 +87,18 @@ fn approve_late(repo: &Repo, gate: &Value) {
     repo.session.run(&["call", "gate.answer", &params]);
 }
 
+/// Change the scratch core's database while the core is stopped. The next
+/// call starts it again.
+fn offline(repo: &Repo, change: impl FnOnce(&rusqlite::Connection)) {
+    assert!(repo.session.run(&["core", "stop"]).status.success());
+    let deadline = Instant::now() + Duration::from_mins(1);
+    while repo.session.socket().exists() {
+        assert!(Instant::now() < deadline, "the core did not stop");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    change(&rusqlite::Connection::open(repo.session.dir().join("machine.db")).unwrap());
+}
+
 /// Long enough for the worker to settle what was answered, twice over.
 fn settled() {
     std::thread::sleep(Duration::from_secs(6));
@@ -263,11 +275,11 @@ fn a_start_outlives_the_session_that_asked_it() {
     let gate = repo.call("gate.get", &json!({ "gate": asked[0]["gate"] }));
     let from = gate["gate"]["from"].as_str().unwrap();
     let session = from.rsplit_once('/').unwrap().1;
-    // Kept warm for the next turn, so it is ended first.
-    repo.call(
-        "session.remove",
-        &json!({ "session": session, "force": true }),
-    );
+    // It ends with the core, and is forgotten a day later.
+    offline(&repo, |db| {
+        let gone = db.execute("DELETE FROM sessions WHERE id = ?1", [session]);
+        assert_eq!(gone.unwrap(), 1);
+    });
 
     repo.call(
         "task.set",
@@ -348,20 +360,13 @@ fn repeats_an_older_core_left_are_closed_and_none_is_approved() {
     let asked = queued(&repo);
     assert_eq!(asked.len(), 3, "{asked:?}");
     // As an older core left them: all three on the first task.
-    assert!(repo.session.run(&["core", "stop"]).status.success());
-    let deadline = Instant::now() + Duration::from_mins(1);
-    while repo.session.socket().exists() {
-        assert!(Instant::now() < deadline, "the core did not stop");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    {
-        let db = rusqlite::Connection::open(repo.session.dir().join("machine.db")).unwrap();
+    offline(&repo, |db| {
         db.execute(
             "UPDATE overseer_actions SET params = json_set(params, '$.task', ?1)",
             [&tasks[0]],
         )
         .unwrap();
-    }
+    });
 
     let repeat = closed(&repo, &asked[1]["id"]);
     assert!(
@@ -380,4 +385,67 @@ fn repeats_an_older_core_left_are_closed_and_none_is_approved() {
     for t in &tasks {
         assert!(runs_on(&repo, t).is_empty(), "nothing was approved");
     }
+}
+
+/// The core stopped after an approved start made its run, before it noted
+/// so: the run is reported, and no second one starts. Another run on the
+/// task is never taken for the approved one.
+#[test]
+fn an_approved_start_cut_short_by_a_restart_reports_its_run() {
+    let repo = repo();
+    let task = repo.task("Fix the login", &[]);
+    acted(&repo, &[start(&task, &json!({ "context": NOTES }))]);
+    let asked = queued(&repo).remove(0);
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    wait_action(&repo, |a| a["id"] == asked["id"] && a["state"] == "done");
+    let run = runs_on(&repo, &task).remove(0)["id"].clone();
+    let forget = "UPDATE overseer_actions SET state = 'queued', outcome = NULL, made = NULL";
+
+    offline(&repo, |db| {
+        db.execute(forget, []).unwrap();
+    });
+    let done = wait_action(&repo, |a| a["id"] == asked["id"] && a["state"] != "queued");
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["runs"], json!([run]), "{done}");
+
+    offline(&repo, |db| {
+        db.execute(forget, []).unwrap();
+        db.execute(
+            "UPDATE overseer_actions SET params = json_set(params, '$.context', 'Other notes.')",
+            [],
+        )
+        .unwrap();
+    });
+    let other = closed(&repo, &asked["id"]);
+    assert_eq!(
+        other["runs"],
+        json!([]),
+        "not the run it asked for: {other}"
+    );
+    assert_eq!(runs_on(&repo, &task).len(), 1);
+}
+
+/// A yes that cannot be checked is refused and said, never kept to start a
+/// run once the settings are fixed.
+#[test]
+fn an_approval_that_cannot_be_checked_fails_at_once() {
+    let repo = repo();
+    let task = repo.task("Fix the login", &[]);
+    acted(&repo, &[start(&task, &json!({ "context": NOTES }))]);
+    let asked = queued(&repo).remove(0);
+    let config = repo.dir.join(".dispatch/config.yml");
+    let good = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(&config, "runner: [\n").unwrap();
+    repo.call(
+        "gate.answer",
+        &json!({ "gate": asked["gate"], "choice": "approve" }),
+    );
+    let failed = wait_action(&repo, |a| a["id"] == asked["id"] && a["state"] != "queued");
+    assert_eq!(failed["state"], "failed", "{failed}");
+    std::fs::write(&config, good).unwrap();
+    settled();
+    assert_eq!(runs_on(&repo, &task).len(), 0);
 }

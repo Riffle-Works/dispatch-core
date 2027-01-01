@@ -6,6 +6,9 @@
 //! conversation, on its next turn. A decision leaves a record: a line in
 //! the conversation and a comment on the task it touched.
 
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
+
 use kernel::Kernel;
 use kernel::methods::{Access, Ctx, MethodTable, method};
 use kernel::rpc::RpcError;
@@ -483,7 +486,7 @@ fn ask(
         }
     }
     because(ctx.kernel, &id, &reason)?;
-    act_gate::raise(
+    let raised = act_gate::raise(
         ctx.kernel,
         &act_gate::Raise {
             caller: ctx.caller,
@@ -496,7 +499,18 @@ fn ask(
             mode,
             p,
         },
-    )?;
+    );
+    if let Err(err) = raised {
+        // Nobody can answer it: said so, rather than left waiting.
+        let outcome = Outcome::said(format!("it could not be asked: {}", err.message));
+        let settled = Settled {
+            state: "failed",
+            outcome: &outcome,
+            consent: None,
+        };
+        record(ctx.kernel, &id, &settled, None)?;
+        return Err(err);
+    }
     get(ctx.kernel, &id)
 }
 
@@ -511,64 +525,76 @@ pub(super) fn get(kernel: &Kernel, id: &str) -> Result<Action, RpcError> {
 }
 
 /// Carry out or drop every queued action its person has answered, and close
-/// the starts no longer needed.
+/// the starts no longer needed. One that cannot be settled holds up no other.
 pub fn settle(board: &Board, kernel: &Kernel) -> Result<(), RpcError> {
     for action in kernel.read(|c| list(c, true))? {
-        let Some(gate) = &action.gate else { continue };
-        let got = kernel.call(runner::operator(), "gate.get", json!({ "gate": gate }))?;
-        // One that cannot be read holds up no other.
-        let Ok((p, _)) = kernel.read(|c| params_of(c, &action.id)) else {
-            continue;
-        };
-        match start_once::settled(board, kernel, &action.id, &p, &got["answer"]) {
-            Ok(false) => {}
-            // Closed; or not known to be safe to start, and looked at again
-            // on the next round.
-            Ok(true) | Err(_) => continue,
-        }
-        let Some(answer) = got.get("answer").filter(|a| !a.is_null()) else {
-            continue;
-        };
-        // A yes covers only what it was shown: moved since, it lapses and
-        // asks again. A target that cannot be read any more has moved.
-        if answer["choice"] == "approve" && policy_bind::lapsed(kernel, &p).unwrap_or(true) {
-            let text = match act_gate::again(kernel, &action.id, &got["gate"], &p) {
-                Ok(new) => format!(
-                    "it changed since your person said yes (its head or checks moved); \
-                     asked again as action {new}"
-                ),
-                Err(e) => format!(
-                    "it changed since your person said yes, and was not asked again: {}",
-                    e.message
-                ),
-            };
-            let outcome = Outcome::said(text.clone());
-            let settled = Settled {
-                state: "failed",
-                outcome: &outcome,
-                consent: None,
-            };
-            let tell = format!("The {} you asked for was not taken: {text}.", p.kind);
-            record(kernel, &action.id, &settled, Some(&tell))?;
-        } else if answer["choice"] == "approve" {
-            take(board, kernel, &action.id, &p, Consent::Gate)?;
-        } else {
-            let said = answer["body"].as_str().unwrap_or("deny");
-            let outcome =
-                Outcome::said(format!("your person denied it ({said}); it was not taken"));
-            let text = format!(
-                "The {} you asked for was denied: {said}. It was not taken.",
-                p.kind
-            );
-            let settled = Settled {
-                state: "denied",
-                outcome: &outcome,
-                consent: None,
-            };
-            record(kernel, &action.id, &settled, Some(&text))?;
+        if let Err(err) = settle_one(board, kernel, &action) {
+            say_once(format!("overseer: settle {}: {}", action.id, err.message));
         }
     }
     start_once::drop_repeats(board, kernel)
+}
+
+/// Log what went wrong, once: the worker meets it again every round.
+fn say_once(problem: String) {
+    static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
+    if !said.contains(&problem) {
+        crate::server::log(&problem);
+        said.insert(problem);
+    }
+}
+
+fn settle_one(board: &Board, kernel: &Kernel, action: &Action) -> Result<(), RpcError> {
+    let Some(gate) = &action.gate else {
+        return Ok(());
+    };
+    let got = kernel.call(runner::operator(), "gate.get", json!({ "gate": gate }))?;
+    let (p, _) = kernel.read(|c| params_of(c, &action.id))?;
+    if start_once::settled(board, kernel, &action.id, &p, &got["answer"])? {
+        return Ok(());
+    }
+    let Some(answer) = got.get("answer").filter(|a| !a.is_null()) else {
+        return Ok(());
+    };
+    // A yes covers only what it was shown: moved since, it lapses and
+    // asks again. A target that cannot be read any more has moved.
+    if answer["choice"] == "approve" && policy_bind::lapsed(kernel, &p).unwrap_or(true) {
+        let text = match act_gate::again(kernel, &action.id, &got["gate"], &p) {
+            Ok(new) => format!(
+                "it changed since your person said yes (its head or checks moved); \
+                 asked again as action {new}"
+            ),
+            Err(e) => format!(
+                "it changed since your person said yes, and was not asked again: {}",
+                e.message
+            ),
+        };
+        let outcome = Outcome::said(text.clone());
+        let settled = Settled {
+            state: "failed",
+            outcome: &outcome,
+            consent: None,
+        };
+        let tell = format!("The {} you asked for was not taken: {text}.", p.kind);
+        record(kernel, &action.id, &settled, Some(&tell))?;
+    } else if answer["choice"] == "approve" {
+        take(board, kernel, &action.id, &p, Consent::Gate)?;
+    } else {
+        let said = answer["body"].as_str().unwrap_or("deny");
+        let outcome = Outcome::said(format!("your person denied it ({said}); it was not taken"));
+        let text = format!(
+            "The {} you asked for was denied: {said}. It was not taken.",
+            p.kind
+        );
+        let settled = Settled {
+            state: "denied",
+            outcome: &outcome,
+            consent: None,
+        };
+        record(kernel, &action.id, &settled, Some(&text))?;
+    }
+    Ok(())
 }
 
 pub fn register(table: &mut MethodTable, board: &Board) {

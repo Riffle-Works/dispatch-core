@@ -14,6 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use kernel::Kernel;
 use kernel::methods::Ctx;
 use kernel::rpc::{ErrorKind, RpcError};
+use runner::model::{ContextFrom, Run};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -124,10 +125,13 @@ fn over(conn: &Connection, t: &Task, at_ms: i64) -> Result<Option<&'static str>,
     if runs.iter().any(|r| r.created_at_ms >= at_ms) {
         return Ok(Some("a run was started on the task after this was asked"));
     }
-    if let Some(h) = t.holder.as_deref().filter(|h| h.starts_with("r-"))
-        && runner::store::get(conn, h)?.is_none()
-    {
-        return Ok(Some("a run on another machine has the task"));
+    if let Some(h) = t.holder.as_deref().filter(|h| h.starts_with("r-")) {
+        match runner::store::get(conn, h)? {
+            None => return Ok(Some("a run on another machine has the task")),
+            // One started before the task moved here, say.
+            Some(r) if !r.state.is_over() => return Ok(Some("the task already has a run")),
+            Some(_) => {}
+        }
     }
     Ok(t.finished.then_some("the task is finished"))
 }
@@ -135,16 +139,27 @@ fn over(conn: &Connection, t: &Task, at_ms: i64) -> Result<Option<&'static str>,
 /// Whether two starts on one task ask for the same run: the same agent,
 /// model, machine and notes. `why` only explains it.
 fn same(a: &ActParams, b: &ActParams) -> bool {
-    fn told(p: &ActParams) -> Option<&str> {
-        p.context
-            .as_deref()
-            .map(str::trim)
-            .filter(|c| !c.is_empty())
-    }
-    a.agent.as_deref().unwrap_or("claude") == b.agent.as_deref().unwrap_or("claude")
+    agent(a) == agent(b)
         && a.model == b.model
         && a.on == b.on
-        && told(a) == told(b)
+        && notes(a.context.as_deref()) == notes(b.context.as_deref())
+}
+
+fn agent(p: &ActParams) -> &str {
+    p.agent.as_deref().unwrap_or("claude")
+}
+
+fn notes(context: Option<&str>) -> Option<&str> {
+    context.map(str::trim).filter(|c| !c.is_empty())
+}
+
+/// Whether `run` is what the start `p` asked for, notes included.
+fn is_for(run: &Run, p: &ActParams) -> bool {
+    let told = notes(p.context.as_deref());
+    run.agent == agent(p)
+        && run.model == p.model
+        && notes(run.context.as_deref()) == told
+        && (told.is_none() || run.context_from == ContextFrom::Overseer)
 }
 
 const REPEAT: &str = "the same start was already waiting, so this copy is not needed";
@@ -170,7 +185,7 @@ fn extra(starts: &[((String, String), &ActParams)]) -> Vec<(usize, &'static str)
 
 /// Record that the core closed action `id`, and why.
 fn closed(kernel: &Kernel, id: &str, why: &str, tell: Option<&str>) -> Result<(), RpcError> {
-    let outcome = Outcome::said(format!("closed, nothing started: {why}"));
+    let outcome = Outcome::said(format!("closed, nothing more was started: {why}"));
     let settled = Settled {
         state: "closed",
         outcome: &outcome,
@@ -277,81 +292,10 @@ fn withdrawn(answer: &Value) -> Option<&str> {
     answer["data"][messages::withdraw::KEY].as_str()
 }
 
-/// A run started on the task of `t` since its person's yes at `at_ms`: the
-/// one they approved, when the core stopped before it recorded so.
-fn started(conn: &Connection, t: &Task, at_ms: i64) -> Result<Option<String>, RpcError> {
-    let runs = runner::store::on_task(conn, &t.project, &t.id, t.key.as_deref())?;
-    Ok(runs
-        .into_iter()
-        .find(|r| r.created_at_ms >= at_ms)
-        .map(|r| r.id))
-}
-
 /// What the conversation that asked is told of a start closed.
 fn told(board: &Board, kernel: &Kernel, p: &ActParams, why: &str) -> String {
     let name = names::task_name(kernel, board, &p.project, &p.task);
-    format!("The start you asked for on {name} was closed: {why}. It was not taken.")
-}
-
-/// Settle action `id`, a queued start with this `answer` so far (null when
-/// none), when it must start nothing any more. True when it is closed.
-pub fn settled(
-    board: &Board,
-    kernel: &Kernel,
-    id: &str,
-    p: &ActParams,
-    answer: &Value,
-) -> Result<bool, RpcError> {
-    if p.kind != KIND {
-        return Ok(false);
-    }
-    if let Some(why) = withdrawn(answer) {
-        // Closed by a core that stopped before it recorded so.
-        return closed(kernel, id, why, None).map(|()| true);
-    }
-    let answered = !answer.is_null();
-    if answered && answer["choice"] != "approve" {
-        return Ok(false);
-    }
-    let Some(w) = kernel.read(waiting)?.into_iter().find(|w| w.id == id) else {
-        return Ok(false);
-    };
-    let why = match task(board, kernel, p) {
-        Ok(t) => {
-            if let Some(yes) = answer["createdAtMs"].as_i64()
-                && let Some(run) = kernel.read(|c| started(c, &t, yes))?
-            {
-                return has_run(kernel, id, &run).map(|()| true);
-            }
-            kernel.read(|c| over(c, &t, w.at_ms))?
-        }
-        Err(e) if e.kind == ErrorKind::NotFound => Some("the task is gone"),
-        // Not readable now: nothing starts until it is known to be right.
-        Err(e) => return Err(e),
-    };
-    let Some(why) = why else { return Ok(false) };
-    let text = told(board, kernel, p, why);
-    if answered {
-        return closed(kernel, id, why, Some(&text)).map(|()| true);
-    }
-    close(kernel, &w, why, Some(&text))
-}
-
-/// Record that approved action `id` has its run: `run` started since the
-/// yes, so nothing more is.
-fn has_run(kernel: &Kernel, id: &str, run: &str) -> Result<(), RpcError> {
-    let outcome = Outcome {
-        text: format!("the task has run {run}, started since the approval"),
-        runs: vec![run.to_owned()],
-        ..Outcome::default()
-    };
-    let settled = Settled {
-        state: "done",
-        outcome: &outcome,
-        consent: None,
-    };
-    let tell = format!("The dispatch you asked for is done: {}.", outcome.text);
-    record(kernel, id, &settled, Some(&tell)).map(|_| ())
+    format!("The start you asked for on {name} was closed: {why}. Nothing more was started.")
 }
 
 /// Close the repeats an older core let pile up, by the rules of [`ask`].
@@ -375,6 +319,9 @@ pub fn drop_repeats(board: &Board, kernel: &Kernel) -> Result<(), RpcError> {
     }
     Ok(())
 }
+
+mod settle;
+pub use settle::settled;
 
 #[cfg(test)]
 mod tests;
