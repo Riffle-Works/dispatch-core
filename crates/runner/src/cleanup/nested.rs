@@ -18,10 +18,8 @@ pub(super) struct Nested {
 
 /// Look for repositories inside `dir`, and for work only they hold.
 pub(super) fn look(dir: &Path) -> Nested {
-    let (Some(links), Some(git_dir)) = (
-        links(dir),
-        read_git(dir, &["rev-parse", "--absolute-git-dir"]),
-    ) else {
+    let (Some(links), Some(git_dir)) = (links(dir), ask(dir, &["rev-parse", "--absolute-git-dir"]))
+    else {
         return Nested {
             any: false,
             unsaved: Some("git could not list what is in it".into()),
@@ -55,7 +53,7 @@ pub(super) fn status(dir: &Path) -> Option<String> {
 
 /// The paths `dir` has committed or staged as links to another repository.
 fn links(dir: &Path) -> Option<Vec<PathBuf>> {
-    let listed = read_git(dir, &["ls-files", "--stage", "-z"])?;
+    let listed = ask(dir, &["ls-files", "--stage", "-z"])?;
     Some(
         listed
             .split('\0')
@@ -162,14 +160,16 @@ fn stores(modules: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![modules.to_path_buf()];
     while let Some(dir) = stack.pop() {
+        if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            continue; // never through a symlink
+        }
         if dir.join("HEAD").is_file() {
             stack.push(dir.join("modules"));
             found.push(dir);
             continue;
         }
         let entries = std::fs::read_dir(&dir).into_iter().flatten().flatten();
-        let folders = entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
-        stack.extend(folders.map(|e| e.path()));
+        stack.extend(entries.map(|e| e.path()));
     }
     found
 }

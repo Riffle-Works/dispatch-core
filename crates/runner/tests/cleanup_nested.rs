@@ -163,6 +163,10 @@ fn commands_a_repository_inside_names_are_never_run() {
     let ran = f.root.join("ran");
     let touch = format!("touch {}; cat", ran.display());
     git(&inner, &["config", "core.fsmonitor", &touch]);
+    // Its index too says to ask the command.
+    git(&inner, &["update-index", "--fsmonitor"]);
+    git(&inner, &["status"]);
+    std::fs::remove_file(&ran).expect("git runs it when asked plainly");
     assert_eq!(f.clean(true, &[&f.wt]).items[0].action, "remove");
     assert!(!ran.exists(), "its fsmonitor ran");
 
@@ -199,6 +203,13 @@ fn a_submodule_is_checked_where_the_worktree_keeps_it() {
     git(&f.wt, &["rm", "-q", "-f", "--cached", "vendor"]);
     std::fs::remove_dir_all(&inner).unwrap();
     f.commit_all();
+    // A loop in the folder that keeps it is not followed.
+    #[cfg(unix)]
+    {
+        let store = PathBuf::from(git(&f.wt, &["rev-parse", "--absolute-git-dir"]));
+        let store = store.join("modules");
+        std::os::unix::fs::symlink(&store, store.join("vendor/modules")).unwrap();
+    }
     f.kept("`vendor` inside it has commits on no remote");
 }
 
